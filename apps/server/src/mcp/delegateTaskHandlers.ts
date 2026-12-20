@@ -1,7 +1,7 @@
 import { activeTriage } from "../services/schedule/triage.ts";
 import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
-import * as NodeFS from "node:fs";
+import { readWorktreeStart } from "../services/agent/workerWorktreeStore.ts";
 import { type AgentDelegation, isMultiSeatRole } from "@scuttle/contracts";
 import * as Ids from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -20,14 +20,10 @@ import * as ProjectService from "../services/ProjectService.ts";
 import type * as ProviderService from "../services/ProviderService.ts";
 import { readThreadById } from "../services/threadStore.ts";
 import type * as UsageLimitService from "../services/UsageLimitService.ts";
-import { describeSetupFailure } from "../services/worktree/gitWorktree.ts";
+import { worktreeWarnings } from "../services/agent/delegationBriefPaths.ts";
 import type * as WorktreeService from "../services/WorktreeService.ts";
 import type { DelegateSeatsMcpInput, DelegateTaskMcpInput } from "./delegateTaskArgs.ts";
-import {
-  pathsMissingFromWorktree,
-  unseenChanges,
-  uncommittedWorkWarnings,
-} from "./delegationBriefPaths.ts";
+
 import type {
   DelegateTaskMcpResult,
   DelegateSeatsMcpResult,
@@ -84,59 +80,6 @@ export const makeDelegateTaskHandlers = (deps: {
 }) => {
   const { db, provSvc, agentSvc, worktrees } = deps;
 
-  const uncommittedWarnings = async (
-    parentThreadId: string,
-    childThreadId: string,
-    brief: string,
-    requestedBase: string | undefined,
-  ) => {
-    const child = readThreadById(db, Ids.ThreadId.make(childThreadId));
-    const parent = readThreadById(db, Ids.ThreadId.make(parentThreadId));
-    if (child?.projectId !== parent?.projectId) return [];
-    const project = db
-      .query<{ readonly path: string; readonly default_branch: string }, [string]>(
-        "SELECT path, default_branch FROM projects WHERE id = ?",
-      )
-      .get(child?.projectId ?? "");
-    if (!child?.worktreePath || !project) return [];
-    const projectPath = project.path;
-    // After a handoff the parent's changes live in its new worktree before its cwd catches up.
-    const ownCheckout =
-      parent?.runtime === "worktree" &&
-      parent.worktreePath &&
-      NodeFS.existsSync(parent.worktreePath)
-        ? parent.worktreePath
-        : (parent?.cwd ?? projectPath);
-    const unseen = unseenChanges(
-      await run(worktrees.localChanges(ownCheckout)),
-      await run(worktrees.localChanges(child.worktreePath)),
-    );
-    return uncommittedWorkWarnings({
-      checkout: ownCheckout,
-      unseen,
-      base:
-        unseen.length > 0
-          ? await run(
-              worktrees.describeHead(child.worktreePath, requestedBase ?? project.default_branch),
-            )
-          : undefined,
-      missing: pathsMissingFromWorktree({
-        brief,
-        sources: [...new Set([ownCheckout, projectPath])],
-        worktreePath: child.worktreePath,
-      }),
-    });
-  };
-
-  const workerSetupWarnings = (childThreadId: string): ReadonlyArray<DelegationWarning> => {
-    const path = readThreadById(db, Ids.ThreadId.make(childThreadId))?.worktreePath;
-    const setup = path ? worktrees.setupResult(path) : undefined;
-    const failure = setup ? describeSetupFailure(setup) : null;
-    return failure === null
-      ? []
-      : [{ code: "setup_failed", message: `In the worker's worktree: ${failure}` }];
-  };
-
   const branchMismatchWarnings = (
     childThreadId: Ids.ThreadId,
     parentThreadId: string,
@@ -182,15 +125,23 @@ export const makeDelegateTaskHandlers = (deps: {
       (delegation.agentId
         ? undefined
         : readThreadById(db, Ids.ThreadId.make(session.threadId))?.branch);
-    const warnings: ReadonlyArray<DelegationWarning> = [
+    const start = readWorktreeStart(db, delegation.id);
+    const warnings = [
       ...modelWarnings,
-      ...(await uncommittedWarnings(
-        session.threadId,
-        delegation.childThreadId,
-        input.brief,
-        requestedBase,
-      )),
-      ...workerSetupWarnings(delegation.childThreadId),
+      ...(start
+        ? start.kind === "ready"
+          ? start.warnings
+          : []
+        : await run(
+            worktreeWarnings(
+              db,
+              worktrees,
+              Ids.ThreadId.make(session.threadId),
+              delegation.childThreadId,
+              input.brief,
+              requestedBase,
+            ),
+          )),
       ...branchMismatchWarnings(delegation.childThreadId, session.threadId, input),
       ...helperModelsWarnings(input, delegation),
     ];
@@ -267,6 +218,7 @@ export const makeDelegateTaskHandlers = (deps: {
   ): Promise<DelegateTaskMcpResult> => {
     const callerProviderKind = readCallerProviderKind(db, session);
     const caller = {
+      backgroundWorktree: !isInboundParentThread(db, session.threadId),
       callerProviderKind: callerProviderKind ?? null,
       callerThreadId: Ids.ThreadId.make(session.threadId),
     };

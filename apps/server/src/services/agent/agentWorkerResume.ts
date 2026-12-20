@@ -1,3 +1,4 @@
+import { readWorktreeStart, saveWorktreeStart } from "./workerWorktreeStore.ts";
 import type { Database } from "bun:sqlite";
 import type { AgentDelegation } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
@@ -51,6 +52,14 @@ export const makeWorkerResume = (deps: {
   ) {
     if (!readThreadById(db, queued.childThreadId))
       return settle(queued, "canceled", "Its thread was deleted before it could resume.");
+    if (readWorktreeStart(db, queued.id)?.kind === "preparing") {
+      saveWorktreeStart(db, queued.id, null);
+      return settle(
+        queued,
+        "failed",
+        "Server restarted during worktree setup. Delegate this task again.",
+      );
+    }
     const running: AgentDelegation = { ...queued, status: "running" };
     updateDelegationRow(db, running);
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: running });
