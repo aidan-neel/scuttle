@@ -1,3 +1,4 @@
+import { readWorktreeStart } from "./workerWorktreeStore.ts";
 import { promptIssueTitle } from "./agentIssuePromptText.ts";
 import { formatGlobalAgentContext } from "./agentGlobalContext.ts";
 import type { Database } from "bun:sqlite";
@@ -151,7 +152,10 @@ const formatSettledDelegation = (db: Database, d: AgentDelegation): string => {
   const entry = `- [${d.status}] ${formatDelegationMention(d)} (delegation ${d.id})${d.prUrl ? ` PR ${formatPrLink(d.prUrl)}` : ""}${d.resultSummary ? `: ${truncate(d.resultSummary, 240)}` : ""}`;
   const approvals = formatResolvedApprovals(listResolvedPermissionApprovals(db, d.childThreadId));
 
-  return approvals ? `${entry}\n${approvals}` : entry;
+  const start = readWorktreeStart(db, d.id);
+  const warnings =
+    start?.kind === "ready" ? start.warnings.map((w) => w.code + ": " + w.message) : [];
+  return [entry, ...warnings, approvals].filter(Boolean).join("\n");
 };
 
 const seenResults = (surfaced: ReadonlyArray<AgentDelegation>): ReadonlyArray<SeenResult> =>

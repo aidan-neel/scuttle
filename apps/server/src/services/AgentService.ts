@@ -27,6 +27,7 @@ import * as GitService from "./GitService.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as ProviderService from "./ProviderService.ts";
 import { ResourceWatcherService } from "./ResourceWatcherService.ts";
+import { WorktreeService } from "./WorktreeService.ts";
 import * as ThreadService from "./ThreadService.ts";
 import { readAgentTokens } from "./agent/agentTokens.ts";
 import { makeAgentCreator } from "./agent/agentCreate.ts";
@@ -233,6 +234,8 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     });
     const supervisor = yield* RemoteDelegationSupervisor;
     const delegationOps = makeAgentDelegationOps({
+      scope: yield* Effect.scope,
+      worktrees: yield* WorktreeService,
       cancelRemoteTask: supervisor.cancelRemoteTask,
       db,
       eventBus,

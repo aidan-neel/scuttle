@@ -1,3 +1,4 @@
+import { waitForTaskStatus } from "../support/taskStatus.ts";
 import { describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -62,7 +63,7 @@ describe("worktree MCP tools on unusual projects", () => {
       const { result } = decodeToolResponse(await response.json());
       return { ...result, text: result.content.map((c) => c.text ?? "").join("\n") };
     };
-    return Object.assign(call, { threadId });
+    return Object.assign(call, { threadId, projectId });
   };
 
   it("degrades worktree status, delegation and handoff in a non-git folder", async () => {
@@ -130,9 +131,24 @@ describe("worktree MCP tools on unusual projects", () => {
       helperModels: "off",
       issueId: issueKey,
     });
-    const codes = (
-      (delegated.structuredContent?.warnings ?? []) as ReadonlyArray<{ code: string }>
-    ).map((w) => w.code);
+    const workerStatus = await app.run(
+      Effect.gen(function* () {
+        const deps = yield* buildScuttleMcpDeps;
+        return yield* waitForTaskStatus(
+          deps,
+          {
+            threadId: call.threadId,
+            projectId: call.projectId,
+            createdAt: Date.now(),
+            lastSeenAt: Date.now(),
+          },
+          String(delegated.structuredContent?.delegationId),
+          ["failed"],
+        );
+      }),
+    );
+    expect(workerStatus.summary).toContain("exited with code 3");
+    const codes = (workerStatus.warnings ?? []).map((w) => w.code);
     expect(codes).toEqual(expect.arrayContaining(["setup_failed", "uncommitted_changes"]));
     const workerKey = String(delegated.structuredContent?.key);
     const wrong = await call("scuttle_delegate_task", {

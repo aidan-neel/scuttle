@@ -13,6 +13,7 @@ export const ensureDelegationColumns = (
 ): void => {
   ensureColumn(db, "agent_delegations", "interrupted_at", "TEXT");
   ensureColumn(db, "agent_delegations", "batch_id", "TEXT");
+  ensureColumn(db, "agent_delegations", "worktree_start_json", "TEXT");
   const activeIndex = db
     .query<{ readonly sql: string | null }, []>(
       "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_agent_delegations_active'",

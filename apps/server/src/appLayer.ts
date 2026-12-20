@@ -285,6 +285,7 @@ export const makeAppLayer = (
     ...agentOptions,
   }).pipe(
     Layer.provide(resourceLayer),
+    Layer.provide(worktreeLayer),
     Layer.provide(supervisorLayer),
     Layer.provide(environmentDirectoryLayer),
     Layer.provide(configLayer),

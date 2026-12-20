@@ -4,7 +4,6 @@ import type {
   RemoveWorktreeInput,
   UpdateWorktreeSettingsInput,
   WorktreeInfo,
-  WorktreeSettings,
   WorktreeSetupResult,
 } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
@@ -20,7 +19,6 @@ import { checkpointWorkSettled } from "./checkpointQueue.ts";
 import * as ProjectService from "./ProjectService.ts";
 import {
   addWorktree,
-  type ChangedFile,
   canonicalPath,
   canonicalPathAsync,
   carryChangesInto,
@@ -48,8 +46,7 @@ import {
   pickFreeName,
 } from "./worktree/worktreeNames.ts";
 import type {
-  AttachedWorktree,
-  ProvisionedWorktree,
+  WorktreeServiceShape,
   ProvisionWorktreeInput,
   RestoreTarget,
   RestoreWorktreeInput,
@@ -81,48 +78,6 @@ export class WorktreeServiceError extends Schema.TaggedError<WorktreeServiceErro
   get httpStatus(): number {
     return this.reason === "not-found" ? 404 : this.reason === "conflict" ? 409 : 400;
   }
-}
-
-interface WorktreeServiceShape {
-  readonly getSettings: () => Effect.Effect<WorktreeSettings>;
-  readonly updateSettings: (
-    input: UpdateWorktreeSettingsInput,
-  ) => Effect.Effect<WorktreeSettings, WorktreeServiceError>;
-  readonly provision: (
-    input: ProvisionWorktreeInput,
-  ) => Effect.Effect<ProvisionedWorktree, WorktreeServiceError>;
-  /** Recreates a missing Scuttle-managed worktree at its old path on its old branch. */
-  readonly restore: (
-    input: RestoreWorktreeInput,
-  ) => Effect.Effect<ProvisionedWorktree, WorktreeServiceError>;
-  readonly restorable: (
-    project: Project,
-    worktreePath: string,
-    branch: string,
-  ) => Effect.Effect<boolean>;
-  readonly resolveAttached: (
-    project: Project,
-    path: string,
-  ) => Effect.Effect<AttachedWorktree, WorktreeServiceError>;
-  readonly listProjectWorktrees: (
-    projectId: ProjectId,
-  ) => Effect.Effect<ReadonlyArray<WorktreeInfo>, WorktreeServiceError>;
-  readonly removeProjectWorktree: (
-    projectId: ProjectId,
-    input: RemoveWorktreeInput,
-  ) => Effect.Effect<void, WorktreeServiceError>;
-  readonly ownedByThread: (worktreePath: string, threadId: string) => boolean;
-  readonly release: (
-    projectPath: string,
-    worktreePath: string,
-    threadId: string,
-    options: { readonly discardChanges: boolean },
-  ) => Effect.Effect<void>;
-  readonly localChanges: (cwd: string) => Effect.Effect<ReadonlyArray<ChangedFile>>;
-  readonly describeHead: (cwd: string, baseBranch: string) => Effect.Effect<string | undefined>;
-  readonly changedFiles: (cwd: string) => Effect.Effect<ReadonlyArray<string>>;
-  /** The setup result of a worktree this server provisioned, while it exists. */
-  readonly setupResult: (worktreePath: string) => WorktreeSetupResult | undefined;
 }
 
 export class WorktreeService extends Context.Service<WorktreeService, WorktreeServiceShape>()(
@@ -271,19 +226,12 @@ const make = Effect.gen(function* () {
     return { ref: input.baseRef, fromOrigin: false };
   });
 
-  const provision = Effect.fn("WorktreeService.provision")(function* (
+  const plan = Effect.fn("WorktreeService.plan")(function* (
     input: ProvisionWorktreeInput,
+    root: string,
+    localBranches: ReadonlyArray<string>,
   ) {
-    const root = yield* requireRepoRoot(input.project);
-    const hasCommit = yield* runGit(root, ["rev-parse", "--verify", "HEAD"]);
-    if (hasCommit.exitCode !== 0) {
-      return yield* invalid(
-        "Repository has no commits yet. Make an initial commit or run locally.",
-      );
-    }
     const settings = readWorktreeSettings(db, config.worktreeRoot);
-    const start = yield* resolveStart(root, input, settings.startFromOrigin);
-    const localBranches = yield* listLocalBranches(root);
     const requestedBranch = input.branch?.trim() || undefined;
     if (requestedBranch !== undefined) {
       yield* requireNewBranch(root, requestedBranch, localBranches);
@@ -296,22 +244,61 @@ const make = Effect.gen(function* () {
       requestedBranch,
       localBranches,
     });
-    if (!(yield* isValidBranchName(root, branch))) {
-      return yield* invalid(`"${branch}" is not a valid branch name.`);
-    }
+    const validateBranch = Effect.gen(function* () {
+      if (!(yield* isValidBranchName(root, branch))) {
+        return yield* invalid(`"${branch}" is not a valid branch name.`);
+      }
+    });
+    if (requestedBranch) yield* validateBranch;
     if (NodeFS.existsSync(worktreePath)) {
       return yield* conflict(`Worktree path already exists: ${worktreePath}`);
     }
 
-    return yield* createWorktree({
-      root,
-      project: input.project,
-      worktreePath,
-      checkout: { kind: "new-branch", branch, startPoint: start.ref },
-      start,
-      carryChangesLabel: input.carryChanges ? `scuttle handoff ${input.threadId}` : null,
-      runSetupScript: input.runSetupScript !== false,
+    const checkout = Effect.gen(function* () {
+      if (!requestedBranch) yield* validateBranch;
+      const start = yield* resolveStart(root, input, settings.startFromOrigin);
+      return yield* createWorktree({
+        root,
+        project: input.project,
+        worktreePath,
+        checkout: { kind: "new-branch", branch, startPoint: start.ref },
+        start,
+        carryChangesLabel: input.carryChanges ? `scuttle handoff ${input.threadId}` : null,
+        runSetupScript: input.runSetupScript !== false,
+      });
     });
+    return { branch, worktreePath, checkout };
+  });
+
+  const planWorker = Effect.fn("WorktreeService.planWorker")(function* (
+    input: ProvisionWorktreeInput,
+  ) {
+    const [head, branches] = yield* Effect.all(
+      [
+        runGit(input.project.path, ["rev-parse", "--show-toplevel", "--verify", "HEAD"]),
+        listLocalBranches(input.project.path),
+      ],
+      { concurrency: "unbounded" },
+    );
+    if (head.timedOut || head.exitCode === 127)
+      return yield* invalid("Could not check the worker repository.");
+    if (head.exitCode !== 0) return null;
+    const root = head.stdout.trim().split(/\r?\n/)[0] || input.project.path;
+    return yield* plan(input, root, branches);
+  });
+
+  const provision = Effect.fn("WorktreeService.provision")(function* (
+    input: ProvisionWorktreeInput,
+  ) {
+    const root = yield* requireRepoRoot(input.project);
+    const hasCommit = yield* runGit(root, ["rev-parse", "--verify", "HEAD"]);
+    if (hasCommit.exitCode !== 0) {
+      return yield* invalid(
+        "Repository has no commits yet. Make an initial commit or run locally.",
+      );
+    }
+    const planned = yield* plan(input, root, yield* listLocalBranches(root));
+    return yield* planned.checkout;
   });
 
   const restoreBlocker = (repoRoot: string, target: RestoreTarget) =>
@@ -466,6 +453,7 @@ const make = Effect.gen(function* () {
   return WorktreeService.of({
     getSettings,
     updateSettings,
+    planWorker,
     provision,
     restore,
     restorable,
