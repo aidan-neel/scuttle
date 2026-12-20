@@ -90,7 +90,12 @@ const watchConversation = (ctx: ScenarioContext) =>
 const watched = async (ctx: ScenarioContext) =>
   asRecord(await ctx.page.eval("window.__waitingWatch"), "waitingWatch");
 
-const answerWorker = async (ctx: ScenarioContext, captainThreadId: string, asker: CrewSeed) => {
+const answerWorker = async (
+  ctx: ScenarioContext,
+  captainThreadId: string,
+  asker: CrewSeed,
+  others: ReadonlyArray<CrewSeed>,
+) => {
   const { h, page, check } = ctx;
   await watchConversation(ctx);
   const turnsBefore = await page.count("article[data-turn-id]");
@@ -102,11 +107,11 @@ const answerWorker = async (ctx: ScenarioContext, captainThreadId: string, asker
   );
   const asking = await succeeds(
     page.waitFor(
-      `document.querySelector(${js(CREW_HEADER)})?.textContent.endsWith("working")`,
+      `document.querySelector(${js(CREW_HEADER)})?.textContent === ${js(headlineFor(others))}`,
       4_000,
     ),
   );
-  check("The crew row keeps naming its workers while the Lead answers one", asking);
+  check("The crew row names only the other workers while the Lead answers one", asking);
   await Bun.sleep(1_500);
   check(
     "The hidden turn adds no message to the conversation",
@@ -177,7 +182,7 @@ const oneLineAcrossTurns: Scenario = {
 
     const [asker] = rest;
     if (asker === undefined) return;
-    await answerWorker(ctx, captain.primaryThreadId, asker);
+    await answerWorker(ctx, captain.primaryThreadId, asker, rest.slice(1));
     await checkOneLine(ctx, "after the answer", rest);
 
     await watchConversation(ctx);

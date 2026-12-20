@@ -130,6 +130,7 @@ export const insertRemoteDelegationBatch = (db: Database, input: Batch) =>
           title,
           brief,
           modelSelection,
+          starting: false,
           bounceCount,
           maxBounces,
           ...omitUndefined({ agentId, issueId }),

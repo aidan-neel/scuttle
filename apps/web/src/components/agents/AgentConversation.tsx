@@ -55,6 +55,7 @@ import { useCrew } from "@/components/thread/crew/useCrew.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { useServerOnline } from "@/lib/serverLink.ts";
+import { countCrew } from "@/lib/livePresence.ts";
 import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { botMoodFor } from "@/lib/botMood.ts";
 import { useCrewRailOpen } from "@/lib/crewRail.ts";
@@ -117,8 +118,9 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   });
   const compacting = compactingNotice !== null;
   const online = useServerOnline();
+  const crew = useCrew(thread.id, live?.roundStartedAt);
   const botMood = botMoodFor({
-    status: resolveAgentActivityStatus(agent, thread, work?.delegations),
+    status: resolveAgentActivityStatus(thread, countCrew(crew.members).working),
     thread,
     lastTurn: detail.turns.at(-1),
     live,
@@ -130,7 +132,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     (work?.delegations ?? []).filter((d) => d.parentThreadId === thread.id),
   );
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
-  const crew = useCrew(thread.id, live?.roundStartedAt);
   const railOpen = useCrewRailOpen();
   const { liveTail, turnCrewRow } = useCrewTail({
     turns,

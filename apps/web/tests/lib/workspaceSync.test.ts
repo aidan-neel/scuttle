@@ -301,6 +301,7 @@ describe("delegation push updates and pruning", () => {
     brief: "Do the work",
     modelSelection: selection,
     status: "running",
+    starting: false,
     bounceCount: 0,
     maxBounces: 3,
     createdAt: "2026-11-26T00:00:00.000Z",

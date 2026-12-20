@@ -24,6 +24,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import {
   type AgentActivityStatus,
+  countWorkingWorkers,
   findWorkersNeedingYou,
   resolveAgentActivityStatus,
 } from "@/lib/agentStatus.ts";
@@ -65,6 +66,13 @@ const waitingWorkersKey = memoByRefs(
       .join(WORKER_SEPARATOR);
   },
 );
+
+const selectWorkingCount = (state: WorkspaceState, agent: Agent) =>
+  countWorkingWorkers(
+    agent,
+    state.agentWork[agent.id]?.delegations ?? state.delegationLinks,
+    threadIndex(state.threads),
+  );
 
 const selectWaitingWorkers = (state: WorkspaceState, agent: Agent): string =>
   waitingWorkersKey(
@@ -293,10 +301,10 @@ function LocalAgentRow({
 }) {
   const agent = row.agent;
   const thread = useWorkspaceSelector((s) => threadIndex(s.threads).get(agent.primaryThreadId));
-  const delegations = useWorkspaceSelector((s) => s.agentWork[agent.id]?.delegations);
+  const working = useWorkspaceSelector((s) => selectWorkingCount(s, agent));
   const waitingKey = useWorkspaceSelector((s) => selectWaitingWorkers(s, agent));
   const waitingWorkers = waitingList(waitingKey);
-  const status = resolveAgentActivityStatus(agent, thread, delegations, waitingWorkers.length);
+  const status = resolveAgentActivityStatus(thread, working, waitingWorkers.length);
 
   return (
     <AgentRowView
@@ -333,10 +341,10 @@ function RemoteAgentRow({
     () => threadIndex(store.getState().threads).get(agent.primaryThreadId),
     () => threadIndex(store.getState().threads).get(agent.primaryThreadId),
   );
-  const delegations = useSyncExternalStore(
+  const working = useSyncExternalStore(
     store.subscribe,
-    () => store.getState().agentWork[agent.id]?.delegations,
-    () => store.getState().agentWork[agent.id]?.delegations,
+    () => selectWorkingCount(store.getState(), agent),
+    () => selectWorkingCount(store.getState(), agent),
   );
   const waitingKey = useSyncExternalStore(
     store.subscribe,
@@ -344,7 +352,7 @@ function RemoteAgentRow({
     () => selectWaitingWorkers(store.getState(), agent),
   );
   const waitingWorkers = waitingList(waitingKey);
-  const status = resolveAgentActivityStatus(agent, thread, delegations, waitingWorkers.length);
+  const status = resolveAgentActivityStatus(thread, working, waitingWorkers.length);
 
   return (
     <AgentRowView

@@ -83,6 +83,7 @@ describe("client-runtime Agent API", () => {
       brief: "Build it",
       modelSelection: MODEL,
       status: "running" as const,
+      starting: false,
       bounceCount: 0,
       maxBounces: 3,
       issueId: issue.id,

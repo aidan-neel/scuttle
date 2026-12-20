@@ -28,6 +28,7 @@ const delegation = (
   brief: `Brief for ${id}`,
   modelSelection: { providerId: ProviderId.make("claude"), providerKind: "claude", model: "opus" },
   status: "running",
+  starting: false,
   bounceCount: 0,
   maxBounces: 3,
   createdAt: "2026-11-29T10:00:00.000Z",
