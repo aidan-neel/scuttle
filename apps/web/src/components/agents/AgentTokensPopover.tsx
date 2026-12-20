@@ -173,6 +173,7 @@ function TokenRows({
               {thread && !lead ? (
                 <button
                   type="button"
+                  tabIndex={0}
                   onClick={() => {
                     onClose();
                     void navigate({
