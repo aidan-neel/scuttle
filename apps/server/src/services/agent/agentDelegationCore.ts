@@ -350,6 +350,7 @@ export const makeAgentDelegationCore = (deps: {
       brief: input.brief,
       modelSelection: selection,
       status: "running",
+      starting: !!plan.planned,
       bounceCount: 0,
       maxBounces,
       ...(linkedIssue ? { issueId: linkedIssue.id } : {}),

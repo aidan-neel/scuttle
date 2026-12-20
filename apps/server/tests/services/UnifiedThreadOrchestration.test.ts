@@ -96,6 +96,7 @@ describe("Unified thread orchestration", () => {
           model: "claude-opus-5-5",
         },
         status: "running",
+        starting: false,
         bounceCount: 0,
         maxBounces: 3,
         createdAt: "2026-11-26T00:00:01Z",

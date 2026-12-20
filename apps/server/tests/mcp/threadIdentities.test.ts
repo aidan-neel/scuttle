@@ -62,6 +62,7 @@ const seed = (): Database => {
     brief: "Do the work",
     modelSelection: MODEL_SELECTION,
     status: "running",
+    starting: false,
     bounceCount: 0,
     maxBounces: 1,
     issueId: AgentIssueId.make("issue-1"),
