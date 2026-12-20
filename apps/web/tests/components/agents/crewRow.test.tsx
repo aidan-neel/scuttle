@@ -4,6 +4,7 @@ import type { AgentDelegation } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
 import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
+import { LeadIdentityContext } from "../../../src/components/agents/leadIdentity.ts";
 import type { WorkspaceState } from "../../../src/lib/workspace.tsx";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
 import { makeDelegation } from "../../support/workspaceFixtures.ts";
@@ -99,12 +100,16 @@ const mount = async ({
   await act(async () => {
     root = client.createRoot(host);
     root.render(
-      <crewRow.CrewRow
-        delegations={delegations}
-        working={working}
-        needsYou={needsYou}
-        railOpen={railOpen}
-      />,
+      <LeadIdentityContext
+        value={{ name: "Pip", avatar: { shape: "orb", color: "pink" }, face: null }}
+      >
+        <crewRow.CrewRow
+          delegations={delegations}
+          working={working}
+          needsYou={needsYou}
+          railOpen={railOpen}
+        />
+      </LeadIdentityContext>,
     );
   });
 
@@ -141,12 +146,16 @@ describe("CrewRow", () => {
     expect(header(host)?.textContent).toBe("1 worker working");
     await act(async () =>
       root?.render(
-        <crewRow.CrewRow
-          delegations={delegations}
-          working={new Set()}
-          needsYou={new Set()}
-          railOpen
-        />,
+        <LeadIdentityContext
+          value={{ name: "Pip", avatar: { shape: "orb", color: "pink" }, face: null }}
+        >
+          <crewRow.CrewRow
+            delegations={delegations}
+            working={new Set()}
+            needsYou={new Set()}
+            railOpen
+          />
+        </LeadIdentityContext>,
       ),
     );
     expect(header(host)?.textContent).toBe("7 workers finished");
@@ -173,6 +182,7 @@ describe("CrewRow", () => {
     expect(button?.getAttribute("aria-expanded")).toBe("true");
     expect(header(host)?.textContent).toBe("3 workers working");
     expect(host.querySelectorAll("[data-crew-worker]").length).toBe(3);
+    expect(host.querySelectorAll("[data-crew-worker] .bot-identicon")).toHaveLength(3);
   });
 
   test("turns the phrase of a worker that needs you blue in the open roster", async () => {

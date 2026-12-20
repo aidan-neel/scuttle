@@ -33,13 +33,13 @@ import { DeferredVizCard } from "./DeferredPanels.tsx";
 import { ImageAttachmentList, isImageAttachment } from "./ImageAttachments.tsx";
 import { unembeddedAttachments } from "./markdownImages.ts";
 import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
-import { MessageMarkdown } from "./MarkdownView.tsx";
+import { MarkdownView, MessageMarkdown } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { hasBubble, replyRows } from "./replyRows.ts";
 import { TurnChanges } from "./TurnChanges.tsx";
 import { userBubbleClass } from "./userBubble.ts";
 import { UserPromptText } from "./UserPromptText.tsx";
-import { useDeliveredReply } from "./useDeliveredReply.ts";
+import { transcriptText, useDeliveredReply } from "./useDeliveredReply.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
 
 interface ThreadTurnViewProps {
@@ -211,7 +211,20 @@ function TurnFrame({ landing, ...frame }: TurnFrameProps & { readonly landing: b
   );
 }
 
-export const ThreadTurnView = memo(function ThreadTurnView({
+export const ThreadTurnView = memo(function ThreadTurnView(props: ThreadTurnViewProps) {
+  const lead = use(LeadIdentityContext);
+  if (lead) return <AgentTurn {...props} />;
+  return <TurnContent {...props} replyText={transcriptText(props.turn)} typing={false} />;
+});
+
+function AgentTurn(props: ThreadTurnViewProps) {
+  const { content, typing } = useDeliveredReply(props.turn, props.pendingSecret);
+  return <TurnContent {...props} replyText={content} typing={typing} />;
+}
+
+function TurnContent({
+  replyText,
+  typing,
   turn,
   latestReply,
   pendingSecret = false,
@@ -227,7 +240,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   agentPromptAuthor,
   returnFocusId,
   onRespondApproval,
-}: ThreadTurnViewProps) {
+}: ThreadTurnViewProps & { readonly replyText: string; readonly typing: boolean }) {
   const lead = use(LeadIdentityContext);
   const lensAttachmentIndices = new Set(
     (turn.promptChips ?? []).flatMap((span) =>
@@ -238,7 +251,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
     .filter((_, index) => !lensAttachmentIndices.has(index))
     .filter(isImageAttachment);
   const streaming = turn.status === "running";
-  const { content: replyText, typing } = useDeliveredReply(turn, pendingSecret);
   const sentImages = unembeddedAttachments(
     replyText,
     turn.assistantAttachments ?? NO_SENT_IMAGES,
@@ -258,7 +270,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const inboundAgent = isAgent
     ? parseInboundAgentMessage(turn.userMessage, agentPromptAuthor)
     : undefined;
-  const sentAgentMessages = extractSentAgentMessages(turn.activities);
+  const sentAgentMessages = lead ? extractSentAgentMessages(turn.activities) : [];
   const showBubble = turn.userMessage.length > 0 || (turn.promptChips?.length ?? 0) > 0;
   const clockTime = isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
   const questions = turn.approvals.filter(isQuestionApproval);
@@ -286,6 +298,13 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   );
   if (firstPermission === "none" && permissions.length > 0) setFirstPermission("live");
 
+  const workAtEnd = !lead && streaming;
+  const work = (
+    <LandingWorkRow key="work" entering={landing && opening}>
+      <WorkProgress turn={turn} sender={lead?.name} pendingSecret={pendingSecret} />
+    </LandingWorkRow>
+  );
+
   const messages = (
     <>
       {rows.map((row) =>
@@ -293,18 +312,21 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           renderApproval(row.approval)
         ) : (
           <div key={row.start} data-transcript-row="" className="response-prose">
-            <MessageMarkdown
-              bubbles={lead !== null}
-              content={row.text}
-              avatar={
-                lead &&
-                row === avatarRow && (
-                  <div data-reply-avatar="" className="absolute bottom-0 -left-8">
-                    <BotIdenticon avatar={lead.avatar} size="md" />
-                  </div>
-                )
-              }
-            />
+            {lead ? (
+              <MessageMarkdown
+                bubbles
+                content={row.text}
+                avatar={
+                  row === avatarRow && (
+                    <div data-reply-avatar="" className="absolute bottom-0 -left-8">
+                      <BotIdenticon avatar={lead.avatar} size="md" />
+                    </div>
+                  )
+                }
+              />
+            ) : (
+              <MarkdownView content={row.text} streaming={streaming && row === rows.at(-1)} />
+            )}
           </div>
         ),
       )}
@@ -342,12 +364,11 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         clockTime.length > 0 && (
           <p className="mb-2 text-center text-meta text-fg-faint tabular-nums">{clockTime}</p>
         )
-      ) : inboundAgent !== undefined ? (
+      ) : inboundAgent !== undefined && lead ? (
         <ReceivedAgentMessage
           message={inboundAgent}
           startedAt={turn.startedAt}
           entering={landing}
-          lead={lead !== null}
           onRewind={onRewind ? () => onRewind(turn.id) : undefined}
         />
       ) : (
@@ -379,8 +400,24 @@ export const ThreadTurnView = memo(function ThreadTurnView({
               </Button>
             )}
             {showBubble && (
-              <div data-user-bubble="" className={userBubbleClass(lead !== null)}>
-                <UserPromptText turn={turn} />
+              <div
+                data-user-bubble=""
+                className={cn(userBubbleClass(Boolean(lead)), inboundAgent && "whitespace-normal")}
+              >
+                {inboundAgent ? (
+                  <>
+                    <p
+                      data-steer={inboundAgent.kind === "steer" ? "" : undefined}
+                      className="mb-1 text-label text-fg-muted"
+                    >
+                      {inboundAgent.kind === "steer" ? "Steer from" : "Received message from"}{" "}
+                      <span className="font-medium text-fg">{inboundAgent.rawAuthor}</span>
+                    </p>
+                    <MarkdownView content={inboundAgent.body} />
+                  </>
+                ) : (
+                  <UserPromptText turn={turn} />
+                )}
               </div>
             )}
           </div>
@@ -388,9 +425,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
       )}
 
       <div className="flex flex-col gap-1.5">
-        <LandingWorkRow entering={landing && opening}>
-          <WorkProgress turn={turn} sender={lead?.name} pendingSecret={pendingSecret} />
-        </LandingWorkRow>
+        {!workAtEnd && work}
 
         {sentAgentMessages.length > 0 && (
           <SentAgentMessageList
@@ -422,6 +457,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
             )}
           </ImageGalleryProvider>
         </div>
+        {workAtEnd && work}
       </div>
       {checkpoint && (
         <div className={lead ? "ml-8" : undefined}>
@@ -435,4 +471,4 @@ export const ThreadTurnView = memo(function ThreadTurnView({
       )}
     </TurnFrame>
   );
-});
+}

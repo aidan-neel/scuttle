@@ -134,6 +134,7 @@ describe("workspace tab overflow control", () => {
     expect(leading(ada)?.getAttribute("data-tab-icon")).toBe("ada");
     expect(leading(plan)?.tagName.toLowerCase()).toBe("svg");
     expect(leading(worker)?.getAttribute("title")).toBe("Worker\nSubagent of Lead");
-    expect(leading(worker)?.querySelectorAll("svg").length).toBeGreaterThanOrEqual(2);
+    expect(leading(worker)?.querySelector(".bot-identicon")).toBeNull();
+    expect(leading(worker)?.querySelector("svg")?.innerHTML).toBe(leading(plan)?.innerHTML);
   });
 });

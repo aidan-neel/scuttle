@@ -1,7 +1,8 @@
 import { ChevronRight as ChevronRightIcon, XCircle as XCircleIcon } from "@mynaui/icons-react";
 import type { Agent, AgentDelegation } from "@scuttle/contracts";
 import { AnimatePresence, useIsPresent } from "motion/react";
-import { type MouseEvent, useId, useState } from "react";
+import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
+import { type MouseEvent, use, useId, useState } from "react";
 import { FOLLOWED_ROW, markFollowedRow } from "@/components/thread/endRoom.ts";
 import { workerName } from "@/components/thread/crew/useCrew.ts";
 import { SubagentInlineLink } from "@/components/thread/SubagentInlineLink.tsx";
@@ -59,6 +60,7 @@ export function CrewRow({
   readonly needsYou: ReadonlySet<string>;
   readonly railOpen: boolean;
 }) {
+  const lead = use(LeadIdentityContext);
   const agents = useWorkspaceSelector((s) => s.agents);
   const [openWhile, setOpenWhile] = useState<"live" | "done" | null>(null);
   const listId = useId();
@@ -128,7 +130,7 @@ export function CrewRow({
       ref={live ? markFollowedRow : undefined}
       data-crew-row={!present ? "leaving" : live ? "live" : "done"}
       {...{ [FOLLOWED_ROW]: live ? "" : undefined }}
-      className="flex flex-col items-center pt-3"
+      className={cn("flex flex-col", lead ? "items-center pt-3" : "items-start pt-1.5")}
     >
       <div className="flex h-7 max-w-full items-center">
         <div

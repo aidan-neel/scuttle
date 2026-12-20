@@ -1,14 +1,8 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import {
-  Chat as ChatIcon,
-  GitMerge as GitMergeIcon,
-  Minimize as MinimizeIcon,
-} from "@mynaui/icons-react";
+import { Chat as ChatIcon, Minimize as MinimizeIcon } from "@mynaui/icons-react";
 import { type Agent, isLiveActive, type Thread } from "@scuttle/contracts";
-import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { type ReactNode, type Ref, useRef } from "react";
 import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import type { AgentActivityStatus } from "@/lib/agentStatus.ts";
@@ -205,22 +199,16 @@ export function ThreadTabLeading({
   readonly workerParent: Agent | undefined;
   readonly active: boolean;
 }) {
-  if (workerParent === undefined) {
-    return (
-      <Icon
-        icon={ChatIcon}
-        className={cn("size-[0.9375rem] shrink-0", active ? "text-fg-secondary" : "text-fg-muted")}
-      />
-    );
-  }
-
+  const icon = (
+    <Icon
+      icon={ChatIcon}
+      className={cn("size-[0.9375rem] shrink-0", active ? "text-fg-secondary" : "text-fg-muted")}
+    />
+  );
+  if (!workerParent) return icon;
   return (
-    <span
-      title={`${thread.title}\nSubagent of ${workerParent.name}`}
-      className="flex shrink-0 items-center gap-1 text-fg-muted"
-    >
-      <BotIdenticon avatar={botAvatarFor(workerParent)} size="sm" className="size-[1.125rem]" />
-      <Icon icon={GitMergeIcon} className="size-[0.8125rem]" />
+    <span title={`${thread.title}\nSubagent of ${workerParent.name}`} className="shrink-0">
+      {icon}
     </span>
   );
 }

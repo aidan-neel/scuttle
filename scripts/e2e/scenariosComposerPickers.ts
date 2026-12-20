@@ -139,6 +139,7 @@ const composerPickers: Scenario = {
       { runtime: thread.runtime, runtimeMode: thread.runtimeMode },
     );
     await page.waitForSelector(LOCATION, 20_000);
+    await page.waitForGone("[data-home-hero]", 5_000);
     const threadButtons = await barButtons(page);
     check(
       "Thread bar has the location and the model, and no approvals chip",

@@ -2,7 +2,7 @@
   transform-origin: left center;
 }
 
-[data-assistant-messages] .response-prose > div > :is(p, [data-message-bubble]),
+[data-assistant-messages] .response-prose > div > [data-message-bubble],
 [data-typing-bubble] {
   width: fit-content;
   max-width: min(100%, 38rem);
@@ -16,19 +16,15 @@
 [data-assistant-messages]
   .response-prose
   > div
-  > :is(p, [data-message-bubble]):has(+ :is(p, [data-message-bubble])),
+  > [data-message-bubble]:has(+ [data-message-bubble]),
 [data-assistant-messages]
   .response-prose:has(+ [data-typing-bubble])
   > div
-  > :is(p, [data-message-bubble]):last-child {
+  > [data-message-bubble]:last-child {
   border-bottom-left-radius: 0.3125rem;
 }
 
-[data-assistant-messages]
-  .response-prose
-  > div
-  > :is(p, [data-message-bubble])
-  + :is(p, [data-message-bubble]),
+[data-assistant-messages] .response-prose > div > [data-message-bubble] + [data-message-bubble],
 [data-typing-bubble][data-following] {
   margin-top: 0.25rem;
   border-top-left-radius: 0.3125rem;

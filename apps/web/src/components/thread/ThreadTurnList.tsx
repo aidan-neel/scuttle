@@ -5,7 +5,16 @@ import type {
   ThreadVisualization,
 } from "@scuttle/contracts";
 import { AnimatePresence, useReducedMotion } from "motion/react";
-import { memo, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
+import {
+  memo,
+  use,
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
 import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.ts";
 import { FollowTravelContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
@@ -275,7 +284,7 @@ export function ThreadTurnList({
   });
   const rewindTurn = (turnId: string) => rewindRef.current?.(turnId);
 
-  const latestReply = latestReplyTurn(turns);
+  const latestReply = use(LeadIdentityContext) ? latestReplyTurn(turns) : undefined;
   const reducedMotion = useReducedMotion() === true;
   const changes = new Map(
     checkpoints.filter((cp) => cp.filesChanged > 0).map((cp) => [cp.turnId, cp]),
