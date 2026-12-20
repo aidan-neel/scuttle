@@ -98,7 +98,6 @@ export const makeAgentDelegationOps = (
   } = deps;
 
   const slots = makeWorkerSlots(db, deps.maxActiveWorkers, deps.workerBlock);
-  const peers = makeAgentPeerOps({ db, eventBus, threads, slots });
 
   const settleWaitingWorker = (
     threadId: ThreadId,
@@ -127,6 +126,13 @@ export const makeAgentDelegationOps = (
     resume.drain();
   };
   const startup = makeWorkerStartup({ ...deps, delegationLeftActive: leftActive });
+  const peers = makeAgentPeerOps({
+    db,
+    eventBus,
+    threads,
+    slots,
+    waitForWorker: startup.waitForWorker,
+  });
   const crew = makeCrewControl({
     cancelStartup: startup.cancel,
     cancelRemoteTask: deps.cancelRemoteTask,

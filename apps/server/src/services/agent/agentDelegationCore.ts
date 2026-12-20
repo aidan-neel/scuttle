@@ -155,7 +155,7 @@ export const makeAgentDelegationCore = (deps: {
     }
 
     if (input.shareWorktreeWith)
-      yield* deps.startup.waitForOwner(input.parentThreadId, input.shareWorktreeWith);
+      yield* deps.startup.waitForWorker(input.parentThreadId, input.shareWorktreeWith);
     const shared =
       input.shareWorktreeWith === undefined
         ? null

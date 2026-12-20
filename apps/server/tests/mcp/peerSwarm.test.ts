@@ -292,6 +292,7 @@ describe("a crew of workers on one issue", () => {
     it("never lets a non-Antigravity worker message an Antigravity worker", async () => {
       const first = await start("api");
       const gemini = await start("gemini");
+      await crew.started("gemini");
       crew.db
         .query(
           "UPDATE threads SET provider_id = 'antigravity', provider_kind = 'antigravity' WHERE id = ?",
@@ -406,7 +407,9 @@ describe("a crew of workers on one issue", () => {
   });
 
   it("briefs each worker with the model stack and the crew tools", async () => {
-    const prompt = await firstPrompt(await start("api"));
+    const worker = await start("api");
+    await crew.started("api");
+    const prompt = await firstPrompt(worker);
     expect(prompt).toContain("## Model Stack & Peer Collaboration");
     expect(prompt).toContain(`medium ${SONNET.model}`);
     expect(prompt).toContain(`high ${OPUS.model}`);

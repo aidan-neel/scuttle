@@ -30,7 +30,7 @@ export const makeWorkerStartup = (
 ) => {
   const { db, eventBus, worktrees, threads } = deps;
   const pending = new Map<ThreadId, Fiber.Fiber<void>>();
-  const waitForOwner = Effect.fn("AgentService.waitForOwner")(function* (
+  const waitForWorker = Effect.fn("AgentService.waitForWorker")(function* (
     caller: ThreadId,
     target: string,
   ) {
@@ -95,5 +95,5 @@ export const makeWorkerStartup = (
     const fiber = yield* Effect.forkIn(setup, deps.scope);
     pending.set(childThreadId, fiber);
   });
-  return { start, cancel, waitForOwner };
+  return { start, cancel, waitForWorker };
 };
