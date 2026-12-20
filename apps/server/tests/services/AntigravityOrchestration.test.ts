@@ -66,7 +66,7 @@ describe("Antigravity delegation policy", () => {
   });
 
   it("uses the thread's current model when its agent still says Antigravity", async () => {
-    const agent = (await h.run(h.agents.list()))[0]!;
+    const agent = (await h.run(h.agents.list())).find((a) => a.projectId === h.project.id)!;
     await h.run(h.agents.update(agent.id, { modelSelection: MODELS.apiAgy, modelStack: {} }));
     h.switchThread(agent.primaryThreadId, MODELS.claude);
     const task = {
@@ -85,7 +85,7 @@ describe("Antigravity delegation policy", () => {
   });
 
   it("stops a Claude worker from spawning Antigravity through its Antigravity agent", async () => {
-    const agent = (await h.run(h.agents.list()))[0]!;
+    const agent = (await h.run(h.agents.list())).find((a) => a.projectId === h.project.id)!;
     await h.run(h.agents.update(agent.id, { modelSelection: MODELS.apiAgy, modelStack: {} }));
     h.switchThread(agent.primaryThreadId, MODELS.apiAgy);
     const worker = await h.run(

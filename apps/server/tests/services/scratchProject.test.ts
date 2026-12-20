@@ -45,13 +45,15 @@ describe("ProjectService.ensureScratch", () => {
     expect(NodeFS.existsSync(scratch.path)).toBe(true);
   });
 
-  it("never seeds a bot for the No project folder", async () => {
+  it("seeds only the default agent for the No project folder", async () => {
     const scratch = await app.run(ensureScratch);
     const agents = await app.run(
       Effect.flatMap(AgentService.AgentService, (service) => service.list()),
     );
 
-    expect(agents.some((agent) => agent.projectId === scratch.id)).toBe(false);
+    expect(agents.filter((agent) => agent.projectId === scratch.id)).toEqual([
+      expect.objectContaining({ isDefault: true }),
+    ]);
   });
 
   it("refuses to rename the No project group", async () => {
@@ -65,15 +67,16 @@ describe("ProjectService.ensureScratch", () => {
     await expect(renamed).rejects.toThrow("keeps its name");
   });
 
-  it("starts a fresh scratch project after the old one is removed", async () => {
+  it("keeps the scratch project when clearing the default agent’s workspace", async () => {
     const scratch = await app.run(ensureScratch);
+    await app.run(Effect.flatMap(AgentService.AgentService, (agents) => agents.list()));
     await app.run(
       Effect.flatMap(ProjectService.ProjectService, (projects) => projects.remove(scratch.id)),
     );
 
     const fresh = await app.run(ensureScratch);
 
-    expect(fresh.id).not.toBe(scratch.id);
+    expect(fresh.id).toBe(scratch.id);
     expect(await app.run(listScratch)).toHaveLength(1);
   });
 });

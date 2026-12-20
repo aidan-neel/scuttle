@@ -24,7 +24,7 @@ import {
 } from "@/lib/sidebarDrawer.ts";
 import { SIDEBAR } from "@/lib/sidebarWidth.ts";
 import { cn } from "@/lib/utils.ts";
-import { homeLocation } from "@/lib/workspaceScope.ts";
+import { homeLocation, masterHomeLocation } from "@/lib/workspaceScope.ts";
 import { COMPOSER_ID } from "./composerIds.ts";
 import { desktopChromeStyle } from "./desktopChromeVars.ts";
 import { LazySearchDialog } from "./lazyDialogs.ts";
@@ -238,7 +238,7 @@ export function ShellLayout({
               {desktopChrome.showLogo && (
                 <Link
                   tabIndex={0}
-                  {...homeLocation()}
+                  {...masterHomeLocation()}
                   className="flex h-9 items-center rounded-control px-2 outline-none focus-visible:shadow-focus"
                 >
                   <ScuttleLogo className="text-fg" wordmark={false} />

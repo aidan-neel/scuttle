@@ -34,7 +34,7 @@ const SORT_OPTIONS = [
   { value: "name", label: "Name" },
 ] as const satisfies ReadonlyArray<{ value: AgentSort; label: string }>;
 
-type AgentOrder = Pick<Agent, "pinned" | "name" | "updatedAt">;
+type AgentOrder = Pick<Agent, "isDefault" | "pinned" | "name" | "updatedAt">;
 
 const agentOf = (item: AgentOrder | { agent: AgentOrder }) => ("agent" in item ? item.agent : item);
 
@@ -45,6 +45,7 @@ export const orderAgents = <T extends AgentOrder | { agent: AgentOrder }>(
   agents.toSorted((left, right) => {
     const a = agentOf(left);
     const b = agentOf(right);
+    if (!!a.isDefault !== !!b.isDefault) return a.isDefault ? -1 : 1;
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
 
     return sort === "name"
@@ -157,7 +158,9 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
     },
     menuRow: () => menuRowRef.current,
     openProfile,
-    requestRemove: setRemoving,
+    requestRemove: (row) => {
+      if (row.kind === "cloud" || !row.agent.isDefault) setRemoving(row);
+    },
     openWorkers: (row) => {
       setWorkersRow(row);
       setWorkersOpen(true);
@@ -262,7 +265,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                 agent={liveProfileAgent}
                 open={profileRow !== null}
                 onOpenChange={(next) => !next && setProfileRow(null)}
-                onRequestRemove={() => setRemoving(profileRow)}
+                onRequestRemove={() => rowActions.requestRemove(profileRow)}
                 returnFocus={profileFocus.returnFocus}
               />
             </WorkspaceBoundary>
@@ -271,7 +274,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
               agent={liveProfileAgent}
               open={profileRow !== null}
               onOpenChange={(next) => !next && setProfileRow(null)}
-              onRequestRemove={() => setRemoving(profileRow)}
+              onRequestRemove={() => rowActions.requestRemove(profileRow)}
               returnFocus={profileFocus.returnFocus}
             />
           )}
@@ -324,7 +327,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           returnFocus={removalFocus.returnFocus}
           onConfirm={async () => {
             const row = removing;
-            if (row === null) return;
+            if (row === null || (row.kind === "live" && row.agent.isDefault)) return;
             const rows = [
               ...(listRef.current?.querySelectorAll<HTMLElement>("[data-agent-row]") ?? []),
             ];

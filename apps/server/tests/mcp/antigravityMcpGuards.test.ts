@@ -208,7 +208,7 @@ describe("Antigravity MCP guards", () => {
         h.callTool("no-such-thread", tool, { delegationId: worker.id, ...extra }),
       ).rejects.toThrow("an unidentified caller");
     }
-    const agent = (await h.run(h.agents.list()))[0]!;
+    const agent = (await h.run(h.agents.list())).find((a) => a.projectId === h.project.id)!;
     h.switchThread(agent.primaryThreadId, MODELS.apiAgy);
     await expect(
       h.mcp.delegateTask(h.ctxOf("no-such-thread", { agentId: agent.id }), {
