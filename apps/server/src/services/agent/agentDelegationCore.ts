@@ -1,3 +1,5 @@
+import type { makeWorkerStartup, StartupDeps } from "./workerStartup.ts";
+import { saveWorktreeStart } from "./workerWorktreeStore.ts";
 import { activeTriage, activeWorkers, automationWorker, recordWorker } from "../schedule/triage.ts";
 import type { Database } from "bun:sqlite";
 import type {
@@ -14,7 +16,7 @@ import type {
   WorkerRuntimeMode,
 } from "@scuttle/contracts";
 import { stricterRuntimeMode } from "@scuttle/contracts";
-import { AgentDelegationId, AgentId, type AgentIssueId, type ThreadId } from "@scuttle/shared/ids";
+import { AgentDelegationId, AgentId, type AgentIssueId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "../EventBus.ts";
 import type * as GitService from "../GitService.ts";
@@ -56,6 +58,7 @@ import { listRoleModels } from "./roleModels.ts";
 import { modelStackSection } from "./workerBrief.ts";
 
 export interface DelegationRequest {
+  readonly backgroundWorktree?: boolean;
   readonly parentThreadId: ThreadId;
   readonly project: Project;
   readonly agent: Agent | null;
@@ -114,6 +117,8 @@ const rejected = (error: { readonly message: string }) =>
   new AgentServiceError({ reason: "rejected", detail: error.message });
 
 export const makeAgentDelegationCore = (deps: {
+  readonly startup: ReturnType<typeof makeWorkerStartup>;
+  readonly worktrees: StartupDeps["worktrees"];
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly providers: ProviderService.ProviderService["Service"];
@@ -149,6 +154,8 @@ export const makeAgentDelegationCore = (deps: {
       return yield* new AgentServiceError({ reason: "rejected", detail: tooDeep });
     }
 
+    if (input.shareWorktreeWith)
+      yield* deps.startup.waitForOwner(input.parentThreadId, input.shareWorktreeWith);
     const shared =
       input.shareWorktreeWith === undefined
         ? null
@@ -191,7 +198,31 @@ export const makeAgentDelegationCore = (deps: {
       return yield* new AgentServiceError({ reason: "rejected", detail: antigravityBlocked });
     }
 
-    const runtime = yield* supportedRuntime(git, input.project.path, input.runtime ?? "worktree");
+    const background =
+      input.backgroundWorktree &&
+      !input.project.environment &&
+      !input.project.isScratch &&
+      !automation &&
+      !shared &&
+      input.runtime !== "local";
+    const threadId = ThreadId.make(crypto.randomUUID());
+    const base = input.branch?.trim() || input.project.defaultBranch;
+    const planned = background
+      ? yield* deps.worktrees
+          .planWorker({
+            project: input.project,
+            threadId,
+            titleHint: input.title,
+            baseBranch: base,
+            branch: input.headBranch,
+          })
+          .pipe(Effect.mapError(rejected))
+      : null;
+    const runtime = background
+      ? planned
+        ? "worktree"
+        : "local"
+      : yield* supportedRuntime(git, input.project.path, input.runtime ?? "worktree");
     if (input.headBranch && runtime !== "worktree") {
       return yield* new AgentServiceError({
         reason: "invalid",
@@ -199,7 +230,18 @@ export const makeAgentDelegationCore = (deps: {
       });
     }
     const tracking = linkedIssue ? null : makeTrackingIssue(db, eventBus, input);
-    return { input, linkedIssue, tracking, resolved, runtime, shared, automation };
+    return {
+      input,
+      linkedIssue,
+      tracking,
+      resolved,
+      runtime,
+      shared,
+      automation,
+      planned,
+      threadId,
+      base,
+    } as const;
   });
 
   const create = Effect.fn("AgentService.createDelegation")(function* (
@@ -221,6 +263,13 @@ export const makeAgentDelegationCore = (deps: {
           input.runtimeMode,
           readThreadById(db, input.parentThreadId)?.runtimeMode,
         ),
+        plannedWorktree: plan.planned
+          ? {
+              threadId: plan.threadId,
+              branch: plan.planned.branch,
+              worktreePath: plan.planned.worktreePath,
+            }
+          : undefined,
         setupWorktree: runtime === "worktree" && shared === null,
         headBranch: input.headBranch,
         worktreePath: shared?.worktreePath,
@@ -308,6 +357,7 @@ export const makeAgentDelegationCore = (deps: {
     };
     const retitled = db.transaction(() => {
       insertDelegation(db, delegation, input.batchId);
+      if (plan.planned) saveWorktreeStart(db, delegation.id, { kind: "preparing" });
       if (plan.automation) recordWorker(db, plan.automation.id, childThread.id);
       return renameThreadRow(db, childThread.id, key);
     })();
@@ -325,8 +375,8 @@ export const makeAgentDelegationCore = (deps: {
   const start = Effect.fn("AgentService.startDelegation")(function* (
     created: Effect.Success<ReturnType<typeof create>>,
   ) {
-    const { input, delegation, turn } = created;
-    const { childThreadId, key } = delegation;
+    const { delegation, turn } = created;
+    const { childThreadId } = delegation;
     const sendResult = yield* threads.sendTurn(childThreadId, turn).pipe(Effect.result);
     if (sendResult._tag === "Failure") {
       const failed: AgentDelegation = {
@@ -342,6 +392,12 @@ export const makeAgentDelegationCore = (deps: {
       delegationLeftActive(delegation.parentThreadId);
       return yield* rejected(sendResult.failure);
     }
+    return markStarted(created);
+  });
+
+  const markStarted = (created: Effect.Success<ReturnType<typeof create>>) => {
+    const { input, delegation } = created;
+    const { childThreadId, key } = delegation;
     const linkedIssue =
       delegation.issueId && input.agent
         ? readIssueById(db, input.agent.id, delegation.issueId)
@@ -364,12 +420,21 @@ export const makeAgentDelegationCore = (deps: {
       if (refreshed) eventBus.publishSync({ kind: "agent.upserted", agent: refreshed });
     }
     return delegation;
-  });
+  };
 
   const delegate = Effect.fn("AgentService.delegateCore")(function* (input: DelegationRequest) {
     const plan = yield* resolve(input);
     const created = yield* slots.withSlot((slot) => create(plan, slot));
-    return yield* start(created);
+    if (!plan.planned) return yield* start(created);
+    markStarted(created);
+    yield* deps.startup.start(
+      created.delegation,
+      plan.planned,
+      input.project,
+      plan.base,
+      created.turn,
+    );
+    return created.delegation;
   });
 
   const trackRound = (request: DelegationRequest) => makeTrackingIssue(db, eventBus, request);

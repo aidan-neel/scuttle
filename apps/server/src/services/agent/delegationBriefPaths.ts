@@ -1,7 +1,13 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import type { ChangedFile } from "../services/worktree/gitWorktree.ts";
-import type { DelegationWarning } from "./delegationMcpTypes.ts";
+import type { ChangedFile } from "../worktree/gitWorktree.ts";
+import type { InboundDelegationWarning as DelegationWarning } from "@scuttle/contracts";
+import type { Database } from "bun:sqlite";
+import type { ThreadId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
+import { readThreadById } from "../threadStore.ts";
+import { describeSetupFailure } from "../worktree/gitWorktree.ts";
+import type { WorktreeService } from "../WorktreeService.ts";
 
 const PATH_TOKEN = /(?<![\w@$./:-])(?:[\w@$.-]+\/)+[\w@$.-]*\.[A-Za-z0-9]{1,8}(?![\w/])/g;
 const MAX_PATHS = 40;
@@ -66,3 +72,53 @@ export const uncommittedWorkWarnings = (input: {
   }
   return warnings;
 };
+
+export const worktreeWarnings = Effect.fn("AgentService.worktreeWarnings")(function* (
+  db: Database,
+  worktrees: WorktreeService["Service"],
+  parentThreadId: ThreadId,
+  childThreadId: ThreadId,
+  brief: string,
+  requestedBase?: string,
+) {
+  const child = readThreadById(db, childThreadId);
+  if (!child?.worktreePath) return [];
+  const setup = worktrees.setupResult(child.worktreePath);
+  const failure = setup ? describeSetupFailure(setup) : null;
+  const setupWarnings =
+    failure === null
+      ? []
+      : [{ code: "setup_failed", message: "In the worker's worktree: " + failure }];
+  const parent = readThreadById(db, parentThreadId);
+  if (parent?.projectId !== child.projectId) return setupWarnings;
+  const project = db
+    .query<{ path: string; default_branch: string }, [string]>(
+      "SELECT path, default_branch FROM projects WHERE id = ?",
+    )
+    .get(child.projectId);
+  if (!project) return [];
+  const projectPath = project.path;
+  // After a handoff the parent's changes live in its new worktree before its cwd catches up.
+  const checkout =
+    parent?.runtime === "worktree" && parent.worktreePath && NodeFS.existsSync(parent.worktreePath)
+      ? parent.worktreePath
+      : (parent?.cwd ?? projectPath);
+  const own = yield* worktrees.localChanges(checkout);
+  const fresh = own.some((file) => file.untracked)
+    ? yield* worktrees.localChanges(child.worktreePath)
+    : [];
+  const unseen = unseenChanges(own, fresh);
+  const warnings = uncommittedWorkWarnings({
+    checkout,
+    unseen,
+    base: unseen.length
+      ? yield* worktrees.describeHead(child.worktreePath, requestedBase ?? project.default_branch)
+      : undefined,
+    missing: pathsMissingFromWorktree({
+      brief,
+      sources: [...new Set([checkout, projectPath])],
+      worktreePath: child.worktreePath,
+    }),
+  });
+  return [...warnings, ...setupWarnings];
+});

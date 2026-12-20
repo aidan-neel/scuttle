@@ -93,6 +93,7 @@ export interface RunningTelemetry extends CompactionTelemetry {
   readonly tokensUnavailableReason?: string | undefined;
 }
 export interface TaskStatusMcpResult {
+  readonly warnings?: ReadonlyArray<InboundDelegationWarning>;
   readonly remote?: RemoteWorkerRef;
   readonly sync?: RemoteSyncState;
   readonly delegationId: string;

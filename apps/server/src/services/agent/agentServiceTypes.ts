@@ -54,6 +54,7 @@ import type { CrewFindingView } from "./crewFindings.ts";
 import type { AgentServiceError } from "./errors.ts";
 
 export interface DelegationCaller {
+  readonly backgroundWorktree?: boolean;
   readonly callerProviderKind: ProviderKind | null;
   /** The thread that delegates. A worker's own workers report to it instead of to the agent. */
   readonly callerThreadId?: ThreadId;
