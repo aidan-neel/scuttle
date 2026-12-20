@@ -6,7 +6,9 @@ import { cn } from "@/lib/utils.ts";
 import { markdownToPlainText } from "./agentSubtitleText.ts";
 
 export const agentSubtitle = (agent: Agent) =>
-  markdownToPlainText(agent.lastSummary ?? "") || agent.purpose.trim() || agent.projectName;
+  markdownToPlainText(agent.lastSummary ?? "") ||
+  agent.purpose.trim() ||
+  (agent.isDefault ? "All projects & machines" : agent.projectName);
 
 interface AgentLiveSubtitleProps {
   readonly agent: Agent;

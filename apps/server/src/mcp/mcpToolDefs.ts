@@ -18,6 +18,7 @@ import { PR_WATCH_MCP_TOOLS } from "./prWatchMcpTools.ts";
 import { SCHEDULE_MCP_TOOLS } from "./scheduleMcpTools.ts";
 import { WORKTREE_MCP_TOOLS } from "./worktreeMcpTools.ts";
 import { MODEL_STACK_TOOLS } from "./modelStackMcpTools.ts";
+import { AGENT_ORCHESTRATION_MCP_TOOLS } from "./agentOrchestrationMcpTools.ts";
 import { AGENT_CREATE_TOOL } from "./agentCreateMcpTool.ts";
 import { GLOBAL_CONTEXT_MCP_TOOLS } from "./globalContextMcpTools.ts";
 import { AGENT_RESOURCE_MCP_TOOLS } from "./agentResourceMcpTools.ts";
@@ -114,13 +115,15 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
         projectId: {
           ...s,
           description:
-            "Project on the target machine. Takes priority over cwd, scratch and Git origin matching.",
+            "Any project here or on a linked machine via environmentId. Remote-bound IDs select their machine automatically. Takes priority over cwd, scratch and Git origin matching.",
         },
-        cwd: { ...s, description: "Existing project folder on the target machine." },
+        cwd: {
+          ...s,
+          description: "Existing project folder here or on a linked machine via environmentId.",
+        },
         scratch: {
           type: "boolean",
-          description:
-            "Use the remote scratch project. Otherwise Scuttle matches the current Git origin.",
+          description: "Use scratch here or on a linked machine via environmentId.",
         },
         title: { ...str(undefined, 1), description: "Concise task title." },
         brief: {
@@ -313,6 +316,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   ...DELEGATION_MCP_TOOLS,
   ...DESIGN_MCP_TOOLS,
   AGENT_CREATE_TOOL,
+  ...AGENT_ORCHESTRATION_MCP_TOOLS,
   ...MODEL_STACK_TOOLS,
   ...AGENT_RESOURCE_MCP_TOOLS,
   ...SCRATCHPAD_MCP_TOOLS,

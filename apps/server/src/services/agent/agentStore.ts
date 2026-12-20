@@ -17,6 +17,7 @@ import {
   safeJsonParse,
 } from "../rowDecoders.ts";
 import { type EnvironmentColumns, readEnvironmentBinding } from "../environment/environmentRows.ts";
+import { defaultMasterInstructionsMd } from "./agentPrompts.ts";
 import { ACTIVE_STATUS_SQL } from "./delegationSchema.ts";
 
 export {
@@ -44,6 +45,7 @@ interface AgentJoinRow extends EnvironmentColumns {
   readonly model_selection_json: string;
   readonly model_stack_json: string;
   readonly instructions_md: string;
+  readonly is_default?: number | null;
   readonly use_global_context?: number | null;
   readonly check_in_interval_minutes: number | null;
   readonly last_check_in_at: string | null;
@@ -92,6 +94,7 @@ const rowToAgent = (row: AgentJoinRow): Agent => {
   const environment = readEnvironmentBinding(row);
   return {
     id: AgentId.make(row.id),
+    ...(row.is_default === 1 ? { isDefault: true } : {}),
     projectId: ProjectId.make(row.project_id),
     projectName: row.project_name,
     projectPath: row.project_path,
@@ -158,10 +161,17 @@ const AGENT_LIST_SELECT = `
 export const listAgents = (db: Database): ReadonlyArray<Agent> =>
   db
     .query<AgentJoinRow, []>(
-      `${AGENT_LIST_SELECT} ORDER BY a.pinned DESC, a.needs_attention DESC, a.updated_at DESC`,
+      `${AGENT_LIST_SELECT} ORDER BY a.is_default DESC, a.pinned DESC, a.needs_attention DESC, a.updated_at DESC`,
     )
     .all()
     .map(rowToAgent);
+
+export const readDefaultAgent = (db: Database): Agent | null => {
+  const row = db
+    .query<AgentJoinRow, []>(`${AGENT_SELECT_SINGLE} WHERE a.is_default = 1 LIMIT 1`)
+    .get();
+  return row ? rowToAgent(row) : null;
+};
 
 export const readAgentById = (db: Database, agentId: string): Agent | null => {
   const row = db
@@ -206,11 +216,12 @@ export const listProjectsMissingAgents = (
 export const insertAgent = (db: Database, agent: Agent): void => {
   db.prepare(
     `INSERT INTO agents
-       (id, project_id, name, identicon_style, purpose, primary_thread_id, runtime, model_selection_json, model_stack_json,
+       (id, is_default, project_id, name, identicon_style, purpose, primary_thread_id, runtime, model_selection_json, model_stack_json,
         instructions_md, use_global_context, check_in_interval_minutes, last_check_in_at, last_summary, pinned, needs_attention, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     agent.id,
+    agent.isDefault ? 1 : 0,
     agent.projectId,
     agent.name,
     agent.avatar === undefined ? null : encodeBotAvatar(agent.avatar),
@@ -310,9 +321,14 @@ export const buildUpdatedAgent = (existing: Agent, input: UpdateAgentInput): Age
         ? undefined
         : input.checkInIntervalMinutes;
   const nextName = input.name?.trim() || existing.name;
+  const renameMaster =
+    existing.isDefault &&
+    nextName !== existing.name &&
+    existing.instructionsMd === defaultMasterInstructionsMd(existing.name);
   const nextAvatar = input.avatar ?? existing.avatar;
   return {
     id: existing.id,
+    ...(existing.isDefault ? { isDefault: true } : {}),
     projectId: existing.projectId,
     projectName: existing.projectName,
     projectPath: existing.projectPath,
@@ -324,7 +340,8 @@ export const buildUpdatedAgent = (existing: Agent, input: UpdateAgentInput): Age
     modelSelection: input.modelSelection ?? existing.modelSelection,
     modelStack: input.modelStack ?? existing.modelStack,
     instructionsMd:
-      input.instructionsMd !== undefined ? input.instructionsMd : existing.instructionsMd,
+      input.instructionsMd ??
+      (renameMaster ? defaultMasterInstructionsMd(nextName) : existing.instructionsMd),
     useGlobalContext: input.useGlobalContext ?? existing.useGlobalContext ?? true,
     ...omitUndefined({
       checkInIntervalMinutes: nextInterval,

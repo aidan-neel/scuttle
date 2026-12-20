@@ -14,6 +14,7 @@ import {
 } from "../services/agent/agentWorkStore.ts";
 import type * as ModelPerformanceService from "../services/ModelPerformanceService.ts";
 import type * as ModelTierService from "../services/ModelTierService.ts";
+import type * as ProjectService from "../services/ProjectService.ts";
 import type * as ProviderService from "../services/ProviderService.ts";
 import type * as ThreadService from "../services/ThreadService.ts";
 import type * as UsageLimitService from "../services/UsageLimitService.ts";
@@ -73,6 +74,7 @@ const parseModelSelection = (raw?: string): StoredModelSelection => {
 export const makeDelegationMcpHandlers = (deps: {
   readonly db: Database;
   readonly perfSvc: ModelPerformanceService.ModelPerformanceService["Service"];
+  readonly projects: ProjectService.ProjectService["Service"];
   readonly provSvc: ProviderService.ProviderService["Service"];
   readonly threadSvc: ThreadService.ThreadService["Service"];
   readonly agentSvc: AgentService.AgentService["Service"];

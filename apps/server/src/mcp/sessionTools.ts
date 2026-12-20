@@ -13,7 +13,7 @@ const DISCOVERY_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: TOOL_SEARCH_NAME,
     title: "Find Scuttle tools",
     description:
-      'Find unlisted Scuttle tools and their input schemas: thread and chat history (scuttle_thread_list, scuttle_thread_read, scuttle_thread_search), design canvas (scuttle_design_*), browser preview (scuttle_preview_*), pull request watching (scuttle_pr_*), schedules, projects (scuttle_project_list, scuttle_project_create), worktrees, issues, memories, scratchpad, global agent context (scuttle_global_context_read, scuttle_global_context_write), threads, delegation follow-ups, visualizations, model stack settings, model performance, secret requests, MCP server setup, HTML preview, and iOS/Android device control (scuttle_device_*). Query by keywords or "select:<name>,<name>", then run one with scuttle_tool_call.',
+      'Find unlisted Scuttle tools and their input schemas: persistent agents (scuttle_agent_list, scuttle_agent_read, scuttle_agent_message), thread and chat history (scuttle_thread_list, scuttle_thread_read, scuttle_thread_search), design canvas (scuttle_design_*), browser preview (scuttle_preview_*), pull request watching (scuttle_pr_*), schedules, projects (scuttle_project_list, scuttle_project_create), worktrees, issues, memories, scratchpad, global agent context (scuttle_global_context_read, scuttle_global_context_write), threads, delegation follow-ups, visualizations, model stack settings, model performance, secret requests, MCP server setup, HTML preview, and iOS/Android device control (scuttle_device_*). Query by keywords or "select:<name>,<name>", then run one with scuttle_tool_call.',
     inputSchema: {
       type: "object",
       properties: {
@@ -66,26 +66,36 @@ const WORKER_TOOL_NAMES: ReadonlySet<string> = new Set([
   "scuttle_task_status",
 ]);
 
-type SessionKind = "plain" | "lead" | "worker";
+const MASTER_TOOL_NAMES = new Set([
+  ...LEAD_TOOL_NAMES,
+  "scuttle_agent_list",
+  "scuttle_agent_read",
+  "scuttle_agent_message",
+  "scuttle_project_list",
+  "scuttle_environment_links",
+]);
+type SessionKind = "master" | "plain" | "lead" | "worker";
 
 export const sessionKind = (
-  session: Pick<McpSessionContext, "agentId" | "delegationId">,
+  session: Pick<McpSessionContext, "agentId" | "delegationId" | "isDefaultAgent">,
 ): SessionKind => {
   if (session.delegationId !== undefined) return "worker";
+  if (session.isDefaultAgent === true) return "master";
   return session.agentId !== undefined ? "lead" : "plain";
 };
 
 const toolNamesFor = (kind: SessionKind): ReadonlySet<string> => {
   if (kind === "worker") return WORKER_TOOL_NAMES;
+  if (kind === "master") return MASTER_TOOL_NAMES;
   return kind === "lead" ? LEAD_TOOL_NAMES : PLAIN_TOOL_NAMES;
 };
 
 export const sessionToolNames = (
-  session: Pick<McpSessionContext, "agentId" | "delegationId">,
+  session: Pick<McpSessionContext, "agentId" | "delegationId" | "isDefaultAgent">,
 ): ReadonlySet<string> => toolNamesFor(sessionKind(session));
 
 export const listsQuestionTool = (
-  session: Pick<McpSessionContext, "agentId" | "delegationId">,
+  session: Pick<McpSessionContext, "agentId" | "delegationId" | "isDefaultAgent">,
 ): boolean => [...sessionToolNames(session)].some((name) => QUESTION_TOOL_NAMES.has(name));
 
 /**
@@ -105,7 +115,7 @@ const listedToolCache = new WeakMap<
 
 export const listSessionTools = (
   catalog: ReadonlyArray<McpToolDefinition>,
-  session: Pick<McpSessionContext, "agentId" | "delegationId">,
+  session: Pick<McpSessionContext, "agentId" | "delegationId" | "isDefaultAgent">,
 ): ReadonlyArray<ListedMcpTool> => {
   const kind = sessionKind(session);
   let byKind = listedToolCache.get(catalog);

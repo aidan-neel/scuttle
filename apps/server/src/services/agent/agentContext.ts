@@ -70,10 +70,7 @@ const selectPinnedMemories = (db: Database, agentId: string): ReadonlyArray<Agen
 const formatPinnedInvariants = (pinned: ReadonlyArray<AgentMemory>): string =>
   pinned.length > 0 ? pinned.map(formatMemoryLine).join("\n") : "(none yet)";
 
-/**
- * `pinned: null` leaves pinned memories out, for a system prompt that must stay byte-identical
- * across a session; they then travel in the turn message instead.
- */
+// Null moves pinned memories to the turn so the session system prompt stays byte-identical.
 const buildStableContext = (input: {
   readonly db: Database;
   readonly agent: Agent;
@@ -92,7 +89,9 @@ const buildStableContext = (input: {
   return [
     "<scuttle_agent_context>",
     `Agent: ${agent.name} (${agent.id})`,
-    `Project: ${agent.projectName} (${agent.projectPath})`,
+    agent.isDefault
+      ? "Scope: Master orchestrator (all projects, agents, and linked machines)"
+      : `Project: ${agent.projectName} (${agent.projectPath})`,
     ...(agent.purpose.trim().length > 0 ? [`Purpose: ${truncate(agent.purpose, 400)}`] : []),
     "",
     "Messaging & Link Rules (always apply unless explicitly changed by the user):",
@@ -264,11 +263,17 @@ interface WrappedThreadPrompt {
   /** Byte-identical on every turn of a session, so the provider's prefix cache survives. */
   readonly systemPromptAppend?: string;
   readonly agentId?: string;
+  readonly isDefaultAgent?: boolean;
   readonly delegationId?: string;
   readonly pendingEffects: PendingContextEffects;
   /** What the turn's own sections weigh, whether or not this turn re-sends them. */
   readonly sectionTokens: SectionTokens;
 }
+
+const stackSeen = (
+  notice: { readonly throughSeq: number } | null,
+  target: { kind: "thread"; threadId: string } | { kind: "agent"; agentId: string },
+) => (notice ? { modelStackSeen: { ...target, throughSeq: notice.throughSeq } } : {});
 
 const packSections = (
   systemAppend: string,
@@ -393,15 +398,7 @@ export const wrapPromptForThread = (input: {
         results: seenResults(threadDelta.surfacedDelegations),
         memoryIds: [],
         shownItems: notes.shown,
-        ...(stackNotice
-          ? {
-              modelStackSeen: {
-                kind: "thread" as const,
-                threadId: thread.id,
-                throughSeq: stackNotice.throughSeq,
-              },
-            }
-          : {}),
+        ...stackSeen(stackNotice, { kind: "thread", threadId: thread.id }),
       },
     };
   }
@@ -415,14 +412,16 @@ export const wrapPromptForThread = (input: {
     pinned: useSystemAppend ? null : pinned,
     includeRestBridge: !useSystemAppend,
   });
-  const checkout = formatCheckoutContext(thread);
+  const checkout = agent.isDefault ? "" : formatCheckoutContext(thread);
   const instructionsChars = agentInstructions(agent).length;
   const pinnedChars = formatPinnedInvariants(pinned).length;
   const stablePinnedChars = useSystemAppend ? 0 : pinnedChars;
   const globalContext = formatGlobalAgentContext(db, agent);
-  const baseSections = useSystemAppend
-    ? [checkout, formatPinnedContext(pinned), ...ifPresent(globalContext)]
-    : [checkout, stable, ...ifPresent(globalContext)];
+  const baseSections = [
+    checkout,
+    useSystemAppend ? formatPinnedContext(pinned) : stable,
+    globalContext,
+  ].filter(Boolean);
   const profileSections = [...baseSections, ...repo.sections];
   const profileHash = composeContextHash(hashContext(baseSections.join("\n")), repo.hash);
   const needsFullContext = isFreshProviderSession || storedHash !== profileHash;
@@ -461,6 +460,7 @@ export const wrapPromptForThread = (input: {
       isResumedSession,
     ),
     agentId: agent.id,
+    isDefaultAgent: agent.isDefault === true,
     sectionTokens: addRepoTokens(
       sectionTokensFromChars({
         system: stable.length - instructionsChars - stablePinnedChars + planNotice.length,
@@ -469,7 +469,7 @@ export const wrapPromptForThread = (input: {
         environment:
           pinnedChars +
           joinedChars([
-            checkout,
+            ...ifPresent(checkout),
             handoff,
             ...notes.fresh,
             delta.header,
@@ -484,15 +484,7 @@ export const wrapPromptForThread = (input: {
       results: seenResults(delta.surfacedDelegations),
       memoryIds: [...(needsFullContext ? pinnedIds : []), ...notes.newMemoryIds],
       shownItems: notes.shown,
-      ...(stackNotice
-        ? {
-            modelStackSeen: {
-              kind: "agent" as const,
-              agentId: agent.id,
-              throughSeq: stackNotice.throughSeq,
-            },
-          }
-        : {}),
+      ...stackSeen(stackNotice, { kind: "agent", agentId: agent.id }),
     },
   };
 };
