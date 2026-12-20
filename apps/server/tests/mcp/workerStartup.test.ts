@@ -53,18 +53,33 @@ describe("worktree delegation startup", () => {
       branch: expect.any(String),
       issue: { state: "in_progress" },
     });
+    const [delegation] = crew.workers();
+    expect(delegation?.starting).toBe(true);
+    if (!delegation) throw new Error("Missing worker");
+    const child = await crew.run(crew.threads.getDetail(delegation.childThreadId));
+    expect(child.turns).toHaveLength(0);
+    expect(child.thread.status.kind).toBe("idle");
     expect(crew.inputs).toHaveLength(0);
     expect(await crew.mcp.getTaskStatus(crew.captain, worker)).toMatchObject({
       currentActivity: "Preparing the worker's worktree",
     });
     const started = Promise.withResolvers<void>();
+    const ready = Promise.withResolvers<void>();
     const unsubscribe = crew.eventBus.subscribe((event) => {
       if (event.kind === "turn.upserted" && event.turn.threadId === worker.childThreadId)
         started.resolve();
+      if (
+        event.kind === "agent.delegation.upserted" &&
+        event.delegation.id === delegation.id &&
+        !event.delegation.starting
+      )
+        ready.resolve();
     });
     gate.release();
-    await started.promise;
+    await Promise.all([started.promise, ready.promise]);
     unsubscribe();
+    expect(crew.workers()[0]?.starting).toBe(false);
+    expect(await crew.turns(delegation.childThreadId)).toHaveLength(1);
     crew.finish("prepare");
   }, 30000);
   it("keeps a failed checkout visible and wakes the lead with its reason", async () => {
@@ -93,6 +108,7 @@ describe("worktree delegation startup", () => {
     });
     const worker = await delegate();
     await woke.promise;
+    expect(crew.workers()[0]).toMatchObject({ status: "failed", starting: false });
     unsubscribe();
     expect(await crew.mcp.getTaskStatus(crew.captain, worker)).toMatchObject({
       status: "failed",
@@ -111,6 +127,6 @@ describe("worktree delegation startup", () => {
     expect(existsSync(worker.worktreePath!)).toBe(false);
     expect(gitSync(crew.project.path, "branch", "--list", worker.branch!)).toBe("");
     expect(crew.inputs).toHaveLength(0);
-    expect(crew.workers()[0]?.status).toBe("canceled");
+    expect(crew.workers()[0]).toMatchObject({ status: "canceled", starting: false });
   }, 30000);
 });

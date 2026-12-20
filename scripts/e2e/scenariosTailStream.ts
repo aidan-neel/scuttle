@@ -364,8 +364,8 @@ const focusSurvivesSummary: Scenario = {
     await checkInlineMotion(ctx, "needs-you in");
     const header = String(await page.text(`${ROW} > div > [data-crew-header]`));
     check(
-      "The open crew row counts both workers and the asking worker's phrase turns amber",
-      header.startsWith("2 workers working") &&
+      "The open crew row counts only the running worker and the asking worker's phrase turns amber",
+      header.startsWith("1 worker working") &&
         (await page.exists(`${ROW} [data-crew-worker=${js(asker.childThreadId)}] .text-attention`)),
       header,
     );

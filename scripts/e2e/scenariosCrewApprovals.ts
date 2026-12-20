@@ -42,6 +42,10 @@ const crewApprovals: Scenario = {
     check("The worker's request shows in the open bot thread without a reload", shown);
     if (!shown) return;
     await Bun.sleep(300);
+    check(
+      "The worker waiting for approval is not counted as working",
+      !(await page.exists(LIVE_CREW_ROW)),
+    );
     const panel = asRecord(
       await page.eval(`(() => {
         const el = document.querySelector(${js(CREW_APPROVALS)}).closest("[data-crew-ask]");
