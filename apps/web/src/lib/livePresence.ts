@@ -6,7 +6,7 @@ import type {
   ThreadStatus,
 } from "@scuttle/contracts";
 
-import { isWorkerWorking } from "./agentStatus.ts";
+import { isWorkerWorking, queuedLabel } from "./agentStatus.ts";
 
 export const QUIET_AFTER_MS = 45_000;
 export const SETTLED_LINGER_MS = 8_000;
@@ -27,6 +27,7 @@ export interface Presence {
 
 export interface CrewMemberStatus {
   readonly name: string;
+  readonly queuePosition?: number | undefined;
   readonly status: AgentDelegationStatus;
   readonly starting: boolean;
   readonly childStatus?: ThreadStatus["kind"] | undefined;
@@ -185,6 +186,14 @@ export const resolveWorkerPresence = (
   live: ThreadLive | undefined,
   member: CrewMemberStatus,
 ): Presence => {
+  if (member.status === "queued")
+    return {
+      kind: "settled",
+      phrase: queuedLabel(member.queuePosition),
+      since: null,
+      tone: "default",
+      watchQuiet: false,
+    };
   if (member.ask !== undefined) {
     return {
       kind: "blocked",
@@ -209,6 +218,7 @@ export const resolveWorkerPresence = (
 
 export interface CrewCounts {
   readonly working: number;
+  readonly queued?: number;
   readonly waiting?: number;
   readonly needsYou: number;
   readonly done: number;
@@ -218,20 +228,33 @@ export const isMemberWorking = (member: CrewMemberStatus) =>
   isWorkerWorking(member, member.childStatus, member.ask !== undefined);
 
 export const memberNeedsYou = (member: CrewMemberStatus) =>
-  member.ask !== undefined || (isMemberActive(member) && member.childStatus === "needs-input");
+  member.status !== "queued" &&
+  (member.ask !== undefined || (isMemberActive(member) && member.childStatus === "needs-input"));
 
 export const countCrew = (crew: ReadonlyArray<CrewMemberStatus>): CrewCounts => ({
   working: crew.filter(isMemberWorking).length,
+  queued: crew.filter((member) => member.status === "queued").length,
   waiting: crew.filter(
-    (member) => isMemberActive(member) && !isMemberWorking(member) && !memberNeedsYou(member),
+    (member) =>
+      member.status !== "queued" &&
+      isMemberActive(member) &&
+      !isMemberWorking(member) &&
+      !memberNeedsYou(member),
   ).length,
   needsYou: crew.filter(memberNeedsYou).length,
   done: crew.filter((member) => !isMemberActive(member)).length,
 });
 
-export const crewSummary = ({ working, waiting = 0, needsYou, done }: CrewCounts): string =>
+export const crewSummary = ({
+  working,
+  queued = 0,
+  waiting = 0,
+  needsYou,
+  done,
+}: CrewCounts): string =>
   [
     working > 0 ? `${working} working` : null,
+    queued > 0 ? `${queued} queued` : null,
     waiting > 0 ? `${waiting} waiting` : null,
     needsYou > 0 ? `${needsYou} ${needsYou === 1 ? "needs" : "need"} you` : null,
     done > 0 ? `${done} done` : null,

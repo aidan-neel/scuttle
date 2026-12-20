@@ -53,7 +53,9 @@ describe("memories matched to a user's message", () => {
   it("are shown once per session, and again when they change", async () => {
     const memory = await save("Router choice", "Use TanStack Router in the web app.");
     await send("Which router does the web app use?");
-    expect(await send("Change the web router")).toBe("Change the web router");
+    expect(await send("Change the web router")).toBe(
+      `${crew.watcher.workerContext()}\n\nChange the web router`,
+    );
     expect(hitCount(memory)).toBe(1);
 
     await crew.run(
@@ -105,7 +107,7 @@ describe("memories matched to a user's message", () => {
     ["has no words to search for", "👍 ..."],
   ])("are left out when the message %s", async (_case, message) => {
     await save("Router choice", "Use TanStack Router in the web app.");
-    expect(await send(message)).toBe(message);
+    expect(await send(message)).toBe(`${crew.watcher.workerContext()}\n\n${message}`);
   });
 
   it("match a message of one word", async () => {
@@ -117,7 +119,7 @@ describe("memories matched to a user's message", () => {
     await save("Router choice", "Use TanStack Router in the web app.");
     const filler = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima";
     const twoShared = `${filler} router web`;
-    expect(await send(twoShared)).toBe(twoShared);
+    expect(await send(twoShared)).toBe(`${crew.watcher.workerContext()}\n\n${twoShared}`);
     expect(await send(`${filler} router web tanstack`)).toContain("TanStack Router");
   });
 

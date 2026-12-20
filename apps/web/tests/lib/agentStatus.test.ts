@@ -152,6 +152,25 @@ describe("findWorkersNeedingYou", () => {
     expect(countWorkingWorkers(agent, [{ ...worker, status: "failed" }], threads)).toBe(0);
   });
 
+  test("counts startup and live work but excludes the queue and stopped workers", () => {
+    const workers = [
+      { ...delegation("d1", "w1", "running"), starting: true },
+      delegation("d2", "w2", "queued"),
+      delegation("d3", "w3", "running"),
+      delegation("d4", "w4", "failed"),
+      delegation("d5", "w5", "canceled"),
+    ];
+    const threads = statusById([
+      ["w1", { kind: "idle" }],
+      ["w2", running],
+      ["w3", running],
+      ["w4", running],
+      ["w5", running],
+    ]);
+    expect(countWorkingWorkers(agent, workers, threads)).toBe(2);
+    expect(findWorkersNeedingYou(agent, workers, statusById([["w2", waiting]]))).toEqual([]);
+  });
+
   test("counts only direct running workers with live threads", () => {
     expect(
       countWorkingWorkers(

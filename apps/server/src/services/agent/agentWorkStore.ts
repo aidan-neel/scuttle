@@ -1,3 +1,4 @@
+import { queueDetails } from "./workerQueueStore.ts";
 import { omitUndefined } from "@scuttle/shared/object";
 import { AgentModelRole, RemoteWorkerRef, RemoteSyncState } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
@@ -128,6 +129,7 @@ const remoteRef = (db: Database, row: DelegationRow) => {
 };
 
 const rowToDelegation = (db: Database, row: DelegationRow): AgentDelegation => ({
+  ...(row.status === "queued" ? queueDetails(db, row.id) : {}),
   ...omitUndefined({ remote: remoteRef(db, row) }),
   id: AgentDelegationId.make(row.id),
   ...(row.agent_id !== null ? { agentId: AgentId.make(row.agent_id) } : {}),
@@ -238,7 +240,7 @@ export const listActiveDelegations = (db: Database): ReadonlyArray<AgentDelegati
 export const listQueuedDelegations = (db: Database): ReadonlyArray<AgentDelegation> =>
   queryDelegations(
     db,
-    "SELECT * FROM agent_delegations WHERE environment_id IS NULL AND status = 'queued' ORDER BY created_at ASC",
+    "SELECT * FROM agent_delegations WHERE environment_id IS NULL AND status = 'queued' ORDER BY rowid",
   );
 
 export const countActiveDelegations = (db: Database): number =>
@@ -276,7 +278,7 @@ export const listActiveDelegationLinks = (db: Database): ReadonlyArray<Delegatio
     childThreadId: del.childThreadId,
     status: del.status,
     starting: del.starting,
-    ...omitUndefined({ key: del.key, remote: del.remote }),
+    ...omitUndefined({ queue: del.queue, key: del.key, remote: del.remote }),
     title: del.title,
     role: del.role,
     providerId: del.modelSelection.providerId,

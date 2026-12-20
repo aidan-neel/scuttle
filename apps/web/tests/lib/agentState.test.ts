@@ -100,6 +100,49 @@ describe("delegation links", () => {
     expect(state.delegationLinks[0]?.key).toBe("SCUT-1");
   });
 
+  test("reloading links updates queue positions and clears the queue on startup", () => {
+    const queued = {
+      ...DELEGATION,
+      status: "queued",
+      queue: { position: 2, reason: "cap" },
+    } as const;
+    const state = reduceWorkspaceState(createInitialWorkspaceState(), {
+      kind: "push",
+      event: { kind: "agent.delegation.upserted", delegation: queued },
+    });
+    const reconnected = reduceWorkspaceState(state, { kind: "wsReconnected" });
+    const link = state.delegationLinks[0]!;
+    expect(link.queue).toEqual(queued.queue);
+    const moved = reduceWorkspaceState(reconnected, {
+      kind: "delegationLinksLoaded",
+      syncEpoch: reconnected.syncEpoch,
+      links: [{ ...link, queue: { position: 1, reason: "cpu" } }],
+    });
+    expect(moved.threadDelegations["captain"]?.[0]?.queue).toEqual({ position: 1, reason: "cpu" });
+    const { queue: _queue, ...rest } = link;
+    const starting = reduceWorkspaceState(moved, {
+      kind: "delegationLinksLoaded",
+      syncEpoch: moved.syncEpoch,
+      links: [{ ...rest, status: "running", starting: true }],
+    });
+    expect(starting.threadDelegations["captain"]?.[0]).toEqual({ ...DELEGATION, starting: true });
+  });
+
+  test("a stale queue snapshot cannot undo a pushed startup", () => {
+    const starting = { ...DELEGATION, starting: true };
+    const state = reduceWorkspaceState(createInitialWorkspaceState(), {
+      kind: "push",
+      event: { kind: "agent.delegation.upserted", delegation: starting },
+    });
+    const loaded = reduceWorkspaceState(state, {
+      kind: "threadDelegationsLoaded",
+      threadId: "captain",
+      syncEpoch: state.syncEpoch,
+      delegations: [{ ...DELEGATION, status: "queued", queue: { position: 1, reason: "cap" } }],
+    });
+    expect(loaded.threadDelegations["captain"]?.[0]).toEqual(starting);
+  });
+
   test("reloading links clears startup even if the worker is still running", () => {
     const state = reduceWorkspaceState(createInitialWorkspaceState(), {
       kind: "push",

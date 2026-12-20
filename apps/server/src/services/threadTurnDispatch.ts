@@ -130,6 +130,7 @@ const stageThreadTurn = (input: {
   insertTurnRow(db, seq, turn);
 
   const wrapped = wrapPromptForThread({
+    workerContext: runnerDeps.workerContext,
     db,
     thread,
     userPrompt: prompt.trim().length > 0 ? prompt : ATTACHMENT_ONLY_PROMPT,
@@ -301,6 +302,7 @@ export const buildTurnRunnerDeps = (deps: {
   readonly skillsRoot?: string | undefined;
   readonly personalSkillsDir?: string | undefined;
   readonly dataDir?: string | undefined;
+  readonly workerContext?: () => string;
   readonly maxTurnMs: number | null;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly isDisposed: () => boolean;
@@ -401,6 +403,7 @@ export const buildTurnRunnerDeps = (deps: {
         void Effect.runPromise(deps.projects.touchActivity(thread.projectId, summary));
       }
     },
+    ...omitUndefined({ workerContext: deps.workerContext }),
     maxTurnMs: deps.maxTurnMs,
     dataDir: deps.dataDir,
     isDisposed: deps.isDisposed,

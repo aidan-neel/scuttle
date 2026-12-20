@@ -1,4 +1,6 @@
-import { ChevronDown as ChevronDownIcon } from "@mynaui/icons-react";
+import { useWorkspaceActions } from "@/lib/workspace.tsx";
+import { Button } from "@/components/ui/Button.tsx";
+import { XCircle as XCircleIcon, ChevronDown as ChevronDownIcon } from "@mynaui/icons-react";
 import type { Agent, AgentDelegation, ThreadLive } from "@scuttle/contracts";
 import { AnimatePresence } from "motion/react";
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
@@ -10,7 +12,7 @@ import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { ToolPhrase } from "@/components/ui/CodePill.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { isDelegationActive } from "@/lib/agentStatus.ts";
+import { isDelegationActive, queuedLabel } from "@/lib/agentStatus.ts";
 import { type BotMood, liveMoodFor } from "@/lib/botMood.ts";
 import { activityPresence } from "@/lib/livePresence.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
@@ -27,10 +29,12 @@ const SETTLED_PHRASE: Partial<Record<AgentDelegation["status"], string>> = {
 export type WorkerPhrase = { readonly text: string; readonly tone: "faint" | "input" | "danger" };
 
 export const workerPhrase = (
-  delegation: Pick<AgentDelegation, "status">,
+  delegation: Pick<AgentDelegation, "status" | "queue">,
   live: ThreadLive | undefined,
   needsYou: boolean,
 ): WorkerPhrase => {
+  if (delegation.status === "queued")
+    return { text: queuedLabel(delegation.queue?.position), tone: "faint" };
   if (needsYou) return { text: "Needs your OK", tone: "input" };
   if (delegation.status === "waiting_parent")
     return { text: "Waiting for an answer", tone: "faint" };
@@ -57,6 +61,7 @@ const faceMood = (
   needsYou: boolean,
   live: ThreadLive | undefined,
 ): BotMood => {
+  if (delegation.status === "queued") return "idle";
   if (needsYou || delegation.status === "waiting_parent") return "waiting";
   if (delegation.status === "failed") return "error";
   if (delegation.status === "completed") return "happy";
@@ -65,6 +70,30 @@ const faceMood = (
 
   return liveMoodFor(live) ?? "working";
 };
+
+function CancelQueuedWorker({ delegation }: { readonly delegation: AgentDelegation }) {
+  const { cancelThreadDelegation } = useWorkspaceActions();
+  const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
+  const cancel = async () => {
+    setState("saving");
+    if (!(await cancelThreadDelegation(delegation.id))) setState("failed");
+  };
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={
+        state === "failed"
+          ? "Cancel failed. Retry"
+          : `Cancel queued worker ${delegation.key ?? delegation.title}`
+      }
+      disabled={state === "saving"}
+      onClick={() => void cancel()}
+    >
+      <Icon icon={XCircleIcon} className={state === "failed" ? "text-danger" : "text-fg-muted"} />
+    </Button>
+  );
+}
 
 function CrewRowWorker({
   delegation,
@@ -119,24 +148,28 @@ function CrewRowWorker({
           </AnimatePresence>
         </span>
         <span className="flex w-3 shrink-0 justify-center">
-          {output !== undefined && (
-            <button
-              type="button"
-              tabIndex={0}
-              aria-expanded={open}
-              aria-controls={peekId}
-              aria-label={open ? `Hide ${name}'s output` : `Show ${name}'s output`}
-              onClick={() => setPeeking((value) => !value)}
-              className="flex cursor-pointer rounded-chip text-fg-faint outline-none hover:text-fg-muted focus-visible:shadow-focus"
-            >
-              <Icon
-                icon={ChevronDownIcon}
-                className={cn(
-                  "size-3 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
-                  open && "rotate-180",
-                )}
-              />
-            </button>
+          {delegation.status === "queued" ? (
+            <CancelQueuedWorker delegation={delegation} />
+          ) : (
+            output !== undefined && (
+              <button
+                type="button"
+                tabIndex={0}
+                aria-expanded={open}
+                aria-controls={peekId}
+                aria-label={open ? `Hide ${name}'s output` : `Show ${name}'s output`}
+                onClick={() => setPeeking((value) => !value)}
+                className="flex cursor-pointer rounded-chip text-fg-faint outline-none hover:text-fg-muted focus-visible:shadow-focus"
+              >
+                <Icon
+                  icon={ChevronDownIcon}
+                  className={cn(
+                    "size-3 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
+                    open && "rotate-180",
+                  )}
+                />
+              </button>
+            )
           )}
         </span>
       </div>

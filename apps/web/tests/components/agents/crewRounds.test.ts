@@ -124,6 +124,12 @@ describe("crew row words", () => {
 });
 
 describe("workerPhrase", () => {
+  test("labels queued workers by position", () => {
+    expect(
+      workerPhrase({ status: "queued", queue: { position: 1, reason: "cap" } }, undefined, false)
+        .text,
+    ).toBe("Queued #1");
+  });
   const tool: ThreadLive = {
     threadId: ThreadId.make("child"),
     turnStartedAt: at(0),

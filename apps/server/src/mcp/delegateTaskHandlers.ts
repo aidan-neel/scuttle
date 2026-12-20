@@ -128,20 +128,22 @@ export const makeDelegateTaskHandlers = (deps: {
     const start = readWorktreeStart(db, delegation.id);
     const warnings = [
       ...modelWarnings,
-      ...(start
-        ? start.kind === "ready"
-          ? start.warnings
-          : []
-        : await run(
-            worktreeWarnings(
-              db,
-              worktrees,
-              Ids.ThreadId.make(session.threadId),
-              delegation.childThreadId,
-              input.brief,
-              requestedBase,
-            ),
-          )),
+      ...(delegation.status === "queued"
+        ? []
+        : start
+          ? start.kind === "ready"
+            ? start.warnings
+            : []
+          : await run(
+              worktreeWarnings(
+                db,
+                worktrees,
+                Ids.ThreadId.make(session.threadId),
+                delegation.childThreadId,
+                input.brief,
+                requestedBase,
+              ),
+            )),
       ...branchMismatchWarnings(delegation.childThreadId, session.threadId, input),
       ...helperModelsWarnings(input, delegation),
     ];
@@ -152,6 +154,7 @@ export const makeDelegateTaskHandlers = (deps: {
       childThreadId: delegation.childThreadId,
       ...omitUndefined({ key: delegation.key }),
       status: delegation.status,
+      ...omitUndefined({ queue: delegation.queue }),
       title: delegation.title,
       link: formatDelegationLink(delegation),
       providerId: delegation.modelSelection.providerId,

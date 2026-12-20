@@ -129,7 +129,12 @@ describe("agentContext & check-in scheduler", () => {
               ),
             ),
           );
-          expect(recordedPrompts[1]!.prompt).toBe("Second turn unwrapped");
+          for (const turn of recordedPrompts.slice(0, 2))
+            expect(turn.prompt).toContain(
+              "Workers: 0 running, 0 queued, limit off. Host: CPU normal, memory normal.",
+            );
+          expect(recordedPrompts[1]!.prompt).toContain("Second turn unwrapped");
+          expect(recordedPrompts[1]!.prompt).not.toContain("<scuttle_agent_context>");
           expect(
             listMemories(db, agent.id, 10).find((m) => m.id === pinnedMemory.id)?.hitCount,
           ).toBe(1);
@@ -215,7 +220,8 @@ describe("agentContext & check-in scheduler", () => {
           const fifthPrompt = recordedPrompts.find((r) =>
             r.prompt.includes("Fifth turn clean"),
           )!.prompt;
-          expect(fifthPrompt).toBe("Fifth turn clean");
+          expect(fifthPrompt).toContain("Fifth turn clean");
+          expect(fifthPrompt).not.toContain("Newly settled delegations:");
           expect(
             listMemories(db, agent.id, 10).find((m) => m.id === pinnedMemory.id)?.hitCount,
           ).toBe(2);

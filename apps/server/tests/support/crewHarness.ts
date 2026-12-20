@@ -1,3 +1,4 @@
+import { ResourceWatcherService } from "../../src/services/ResourceWatcherService.ts";
 import { WorktreeService } from "../../src/services/WorktreeService.ts";
 import { spyOn } from "bun:test";
 import * as NodeFS from "node:fs";
@@ -105,6 +106,7 @@ export const makeCrewHarness = async (
     ),
   );
   const run = runtime.runPromise;
+  const watcher = await run(Effect.service(ResourceWatcherService));
   const { agents, threads, worktrees, db, eventBus, mcp, agent, project } = await run(
     Effect.gen(function* () {
       const projects = yield* ProjectService.ProjectService;
@@ -144,6 +146,7 @@ export const makeCrewHarness = async (
     (await run(threads.getDetail(threadId))).turns;
 
   return {
+    watcher,
     prompts,
     inputs,
     /** Keeps every turn that is not a worker's first one running until the returned release. */

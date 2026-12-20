@@ -1,3 +1,4 @@
+import { queuedLabel } from "@/lib/agentStatus.ts";
 import { Circle as CircleIcon } from "@mynaui/icons-react";
 import {
   type AgentDelegation,
@@ -45,9 +46,15 @@ const MAX_NESTED_ROWS = 3;
 const NO_DELEGATIONS: ReadonlyArray<AgentDelegation> = [];
 
 const isRunningStatus = (status: SubagentStatus) =>
-  status === "thread-running" || isActiveDelegationStatus(status);
+  status === "thread-running" || (status !== "queued" && isActiveDelegationStatus(status));
 
-function StatusIndicator({ status }: { readonly status: SubagentStatus }) {
+function StatusIndicator({
+  status,
+  position,
+}: {
+  readonly status: SubagentStatus;
+  readonly position: number | undefined;
+}) {
   const meta = STATUS_META[status];
   return (
     <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-meta text-fg-muted">
@@ -56,7 +63,7 @@ function StatusIndicator({ status }: { readonly status: SubagentStatus }) {
       ) : (
         <span aria-hidden className={cn("size-1.5 rounded-full", meta.dot)} />
       )}
-      {meta.label}
+      {status === "queued" ? queuedLabel(position) : meta.label}
     </span>
   );
 }
@@ -179,7 +186,10 @@ export function SubagentInlineLink({
           >
             {key}
           </span>
-          <StatusIndicator status={status} />
+          <StatusIndicator
+            status={status}
+            position={delegation?.queue?.position ?? link?.queue?.position}
+          />
         </div>
         <p className="line-clamp-2 text-body leading-snug font-semibold text-fg">{title}</p>
         {(model !== undefined || delegation !== undefined) && (

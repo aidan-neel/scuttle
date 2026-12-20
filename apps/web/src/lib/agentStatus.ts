@@ -15,6 +15,9 @@ export type AgentActivityStatus =
 export const isDelegationActive = (delegation: Pick<AgentDelegation, "status">): boolean =>
   isActiveDelegationStatus(delegation.status);
 
+export const queuedLabel = (position: number | undefined) =>
+  position ? `Queued #${position}` : "Queued";
+
 export const isWorkerWorking = (
   { status, starting }: Pick<AgentDelegation, "status" | "starting">,
   childStatus: Thread["status"]["kind"] | undefined,
@@ -51,6 +54,7 @@ export const findWorkersNeedingYou = (
 
   return [...byChild.values()].filter(
     (worker) =>
+      worker.status !== "queued" &&
       isDelegationActive(worker) &&
       threadsById.get(worker.childThreadId)?.status.kind === "needs-input",
   );

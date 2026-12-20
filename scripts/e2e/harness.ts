@@ -308,6 +308,8 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
     ...(process.platform === "win32" ? { USERPROFILE: homeDir } : {}),
     SCUTTLE_HOST: "127.0.0.1",
     SCUTTLE_PORT: "0",
+    SCUTTLE_MAX_ACTIVE_WORKERS: "0",
+    SCUTTLE_TEST_RESOURCE_FIXTURE: "1",
     SCUTTLE_DB_PATH: dbPath,
     SCUTTLE_DATA_DIR: dataDir,
     SCUTTLE_SEED_CWD_PROJECT: "0",

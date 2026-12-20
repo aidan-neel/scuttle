@@ -270,6 +270,8 @@ export const SETTINGS_CATALOG: ReadonlyArray<SectionGroup> = [
         description: "Agent harnesses, launch settings, and enabled models.",
         icon: ZapIcon,
         keywords: [
+          "max concurrent workers",
+          "queue",
           "claude",
           "codex",
           "opencode",

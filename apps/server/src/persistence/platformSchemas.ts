@@ -13,7 +13,12 @@ export const ensureDelegationColumns = (
 ): void => {
   ensureColumn(db, "agent_delegations", "interrupted_at", "TEXT");
   ensureColumn(db, "agent_delegations", "batch_id", "TEXT");
+  ensureColumn(db, "agent_delegations", "dispatch_json", "TEXT");
+  ensureColumn(db, "agent_delegations", "queue_reason", "TEXT");
   ensureColumn(db, "agent_delegations", "worktree_start_json", "TEXT");
+  db.run(
+    "CREATE INDEX IF NOT EXISTS idx_worker_queue ON agent_delegations(status) WHERE status='queued'",
+  );
   const activeIndex = db
     .query<{ readonly sql: string | null }, []>(
       "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_agent_delegations_active'",
