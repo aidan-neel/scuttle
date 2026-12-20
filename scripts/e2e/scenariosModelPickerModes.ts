@@ -60,6 +60,14 @@ const homeIn = async (ctx: ScenarioContext, theme: string, width: number) => {
     localStorage.setItem("scuttle.defaultModelSelection.v1", ${js(JSON.stringify({ ...fx.model, model: "fake-slow", effort: "medium" }))});
   })()`);
   await page.goto(ctx.url("/"));
+  await page.waitForSelector('[aria-label^="Project:"]', 20_000);
+  await page.click('[aria-label^="Project:"]');
+  await page.waitForSelector('[role="menuitemradio"]', 5_000);
+  const noProject = await page.pick('[role="menuitemradio"]', { text: "No project", exact: true });
+  if (noProject !== null) {
+    await page.click(noProject);
+    await page.waitForGone('[role="menuitemradio"]', 5_000);
+  }
   await page.waitForSelector(MODEL, 20_000);
   await Bun.sleep(600);
 };
