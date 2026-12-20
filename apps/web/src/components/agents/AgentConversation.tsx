@@ -202,17 +202,23 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     }
   };
 
-  const handleCompact = () => {
-    if (compacting || isRunning) return;
+  const handleCompact = (focus?: string): ComposerSubmitOutcome => {
+    if (compacting || isRunning) {
+      setSubmitError(
+        compacting ? "Already compacting." : "Stop the running turn before compacting.",
+      );
+      return { kind: "failed" };
+    }
     setSubmitError(null);
     setManualCompacting(true);
-    void compactThread(thread.id)
+    void compactThread(thread.id, focus ? { focus } : {})
       .catch((error: unknown) => {
         setSubmitError(describeApiError(error, "Failed to compact thread."));
       })
       .finally(() => {
         setManualCompacting(false);
       });
+    return { kind: "started" };
   };
 
   const handleModelSelectionChange = (modelSelection: ModelSelection) => {
@@ -368,7 +374,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             onInteractionModeChange={handleInteractionModeChange}
             runtimeMode={thread.runtimeMode}
             onRuntimeModeChange={handleRuntimeModeChange}
-            onCompact={compacting ? undefined : handleCompact}
+            onCompact={handleCompact}
             onClear={clear.onClear}
             filesRoot={thread.cwd}
             environment={
