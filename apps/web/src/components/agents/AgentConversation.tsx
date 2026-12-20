@@ -16,10 +16,7 @@ import {
   type ComposerHandle,
   type ComposerSubmitPayload,
 } from "@/components/home/Composer.tsx";
-import {
-  CompactingBanner,
-  resolveCompactingNotice,
-} from "@/components/thread/CompactingBanner.tsx";
+import { resolveCompactingNotice } from "@/components/thread/CompactingRow.tsx";
 import {
   ContextBoundaryDivider,
   contextTailBoundary,
@@ -314,6 +311,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
               <HoldEndContext value={scrollHold.holdEnd}>
                 <BotLiveTail
                   {...liveTail}
+                  compactingNotice={compactingNotice}
                   crew={crew}
                   returnFocusId={composerId}
                   onOpenWorker={(childThreadId) =>
@@ -345,7 +343,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             turns: detail.turns,
           })}
         />
-        <CompactingBanner notice={compactingNotice} />
         <VoiceNoticeStack>
           <QueuedTurnsTray {...queue.tray} />
           <Composer
