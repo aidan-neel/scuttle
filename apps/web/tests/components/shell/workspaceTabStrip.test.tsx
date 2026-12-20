@@ -6,6 +6,12 @@ import { useTabListScroll } from "../../../src/components/shell/useTabListScroll
 import { useDesktopChrome } from "../../../src/components/shell/WindowControls.tsx";
 import { WorkspaceTabOverflow } from "../../../src/components/shell/WorkspaceTabOverflow.tsx";
 import { WorkspaceTabStrip } from "../../../src/components/shell/WorkspaceTabStrip.tsx";
+import { WorkspaceTabBar } from "../../../src/components/shell/WorkspaceTabBar.tsx";
+import { WorkspaceHeaderProvider } from "../../../src/components/shell/WorkspaceHeaderContext.tsx";
+import { WorkspaceBoundary } from "../../../src/lib/workspace.tsx";
+import { liveStore } from "../../../src/lib/liveStore.ts";
+import { createWorkspaceController } from "../../../src/lib/workspaceController.ts";
+import { makeAgent, makeThread } from "../../support/workspaceFixtures.ts";
 
 type ClientModule = typeof import("react-dom/client");
 
@@ -21,6 +27,7 @@ beforeAll(async () => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
+  liveStore.seed([]);
   Reflect.deleteProperty(window, "scuttleDesktop");
   document.body.innerHTML = "";
 });
@@ -194,6 +201,63 @@ class RecordingResizeObserver implements ResizeObserver {
 }
 
 describe("WorkspaceTabStrip", () => {
+  test("shows only the agent name and live status on the active agent tab", async () => {
+    const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } =
+      await import("@tanstack/react-router");
+    const controller = createWorkspaceController({ kind: "local" });
+    const agent = makeAgent("crab", "primary", { name: "Crab", lastSummary: "Investigating drag" });
+    const thread = makeThread(agent.primaryThreadId, { title: "Fix board drag on Windows" });
+    controller.store.dispatch({
+      kind: "loaded",
+      projects: [],
+      providers: [],
+      agents: [agent],
+      threads: [thread],
+    });
+    const since = new Date(Date.now() - 2000).toISOString();
+    controller.liveStore.seed([
+      {
+        threadId: thread.id,
+        roundStartedAt: since,
+        turnStartedAt: since,
+        activity: { kind: "thinking", since },
+      },
+    ]);
+    const pathname = `/bots/${agent.id}`;
+    function Bar() {
+      return (
+        <WorkspaceBoundary controller={controller}>
+          <WorkspaceHeaderProvider>
+            <WorkspaceTabBar
+              pathname={pathname}
+              chrome={useDesktopChrome()}
+              sidebar="expanded"
+              onToggleSidebar={() => undefined}
+              onNewThread={() => undefined}
+              titleBarRef={null}
+              tabActionsRef={{ current: null }}
+            />
+          </WorkspaceHeaderProvider>
+        </WorkspaceBoundary>
+      );
+    }
+    const router = createRouter({
+      routeTree: createRootRoute({ component: Bar }),
+      history: createMemoryHistory({ initialEntries: [pathname] }),
+    });
+    await router.load();
+    const host = document.body.appendChild(document.createElement("div"));
+    await act(async () => {
+      root = client.createRoot(host);
+      root.render(<RouterProvider router={router} />);
+    });
+    const tab = host.querySelector('[role="tab"][aria-selected="true"]');
+    expect(tab?.getAttribute("aria-label")).toBe("Crab");
+    expect(tab?.textContent).toMatch(/^CrabWorking\d+s$/);
+    expect(tab?.textContent).not.toContain("/");
+    expect(tab?.textContent).not.toContain(thread.title);
+  });
+
   test("keeps New thread outside the scrolling tab list so overflow never hides it", async () => {
     const { list, plus } = await renderStrip();
 

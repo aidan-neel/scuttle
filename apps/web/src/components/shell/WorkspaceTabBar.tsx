@@ -35,7 +35,6 @@ import {
   type WorkspaceTab,
   writeStoredTabs,
 } from "@/lib/workspaceTabs.ts";
-import { markdownToPlainText } from "./agentSubtitleText.ts";
 import { LiveBotIdenticon } from "./BotIdenticonLive.tsx";
 import { LazyRenameThreadDialog } from "./lazyDialogs.ts";
 import type { RenameThreadTarget } from "./RenameThreadDialog.tsx";
@@ -320,12 +319,6 @@ export function WorkspaceTabBar({
             }
             const activity = agentActivity(agent);
             const cue = agentTabCue(agent, activity.status);
-            const title = activity.thread?.title;
-            const topic =
-              isActive &&
-              (title && title !== agent.name
-                ? title
-                : markdownToPlainText(agent.lastSummary ?? ""));
             return (
               <WorkspaceTabButton
                 key={key}
@@ -340,17 +333,6 @@ export function WorkspaceTabBar({
               >
                 {agentIcon(agent, activity)}
                 <span className="max-w-[10.5rem] truncate">{agent.name}</span>
-                {topic && (
-                  <span
-                    title={topic}
-                    className="flex min-w-0 items-center gap-1.75 font-[450] text-fg-secondary @max-[40rem]/header:hidden"
-                  >
-                    <span aria-hidden className="text-fg-faint">
-                      /
-                    </span>
-                    <span className="max-w-46 truncate">{topic}</span>
-                  </span>
-                )}
                 <TabLiveElapsed threadId={agent.primaryThreadId} active={isActive} />
                 <TabStatus cue={cue} />
               </WorkspaceTabButton>
