@@ -2,6 +2,7 @@ import { threadLocation } from "@/lib/workspaceScope.ts";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
+import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { useCrewDelegation } from "@/components/thread/CrewBriefCard.tsx";
 import { ThreadHeaderMenu } from "@/components/thread/ThreadHeaderMenu.tsx";
 import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
@@ -98,7 +99,7 @@ export function ThreadPage({ threadId, search }: { threadId: string; search: Tur
         await sendTurn(thread.id, { prompt, modelSelection: thread.modelSelection });
       }}
     >
-      {content}
+      <LeadIdentityContext value={null}>{content}</LeadIdentityContext>
     </ThreadPanels>
   );
 }

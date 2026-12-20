@@ -5,7 +5,8 @@ import {
   isActiveDelegationStatus,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import type { MouseEvent, ReactNode } from "react";
+import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
+import { use, type MouseEvent, type ReactNode } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import {
   crewKeyLabel,
@@ -87,6 +88,7 @@ export function SubagentInlineLink({
   readonly environmentId?: string | undefined;
   readonly label?: ReactNode;
 }) {
+  const lead = use(LeadIdentityContext);
   const navigate = useNavigate();
   const target = useWorkspaceTarget();
   const current = target.kind === "remote" ? target.environmentId : undefined;
@@ -168,11 +170,15 @@ export function SubagentInlineLink({
     <HoverCard side="bottom" className="w-[min(24rem,calc(100vw-1.5rem))]" trigger={trigger}>
       <div className="flex flex-col gap-2">
         <div className="flex min-w-0 items-center gap-1.5 text-meta text-fg-muted">
-          {parent !== undefined && (
+          {lead && parent !== undefined && (
             <BotIdenticon avatar={botAvatarFor(parent)} size="sm" className="size-3.5" />
           )}
           <Icon icon={CircleIcon} className="size-[0.8125rem] shrink-0" />
-          <span className="truncate font-mono text-[0.6875rem] tracking-tight">{key}</span>
+          <span
+            className={lead ? "truncate font-mono text-[0.6875rem] tracking-tight" : "truncate"}
+          >
+            {key}
+          </span>
           <StatusIndicator status={status} />
         </div>
         <p className="line-clamp-2 text-body leading-snug font-semibold text-fg">{title}</p>

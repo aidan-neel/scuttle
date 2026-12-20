@@ -64,7 +64,6 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentIntroActions, type IntroduceAction } from "./AgentIntroActions.tsx";
 import { BotLiveTail } from "./BotLiveTail.tsx";
 import { groupCrewRounds } from "./crewRounds.ts";
-import { LeadIdentityContext } from "./leadIdentity.ts";
 import { useCrewTail, usePlacedTurns } from "./useCrewTail.tsx";
 import { useTask } from "./useTask.ts";
 import { showsWelcomeHalo } from "./welcomeHalo.ts";
@@ -140,11 +139,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     railOpen,
   });
   const avatar = botAvatarFor(agent);
-  const leadIdentity = {
-    avatar,
-    name: agent.name,
-    face: <BotIdenticon avatar={avatar} size="sm" mood="waiting" />,
-  };
   const composerId = agentComposerId(agent.id);
   useComposerFocusRetention(composerId, scrollRef);
   const queue = useQueuedTurns({
@@ -289,30 +283,28 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
               </header>
 
               <EnvironmentHandoffList handoffs={handoffs.leading} />
-              <LeadIdentityContext value={leadIdentity}>
-                <ThreadTurnList
-                  turns={turns}
-                  allTurns={detail.turns}
-                  threadId={thread.id}
-                  scrollRef={scrollRef}
-                  scrollHold={scrollHold}
-                  anchoredTurnId={anchoredTurnId}
-                  anchorReserve="overflow"
-                  revealTurnId={revealTurnId}
-                  checkpoints={detail.checkpoints}
-                  visualizations={detail.visualizations}
-                  onRewind={rewind.requestRewind}
-                  canRewind={!isRunning}
-                  renderAfterTurn={(turnId) => (
-                    <>
-                      <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
-                      {turnCrewRow(turnId)}
-                    </>
-                  )}
-                  returnFocusId={composerId}
-                  onRespondApproval={respondApproval}
-                />
-              </LeadIdentityContext>
+              <ThreadTurnList
+                turns={turns}
+                allTurns={detail.turns}
+                threadId={thread.id}
+                scrollRef={scrollRef}
+                scrollHold={scrollHold}
+                anchoredTurnId={anchoredTurnId}
+                anchorReserve="overflow"
+                revealTurnId={revealTurnId}
+                checkpoints={detail.checkpoints}
+                visualizations={detail.visualizations}
+                onRewind={rewind.requestRewind}
+                canRewind={!isRunning}
+                renderAfterTurn={(turnId) => (
+                  <>
+                    <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
+                    {turnCrewRow(turnId)}
+                  </>
+                )}
+                returnFocusId={composerId}
+                onRespondApproval={respondApproval}
+              />
               <ContextBoundaryDivider kind={contextTailBoundary(detail.turns, thread)} />
               <HoldEndContext value={scrollHold.holdEnd}>
                 <BotLiveTail
