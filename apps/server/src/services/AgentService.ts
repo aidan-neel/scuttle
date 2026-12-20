@@ -12,6 +12,7 @@ import type {
 import { AgentId, ProjectId, type ThreadId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Semaphore from "effect/Semaphore";
 import * as Layer from "effect/Layer";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
@@ -39,7 +40,11 @@ import { makeAgentIssueOps } from "./agent/agentIssueOps.ts";
 import { ForgeAccounts } from "./gitForge/forgeAccounts.ts";
 import { makeAgentMemoryOps } from "./agent/agentMemoryOps.ts";
 import { makeAgentScratchpadOps } from "./agent/agentScratchpadOps.ts";
-import { buildSetupStartPrompt } from "./agent/agentPrompts.ts";
+import {
+  buildSetupStartPrompt,
+  DEFAULT_MASTER_AGENT_NAME,
+  DEFAULT_MASTER_AGENT_PURPOSE,
+} from "./agent/agentPrompts.ts";
 import { makeThreadRestartResume } from "./agent/threadRestartResume.ts";
 import type { UnifiedAgentServiceShape } from "./agent/agentServiceTypes.ts";
 import {
@@ -54,6 +59,7 @@ import {
   listCheckIns,
   listMemories,
   listProjectsMissingAgents,
+  readDefaultAgent,
   readAgentById,
   updateAgentRow,
 } from "./agent/agentStore.ts";
@@ -140,7 +146,23 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
 
     const createAgentForProject = makeAgentCreator({ db, eventBus, providers, threads, git });
 
+    const seedLock = Semaphore.makeUnsafe(1);
     const ensureSeeded = Effect.fn("AgentService.ensureSeeded")(function* () {
+      if (readDefaultAgent(db) === null) {
+        const scratch = yield* projects.ensureScratch({}).pipe(Effect.orDie);
+        yield* createAgentForProject({
+          project: scratch,
+          name: DEFAULT_MASTER_AGENT_NAME,
+          purpose: DEFAULT_MASTER_AGENT_PURPOSE,
+          isDefault: true,
+          runtime: "local",
+          useGlobalContext: true,
+        }).pipe(
+          Effect.catch((error) =>
+            readDefaultAgent(db) === null ? Effect.die(error) : Effect.void,
+          ),
+        );
+      }
       const missing = listProjectsMissingAgents(db);
       for (const row of missing) {
         const project = yield* projects.get(ProjectId.make(row.id)).pipe(Effect.option);
@@ -150,7 +172,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           name: formatAgentName(project.value.name, "Agent"),
         }).pipe(Effect.ignore);
       }
-    });
+    }, seedLock.withPermit);
 
     const sendThreadTurn = Effect.fn("AgentService.sendThreadTurn")(function* (
       threadId: ThreadId,
@@ -353,6 +375,12 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
 
     const remove = Effect.fn("AgentService.remove")(function* (agentId: AgentId, images?: "keep") {
       const existing = yield* requireAgent(agentId);
+      if (existing.isDefault === true) {
+        return yield* new AgentServiceError({
+          reason: "rejected",
+          detail: `${existing.name} is the default Scuttle agent and cannot be removed.`,
+        });
+      }
       const reason = "Agent was deleted.";
       bounceOps.cancelPendingForAgent(existing.id, reason);
       const work = collectAgentOwnedWork(db, existing.id, existing.primaryThreadId);

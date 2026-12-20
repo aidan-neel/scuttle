@@ -14,7 +14,7 @@ import {
   type UpdateProjectInput,
   WorkspacePath,
 } from "@scuttle/contracts";
-import { ProjectId } from "@scuttle/shared/ids";
+import { ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -333,14 +333,31 @@ const make = Effect.gen(function* () {
 
   const remove = Effect.fn("ProjectService.remove")(function* (id: ProjectId) {
     const existing = yield* get(id);
+    const keep = db
+      .query("SELECT 1 FROM agents WHERE project_id = ? AND is_default = 1 LIMIT 1")
+      .get(id);
+    if (keep && !existing.isScratch) {
+      return yield* new ProjectServiceError({
+        detail: "Cannot remove a project that owns the default Scuttle agent.",
+      });
+    }
+    const exclude = keep
+      ? " AND id NOT IN (SELECT primary_thread_id FROM agents WHERE is_default = 1)"
+      : "";
     const threadIds = db
-      .query<{ readonly id: string }, [string]>("SELECT id FROM threads WHERE project_id = ?")
-      .all(existing.id)
-      .map((row) => row.id);
-    const imageIds = [
-      ...listProjectIssueAttachmentIds(db, existing.id),
-      ...listThreadAttachmentIds(db, threadIds),
-    ];
+      .query<{ id: string }, [string]>(`SELECT id FROM threads WHERE project_id = ?${exclude}`)
+      .all(id)
+      .map((row) => ThreadId.make(row.id));
+    const imageIds = listThreadAttachmentIds(db, threadIds);
+    if (keep) {
+      db.transaction(() => {
+        const removeThread = db.prepare("DELETE FROM threads WHERE id = ?");
+        for (const threadId of threadIds) removeThread.run(threadId);
+      })();
+      for (const threadId of threadIds) eventBus.publishSync({ kind: "thread.deleted", threadId });
+      return yield* pruneAttachments(db, imageIds);
+    }
+    const issueImages = listProjectIssueAttachmentIds(db, id);
     db.transaction(() => {
       db.prepare(
         "DELETE FROM model_tier_configs WHERE scope_kind = 'project' AND target_id = ?",
@@ -349,7 +366,7 @@ const make = Effect.gen(function* () {
       db.prepare("DELETE FROM projects WHERE id = ?").run(existing.id);
     })();
     yield* eventBus.publish({ kind: "project.deleted", projectId: existing.id });
-    yield* pruneAttachments(db, imageIds);
+    yield* pruneAttachments(db, [...issueImages, ...imageIds]);
   });
 
   const listBranches = Effect.fn("ProjectService.listBranches")(function* (id: ProjectId) {
@@ -389,12 +406,7 @@ const make = Effect.gen(function* () {
       rawPath && rawPath.trim().length > 0
         ? NodePath.resolve(expandHome(rawPath))
         : NodeOS.homedir();
-    const isDirectory = yield* Effect.promise(() =>
-      NodeFS.promises.stat(target).then(
-        (stats) => stats.isDirectory(),
-        () => false,
-      ),
-    );
+    const isDirectory = yield* Effect.promise(() => isLocalDirectoryAsync(target));
     if (!isDirectory) {
       return yield* new ProjectServiceError({ detail: `Directory not found: ${target}` });
     }

@@ -50,9 +50,12 @@ export const applyAgentMetadata = (db: Database, a: CloudAgent) => {
   return readAgentById(db, a.id);
 };
 
+const isDefaultThread = (db: Database, id: string) =>
+  db.query("SELECT 1 FROM agents WHERE primary_thread_id = ? AND is_default = 1").get(id) !== null;
+
 export const removeLocalThread = (db: Database, id: string) => {
   const existing = readThreadById(db, id);
-  if (!existing) return null;
+  if (!existing || isDefaultThread(db, id)) return null;
   const running = db
     .query<{ readonly present: number }, [string]>(
       "SELECT 1 AS present FROM turns WHERE thread_id = ? AND status = 'running' LIMIT 1",
@@ -66,13 +69,14 @@ export const removeLocalThread = (db: Database, id: string) => {
 
 export const removeLocalAgent = (db: Database, id: string) => {
   const existing = readAgentById(db, id);
-  if (!existing) return null;
+  if (!existing || existing.isDefault === true) return null;
   db.query("DELETE FROM agents WHERE id = ?").run(id);
 
   return existing;
 };
 
 export const fenceThread = (db: Database, thread: CloudThread) => {
+  if (isDefaultThread(db, thread.id)) return null;
   const result = db
     .query(`UPDATE threads SET environment_id=?,environment_name=?,binding_version=?,
     remote_thread_id=?,pending_environment_at=NULL,pending_environment_id=NULL,pending_environment_name=NULL,

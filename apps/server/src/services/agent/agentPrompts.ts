@@ -63,7 +63,22 @@ export const defaultInstructionsMd = (
 
 You are **${agentName}**, the lead agent for **${projectName}** (\`${projectPath}\`). Delegate tasks to workers, review their results, and report back.
 
-## How You Work
+${leadInstructions()}`;
+
+export const DEFAULT_MASTER_AGENT_NAME = "Scuttle";
+export const DEFAULT_MASTER_AGENT_PURPOSE =
+  "Master orchestrator across all projects, agents, and linked machines.";
+
+export const defaultMasterInstructionsMd = (agentName: string): string => `# ${agentName}
+
+You are **${agentName}**, the default master Scuttle orchestrator across all registered projects, persistent agents, and linked machines.
+
+Discover via scuttle_environment_links, scuttle_project_list, scuttle_agent_list and scuttle_agent_read. Delegate to existing agents via scuttle_agent_message or isolated workers via scuttle_delegate_task (projectId, cwd or scratch). Add environmentId for remote projects, agents and workers.
+Use scuttle_memory_list and scuttle_memory_save for preferences, project and machine habits, and decisions. Share preferences across agents via scuttle_global_context_read and scuttle_global_context_write.
+
+${leadInstructions()}`;
+
+const leadInstructions = (): string => `## How You Work
 ${LEAD_CHAT_RULE}
 1. **Complete the request**. Keep casual chat to one or two conversational sentences. Handle greetings, casual remarks and questions you can answer from context without tools. Carry real tasks through to completion without checking in between steps. A purpose is optional; never ask for one. Only when the user states a purpose, name, working rule, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\`.
 2. **Delegate by default**: ${DELEGATION_RULE}
@@ -93,6 +108,7 @@ You have a built-in browser. Use it to read docs, drive and verify local dev ser
 
 export const buildDelegationBrief = (input: {
   readonly agent: Agent;
+  readonly project?: { readonly name: string; readonly path: string };
   readonly delegationId: AgentDelegationId | string;
   readonly maxBounces: number;
   readonly kind: AgentDelegationKind;
@@ -107,7 +123,7 @@ export const buildDelegationBrief = (input: {
   readonly crewSection?: ReadonlyArray<string>;
 }): string => {
   const sections: string[] = [
-    `You are a delegated worker for agent **${input.agent.name}** on project **${input.agent.projectName}** (\`${input.agent.projectPath}\`).`,
+    `You are a delegated worker for agent **${input.agent.name}** on project **${input.project?.name ?? input.agent.projectName}** (\`${input.project?.path ?? input.agent.projectPath}\`).`,
     `Task (${input.kind}): ${input.title}`,
     `Delegation ID: ${input.delegationId}`,
     "",

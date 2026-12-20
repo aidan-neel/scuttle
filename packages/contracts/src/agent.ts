@@ -68,6 +68,7 @@ export const AgentModelStack = Schema.Struct({
 export type AgentModelStack = typeof AgentModelStack.Type;
 
 export const Agent = Schema.Struct({
+  isDefault: Schema.optionalKey(Schema.Boolean),
   id: AgentId,
   projectId: ProjectId,
   projectName: Schema.String,
@@ -293,6 +294,7 @@ export const UpdateMemoryInput = Schema.Struct({
 export type UpdateMemoryInput = typeof UpdateMemoryInput.Type;
 
 export const DelegateAgentTaskInput = Schema.Struct({
+  projectId: Schema.optionalKey(ProjectId),
   role: AgentModelRole,
   kind: AgentDelegationKind,
   title: NonEmpty,
@@ -313,6 +315,7 @@ export const DelegateAgentTaskInput = Schema.Struct({
 export type DelegateAgentTaskInput = typeof DelegateAgentTaskInput.Type;
 
 export const CreateThreadDelegationInput = Schema.Struct({
+  projectId: Schema.optionalKey(ProjectId),
   title: NonEmpty,
   brief: NonEmpty,
   kind: Schema.optionalKey(AgentDelegationKind),

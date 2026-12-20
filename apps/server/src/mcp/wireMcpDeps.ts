@@ -37,6 +37,11 @@ import {
   dispatchAgentResourceMcpTool,
 } from "./agentResourceMcpTools.ts";
 import { AGENT_CREATE_TOOL, decodeAgentProfile } from "./agentCreateMcpTool.ts";
+import { makeBotMessaging } from "../services/botMessaging.ts";
+import {
+  AGENT_ORCHESTRATION_MCP_TOOL_NAMES,
+  dispatchAgentOrchestration,
+} from "./agentOrchestrationMcpTools.ts";
 import { makeAntigravityGuard } from "./antigravityGuard.ts";
 import { buildCapabilitiesProviders, listHiddenProviders } from "./capabilitiesView.ts";
 import { makeDelegationMcpHandlers } from "./delegationMcpDeps.ts";
@@ -183,6 +188,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
 
   const { delegateTask, delegateSeats, getTaskStatus, approveTask } = makeDelegationMcpHandlers({
     db,
+    projects,
     perfSvc,
     provSvc,
     threadSvc,
@@ -194,7 +200,18 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
 
   const modelStackSync = yield* Effect.serviceOption(ModelStackSyncService);
   const authoring = Semaphore.makeUnsafe(1);
+  const messaging = yield* makeBotMessaging;
   const extensions: ReadonlyArray<McpExtension> = [
+    [
+      AGENT_ORCHESTRATION_MCP_TOOL_NAMES,
+      (name, args, session) =>
+        dispatchAgentOrchestration(name, args, session, {
+          db,
+          agentSvc,
+          messaging,
+          guard: makeAntigravityGuard(db, session),
+        }),
+    ],
     [
       [AGENT_CREATE_TOOL.name],
       (_name, args, session) =>
