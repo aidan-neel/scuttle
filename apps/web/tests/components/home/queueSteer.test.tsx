@@ -10,12 +10,7 @@ import {
   resolveSendMode,
   toSubmitOutcome,
 } from "../../../src/components/home/ComposerBottomBar.tsx";
-import {
-  QueuedTurnsTray,
-  queuedRowMotion,
-  queuedSnippet,
-  queuedTrayMotion,
-} from "../../../src/components/home/QueuedTurnsTray.tsx";
+import { QueuedTurnBubbles } from "../../../src/components/thread/QueuedTurnBubbles.tsx";
 import { readPreferences } from "../../../src/components/settings/preferences.ts";
 
 const THREAD_ID = ThreadId.make("thread-1");
@@ -40,17 +35,18 @@ const queued = (id: string, position: number, extra: Partial<QueuedTurn> = {}): 
 
 const noop = () => undefined;
 
-const renderTray = (
+const renderBubbles = (
   items: ReadonlyArray<QueuedTurn>,
   editingId: string | null = null,
   running = true,
+  busyId: string | null = null,
 ) =>
   renderToStaticMarkup(
-    <QueuedTurnsTray
+    <QueuedTurnBubbles
       items={items}
       running={running}
       editingId={editingId}
-      busyId={null}
+      busyId={busyId}
       onSteerNow={noop}
       onEdit={noop}
       onCancelEdit={noop}
@@ -172,29 +168,30 @@ describe("dispatch outcome", () => {
   });
 });
 
-describe("QueuedTurnsTray", () => {
-  test("renders nothing when the queue is empty", () => {
-    expect(renderTray([])).toBe("");
+describe("QueuedTurnBubbles", () => {
+  test("renders no bubbles when the queue is empty", () => {
+    expect(renderBubbles([])).not.toContain("<li");
   });
 
-  test("renders each queued message with its position, snippet, and attachment count", () => {
-    const html = renderTray([
+  test("renders muted bubbles in queue order with a spinner, actions and attachment count", () => {
+    const html = renderBubbles([
       queued("a", 4),
       queued("b", 7, { attachments: [{ name: "shot.png" }, { name: "log.txt" }] }),
     ]);
 
     expect(html).toContain('aria-label="Queued messages"');
-    expect(html).toMatch(/<section[^>]*class="[^"]*\bmx-4\b/);
-    expect(html).toMatch(/Queued<span[^>]*>2<\/span>/);
-    expect(html).toContain("Runs after this turn");
-    expect(html).toMatch(/<span[^>]*>1<\/span><div[^>]*><p[^>]*>Follow-up a<\/p>/);
-    expect(html).toMatch(/<span[^>]*>2<\/span><div[^>]*><p[^>]*>Follow-up b<\/p>/);
+    expect(html).not.toContain("<header");
+    expect(html).not.toContain("Runs after this turn");
+    expect(html.match(/data-queued-bubble=""/g)).toHaveLength(2);
+    expect(html.match(/aria-label="Queued"/g)).toHaveLength(2);
+    expect(html).toContain("text-fg-muted");
+    expect(html).toMatch(/Follow-up a.*Follow-up b/);
     expect(html).toContain("2 attachments");
     expect(html.match(/Steer now/g)).toHaveLength(2);
   });
 
   test("names the edit and remove buttons by the message's place in the queue", () => {
-    const html = renderTray([queued("a", 4), queued("b", 7)]);
+    const html = renderBubbles([queued("a", 4), queued("b", 7)]);
 
     for (const place of [1, 2]) {
       expect(html).toContain(`aria-label="Edit queued message ${place}"`);
@@ -203,7 +200,11 @@ describe("QueuedTurnsTray", () => {
   });
 
   test("an idle thread offers Send next and drops the running note", () => {
-    const html = renderTray([queued("a", 1, { attachments: [{ name: "shot.png" }] })], null, false);
+    const html = renderBubbles(
+      [queued("a", 1, { attachments: [{ name: "shot.png" }] })],
+      null,
+      false,
+    );
 
     expect(html).toContain("Send next");
     expect(html).toContain("1 attachment<");
@@ -212,7 +213,7 @@ describe("QueuedTurnsTray", () => {
   });
 
   test("marks the message being edited and offers cancel instead of actions", () => {
-    const html = renderTray([queued("a", 1), queued("b", 2)], "a");
+    const html = renderBubbles([queued("a", 1), queued("b", 2)], "a");
 
     expect(html.match(/data-editing=""/g)).toHaveLength(1);
     expect(html).toContain("Editing in composer");
@@ -222,50 +223,20 @@ describe("QueuedTurnsTray", () => {
     expect(html).toContain('aria-label="Edit queued message 2"');
   });
 
-  test("row transitions switch off under reduced motion and actions stay visible on touch", () => {
-    const html = renderTray([queued("a", 1)]);
-
-    expect(html).toMatch(
-      /class="group [^"]*transition-\[background-color,opacity\][^"]*motion-reduce:transition-none/,
-    );
-    expect(html).toMatch(
-      /class="[^"]*transition-opacity[^"]*motion-reduce:transition-none[^"]*\[@media\(hover:none\)\]:opacity-100/,
-    );
+  test("only disables actions for the busy message", () => {
+    const html = renderBubbles([queued("a", 1), queued("b", 2)], null, true, "a");
+    expect(html.match(/aria-busy="true"/g)).toHaveLength(1);
+    expect(html.match(/ disabled=""/g)).toHaveLength(3);
   });
 
-  test("the snippet collapses whitespace", () => {
-    expect(queuedSnippet("  fix\n\n  the   bug ")).toBe("fix the bug");
-  });
-});
-
-describe("queued tray motion", () => {
-  test("the tray enters and exits with height, offset, scale, and opacity", () => {
-    const tray = queuedTrayMotion(false);
-
-    expect(tray.initial).toEqual({ height: 0, opacity: 0, y: 8, scale: 0.98 });
-    expect(tray.animate).toMatchObject({ height: "auto", opacity: 1, y: 0, scale: 1 });
-    expect(tray.exit).toMatchObject({ height: 0, opacity: 0, y: 6, scale: 0.98 });
-  });
-
-  test("a row opens and closes its height in place", () => {
-    const row = queuedRowMotion(false);
-
-    expect(row.initial).toEqual({ height: 0, opacity: 0 });
-    expect(row.animate).toMatchObject({ height: "auto", opacity: 1 });
-    expect(row.exit).toMatchObject({ height: 0, opacity: 0 });
-  });
-
-  test("the exit is a short tween, not a spring", () => {
-    for (const exit of [queuedTrayMotion(false).exit, queuedRowMotion(false).exit]) {
-      expect(exit.transition).toMatchObject({ duration: 0.14 });
-    }
-  });
-
-  test("reduced motion only fades the tray and its rows", () => {
-    for (const still of [queuedTrayMotion(true), queuedRowMotion(true)]) {
-      expect(still.initial).toEqual({ opacity: 0 });
-      expect(Object.keys(still.animate)).toEqual(["opacity", "transition"]);
-      expect(Object.keys(still.exit)).toEqual(["opacity", "transition"]);
-    }
+  test("preserves prompt whitespace and reveals controls for mouse, keyboard and touch", () => {
+    const prompt = "fix\n  the bug";
+    const html = renderBubbles([queued("a", 1, { prompt })]);
+    expect(html).toContain(prompt);
+    expect(html).toContain("line-clamp-5");
+    expect(html).toContain("group-hover:opacity-100");
+    expect(html).toContain("group-focus-within:opacity-100");
+    expect(html).toContain("motion-reduce:transition-none");
+    expect(html).toContain("[@media(hover:none)]:opacity-100");
   });
 });

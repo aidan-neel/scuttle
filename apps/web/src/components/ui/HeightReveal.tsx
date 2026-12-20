@@ -1,6 +1,6 @@
 import { motion, useIsPresent, usePresenceData } from "motion/react";
 import { type ReactNode, use, useEffectEvent, useLayoutEffect, useRef } from "react";
-import { crossfade, fadeAway, useHeightReveal } from "@/lib/motion.ts";
+import { crossfade, fadeAway, reducedHeightReveal, useHeightReveal } from "@/lib/motion.ts";
 import { HoldEndContext, useReportHeightStep } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -45,6 +45,7 @@ export function HeightReveal({
   id,
   className,
   layout = false,
+  fadeOnly = false,
   arrives = "reveal",
   onLeave,
   children,
@@ -52,6 +53,7 @@ export function HeightReveal({
   readonly as?: keyof typeof BOXES;
   readonly id?: string | undefined;
   readonly className?: string | undefined;
+  readonly fadeOnly?: boolean;
   readonly layout?: "position" | false;
   readonly arrives?: Arrival;
   /** Runs as the box starts to leave, before its controls go inert, to move focus out of it. */
@@ -61,7 +63,8 @@ export function HeightReveal({
   const present = useIsPresent();
   const presenceData: unknown = usePresenceData();
   const handedOver = !present && presenceData === HANDED_OVER;
-  const reveal = useHeightReveal();
+  const motionReveal = useHeightReveal();
+  const reveal = fadeOnly ? reducedHeightReveal : motionReveal;
   const reportStep = useReportHeightStep();
   const holdEnd = use(HoldEndContext);
   const box = useRef<HTMLElement | null>(null);

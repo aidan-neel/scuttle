@@ -179,8 +179,10 @@ const threadErrorNotice: Scenario = {
       );
       check("The provider error shows in the notice slot", shown, await page.eval(notices));
       check(
-        "The queued message stays in the tray",
-        (await page.eval(`document.body.innerText.includes("Hold this message")`)) === true,
+        "The queued message stays in the transcript",
+        (await page.eval(
+          `document.querySelector("[data-queued-bubble]")?.innerText.includes("Hold this message")`,
+        )) === true,
       );
       await ctx.shot("notice");
       await openThread(ctx, id);

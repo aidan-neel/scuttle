@@ -31,7 +31,7 @@ import {
 import { threadDraftKey } from "@/components/home/composerDrafts.ts";
 import { ThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
 import { estimateContextUsage } from "@/components/home/contextUsage.ts";
-import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTurnsTray.tsx";
+import { QueuedTurnBubbles, useQueuedTurns } from "@/components/thread/QueuedTurnBubbles.tsx";
 import { useComposerFocusRetention } from "@/components/home/useComposerFocusRetention.ts";
 import { useThreadLocationControls } from "@/components/home/useThreadLocationControls.ts";
 import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
@@ -133,7 +133,7 @@ export function ThreadView({
     onHandled: onJumpHandled,
   });
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
-  const queue = useQueuedTurnsTray({
+  const queue = useQueuedTurns({
     detail,
     running: isRunning,
     composerRef,
@@ -213,7 +213,7 @@ export function ThreadView({
         ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
       });
       setSubmitError(queuedInsteadOfSteerNotice(payload.mode, result));
-      return toSubmitOutcome(result, queue.tray.items);
+      return toSubmitOutcome(result, queue.bubbles.items);
     } catch (error) {
       setSubmitError(describeApiError(error, "Failed to send message."));
       return { kind: "failed" };
@@ -304,6 +304,7 @@ export function ThreadView({
                   returnFocusId={threadComposerId(thread.id)}
                   onOpenWorker={onOpenThread}
                 />
+                <QueuedTurnBubbles key={turns.at(-1)?.id ?? thread.id} {...queue.bubbles} />
               </HoldEndContext>
             </div>
           </BareKeyProjectContext>
@@ -334,7 +335,6 @@ export function ThreadView({
         />
         {!thread.environment && (
           <VoiceNoticeStack>
-            <QueuedTurnsTray {...queue.tray} />
             <Composer
               ref={composerRef}
               id={threadComposerId(thread.id)}
