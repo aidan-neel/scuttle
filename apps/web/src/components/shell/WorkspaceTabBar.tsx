@@ -6,7 +6,11 @@ import { Skeleton } from "skullet/react";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { mapWorkerParents } from "@/components/agents/crewModel.ts";
-import { findWorkersNeedingYou, resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
+import {
+  countWorkingWorkers,
+  findWorkersNeedingYou,
+  resolveAgentActivityStatus,
+} from "@/lib/agentStatus.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
@@ -234,7 +238,11 @@ export function WorkspaceTabBar({
       [...delegationLinks, ...(delegations ?? [])],
       threadMap,
     );
-    const status = resolveAgentActivityStatus(agent, thread, delegations, needingYou.length);
+    const status = resolveAgentActivityStatus(
+      thread,
+      countWorkingWorkers(agent, delegations ?? delegationLinks, threadMap),
+      needingYou.length,
+    );
 
     return { thread, status };
   };

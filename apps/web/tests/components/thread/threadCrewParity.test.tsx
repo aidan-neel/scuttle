@@ -194,7 +194,10 @@ const mount = async (running: boolean) => {
   state = {
     ...createInitialWorkspaceState(),
     loading: false,
-    threads: [thread],
+    threads: [
+      thread,
+      makeThread(WORKER, { status: { kind: "running", startedAt: TEST_TIME, phase: "working" } }),
+    ],
     threadDetails: { [THREAD]: makeDetail(THREAD, [turn], { status: thread.status }) },
     threadDelegations: { [THREAD]: [delegation] },
     delegationLinks: [linkOf(delegation)],
@@ -208,11 +211,13 @@ const mount = async (running: boolean) => {
 };
 
 describe("thread crew parity", () => {
-  test("shows the live crew row and worker ask in the transcript tail, with no dock above the composer", async () => {
+  test("shows the waiting crew receipt and worker ask in the transcript tail, with no dock above the composer", async () => {
     const container = await mount(false);
 
     expect(container.querySelector("[data-crew-dock]")).toBeNull();
-    expect(container.querySelector("[data-bot-tail] [data-crew-row='live']")).not.toBeNull();
+    expect(container.querySelector("[data-bot-tail] [data-crew-receipt]")?.textContent).toBe(
+      "1 worker needs you",
+    );
     expect(container.querySelector('[data-bot-tail] [data-crew-ask="approval-1"]')).not.toBeNull();
     expect(composerProps?.stoppable).toBe(true);
 

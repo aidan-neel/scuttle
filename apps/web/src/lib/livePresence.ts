@@ -3,7 +3,10 @@ import type {
   CompactionStage,
   LiveActivity,
   ThreadLive,
+  ThreadStatus,
 } from "@scuttle/contracts";
+
+import { isWorkerWorking } from "./agentStatus.ts";
 
 export const QUIET_AFTER_MS = 45_000;
 export const SETTLED_LINGER_MS = 8_000;
@@ -25,6 +28,7 @@ export interface Presence {
 export interface CrewMemberStatus {
   readonly name: string;
   readonly status: AgentDelegationStatus;
+  readonly childStatus?: ThreadStatus["kind"] | undefined;
   readonly createdAt: string;
   readonly completedAt?: string | undefined;
   readonly resultSummary?: string | undefined;
@@ -204,19 +208,30 @@ export const resolveWorkerPresence = (
 
 export interface CrewCounts {
   readonly working: number;
+  readonly waiting?: number;
   readonly needsYou: number;
   readonly done: number;
 }
 
+export const isMemberWorking = (member: CrewMemberStatus) =>
+  isWorkerWorking(member.status, member.childStatus, member.ask !== undefined);
+
+export const memberNeedsYou = (member: CrewMemberStatus) =>
+  member.ask !== undefined || (isMemberActive(member) && member.childStatus === "needs-input");
+
 export const countCrew = (crew: ReadonlyArray<CrewMemberStatus>): CrewCounts => ({
-  working: crew.filter((member) => isMemberActive(member) && member.ask === undefined).length,
-  needsYou: crew.filter((member) => member.ask !== undefined).length,
+  working: crew.filter(isMemberWorking).length,
+  waiting: crew.filter(
+    (member) => isMemberActive(member) && !isMemberWorking(member) && !memberNeedsYou(member),
+  ).length,
+  needsYou: crew.filter(memberNeedsYou).length,
   done: crew.filter((member) => !isMemberActive(member)).length,
 });
 
-export const crewSummary = ({ working, needsYou, done }: CrewCounts): string =>
+export const crewSummary = ({ working, waiting = 0, needsYou, done }: CrewCounts): string =>
   [
     working > 0 ? `${working} working` : null,
+    waiting > 0 ? `${waiting} waiting` : null,
     needsYou > 0 ? `${needsYou} ${needsYou === 1 ? "needs" : "need"} you` : null,
     done > 0 ? `${done} done` : null,
   ]

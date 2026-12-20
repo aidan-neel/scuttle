@@ -112,6 +112,7 @@ export const toCrewMember = (
     childThreadId: delegation.childThreadId,
     name: workerName(delegation, bot),
     status: delegation.status,
+    childStatus: child?.status.kind,
     createdAt: delegation.createdAt,
     completedAt: delegation.completedAt,
     resultSummary: delegation.resultSummary,

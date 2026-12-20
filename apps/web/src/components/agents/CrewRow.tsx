@@ -7,7 +7,6 @@ import { workerName } from "@/components/thread/crew/useCrew.ts";
 import { SubagentInlineLink } from "@/components/thread/SubagentInlineLink.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { crossfade, settleSpring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -51,10 +50,12 @@ const PHASE_SWAP = { ...settleSpring(300), opacity: crossfade } as const;
  */
 export function CrewRow({
   delegations,
+  working,
   needsYou,
   railOpen,
 }: {
   readonly delegations: ReadonlyArray<AgentDelegation>;
+  readonly working: ReadonlySet<string>;
   readonly needsYou: ReadonlySet<string>;
   readonly railOpen: boolean;
 }) {
@@ -66,7 +67,7 @@ export function CrewRow({
 
   const botFor = (delegation: AgentDelegation) =>
     agents.find((agent) => agent.primaryThreadId === delegation.childThreadId);
-  const active = delegations.filter(isDelegationActive);
+  const active = delegations.filter((d) => working.has(d.id));
   const live = active.length > 0;
   const phase = live ? "live" : "done";
   const open = openWhile === phase;
@@ -99,14 +100,24 @@ export function CrewRow({
     toggle();
   };
   const anyFailed = delegations.some((delegation) => delegation.status === "failed");
+  const waiting = delegations.filter(
+    (d) => d.status === "waiting_parent" || d.status === "queued" || needsYou.has(d.id),
+  );
+  const waitingLabel = waiting.every((d) => needsYou.has(d.id))
+    ? waiting.length === 1
+      ? "needs you"
+      : "need you"
+    : "waiting";
   const receipt = live ? null : (
     <>
       <span data-crew-receipt="" className="tabular-nums">
-        {receiptText(
-          delegations,
-          delegations.map((delegation) => workerName(delegation, botFor(delegation))),
-          span,
-        )}
+        {waiting.length > 0
+          ? `${workerCount(waiting.length)} ${waitingLabel}`
+          : receiptText(
+              delegations,
+              delegations.map((delegation) => workerName(delegation, botFor(delegation))),
+              span,
+            )}
       </span>
       {anyFailed && <Icon icon={XCircleIcon} className="ml-1 size-3.5 shrink-0 text-danger" />}
     </>

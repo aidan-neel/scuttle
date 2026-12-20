@@ -9,6 +9,7 @@ import {
   ThreadId,
 } from "@scuttle/shared/ids";
 import {
+  countWorkingWorkers,
   findWorkersNeedingYou,
   formatAgentNeedsYouLabel,
   formatAgentWorkingLabel,
@@ -76,50 +77,33 @@ const makeDelegation = (status: AgentDelegation["status"]): AgentDelegation => (
 describe("resolveAgentActivityStatus", () => {
   test("returns working when primary thread is running", () => {
     const status = resolveAgentActivityStatus(
-      makeAgent(),
       makeThread({ kind: "running", startedAt: "2026-11-27T00:00:00.000Z", phase: "working" }),
     );
     expect(status).toEqual({ kind: "working", activeDelegations: 0 });
   });
 
-  test("returns working when idle primary thread has active delegations on agent summary", () => {
-    const status = resolveAgentActivityStatus(
-      makeAgent({ activeDelegationCount: 2 }),
-      makeThread({ kind: "idle" }),
-    );
-    expect(status).toEqual({ kind: "working", activeDelegations: 2 });
-  });
-
-  test("prefers loaded delegations over stale summary count", () => {
-    const status = resolveAgentActivityStatus(
-      makeAgent({ activeDelegationCount: 2 }),
-      makeThread({ kind: "idle" }),
-      [makeDelegation("completed")],
-    );
-    expect(status).toEqual({ kind: "idle" });
+  test("ignores the summary count when no worker has a live thread", () => {
+    const agent = makeAgent({ activeDelegationCount: 2 });
+    const working = countWorkingWorkers(agent, [makeDelegation("running")], new Map());
+    expect(resolveAgentActivityStatus(makeThread({ kind: "idle" }), working)).toEqual({
+      kind: "idle",
+    });
   });
 
   test("prioritizes needs-input over running delegations", () => {
     const status = resolveAgentActivityStatus(
-      makeAgent({ activeDelegationCount: 1 }),
       makeThread({ kind: "needs-input", approvalId: ApprovalId.make("app-1") }),
     );
     expect(status).toEqual({ kind: "needs-input", needsYou: 1 });
   });
 
   test("returns needs-input when workers wait on the user while the lead is idle", () => {
-    const status = resolveAgentActivityStatus(
-      makeAgent({ activeDelegationCount: 2 }),
-      makeThread({ kind: "idle" }),
-      undefined,
-      2,
-    );
+    const status = resolveAgentActivityStatus(makeThread({ kind: "idle" }), undefined, 2);
     expect(status).toEqual({ kind: "needs-input", needsYou: 2 });
   });
 
   test("adds the lead's own ask to its waiting workers", () => {
     const status = resolveAgentActivityStatus(
-      makeAgent({ activeDelegationCount: 1 }),
       makeThread({ kind: "needs-input", approvalId: ApprovalId.make("app-1") }),
       undefined,
       1,
@@ -128,10 +112,7 @@ describe("resolveAgentActivityStatus", () => {
   });
 
   test("surfaces error status when idle with no active delegations", () => {
-    const status = resolveAgentActivityStatus(
-      makeAgent(),
-      makeThread({ kind: "error", message: "boom" }),
-    );
+    const status = resolveAgentActivityStatus(makeThread({ kind: "error", message: "boom" }));
     expect(status).toEqual({ kind: "error" });
   });
 
@@ -161,6 +142,26 @@ describe("findWorkersNeedingYou", () => {
     startedAt: "2026-11-27T00:00:00.000Z",
     phase: "working",
   };
+
+  test("counts only direct running workers with live threads", () => {
+    expect(
+      countWorkingWorkers(
+        agent,
+        [
+          delegation("d1", "w1", "running"),
+          delegation("d2", "w2", "running"),
+          delegation("d3", "w3", "waiting_parent"),
+          delegation("d4", "w4", "completed"),
+        ],
+        statusById([
+          ["w1", waiting],
+          ["w2", running],
+          ["w3", running],
+          ["w4", running],
+        ]),
+      ),
+    ).toBe(1);
+  });
 
   test("keeps active workers whose thread waits on the user", () => {
     const workers = findWorkersNeedingYou(

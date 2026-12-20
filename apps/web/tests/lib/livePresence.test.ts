@@ -26,6 +26,7 @@ const live = (activity: LiveActivity): ThreadLive => ({
 const member = (overrides: Partial<CrewMemberStatus> = {}): CrewMemberStatus => ({
   name: "Ada",
   status: "running",
+  childStatus: "running",
   createdAt: STARTED,
   ...overrides,
 });
@@ -168,6 +169,31 @@ describe("resolveWorkerPresence", () => {
 });
 
 describe("crew counts", () => {
+  for (const status of [
+    "queued",
+    "waiting_parent",
+    "needs_review",
+    "completed",
+    "failed",
+    "canceled",
+  ] as const) {
+    test(`excludes a ${status} delegation even with a running child`, () => {
+      expect(countCrew([member({ status })]).working).toBe(0);
+    });
+  }
+
+  for (const childStatus of ["idle", "error", "needs-input", undefined] as const) {
+    test(`excludes a running delegation with child status ${childStatus}`, () => {
+      expect(countCrew([member(), member({ childStatus })]).working).toBe(1);
+    });
+  }
+
+  test("keeps waiting workers visible without calling them working", () => {
+    expect(
+      crewSummary(countCrew([member({ status: "queued" }), member({ status: "waiting_parent" })])),
+    ).toBe("2 waiting");
+  });
+
   test("an asking worker counts as needing you, not as working", () => {
     const crew = [
       member(),
