@@ -63,9 +63,6 @@ const COMPACTING_STAGE_PHRASE: Record<CompactionStage, string> = {
   "rolling-over": "Compacting context",
 };
 
-export const compactingStagePhrase = (stage: CompactionStage): string =>
-  COMPACTING_STAGE_PHRASE[stage];
-
 export const activityPresence = (live: ThreadLive): Presence => {
   const activity = live.activity;
   switch (activity.kind) {

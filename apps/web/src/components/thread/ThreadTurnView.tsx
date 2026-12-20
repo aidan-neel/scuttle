@@ -37,6 +37,7 @@ import { MarkdownView, MessageMarkdown } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { hasBubble, replyRows } from "./replyRows.ts";
 import { TurnChanges } from "./TurnChanges.tsx";
+import { userBubbleClass } from "./userBubble.ts";
 import { UserPromptText } from "./UserPromptText.tsx";
 import { transcriptText, useDeliveredReply } from "./useDeliveredReply.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
@@ -401,13 +402,7 @@ function TurnContent({
             {showBubble && (
               <div
                 data-user-bubble=""
-                className={cn(
-                  "min-w-0 break-words",
-                  !inboundAgent && "whitespace-pre-wrap",
-                  lead
-                    ? "rounded-[9px] bg-primary px-3 py-1.5 text-sm leading-5 text-on-primary"
-                    : "rounded-canvas bg-bubble px-3.5 py-2 text-[0.90625rem] leading-[1.5] text-fg",
-                )}
+                className={cn(userBubbleClass(lead !== null), inboundAgent && "whitespace-normal")}
               >
                 {inboundAgent ? (
                   <>

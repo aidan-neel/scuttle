@@ -36,7 +36,8 @@ export interface SlashOptions {
   readonly onModelSelectionChange: (selection: ModelSelection) => void;
   readonly interactionMode: InteractionMode | undefined;
   readonly onInteractionModeChange: ((mode: InteractionMode) => void) | undefined;
-  readonly onCompact: (() => void) | undefined;
+  readonly compactBusy?: boolean;
+  readonly onCompact: ((focus?: string) => void) | undefined;
   readonly onClear?: (() => void) | undefined;
   readonly onNewThread: () => void;
 }
@@ -100,6 +101,17 @@ export function useSlashContent(options: SlashContentOptions): PaletteContent {
 
 export const isClearCommandPrompt = (prompt: string, attachmentCount: number): boolean =>
   attachmentCount === 0 && prompt.trim() === "/clear";
+
+export function parseCompactCommandPrompt(
+  prompt: string,
+  attachmentCount: number,
+): { kind: "compact"; focus: string | undefined } | { kind: "none" } {
+  const text = prompt.trim();
+  if (attachmentCount !== 0 || (text !== "/compact" && !text.startsWith("/compact "))) {
+    return { kind: "none" };
+  }
+  return { kind: "compact", focus: text.slice("/compact".length).trim() || undefined };
+}
 
 export function buildSlashContent(
   {
@@ -190,6 +202,8 @@ export function buildSlashContent(
                 label: "Compact",
                 command: "/compact",
                 hint: "/compact",
+                description:
+                  "Summarize the conversation to free up context. Add text to steer the summary.",
                 icon: MinimizeIcon,
                 onSelect: () => run(onCompact),
               },

@@ -84,7 +84,8 @@ function useSync(projectId: string) {
 }
 
 export function Setup({
-  agent,
+  agents,
+  agent: initial,
   task,
   now,
   busy,
@@ -92,6 +93,7 @@ export function Setup({
   cancel,
   save,
 }: {
+  agents: readonly Agent[];
   agent: Agent;
   task: ScheduledTask | null;
   now: Date;
@@ -101,7 +103,7 @@ export function Setup({
   save: (fields: { name: string; automation: Automation; timezone: string }) => void;
 }) {
   const providers = useWorkspaceSelector((s) => s.providers);
-  const sync = useSync(agent.projectId);
+  const sync = useSync(initial.projectId);
   const remote = sync?.enabled && sync.status.kind === "synced" ? sync.status.repo : null;
   const [name, setName] = useState(task?.name ?? "Issue triage");
   const [timezone, zone] = useState(
@@ -110,18 +112,19 @@ export function Setup({
   const [config, set] = useState<Automation>(
     () =>
       task?.automation ?? {
-        agentId: agent.id,
+        agentId: initial.id,
         cadence: { kind: "interval", hours: 6 },
         start: 8,
         end: 21,
         scuttle: { states: ["backlog", "todo"], labels: [] },
         github: null,
         action: "fix",
-        workerModel: agent.modelSelection,
+        workerModel: initial.modelSelection,
         maxWorkers: 2,
         verification: checks,
       },
   );
+  const agent = agents.find((a) => a.id === config.agentId) ?? initial;
   const patch = (next: Partial<Automation>) => set({ ...config, ...next });
   const { cadence, scuttle, github, verification } = config;
   const [localLabels, local] = useState(scuttle?.labels.join(", ") ?? "");
@@ -171,10 +174,25 @@ export function Setup({
             />
           </label>
           <Row label="Agent">
-            <span className={field}>
-              <BotIdenticon avatar={botAvatarFor(agent)} size="sm" />
-              <span className="truncate">{agent.name}</span>
-            </span>
+            {task ? (
+              <span className={field}>
+                <BotIdenticon avatar={botAvatarFor(agent)} size="sm" />
+                <span className="truncate">{agent.name}</span>
+              </span>
+            ) : (
+              <Picker
+                label="Agent"
+                variant="field"
+                className={trigger}
+                value={agent.id}
+                options={agents.map((a) => ({
+                  value: a.id,
+                  label: a.name,
+                  icon: <BotIdenticon avatar={botAvatarFor(a)} size="sm" />,
+                }))}
+                onValueChange={(agentId) => patch({ agentId })}
+              />
+            )}
           </Row>
         </div>
         <div className={block}>

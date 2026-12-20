@@ -1,6 +1,5 @@
 import {
   CheckCircle as CheckCircleIcon,
-  ClockCircle,
   CloudOff as CloudOffIcon,
   DangerCircle as DangerCircleIcon,
   Minimize as MinimizeIcon,
@@ -10,7 +9,6 @@ import {
 import type { Agent, Thread } from "@scuttle/contracts";
 import { botAvatarFor, resolveBotAvatar } from "@scuttle/shared/botAvatar";
 import type { ReactNode } from "react";
-import { useAutomations } from "@/components/agents/automations/useAutomations.ts";
 import { BotCueDot } from "@/components/ui/BotCueDot.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
@@ -127,7 +125,6 @@ const hostInfoOf = (row: UnifiedAgentRow, showHost: boolean): HostInfo | null =>
 };
 
 interface AgentRowLayoutProps {
-  readonly scheduled?: boolean;
   readonly avatar: ReturnType<typeof resolveBotAvatar>;
   readonly mood: BotMood;
   readonly cue: BotCue | null;
@@ -140,7 +137,6 @@ interface AgentRowLayoutProps {
 }
 
 function AgentRowLayout({
-  scheduled,
   avatar,
   mood,
   cue,
@@ -167,9 +163,6 @@ function AgentRowLayout({
           >
             {name}
           </span>
-          {scheduled && (
-            <Icon icon={ClockCircle} label="Has automation" className="size-4 text-fg-muted" />
-          )}
           <AgentRowStatus mood={mood} status={status} updatedAt={updatedAt} />
         </span>
         <span className="flex items-center gap-1.5 text-label">
@@ -205,14 +198,10 @@ export function AgentRowContent({
   workersNeedingYou,
   showHost,
 }: AgentRowContentProps) {
-  const { state } = useAutomations(row.kind === "live" ? row.controller?.target : undefined);
   if (row.kind === "cloud") return <CloudAgentRowContent row={row} showHost={showHost} />;
 
   return (
     <LiveAgentRowContent
-      scheduled={
-        state.kind === "loaded" && state.tasks.some((t) => t.automation?.agentId === row.agent.id)
-      }
       agent={row.agent}
       status={status}
       thread={thread}
@@ -223,14 +212,12 @@ export function AgentRowContent({
 }
 
 function LiveAgentRowContent({
-  scheduled,
   agent,
   status,
   thread,
   workersNeedingYou,
   host,
 }: {
-  readonly scheduled: boolean;
   readonly agent: Agent;
   readonly status: AgentActivityStatus;
   readonly thread: Thread | undefined;
@@ -241,7 +228,6 @@ function LiveAgentRowContent({
 
   return (
     <AgentRowLayout
-      scheduled={scheduled}
       avatar={botAvatarFor(agent)}
       mood={mood}
       cue={botCueFor(mood)}

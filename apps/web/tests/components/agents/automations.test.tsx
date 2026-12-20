@@ -10,7 +10,7 @@ import {
   ScheduledTaskId,
   ScheduledTaskRunId,
 } from "@scuttle/shared/ids";
-import { act, useLayoutEffect, type ReactNode } from "react";
+import { act, useState, useLayoutEffect, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
 
@@ -28,7 +28,7 @@ const layoutHook = Bun.resolveSync(
 );
 let originalHook: object;
 let root: Root;
-let tab: typeof import("../../../src/components/agents/automations/AutomationTab.tsx");
+let tab: typeof import("../../../src/components/agents/automations/Automations.tsx");
 let sheet: typeof import("../../../src/components/agents/automations/Setup.tsx");
 let history: typeof import("../../../src/components/agents/automations/Overview.tsx");
 let details: typeof import("../../../src/components/agents/automations/RunDetail.tsx");
@@ -49,7 +49,7 @@ beforeAll(async () => {
     useRuns: (id: string | undefined) =>
       id === task.id ? { runs: [run], error: null } : undefined,
   }));
-  tab = await import("../../../src/components/agents/automations/AutomationTab.tsx");
+  tab = await import("../../../src/components/agents/automations/Automations.tsx");
   sheet = await import("../../../src/components/agents/automations/Setup.tsx");
   history = await import("../../../src/components/agents/automations/Overview.tsx");
   details = await import("../../../src/components/agents/automations/RunDetail.tsx");
@@ -143,16 +143,23 @@ const run: ScheduledTaskRun = {
     ],
   },
 };
-test("switches from Conversation to Automations", async () => {
-  const change = mock(() => {});
-  await render(<tab.AgentTabs open={false} onChange={change} />);
-  await click("Automations");
-  expect(change).toHaveBeenCalledWith(true);
-});
+const other = { ...agent, id: AgentId.make("other"), name: "Scout" };
+function Page() {
+  const [[selected, runId], select] = useState<readonly (string | undefined)[]>([]);
+  return (
+    <tab.Automations
+      agents={[agent, other]}
+      selected={selected}
+      runId={runId}
+      select={(id, _agentId, run) => select([id, run])}
+      conversation={() => {}}
+    />
+  );
+}
 
 test("empty state starts setup for an agent with no automations", async () => {
-  schedules = [{ ...task, automation: { ...config, agentId: AgentId.make("other") } }];
-  await render(<tab.AutomationTab agent={agent} conversation={() => {}} />);
+  schedules = [{ ...task, automation: { ...config, agentId: AgentId.make("outside") } }];
+  await render(<Page />);
   expect(document.body.textContent).toContain("No automations yet.");
   await click("New automation");
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Create automation");
@@ -164,17 +171,20 @@ test("lists active before paused, opens setup and drills into the selected run",
       ...task,
       id: ScheduledTaskId.make("paused"),
       name: "Weekly triage",
+      automation: { ...config, agentId: other.id },
       enabled: false,
       lastStatus: "failed",
     },
     { ...task, nextRunAt: "2026-12-17T14:00:00Z", lastStatus: "completed" },
   ];
-  await render(<tab.AutomationTab agent={agent} conversation={() => {}} />);
+  await render(<Page />);
   const rows = document.querySelectorAll<HTMLButtonElement>("li button");
   expect(rows).toHaveLength(2);
   for (const text of ["Issue triage", "Active", "Every 6 hours", "Scuttle", "14:00", "Completed"]) {
     expect(rows[0]?.textContent).toContain(text);
   }
+  expect(rows[0]?.textContent).toContain(agent.name);
+  expect(rows[1]?.textContent).toContain(other.name);
   expect(rows[1]?.textContent).toContain("Paused");
   expect(rows[1]?.textContent).toContain("Failed");
   await click("New automation");
@@ -193,6 +203,7 @@ test("selects and saves the selected cadence and verification", async () => {
   const save = mock(() => {});
   await render(
     <sheet.Setup
+      agents={[agent, other]}
       agent={agent}
       task={null}
       now={now}
@@ -219,12 +230,19 @@ test("selects and saves the selected cadence and verification", async () => {
     (box) => box.textContent === "Screenshot",
   );
   await act(async () => screenshot!.click());
+  await click(agent.name);
+  const option = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')).find(
+    (el) => el.textContent?.includes(other.name),
+  );
+  expect(option).toBeDefined();
+  await act(async () => option!.click());
   await click("3h");
   expect(dialog.querySelector('button[aria-pressed="true"]')?.textContent).toBe("3h");
   await click("Create automation");
   expect(save).toHaveBeenCalledWith(
     expect.objectContaining({
       automation: expect.objectContaining({
+        agentId: other.id,
         cadence: { kind: "interval", hours: 3 },
         verification: ["tests", "typecheck"],
       }),
