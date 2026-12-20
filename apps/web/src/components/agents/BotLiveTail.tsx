@@ -1,5 +1,6 @@
 import { AnimatePresence } from "motion/react";
 import type { ReactNode } from "react";
+import { CompactingRow, type CompactingNotice } from "@/components/thread/CompactingRow.tsx";
 import { CardReveal } from "@/components/thread/ApprovalCard.tsx";
 import { HANDED_OVER, HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import type { Crew } from "@/components/thread/crew/useCrew.ts";
@@ -15,6 +16,7 @@ const returnFocusFrom = (box: HTMLElement, returnFocusId: string) => {
 };
 
 interface BotLiveTailProps {
+  readonly compactingNotice?: CompactingNotice | null;
   readonly crewRow: ReactNode;
   /** Whether any of the row's workers still runs; a settled row is only a receipt waiting here. */
   readonly crewRowLive: boolean;
@@ -33,6 +35,7 @@ interface BotLiveTailProps {
  * under its turn takes its place in the same frame, so the receipt never moves.
  */
 export function BotLiveTail({
+  compactingNotice = null,
   crewRow,
   crewRowLive,
   handingOver,
@@ -41,7 +44,14 @@ export function BotLiveTail({
   onOpenWorker,
 }: BotLiveTailProps) {
   const asking = crew.members.filter((member) => member.approval !== undefined);
-  const empty = !crewRowLive && asking.length === 0 && crew.otherAsks.length === 0;
+  const empty =
+    compactingNotice === null && !crewRowLive && asking.length === 0 && crew.otherAsks.length === 0;
+
+  const compacting = compactingNotice !== null && (
+    <HeightReveal key="compacting">
+      <CompactingRow notice={compactingNotice} />
+    </HeightReveal>
+  );
 
   return (
     <div
@@ -57,6 +67,7 @@ export function BotLiveTail({
             {crewRow}
           </HeightReveal>
         )}
+        {crewRow !== null && compacting}
         {asking.map((member) => (
           <CardReveal key={member.delegationId} inner={CARD_GAP}>
             <CrewAskCard
@@ -76,6 +87,7 @@ export function BotLiveTail({
             />
           </CardReveal>
         )}
+        {crewRow === null && compacting}
       </AnimatePresence>
     </div>
   );

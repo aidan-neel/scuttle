@@ -5,10 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ComposerContextPopover } from "@/components/home/ComposerContextPopover.tsx";
 import { ThreadRow } from "@/components/shell/ThreadRow.tsx";
 import type { ThreadRowActions } from "@/components/shell/ThreadRowMenu.tsx";
-import {
-  CompactingBanner,
-  resolveCompactingNotice,
-} from "@/components/thread/CompactingBanner.tsx";
+import { CompactingRow, resolveCompactingNotice } from "@/components/thread/CompactingRow.tsx";
 import { WorkProgress } from "@/components/thread/WorkProgress.tsx";
 import { createLiveStore, LiveStoreContext } from "@/lib/liveStore.ts";
 import { makeThread, makeTurn, TEST_TIME } from "../../support/workspaceFixtures.ts";
@@ -41,7 +38,7 @@ const makeActions = (): ThreadRowActions => ({
   snooze: mock(),
 });
 
-describe("resolveCompactingNotice and CompactingBanner", () => {
+describe("resolveCompactingNotice and CompactingRow", () => {
   test("surfaces server rollover stages and reasons", () => {
     const live: ThreadLive = {
       threadId: ThreadId.make("thread-1"),
@@ -56,15 +53,27 @@ describe("resolveCompactingNotice and CompactingBanner", () => {
     };
     const notice = resolveCompactingNotice({ live, turns: [] });
     expect(notice).toMatchObject({
-      title: "Summarizing conversation",
+      detail: expect.stringContaining("Context budget reached"),
       source: "rollover",
       since: TEST_TIME,
     });
 
-    const html = renderToStaticMarkup(<CompactingBanner notice={notice} />);
+    if (notice === null) throw new Error("Missing compaction notice");
+    const html = renderToStaticMarkup(<CompactingRow notice={notice} />);
     expect(html).toContain('data-compacting-banner="rollover"');
-    expect(html).toContain("Summarizing conversation");
-    expect(html).toContain("Context budget reached");
+    expect(html).toContain("Compacting session");
+    expect(html).toContain('role="status"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain("data-live-elapsed");
+    expect(html).not.toContain("Context budget reached");
+  });
+
+  test("manual compaction has no elapsed time until the first live update", () => {
+    const notice = resolveCompactingNotice({ live: undefined, turns: [], manualCompacting: true });
+    if (notice === null) throw new Error("Missing compaction notice");
+    const html = renderToStaticMarkup(<CompactingRow notice={notice} />);
+    expect(html).toContain("Compacting session");
+    expect(html).not.toContain("data-live-elapsed");
   });
 
   test("surfaces mid-turn provider compaction activities", () => {
@@ -74,14 +83,15 @@ describe("resolveCompactingNotice and CompactingBanner", () => {
     });
     const notice = resolveCompactingNotice({ live: undefined, turns: [turn] });
     expect(notice).toMatchObject({
-      title: "Compacting context",
       source: "provider",
       since: TEST_TIME,
     });
 
-    const html = renderToStaticMarkup(<CompactingBanner notice={notice} />);
+    if (notice === null) throw new Error("Missing compaction notice");
+    const html = renderToStaticMarkup(<CompactingRow notice={notice} />);
     expect(html).toContain('data-compacting-banner="provider"');
-    expect(html).toContain("Compacting context");
+    expect(html).toContain("Compacting session");
+    expect(html).not.toContain("Compacting context");
   });
 });
 

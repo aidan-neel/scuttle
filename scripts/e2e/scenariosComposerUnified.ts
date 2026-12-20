@@ -37,13 +37,12 @@ import { stubVoice } from "./voiceStubs.ts";
 const PREFERENCES = "scuttle.preferences.v1";
 const FORM = `form:has(${COMPOSER})`;
 const SEND = '[aria-label="Send message"]';
-const TRAY = '[aria-label="Queued messages"]';
+const QUEUE = '[data-reading-column] [aria-label="Queued messages"]';
 const DRAWER = "[data-composer-tray]";
 const QUESTION = '[aria-label="Question from the agent"]';
 const RECEIPT = '[aria-label="Answered question"]';
 const HERO_HEIGHT_PX = 107;
 const COMPACT_HEIGHT_PX = 44;
-const SHELF_INSET_PX = 16;
 /** The shortest thread a stacked panel leaves, from STACKED_HALF_REM in panelLayout.ts. */
 const STACKED_THREAD_PX = 480;
 const OPTION_ROW_PX = 56;
@@ -86,8 +85,6 @@ const useTheme = async (page: Page, theme: string) => {
     `localStorage.setItem(${js(PREFERENCES)}, JSON.stringify({ theme: ${js(theme)} }))`,
   );
 };
-
-const leftOf = async (page: Page, selector: string) => (await page.rect(selector))?.x ?? Number.NaN;
 
 const checkComposerBox = async (
   ctx: ScenarioContext,
@@ -141,22 +138,27 @@ const checkComposerBox = async (
   return form;
 };
 
-const checkShelves = async (ctx: ScenarioContext) => {
+const checkStreamAndDrawer = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
-  const [form, tray, drawer] = await Promise.all([
-    page.rect(FORM),
-    page.rect(TRAY),
-    page.rect(DRAWER),
-  ]);
-  if (form === null || tray === null || drawer === null) {
-    check("The tray and the drawer are both on screen", false, { form, tray, drawer });
+  const [form, drawer] = await Promise.all([page.rect(FORM), page.rect(DRAWER)]);
+  if (form === null || drawer === null) {
+    check("The composer and drawer are both on screen", false, { form, drawer });
     return;
   }
+  await page.waitFor('document.querySelectorAll("[data-queued-bubble]").length === 2');
+  await Bun.sleep(500);
+  const last = await page.rect(QUEUE + " li:last-child [data-queued-bubble]");
+  const prompt = await page.rect("[data-user-bubble]");
+  const scroller = await page.rect("[data-transcript-scroller]");
   check(
-    `The queued tray is inset ${SHELF_INSET_PX}px on both sides`,
-    within(tray.x - form.x, SHELF_INSET_PX, 0.5) &&
-      within(form.x + form.width - (tray.x + tray.width), SHELF_INSET_PX, 0.5),
-    { form, tray },
+    "The last queued bubble stays in view and lines up with the sent prompt",
+    last !== null &&
+      prompt !== null &&
+      scroller !== null &&
+      within(last.x + last.width, prompt.x + prompt.width, 1) &&
+      last.y >= scroller.y &&
+      last.y + last.height <= scroller.y + scroller.height,
+    { last, prompt, scroller },
   );
   const surface = await page.style(DRAWER, ["background-color", "box-shadow", "border-top-width"]);
   check(
@@ -168,15 +170,6 @@ const checkShelves = async (ctx: ScenarioContext) => {
       surface["border-top-width"] === "0px",
     { form, drawer, surface },
   );
-  const lanes = {
-    queueNumber: await leftOf(page, `${TRAY} li span`),
-    queueHeading: await leftOf(page, `${TRAY} h3`),
-  };
-  check(
-    "Queue numbers and the Queued heading share a lane",
-    within(lanes.queueNumber, lanes.queueHeading, 1),
-    lanes,
-  );
 };
 
 const steering = async (ctx: ScenarioContext) => {
@@ -187,7 +180,7 @@ const steering = async (ctx: ScenarioContext) => {
   for (const prompt of ["Then check the hover state", "After that, compare the sidebar"]) {
     await typeInComposer(page, prompt);
     await page.press("Enter", ["Alt"]);
-    await page.waitFor(`document.querySelector(${js(TRAY)})?.innerText.includes(${js(prompt)})`);
+    await page.waitFor(`document.querySelector(${js(QUEUE)})?.innerText.includes(${js(prompt)})`);
   }
   check(
     "With no draft, the send slot is Stop",
@@ -200,7 +193,7 @@ const steering = async (ctx: ScenarioContext) => {
     !(await page.exists(`${FORM} ${STOP}`)) &&
       (await page.eval(`document.querySelector(${js(SEND)}).dataset.sendState`)) === "ready",
   );
-  await checkShelves(ctx);
+  await checkStreamAndDrawer(ctx);
   await ctx.shot("steer");
 };
 

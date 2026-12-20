@@ -16,10 +16,7 @@ import {
   type ComposerHandle,
   type ComposerSubmitPayload,
 } from "@/components/home/Composer.tsx";
-import {
-  CompactingBanner,
-  resolveCompactingNotice,
-} from "@/components/thread/CompactingBanner.tsx";
+import { resolveCompactingNotice } from "@/components/thread/CompactingRow.tsx";
 import {
   ContextBoundaryDivider,
   contextTailBoundary,
@@ -35,7 +32,7 @@ import { DitherAccent } from "@/components/backdrop/DitherAccent.tsx";
 import { agentDraftKey, threadDraftKey } from "@/components/home/composerDrafts.ts";
 import { ThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
 import { estimateContextUsage } from "@/components/home/contextUsage.ts";
-import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTurnsTray.tsx";
+import { QueuedTurnBubbles, useQueuedTurns } from "@/components/thread/QueuedTurnBubbles.tsx";
 import { useComposerFocusRetention } from "@/components/home/useComposerFocusRetention.ts";
 import { agentComposerId } from "@/components/shell/AppShell.tsx";
 import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
@@ -150,7 +147,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   };
   const composerId = agentComposerId(agent.id);
   useComposerFocusRetention(composerId, scrollRef);
-  const queue = useQueuedTurnsTray({
+  const queue = useQueuedTurns({
     detail,
     running: isRunning,
     composerRef,
@@ -195,24 +192,30 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
         ...(payload.mode !== undefined ? { mode: payload.mode } : {}),
       });
       setSubmitError(queuedInsteadOfSteerNotice(payload.mode, result));
-      return toSubmitOutcome(result, queue.tray.items);
+      return toSubmitOutcome(result, queue.bubbles.items);
     } catch (error) {
       setSubmitError(describeApiError(error, "Failed to send message."));
       return { kind: "failed" };
     }
   };
 
-  const handleCompact = () => {
-    if (compacting || isRunning) return;
+  const handleCompact = (focus?: string): ComposerSubmitOutcome => {
+    if (compacting || isRunning) {
+      setSubmitError(
+        compacting ? "Already compacting." : "Stop the running turn before compacting.",
+      );
+      return { kind: "failed" };
+    }
     setSubmitError(null);
     setManualCompacting(true);
-    void compactThread(thread.id)
+    void compactThread(thread.id, focus ? { focus } : {})
       .catch((error: unknown) => {
         setSubmitError(describeApiError(error, "Failed to compact thread."));
       })
       .finally(() => {
         setManualCompacting(false);
       });
+    return { kind: "started" };
   };
 
   const handleModelSelectionChange = (modelSelection: ModelSelection) => {
@@ -314,6 +317,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
               <HoldEndContext value={scrollHold.holdEnd}>
                 <BotLiveTail
                   {...liveTail}
+                  compactingNotice={compactingNotice}
                   crew={crew}
                   returnFocusId={composerId}
                   onOpenWorker={(childThreadId) =>
@@ -323,6 +327,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                     })
                   }
                 />
+                <QueuedTurnBubbles key={turns.at(-1)?.id ?? thread.id} lead {...queue.bubbles} />
               </HoldEndContext>
               <WaitingAnnouncement key={thread.id} waiting={waiting} />
             </div>
@@ -345,9 +350,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             turns: detail.turns,
           })}
         />
-        <CompactingBanner notice={compactingNotice} />
         <VoiceNoticeStack>
-          <QueuedTurnsTray {...queue.tray} />
           <Composer
             ref={composerRef}
             id={composerId}
@@ -368,7 +371,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             onInteractionModeChange={handleInteractionModeChange}
             runtimeMode={thread.runtimeMode}
             onRuntimeModeChange={handleRuntimeModeChange}
-            onCompact={compacting ? undefined : handleCompact}
+            onCompact={handleCompact}
             onClear={clear.onClear}
             filesRoot={thread.cwd}
             environment={

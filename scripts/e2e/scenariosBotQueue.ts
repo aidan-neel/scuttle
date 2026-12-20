@@ -16,7 +16,7 @@ const STEERED = "Use the other file instead [silent]";
 const PAUSES = "⏸".repeat(6);
 const PARTIAL_LINK = `I'm going to steer [SCUT-4](scuttle-thread://missing${PAUSES}-thread) next.`;
 const TURN_TEXT = `[...document.querySelectorAll("article[data-turn-id]")].map((el) => el.innerText).join("\\n")`;
-const STEER_NOW = `[...document.querySelectorAll("button")].some((el) => el.innerText.trim() === "Steer now")`;
+const STEER_NOW = `document.querySelector('[data-reading-column] button[aria-label="Steer now"]') !== null`;
 
 const turnRows = (detail: Parameters<typeof turnsOf>[0]) =>
   turnsOf(detail).map((turn) => ({
@@ -51,8 +51,9 @@ const botMidTurnQueue: Scenario = {
       midTurn,
     );
     check(
-      "The queued message shows in the tray, not as a sent turn",
-      !String(await page.eval(TURN_TEXT)).includes("Also check the footer"),
+      "The queued message shows below the sent turn in the transcript",
+      (await page.eval(`document.querySelector("[data-queued-bubble]")?.innerText`)) === QUEUED &&
+        !String(await page.eval(TURN_TEXT)).includes("Also check the footer"),
     );
     await ctx.shot("queued-mid-turn");
 
@@ -66,7 +67,7 @@ const botMidTurnQueue: Scenario = {
         settled[1]?.status === "completed",
       settled,
     );
-    await page.waitFor(`!(${STEER_NOW})`, 10_000);
+    await page.waitFor(`!document.querySelector("[data-queued-bubble]")`, 10_000);
     await ctx.shot("queued-ran");
 
     const reportPath = NodePath.join(h.tempRoot, "dispatch-report.md");

@@ -202,10 +202,11 @@ const unsettleFromKeyboard = async (title: string) => {
 };
 
 describe("Sidebar footer from the keyboard", () => {
-  test("Issues and Settings are in the WebKit Tab order", async () => {
+  test("Automations, Issues and Settings are in the WebKit Tab order", async () => {
     await renderSidebar([OPEN]);
 
-    for (const label of ["Issues", "Settings"]) {
+    expect(byLabel("Automations").getAttribute("href")).toBe("/automations");
+    for (const label of ["Automations", "Issues", "Settings"]) {
       expect(byLabel(label).getAttribute("tabindex")).toBe("0");
     }
   });

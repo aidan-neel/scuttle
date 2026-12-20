@@ -164,11 +164,11 @@ const composerImages: Scenario = {
     await page.type("queue with this");
     await page.press("Enter", ["Alt"]);
     await composerEmpty(ctx);
-    await page.waitForSelector('[aria-label="Queued messages"]', 5_000);
+    await page.waitForSelector("[data-reading-column] [data-queued-bubble]", 5_000);
     check(
       "The queued row shows its attachment and no [Image: ...] text",
       (await page.eval(
-        `(() => { const t = document.querySelector('[aria-label="Queued messages"]').innerText; return t.includes("1 attachment") && t.includes("queue with this") && !t.includes("[Image"); })()`,
+        `(() => { const t = document.querySelector('[data-reading-column] [data-queued-bubble]').innerText; return t.includes("1 attachment") && t.includes("queue with this") && !t.includes("[Image"); })()`,
       )) === true,
     );
     await ctx.shot("queued");
