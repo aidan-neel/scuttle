@@ -9,8 +9,8 @@ import { describeApiError } from "@scuttle/client-runtime";
 import { agentLocation, threadDestination } from "@/lib/workspaceScope.ts";
 import { createFileRoute, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { useDeferredReady } from "@/components/ui/useDeferredReady.ts";
+import { use, useEffect, useRef, useState } from "react";
+import { NewThreadHandoff } from "@/components/home/NewThreadTransition.tsx";
 import {
   Composer,
   type ComposerHandle,
@@ -35,7 +35,6 @@ import {
 import { useComposerFocusRetention } from "@/components/home/useComposerFocusRetention.ts";
 import {
   readCompactAtOverride,
-  useDitherBackground,
   usePreferences,
   writePreference,
 } from "@/components/settings/preferences.ts";
@@ -47,12 +46,6 @@ import { useRenderMode } from "@/lib/renderMode.ts";
 import { registerHomeComposer } from "@/lens/homeDraftBridge.ts";
 import { useEnvironmentProviders } from "@/lib/useEnvironmentProviders.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-
-const LazyHomeBackdrop = lazy(() =>
-  import("@/components/backdrop/HomeBackdrop.tsx").then((m) => ({
-    default: m.HomeBackdrop,
-  })),
-);
 
 export const Route = createFileRoute("/")({ component: HomePage });
 
@@ -95,7 +88,7 @@ export function HomePage() {
     listDirectory,
   } = useWorkspaceActions();
 
-  const ditherBackground = useDitherBackground();
+  const handoff = use(NewThreadHandoff);
   const [interactionMode, setInteractionMode] = useState<InteractionMode>("default");
   const runtimeMode = usePreferences().newThreadRuntimeMode;
   const setRuntimeMode = (mode: RuntimeMode) => writePreference("newThreadRuntimeMode", mode);
@@ -228,7 +221,8 @@ export function HomePage() {
         ...(compactAtTokens === null ? {} : { compactAtTokens }),
         ...(environment === null ? {} : { environmentId: environment.id }),
       });
-      await navigate(threadDestination(detail.thread));
+      const destination = threadDestination(detail.thread);
+      await handoff(canvasRef.current, destination.params.threadId, () => navigate(destination));
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : "Failed to start thread.");
       return { kind: "failed" };
@@ -237,29 +231,17 @@ export function HomePage() {
 
   const renderMode = useRenderMode();
   const software = renderMode === "software";
-  const backdropReady = useDeferredReady(ditherBackground && renderMode === "hardware");
   const reducedMotion = useReducedMotion() === true;
 
   return (
-    <div className="group/home relative flex min-h-0 flex-1 flex-col">
-      {backdropReady && (
-        <motion.div
-          initial={reducedMotion ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.48, ease: easeOut }}
-          className="pointer-events-none absolute inset-x-0 -top-[var(--workspace-tab-bar-height,0px)] bottom-0 -z-10 overflow-hidden"
-        >
-          <Suspense fallback={null}>
-            <LazyHomeBackdrop />
-          </Suspense>
-        </motion.div>
-      )}
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <section
         ref={canvasRef}
         className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-12"
       >
         <h1 className="sr-only">{master?.name ?? "New thread"}</h1>
         <motion.div
+          data-home-hero=""
           initial={software ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={
