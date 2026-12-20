@@ -201,6 +201,7 @@ it("rejects a parent with live workers on immediate moves, queued moves and expo
     title: "Parser",
     brief: "Review",
     modelSelection: SONNET_4_5,
+    starting: false,
     bounceCount: 0,
     maxBounces: 3,
     createdAt: parent.createdAt,

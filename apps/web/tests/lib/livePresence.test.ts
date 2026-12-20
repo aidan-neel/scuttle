@@ -26,6 +26,8 @@ const live = (activity: LiveActivity): ThreadLive => ({
 const member = (overrides: Partial<CrewMemberStatus> = {}): CrewMemberStatus => ({
   name: "Ada",
   status: "running",
+  starting: false,
+  childStatus: "running",
   createdAt: STARTED,
   ...overrides,
 });
@@ -177,6 +179,39 @@ describe("crew counts", () => {
       watchQuiet: false,
     });
   });
+
+  for (const status of [
+    "queued",
+    "waiting_parent",
+    "needs_review",
+    "completed",
+    "failed",
+    "canceled",
+  ] as const) {
+    test(`excludes a ${status} delegation even with a running child`, () => {
+      expect(countCrew([member({ status })]).working).toBe(0);
+    });
+  }
+
+  test("counts startup as working until the setup fails or the child finishes", () => {
+    const worker = member({ childStatus: "idle", starting: true });
+    expect(crewSummary(countCrew([worker]))).toBe("1 working");
+    expect(countCrew([{ ...worker, status: "failed" }]).working).toBe(0);
+    expect(countCrew([{ ...worker, starting: false }]).working).toBe(0);
+  });
+
+  for (const childStatus of ["idle", "error", "needs-input", undefined] as const) {
+    test(`excludes a running delegation with child status ${childStatus}`, () => {
+      expect(countCrew([member(), member({ childStatus })]).working).toBe(1);
+    });
+  }
+
+  test("keeps waiting workers visible without calling them working", () => {
+    expect(
+      crewSummary(countCrew([member({ status: "queued" }), member({ status: "waiting_parent" })])),
+    ).toBe("1 queued · 1 waiting");
+  });
+
   test("an asking worker counts as needing you, not as working", () => {
     const crew = [
       member(),

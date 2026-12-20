@@ -413,6 +413,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
             brief: "Work",
             modelSelection: agent.modelSelection,
             status: "waiting_parent",
+            starting: false,
             bounceCount: 1,
             maxBounces: 3,
             createdAt: now,

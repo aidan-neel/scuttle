@@ -11,6 +11,7 @@ import {
   ThreadId,
   TurnId,
 } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { CustomRoleKey, TASK_ROLES } from "./astack.ts";
 import { AgentIssue } from "./agentIssue.ts";
@@ -161,6 +162,7 @@ export const WorkerQueue = Schema.Struct({ position: Schema.Int, reason: QueueRe
 export type WorkerQueue = typeof WorkerQueue.Type;
 export const AgentDelegation = Schema.Struct({
   queue: Schema.optionalKey(WorkerQueue),
+  starting: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   id: AgentDelegationId,
   agentId: Schema.optionalKey(AgentId),
   parentThreadId: ThreadId,
@@ -361,6 +363,7 @@ export type CrewApproval = typeof CrewApproval.Type;
 
 export const DelegationLink = Schema.Struct({
   queue: Schema.optionalKey(WorkerQueue),
+  starting: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   delegationId: AgentDelegationId,
   parentThreadId: ThreadId,
   childThreadId: ThreadId,

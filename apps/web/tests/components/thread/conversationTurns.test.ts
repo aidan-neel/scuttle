@@ -70,6 +70,7 @@ const delegation = (id: string, createdAt: string): AgentDelegation => ({
   brief: "prompt ask",
   modelSelection: MODEL,
   status: "waiting_parent",
+  starting: false,
   bounceCount: 1,
   maxBounces: 3,
   createdAt,

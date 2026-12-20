@@ -70,6 +70,10 @@ export const makeWorkerStartup = (
       const failed = warnings.find((w) => w.code === "setup_failed");
       if (failed) return yield* Effect.fail(new Error(failed.message));
       yield* threads.sendTurn(childThreadId, turn);
+      const current = readDelegationByDelegationId(db, id);
+      if (current?.status === "running") {
+        eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: current });
+      }
     }).pipe(
       Effect.onInterrupt(() => release),
       Effect.catchCause((cause) =>
@@ -80,6 +84,7 @@ export const makeWorkerStartup = (
           const failed: AgentDelegation = {
             ...delegation,
             status: "failed",
+            starting: false,
             completedAt: new Date().toISOString(),
             resultSummary:
               "Worker startup failed: " + (error instanceof Error ? error.message : String(error)),

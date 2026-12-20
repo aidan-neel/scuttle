@@ -94,6 +94,7 @@ const crewAsk = (id: string, worker: string): CrewApproval => ({
 });
 
 const asking = (ask: CrewApproval): CrewMember => ({
+  starting: false,
   delegationId: ask.delegationId,
   childThreadId: ask.childThreadId,
   name: ask.key ?? ask.childThreadId,

@@ -9,7 +9,7 @@ const WorktreeStart = Schema.Union([
     warnings: Schema.Array(InboundDelegationWarning),
   }),
 ]);
-const decode = Schema.decodeUnknownSync(Schema.fromJsonString(WorktreeStart));
+export const decodeWorktreeStart = Schema.decodeUnknownSync(Schema.fromJsonString(WorktreeStart));
 
 export const readWorktreeStart = (db: Database, id: string) => {
   const row = db
@@ -17,7 +17,7 @@ export const readWorktreeStart = (db: Database, id: string) => {
       "SELECT worktree_start_json FROM agent_delegations WHERE id = ?",
     )
     .get(id);
-  return row?.worktree_start_json ? decode(row.worktree_start_json) : null;
+  return row?.worktree_start_json ? decodeWorktreeStart(row.worktree_start_json) : null;
 };
 
 export const saveWorktreeStart = (

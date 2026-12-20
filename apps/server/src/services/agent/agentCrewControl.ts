@@ -80,6 +80,7 @@ export const makeCrewControl = (deps: {
     const ended: AgentDelegation = {
       ...rest,
       status: "canceled",
+      starting: false,
       resultSummary,
       completedAt: new Date().toISOString(),
     };

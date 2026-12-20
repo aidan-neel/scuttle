@@ -18,24 +18,31 @@ export const isDelegationActive = (delegation: Pick<AgentDelegation, "status">):
 export const queuedLabel = (position: number | undefined) =>
   position ? `Queued #${position}` : "Queued";
 
-export const countActiveDelegations = (
-  agent: Agent,
-  loadedDelegations?: ReadonlyArray<AgentDelegation>,
-): number => {
-  if (loadedDelegations !== undefined) {
-    let count = 0;
-    for (const delegation of loadedDelegations) {
-      if (delegation.status !== "queued" && isDelegationActive(delegation)) count += 1;
-    }
-    return count;
-  }
-  return agent.activeDelegationCount ?? 0;
-};
+export const isWorkerWorking = (
+  { status, starting }: Pick<AgentDelegation, "status" | "starting">,
+  childStatus: Thread["status"]["kind"] | undefined,
+  awaitingApproval = false,
+): boolean =>
+  status === "running" &&
+  (childStatus === "running" ||
+    (starting && childStatus !== "needs-input" && childStatus !== "error")) &&
+  !awaitingApproval;
 
 type WorkerRef = Pick<
   DelegationLink,
-  "parentThreadId" | "childThreadId" | "status" | "key" | "title"
+  "parentThreadId" | "childThreadId" | "status" | "starting" | "key" | "title"
 >;
+
+export const countWorkingWorkers = (
+  agent: Pick<Agent, "primaryThreadId">,
+  workers: ReadonlyArray<WorkerRef>,
+  threadsById: ReadonlyMap<string, Pick<Thread, "status">>,
+): number =>
+  workers.filter(
+    (worker) =>
+      worker.parentThreadId === agent.primaryThreadId &&
+      isWorkerWorking(worker, threadsById.get(worker.childThreadId)?.status.kind),
+  ).length;
 
 export const findWorkersNeedingYou = (
   agent: Pick<Agent, "primaryThreadId">,
@@ -47,18 +54,17 @@ export const findWorkersNeedingYou = (
 
   return [...byChild.values()].filter(
     (worker) =>
+      worker.status !== "queued" &&
       isDelegationActive(worker) &&
       threadsById.get(worker.childThreadId)?.status.kind === "needs-input",
   );
 };
 
 export const resolveAgentActivityStatus = (
-  agent: Agent,
   primaryThread: Thread | undefined,
-  loadedDelegations?: ReadonlyArray<AgentDelegation>,
+  activeDelegations = 0,
   workersNeedingYou = 0,
 ): AgentActivityStatus => {
-  const activeDelegations = countActiveDelegations(agent, loadedDelegations);
   const threadKind = primaryThread?.status.kind;
   const needsYou = (threadKind === "needs-input" ? 1 : 0) + workersNeedingYou;
 

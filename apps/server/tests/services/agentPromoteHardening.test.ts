@@ -39,6 +39,7 @@ const delegationRow = (id: string, parent: string, child: string) => ({
   brief: "Do it",
   modelSelection: SONNET_4_5,
   status: "completed" as const,
+  starting: false,
   bounceCount: 0,
   maxBounces: 3,
   createdAt: NOW,

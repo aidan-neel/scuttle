@@ -100,6 +100,21 @@ describe("delegation links", () => {
     expect(state.delegationLinks[0]?.key).toBe("SCUT-1");
   });
 
+  test("reloading links clears startup even if the worker is still running", () => {
+    const state = reduceWorkspaceState(createInitialWorkspaceState(), {
+      kind: "push",
+      event: { kind: "agent.delegation.upserted", delegation: { ...DELEGATION, starting: true } },
+    });
+    expect(state.delegationLinks[0]?.starting).toBe(true);
+    const reconnected = reduceWorkspaceState(state, { kind: "wsReconnected" });
+    const ready = reduceWorkspaceState(reconnected, {
+      kind: "delegationLinksLoaded",
+      syncEpoch: reconnected.syncEpoch,
+      links: [{ ...state.delegationLinks[0]!, starting: false }],
+    });
+    expect(ready.threadDelegations["captain"]?.[0]?.starting).toBe(false);
+  });
+
   test("links reloaded after a reconnect settle workers cached as running", () => {
     const withWork = reduceWorkspaceState(createInitialWorkspaceState(), {
       kind: "agentDetailLoaded",

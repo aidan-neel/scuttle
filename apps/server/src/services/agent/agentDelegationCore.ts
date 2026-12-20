@@ -363,6 +363,7 @@ export const makeAgentDelegationCore = (deps: {
       brief: input.brief,
       modelSelection: selection,
       status: slot.reason ? "queued" : "running",
+      starting: !slot.reason && !!plan.planned,
       bounceCount: 0,
       maxBounces,
       ...(linkedIssue ? { issueId: linkedIssue.id } : {}),

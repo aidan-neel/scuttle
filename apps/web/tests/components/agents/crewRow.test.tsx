@@ -88,10 +88,12 @@ const crew = (count: number) => Array.from({ length: count }, (_, i) => worker(`
 
 const mount = async ({
   delegations,
+  working = new Set(delegations.filter((d) => d.status === "running").map((d) => d.id)),
   railOpen = false,
   needsYou = new Set<string>(),
 }: {
   readonly delegations: ReadonlyArray<AgentDelegation>;
+  readonly working?: ReadonlySet<string>;
   readonly railOpen?: boolean;
   readonly needsYou?: ReadonlySet<string>;
 }) => {
@@ -103,7 +105,12 @@ const mount = async ({
       <LeadIdentityContext
         value={{ name: "Pip", avatar: { shape: "orb", color: "pink" }, face: null }}
       >
-        <crewRow.CrewRow delegations={delegations} needsYou={needsYou} railOpen={railOpen} />
+        <crewRow.CrewRow
+          delegations={delegations}
+          working={working}
+          needsYou={needsYou}
+          railOpen={railOpen}
+        />
       </LeadIdentityContext>,
     );
   });
@@ -133,6 +140,27 @@ describe("CrewRow", () => {
     expect(host.textContent).not.toContain("Waiting on");
     expect(host.querySelector("[data-crew-clock]")).toBeNull();
     expect(host.querySelector("[data-shimmer]")).toBeNull();
+  });
+
+  test("counts only live workers and switches to the receipt when the last run stops", async () => {
+    const delegations = crew(7);
+    const host = await mount({ delegations, working: new Set(["d-SCUT-9"]), railOpen: true });
+    expect(header(host)?.textContent).toBe("1 worker working");
+    await act(async () =>
+      root?.render(
+        <LeadIdentityContext
+          value={{ name: "Pip", avatar: { shape: "orb", color: "pink" }, face: null }}
+        >
+          <crewRow.CrewRow
+            delegations={delegations}
+            working={new Set()}
+            needsYou={new Set()}
+            railOpen
+          />
+        </LeadIdentityContext>,
+      ),
+    );
+    expect(header(host)?.textContent).toBe("7 workers finished");
   });
 
   test("centres its header", async () => {
@@ -247,7 +275,12 @@ describe("CrewRow", () => {
       root = client.createRoot(host);
       root.render(
         <motion.PresenceContext value={leaving}>
-          <crewRow.CrewRow delegations={crew(2)} needsYou={new Set()} railOpen={false} />
+          <crewRow.CrewRow
+            delegations={crew(2)}
+            working={new Set(crew(2).map((d) => d.id))}
+            needsYou={new Set()}
+            railOpen={false}
+          />
         </motion.PresenceContext>,
       );
     });

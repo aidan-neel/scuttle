@@ -111,8 +111,11 @@ const bounceTurns: Scenario = {
       bounceTurnsOf(running).map((turn) => turn.origin),
     );
     check(
-      "While the Captain answers, its crew row names the worker",
-      await crewRowNamesWorker(ctx, seed),
+      "While the Captain answers, the worker waits instead of counting as working",
+      await appears(
+        ctx,
+        'document.querySelector("[data-crew-receipt]")?.textContent === "1 worker waiting"',
+      ),
     );
     await Bun.sleep(800);
     await checkHidden(ctx, "answering", before);
