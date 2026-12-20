@@ -1,13 +1,10 @@
-import { Minimize as MinimizeIcon } from "@mynaui/icons-react";
 import type { CompactionReason, ThreadLive, ThreadTurn } from "@scuttle/contracts";
 import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
-import { Shimmer } from "@/components/ui/Shimmer.tsx";
-import { compactingStagePhrase } from "@/lib/livePresence.ts";
+
+import { Tooltip } from "@/components/ui/Tooltip.tsx";
 
 export interface CompactingNotice {
-  readonly title: string;
   readonly detail: string;
   readonly since: string | null;
   readonly source: "rollover" | "provider";
@@ -41,7 +38,6 @@ export const resolveCompactingNotice = (input: {
   const { live, turns, manualCompacting = false } = input;
   if (live?.activity.kind === "compacting") {
     return {
-      title: compactingStagePhrase(live.activity.stage),
       detail: REASON_DETAIL[live.activity.reason],
       since: live.activity.since,
       source: "rollover",
@@ -50,7 +46,6 @@ export const resolveCompactingNotice = (input: {
   const activeStep = runningCompactionActivity(turns);
   if (activeStep !== undefined) {
     return {
-      title: activeStep.activeLabel || "Compacting context",
       detail: PROVIDER_DETAIL,
       since: activeStep.startedAt,
       source: "provider",
@@ -58,7 +53,6 @@ export const resolveCompactingNotice = (input: {
   }
   if (live?.activity.kind === "tool" && live.activity.activityKind === "compaction") {
     return {
-      title: live.activity.phrase || "Compacting context",
       detail: PROVIDER_DETAIL,
       since: live.activity.since,
       source: "provider",
@@ -66,7 +60,6 @@ export const resolveCompactingNotice = (input: {
   }
   if (manualCompacting) {
     return {
-      title: "Compacting context",
       detail: REASON_DETAIL.manual,
       since: null,
       source: "rollover",
@@ -75,35 +68,20 @@ export const resolveCompactingNotice = (input: {
   return null;
 };
 
-export function CompactingBanner({ notice }: { readonly notice: CompactingNotice | null }) {
-  if (notice === null) return null;
-
+export function CompactingRow({ notice }: { readonly notice: CompactingNotice }) {
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      data-compacting-banner={notice.source}
-      className="mb-2 flex items-center gap-2.5 rounded-card border border-edge bg-panel px-3 py-2 shadow-xs"
-    >
-      <span
-        aria-hidden
-        className="flex size-7 shrink-0 items-center justify-center rounded-control bg-fg/6 text-fg-secondary"
+    <Tooltip content={notice.detail}>
+      <div
+        role="status"
+        aria-live="polite"
+        tabIndex={0}
+        data-compacting-banner={notice.source}
+        className="mx-auto flex h-7 w-fit items-center gap-1.5 rounded-chip text-[0.8125rem] leading-[1.125rem] font-normal text-fg-muted outline-none focus-visible:shadow-focus"
       >
-        <Icon icon={MinimizeIcon} className="size-3.5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 text-label font-medium text-fg">
-          <DotSpinner variant="working" label="Compacting" className="size-3 text-fg-secondary" />
-          <Shimmer active>{notice.title}</Shimmer>
-        </div>
-        <p className="mt-0.5 text-meta text-fg-muted">{notice.detail}</p>
+        <DotSpinner variant="working" label="Compacting" className="size-3" />
+        Compacting session
+        {notice.since !== null && <LiveElapsed since={notice.since} />}
       </div>
-      {notice.since !== null && (
-        <LiveElapsed
-          since={notice.since}
-          className="shrink-0 text-meta text-fg-muted tabular-nums"
-        />
-      )}
-    </div>
+    </Tooltip>
   );
 }
