@@ -3,6 +3,7 @@ import type {
   CreateScheduledTaskInput,
   ModelSelection,
   ProviderSnapshot,
+  ReportOutcome,
   ScheduledTask,
   ScheduledTaskRun,
   ScheduledTaskWebhookCredentials,
@@ -22,10 +23,19 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { isAntigravityInstance } from "../providers/antigravityPolicy.ts";
+import { GithubIssueSyncService } from "./GithubIssueSyncService.ts";
+import {
+  trackWakeup,
+  canClaimAutomation,
+  boundAgent,
+  preparePrompt,
+  reportOutcome,
+} from "./schedule/triage.ts";
+
 import * as EventBus from "./EventBus.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as ProviderService from "./ProviderService.ts";
-import { computeNextCronRun } from "./schedule/cronParser.ts";
+import { computeNextCronRun } from "@scuttle/shared/nextCronRun";
 import {
   attachRunTurn,
   type FinishedRun,
@@ -84,6 +94,10 @@ export class ScheduledTaskService extends Context.Service<
       taskId: ScheduledTaskId,
       limit?: number,
     ) => Effect.Effect<ReadonlyArray<ScheduledTaskRun>, ScheduledTaskError>;
+    readonly report: (
+      threadId: string,
+      input: ReportOutcome,
+    ) => Effect.Effect<ScheduledTaskRun, ScheduledTaskError>;
     readonly tick: () => Effect.Effect<ReadonlyArray<ScheduledTaskRun>>;
     readonly webhookCredentials: (
       taskId: ScheduledTaskId,
@@ -126,9 +140,9 @@ const pickScheduledModel = (snapshots: ReadonlyArray<ProviderSnapshot>): ModelSe
 
 const SQL = {
   insertTask:
-    "INSERT INTO scheduled_tasks (id, project_id, thread_id, name, prompt, cron_expression, run_at, timezone, enabled, exact_timing, max_iterations, run_count, next_run_at, last_run_at, last_status, last_error, runtime, branch, model_selection_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?)",
+    "INSERT INTO scheduled_tasks (id, project_id, thread_id, name, prompt, cron_expression, run_at, timezone, enabled, exact_timing, max_iterations, run_count, next_run_at, last_run_at, last_status, last_error, runtime, branch, model_selection_json, automation_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?)",
   updateTask:
-    "UPDATE scheduled_tasks SET name = ?, prompt = ?, cron_expression = ?, run_at = ?, timezone = ?, enabled = ?, exact_timing = ?, max_iterations = ?, next_run_at = ?, runtime = ?, branch = ?, model_selection_json = ?, updated_at = ? WHERE id = ?",
+    "UPDATE scheduled_tasks SET name = ?, prompt = ?, cron_expression = ?, run_at = ?, timezone = ?, enabled = ?, exact_timing = ?, max_iterations = ?, next_run_at = ?, runtime = ?, branch = ?, model_selection_json = ?, automation_json = ?, updated_at = ? WHERE id = ?",
   insertRun:
     "INSERT INTO scheduled_task_runs (id, task_id, thread_id, status, error, started_at, completed_at) VALUES (?, ?, ?, 'running', NULL, ?, NULL)",
   dueTasks: `${TASK_SELECT} WHERE t.enabled = 1 AND t.next_run_at IS NOT NULL AND t.next_run_at <= ? ORDER BY t.next_run_at ASC`,
@@ -142,6 +156,7 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
   Effect.gen(function* () {
     const { db } = yield* Sqlite.SqliteDatabase;
     const eventBus = yield* EventBus.EventBus;
+    const sync = yield* Effect.serviceOption(GithubIssueSyncService);
     const projects = yield* ProjectService.ProjectService;
     const providers = yield* ProviderService.ProviderService;
     const threads = yield* ThreadService.ThreadService;
@@ -157,6 +172,12 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
     yield* Effect.acquireRelease(
       Effect.sync(() =>
         eventBus.subscribe((event) => {
+          if (
+            event.kind === "turn.upserted" &&
+            event.turn.status === "running" &&
+            event.turn.origin === "system"
+          )
+            trackWakeup(db, event.turn.threadId, event.turn.id);
           if (event.kind === "turn.upserted" && event.turn.status !== "running") {
             const { turn } = event;
             publishFinished(
@@ -208,13 +229,25 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
       threadId?: ThreadId,
     ) =>
       Effect.try({
-        try: () => prepareTaskParams(id, existing, input, now()),
+        try: () => {
+          if (
+            input.automation &&
+            !boundAgent(
+              db,
+              input.automation,
+              existing?.projectId ?? projectId!,
+              existing?.threadId ?? threadId,
+            )
+          )
+            throw new Error("Choose the agent's primary thread in this project.");
+          return prepareTaskParams(id, existing, input, now());
+        },
         catch: (e) =>
           new ScheduledTaskError({ detail: e instanceof Error ? e.message : String(e) }),
       }).pipe(
         Effect.flatMap((fields) => {
           if (existing === null)
-            db.prepare(SQL.insertTask).run(id, projectId!, threadId ?? null, ...fields, fields[12]);
+            db.prepare(SQL.insertTask).run(id, projectId!, threadId ?? null, ...fields, fields[13]);
           else db.prepare(SQL.updateTask).run(...fields, existing.id);
           syncWebhookSetting(db, id, input.webhook, now().toISOString());
           const saved = rowToTask(readTaskRow(db, id)!);
@@ -250,6 +283,8 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
 
     const remove = Effect.fn("ScheduledTaskService.remove")(function* (taskId: ScheduledTaskId) {
       const existing = yield* get(taskId);
+      if (existing.automation && existing.lastStatus === "running")
+        return yield* failTask("Wait for the active run to finish.");
       db.prepare("DELETE FROM scheduled_tasks WHERE id = ?").run(existing.id);
       yield* eventBus.publish({ kind: "schedule.deleted", taskId: existing.id });
     });
@@ -285,6 +320,7 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
             return { threadId: task.threadId, turnId: sent.turn.id };
           }
         }
+        if (task.automation) return yield* failTask("Automation thread unavailable.");
         const project = yield* projects.get(task.projectId);
         const picked = task.modelSelection ?? pickScheduledModel(yield* providers.listSnapshots());
         if (!picked)
@@ -312,6 +348,11 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
     ) =>
       Effect.gen(function* () {
         const nowIso = currentNow.toISOString();
+        if (
+          row.automation_json &&
+          !canClaimAutomation(db, rowToTask(row), requireDueMatch ? currentNow : null)
+        )
+          return null;
         const nextCount = row.run_count + 1;
         const done =
           (row.cron_expression === null && row.run_at !== null) ||
@@ -347,7 +388,14 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
           run: rowToRun(readRunRow(db, runId)!),
         });
 
-        const dispatched = yield* dispatchTaskTarget(task, promptFor(task)).pipe(
+        const dispatched = yield* preparePrompt(
+          db,
+          task,
+          runId,
+          promptFor(task),
+          sync._tag === "Some" ? sync.value : undefined,
+        ).pipe(
+          Effect.flatMap((prompt) => dispatchTaskTarget(task, prompt)),
           Effect.map((target) =>
             attachRunTurn(db, runId, target.threadId, target.turnId, now().toISOString()),
           ),
@@ -420,6 +468,15 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
       remove,
       runNow,
       listRuns,
+      report: Effect.fn("ScheduledTaskService.report")(function* (threadId, input) {
+        const run = yield* Effect.try({
+          try: () => reportOutcome(db, threadId, input),
+          catch: (e) =>
+            new ScheduledTaskError({ detail: e instanceof Error ? e.message : String(e) }),
+        });
+        yield* eventBus.publish({ kind: "schedule.run.upserted", run });
+        return run;
+      }),
       tick,
       webhookCredentials,
       triggerWebhook,

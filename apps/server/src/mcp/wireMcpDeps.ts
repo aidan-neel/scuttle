@@ -56,6 +56,7 @@ import { MODEL_STACK_TOOLS, decodeStackRequest } from "./modelStackMcpTools.ts";
 import { describeRoleModels } from "./delegationModels.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import { type McpExtension, readRunningTurn } from "./mcpExtensions.ts";
+import { automationIssueOwner, checkAutomation } from "./automationPolicy.ts";
 import { makeRemoteToolRouter } from "./remoteToolRouter.ts";
 import { makeMcpReadCache } from "./mcpReadCache.ts";
 import { buildAutomationMcpExtensions } from "./automationMcpWiring.ts";
@@ -312,7 +313,9 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
         dispatchAgentResourceMcpTool(
           name,
           args,
-          session.agentId ?? readAgentIdForThread(db, session.threadId),
+          automationIssueOwner(db, session.threadId, name, args.issue) ??
+            session.agentId ??
+            readAgentIdForThread(db, session.threadId),
           agentSvc,
         ),
     ],
@@ -352,6 +355,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
   );
 
   return {
+    checkAutomation: (threadId, name, args) => checkAutomation(db, threadId, name, args),
     readCache: makeMcpReadCache(db),
     routeRemote: (name, args, session) => run(routeRemote(name, args, session)),
     renderViz: (session, spec) => {

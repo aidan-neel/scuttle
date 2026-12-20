@@ -30,6 +30,7 @@ export * from "./prWatch.ts";
 export * from "./relay.ts";
 export * from "./rpc.ts";
 export * from "./schedule.ts";
+export * from "./automation.ts";
 export * from "./secrets.ts";
 export * from "./selfDev.ts";
 export * from "./skillSources.ts";

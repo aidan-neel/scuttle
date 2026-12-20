@@ -258,6 +258,9 @@ export const ensurePlatformSchemas = (db: Database): void => {
   ensureColumn(db, "scuttle_worktrees", "created_branch", "TEXT");
   ensureColumn(db, "scuttle_worktrees", "start_sha", "TEXT");
   ensureColumn(db, "scheduled_task_runs", "turn_id", "TEXT");
+  ensureColumn(db, "scheduled_tasks", "automation_json", "TEXT");
+  ensureColumn(db, "scheduled_task_runs", "triage_json", "TEXT");
+  ensureColumn(db, "scheduled_task_runs", "cost_usd", "REAL");
   ensureTurnSearchIndex(db);
   ensureGithubSyncSchemas(db);
   ensureAgentMemorySchemas(db);
