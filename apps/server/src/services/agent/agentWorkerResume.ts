@@ -40,18 +40,18 @@ export const makeWorkerResume = (deps: {
   const signal = Latch.makeUnsafe();
 
   const settle = (delegation: AgentDelegation, status: "failed" | "canceled", summary: string) => {
-    const { queue: _queue, ...rest } = delegation;
-    const ended: AgentDelegation = {
-      ...rest,
-      status,
-      resultSummary: summary,
-      completedAt: new Date().toISOString(),
-    };
     db.transaction(() => {
-      clearDispatch(db, ended.id);
-      updateDelegationRow(db, ended);
+      clearDispatch(db, delegation.id);
+      updateDelegationRow(db, {
+        ...delegation,
+        status,
+        resultSummary: summary,
+        completedAt: new Date().toISOString(),
+      });
       delegationLeftActive(delegation.parentThreadId);
     })();
+    const ended = readDelegationByDelegationId(db, delegation.id);
+    if (!ended) return;
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: ended });
     advanceLinkedIssue(db, eventBus, ended);
   };
@@ -72,13 +72,13 @@ export const makeWorkerResume = (deps: {
       );
     }
     const dispatch = readDispatch(db, queued.id);
-    const { queue: _queue, ...rest } = queued;
-    const running: AgentDelegation = { ...rest, status: "running" };
     db.transaction(() => {
       clearDispatch(db, queued.id, fallback);
       if (dispatch?.checkout) saveWorktreeStart(db, queued.id, { kind: "preparing" });
-      updateDelegationRow(db, running);
+      updateDelegationRow(db, { ...queued, status: "running" });
     })();
+    const running = readDelegationByDelegationId(db, queued.id);
+    if (!running) return;
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: running });
     if (dispatch) markStarted(db, eventBus, running, dispatch.automated);
     if (dispatch?.checkout) {

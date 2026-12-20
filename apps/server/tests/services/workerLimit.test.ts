@@ -57,6 +57,59 @@ describe("the limit on active workers", () => {
     expect((await status()).status).toBe("running");
   });
 
+  it("publishes startup only between queue admission and the first checkout turn", async () => {
+    await start(1);
+    await crew.delegate("One");
+    const settings = makeWorkerSettings(crew.db, 1, () => ({
+      cpu: "normal",
+      memory: "normal",
+      cpuUsed: undefined,
+    }));
+    const events: unknown[] = [];
+    let child: ThreadId | undefined;
+    const unsubscribe = crew.eventBus.subscribe((event) => {
+      if (event.kind === "turn.upserted" && event.turn.threadId === child) {
+        events.push("turn");
+        child = undefined;
+      }
+      if (event.kind === "agent.delegation.upserted" && event.delegation.title === "Two") {
+        const worker = event.delegation;
+        if (worker.status === "queued" && !worker.starting) return;
+        if (worker.starting) child = worker.childThreadId;
+        events.push({
+          status: worker.status,
+          starting: worker.starting,
+          queue: worker.queue,
+          context: settings.workerContext(),
+        });
+      }
+    });
+    const two = await crew.mcp.delegateTask(crew.captain, {
+      title: "Two",
+      brief: "Two",
+      role: "small",
+      runtime: "worktree",
+      kind: "pr",
+    });
+    expect(crew.workers().find((w) => w.id === two.delegationId)).toMatchObject({
+      status: "queued",
+      starting: false,
+      queue: { position: 1, reason: "cap" },
+    });
+    expect(settings.workerContext()).toContain("1 running, 1 queued, limit 1");
+    crew.finish("One");
+    await crew.started("Two");
+    await until(() => events.length >= 3);
+    unsubscribe();
+    const context = "Workers: 1 running, 0 queued, limit 1. Host: CPU normal, memory normal.";
+    expect(events).toEqual([
+      { status: "running", starting: true, queue: undefined, context },
+      "turn",
+      { status: "running", starting: false, queue: undefined, context },
+    ]);
+    expect(crew.workers().find((w) => w.id === two.delegationId)?.starting).toBe(false);
+  }, 15000);
+
   it("holds the checkout until admission and cancels a queued worker without starting", async () => {
     await start(1);
     await crew.delegate("One");
