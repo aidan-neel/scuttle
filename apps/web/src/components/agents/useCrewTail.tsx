@@ -94,7 +94,9 @@ export function useCrewTail({ turns, rounds, crew, railOpen }: CrewTailOptions):
     tailTurnId,
     liveTail: {
       crewRow: crewRow(tailTurnId),
-      crewRowLive: rounds.get(tailTurnId ?? "")?.some((d) => working.has(d.id)) === true,
+      crewRowLive:
+        rounds.get(tailTurnId ?? "")?.some((d) => d.status === "queued" || working.has(d.id)) ===
+        true,
       handingOver: tail.handedOver !== undefined,
     },
     turnCrewRow,

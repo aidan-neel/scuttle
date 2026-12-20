@@ -172,7 +172,14 @@ describe("resolveWorkerPresence", () => {
 describe("crew counts", () => {
   test("keeps queued workers idle and shows their position", () => {
     const queued = member({ status: "queued", queuePosition: 2 });
-    expect(countCrew([queued]).working).toBe(0);
+    expect(countCrew([queued])).toEqual({
+      working: 0,
+      queued: 1,
+      waiting: 0,
+      needsYou: 0,
+      done: 0,
+    });
+    expect(crewSummary(countCrew([queued]))).toBe("1 queued");
     expect(resolveWorkerPresence(undefined, queued)).toMatchObject({
       phrase: "Queued #2",
       since: null,

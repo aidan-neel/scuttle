@@ -176,6 +176,15 @@ describe("CrewRow", () => {
     expect(header(host)?.textContent).toBe("4 workers working");
   });
 
+  test("shows only the queue count until a worker starts", async () => {
+    const host = await mount({
+      delegations: [worker("SCUT-9", { status: "queued", queue: { reason: "cap", position: 2 } })],
+    });
+    expect(header(host)?.textContent).toBe("1 queued");
+    await act(async () => toggle(host)?.click());
+    expect(host.textContent).toContain("Queued #2");
+  });
+
   test("offers cancellation for queued workers without counting them as working", async () => {
     const host = await mount({
       delegations: [
@@ -184,7 +193,7 @@ describe("CrewRow", () => {
       ],
     });
     await act(async () => toggle(host)?.click());
-    expect(header(host)?.textContent).toContain("1 worker working");
+    expect(header(host)?.textContent).toBe("1 worker working, 1 queued");
     expect(host.textContent).toContain("Queued #1");
     await act(async () =>
       host
