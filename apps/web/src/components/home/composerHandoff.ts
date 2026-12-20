@@ -50,8 +50,8 @@ export function captureHome(section: HTMLElement, threadId: string) {
 export type HomeFrame = NonNullable<ReturnType<typeof captureHome>>;
 
 function offset(from: DOMRect, to: DOMRect) {
-  const x = from.left - to.left;
-  const y = from.top - to.top;
+  const x = from.left - to.left + (from.width - to.width) / 2;
+  const y = from.top - to.top + (from.height - to.height) / 2;
   return `translate(${x}px, ${y}px) scale(${from.width / to.width}, ${from.height / to.height})`;
 }
 
@@ -76,7 +76,7 @@ function glide(
   } as const;
   const move = (element: Element, from: DOMRect, to: DOMRect, leaving = false) => {
     const transform = leaving ? ["none", offset(to, from)] : [offset(from, to), "none"];
-    return element.animate({ transform, transformOrigin: ["top left", "top left"] }, slide);
+    return element.animate({ transform }, slide);
   };
   const lead = move(form, frame.form, end);
   lead.onfinish = done;

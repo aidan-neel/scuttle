@@ -117,10 +117,7 @@ test("the matching dock consumes the home measurements once, even when it mounts
   expect(slides).toHaveLength(0);
   await render("/threads/new", "new");
   const lead = slides.find((s) => s.element.matches("form"));
-  expect(lead?.frames.transform).toEqual([
-    `translate(20px, -400px) scale(${800 / 840}, 2)`,
-    "none",
-  ]);
+  expect(lead?.frames.transform).toEqual([`translate(0px, -375px) scale(${800 / 840}, 2)`, "none"]);
   expect(slides.find((s) => s.element.hasAttribute("inert"))?.frames.opacity).toEqual([1, 0]);
   await act(async () => lead?.onfinish?.());
   expect(canvas.querySelector("[data-home-hero]")).toBeNull();
