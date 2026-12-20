@@ -21,15 +21,21 @@ function stub(prototype: object, key: string, value: unknown) {
   });
 }
 
+let tick: FrameRequestCallback;
 const slides: {
   element: Element;
   frames: PropertyIndexedKeyframes;
-  onfinish: (() => void) | null;
+  currentTime: number;
   cancelled: boolean;
 }[] = [];
 
 beforeAll(() => {
   GlobalRegistrator.register();
+  stub(globalThis, "requestAnimationFrame", (callback: FrameRequestCallback) => {
+    tick = callback;
+    return 1;
+  });
+  stub(globalThis, "cancelAnimationFrame", () => {});
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   stub(HTMLCanvasElement.prototype, "getContext", () => ({ getExtension: () => null }));
   initRenderMode();
@@ -38,7 +44,8 @@ beforeAll(() => {
     const animation = {
       element: this,
       frames,
-      onfinish: null,
+      currentTime: 0,
+      pause() {},
       cancelled: false,
       cancel() {
         this.cancelled = true;
@@ -119,7 +126,13 @@ test("the matching dock consumes the home measurements once, even when it mounts
   const lead = slides.find((s) => s.element.matches("form"));
   expect(lead?.frames.transform).toEqual([`translate(0px, -375px) scale(${800 / 840}, 2)`, "none"]);
   expect(slides.find((s) => s.element.hasAttribute("inert"))?.frames.opacity).toEqual([1, 0]);
-  await act(async () => lead?.onfinish?.());
+  tick(0);
+  tick(300);
+  expect(lead?.currentTime).toBeCloseTo(1000 / 30);
+  expect(slides.every((s) => s.currentTime === lead?.currentTime)).toBe(true);
+  await act(async () => {
+    for (let now = 316; now <= 684; now += 16) tick(now);
+  });
   expect(canvas.querySelector("[data-home-hero]")).toBeNull();
   expect(slides.every((s) => s.cancelled)).toBe(true);
   slides.length = 0;

@@ -48,6 +48,7 @@ export function captureHome(section: HTMLElement, threadId: string) {
 }
 
 export type HomeFrame = NonNullable<ReturnType<typeof captureHome>>;
+const SLIDE_MS = 400;
 
 function offset(from: DOMRect, to: DOMRect) {
   const x = from.left - to.left + (from.width - to.width) / 2;
@@ -55,22 +56,15 @@ function offset(from: DOMRect, to: DOMRect) {
   return `translate(${x}px, ${y}px) scale(${from.width / to.width}, ${from.height / to.height})`;
 }
 
-function glide(
-  frame: HomeFrame,
-  layer: HTMLElement,
-  form: HTMLFormElement,
-  tray: Element,
-  done: () => void,
-) {
+function glide(frame: HomeFrame, layer: HTMLElement, form: HTMLFormElement, tray: Element) {
   const end = form.getBoundingClientRect();
   const endTray = tray.getBoundingClientRect();
   if (!end.width || !end.height || !endTray.width || !endTray.height) {
-    done();
     return [];
   }
 
   const slide = {
-    duration: 400,
+    duration: SLIDE_MS,
     easing: `cubic-bezier(${cardTravel(end.top - frame.form.top).ease.join(",")})`,
     fill: "backwards",
   } as const;
@@ -78,18 +72,13 @@ function glide(
     const transform = leaving ? ["none", offset(to, from)] : [offset(from, to), "none"];
     return element.animate({ transform }, slide);
   };
-  const lead = move(form, frame.form, end);
-  lead.onfinish = done;
   const animations = [
-    lead,
+    move(form, frame.form, end),
     move(tray, frame.tray, endTray),
-    layer.animate({ opacity: [1, 0] }, { duration: 280, fill: "both" }),
-  ];
-
-  animations.push(
     move(frame.card, frame.form, end, true),
     move(frame.oldTray, frame.tray, endTray, true),
-  );
+    layer.animate({ opacity: [1, 0] }, { duration: 280, fill: "both" }),
+  ];
   for (const part of [frame.card.querySelector("[data-composer-body]"), frame.oldTray]) {
     if (part) animations.push(part.animate({ opacity: [1, 0] }, { duration: 130, fill: "both" }));
   }
@@ -116,8 +105,20 @@ export function playHandoff(frame: HomeFrame, layer: HTMLElement, done: () => vo
   const canvas = layer.closest("[data-workspace-canvas]");
   if (!canvas) return;
   let animations: Animation[] = [];
+  let request = 0;
+  let elapsed = 0;
+  let previous: number | null = null;
   const observer = new MutationObserver(start);
   const timeout = window.setTimeout(done, 2000);
+
+  // A cold route can stall rendering for most of the slide. Advance both layers by at most two 60 Hz frames.
+  function tick(now: number) {
+    if (previous !== null) elapsed += Math.min(1000 / 30, now - previous);
+    previous = now;
+    for (const animation of animations) animation.currentTime = elapsed;
+    if (elapsed >= SLIDE_MS) done();
+    else request = requestAnimationFrame(tick);
+  }
 
   function start() {
     const input = document.getElementById(threadComposerId(frame.threadId));
@@ -126,7 +127,10 @@ export function playHandoff(frame: HomeFrame, layer: HTMLElement, done: () => vo
     if (!form || !tray) return;
     observer.disconnect();
     clearTimeout(timeout);
-    animations = glide(frame, layer, form, tray, done);
+    animations = glide(frame, layer, form, tray);
+    if (!animations.length) return done();
+    for (const animation of animations) animation.pause();
+    request = requestAnimationFrame(tick);
   }
 
   layer.append(frame.copy);
@@ -134,6 +138,7 @@ export function playHandoff(frame: HomeFrame, layer: HTMLElement, done: () => vo
   start();
   return () => {
     observer.disconnect();
+    cancelAnimationFrame(request);
     clearTimeout(timeout);
     frame.copy.remove();
     for (const animation of animations) animation.cancel();
