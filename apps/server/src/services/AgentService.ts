@@ -27,6 +27,7 @@ import * as ProjectService from "./ProjectService.ts";
 import * as ProviderService from "./ProviderService.ts";
 import { ResourceWatcherService } from "./ResourceWatcherService.ts";
 import * as ThreadService from "./ThreadService.ts";
+import { readAgentTokens } from "./agent/agentTokens.ts";
 import { makeAgentCreator } from "./agent/agentCreate.ts";
 import { makeAgentBounceOps } from "./agent/agentBounceOps.ts";
 import { forkCheckInScheduler } from "./agent/agentCheckInScheduler.ts";
@@ -396,6 +397,10 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     return AgentService.of({
       list,
       getDetail,
+      getTokens: Effect.fn("AgentService.getTokens")(function* (agentId: AgentId) {
+        const agent = yield* requireAgent(agentId);
+        return readAgentTokens(db, agent.primaryThreadId);
+      }),
       create,
       moveEnvironment: makeAgentEnvironmentMove({ db, threads }),
       update,

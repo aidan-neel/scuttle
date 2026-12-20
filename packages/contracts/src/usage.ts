@@ -1,3 +1,4 @@
+import { ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { ProviderKind } from "./provider.ts";
 
@@ -10,12 +11,33 @@ export type UsageProviderFilter = typeof UsageProviderFilter.Type;
 export const UsageGranularity = Schema.Literals(["hour", "day"]);
 export type UsageGranularity = typeof UsageGranularity.Type;
 
-const UsageTotals = Schema.Struct({
+const TokenCounts = Schema.Struct({
   processedTokens: Schema.Number,
   inputTokens: Schema.Number,
   outputTokens: Schema.Number,
   cacheReadTokens: Schema.Number,
   cacheWriteTokens: Schema.Number,
+});
+
+export const AgentTokenReport = Schema.Struct({
+  totals: TokenCounts,
+  costUsd: Schema.Number,
+  threads: Schema.Array(
+    Schema.Struct({
+      threadId: ThreadId,
+      key: Schema.NullOr(Schema.String),
+      title: Schema.String,
+      model: Schema.String,
+      processedTokens: Schema.NullOr(Schema.Number),
+      running: Schema.Boolean,
+    }),
+  ),
+  models: Schema.Array(Schema.Struct({ model: Schema.String, processedTokens: Schema.Number })),
+});
+export type AgentTokenReport = typeof AgentTokenReport.Type;
+
+const UsageTotals = Schema.Struct({
+  ...TokenCounts.fields,
   costUsd: Schema.Number,
   cacheSavingsUsd: Schema.Number,
 });

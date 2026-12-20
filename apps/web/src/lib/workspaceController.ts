@@ -288,6 +288,7 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
     },
     getRewindPreflight: (threadId, checkpointOrdinal) =>
       api.getRewindPreflight(threadId, checkpointOrdinal),
+    getAgentTokens: (agentId) => api.getAgentTokens(agentId),
     getPerformanceSummary: (query) => api.getPerformanceSummary(query),
     updatePerformanceSettings: (input) => api.updatePerformanceSettings(input),
     rateModelRun: (input) => api.rateModelRun(input),

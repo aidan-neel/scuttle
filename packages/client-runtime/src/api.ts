@@ -5,6 +5,7 @@ import {
   AgentDelegation,
   AgentDelegationQuestion,
   AgentDetail,
+  type AgentTokenReport,
   AgentIssue,
   AgentIssueActivity,
   AgentMemory,
@@ -81,6 +82,7 @@ import {
   decodeAgentDelegationQuestion,
   decodeAgentDelegationQuestions,
   decodeAgentDetail,
+  decodeAgentTokenReport,
   decodeAgentIssue,
   decodeAgentIssueActivities,
   decodeAgentIssueActivity,
@@ -214,6 +216,7 @@ export interface ScuttleApiClient {
     threadId: string,
     input: PromoteThreadToAgentInput,
   ) => Promise<PromoteThreadToAgentResult>;
+  readonly getAgentTokens: (agentId: string) => Promise<AgentTokenReport>;
   readonly getAgentDetail: (agentId: string) => Promise<AgentDetail>;
   readonly updateAgent: (agentId: string, input: UpdateAgentInput) => Promise<Agent>;
   readonly deleteAgent: (agentId: string) => Promise<void>;
@@ -417,6 +420,8 @@ export const createScuttleApiClient = (
     createAgent: (input) => json("/api/agents", postJson(input), decodeAgent),
     promoteThreadToAgent: (threadId, input) =>
       json(threadPath(threadId, "/promote-to-agent"), postJson(input), decodePromoteResult),
+    getAgentTokens: (agentId) =>
+      json(agentPath(agentId, "/tokens"), undefined, decodeAgentTokenReport),
     getAgentDetail: (agentId) => json(agentPath(agentId), undefined, decodeAgentDetail),
     updateAgent: (agentId, input) => json(agentPath(agentId), patchJson(input), decodeAgent),
     deleteAgent: (agentId) => empty(agentPath(agentId), { method: "DELETE" }),

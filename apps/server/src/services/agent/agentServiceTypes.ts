@@ -5,6 +5,7 @@ import type {
   AgentDelegation,
   AgentDelegationQuestion,
   AgentDetail,
+  AgentTokenReport,
   AgentIssue,
   AgentIssueActivity,
   AgentMemory,
@@ -73,6 +74,7 @@ export interface DelegateSeatsInput extends Omit<
 
 interface AgentServiceShape {
   readonly list: () => Effect.Effect<ReadonlyArray<Agent>>;
+  readonly getTokens: (agentId: AgentId) => Effect.Effect<AgentTokenReport, AgentServiceError>;
   readonly getDetail: (agentId: AgentId) => Effect.Effect<AgentDetail, AgentServiceError>;
   readonly create: (input: CreateAgentInput) => Effect.Effect<Agent, AgentServiceError>;
   readonly moveEnvironment: (
