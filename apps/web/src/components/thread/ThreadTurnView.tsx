@@ -402,7 +402,7 @@ function TurnContent({
             {showBubble && (
               <div
                 data-user-bubble=""
-                className={cn(userBubbleClass(lead !== null), inboundAgent && "whitespace-normal")}
+                className={cn(userBubbleClass(Boolean(lead)), inboundAgent && "whitespace-normal")}
               >
                 {inboundAgent ? (
                   <>
