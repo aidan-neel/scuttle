@@ -1,4 +1,4 @@
-import type { UsageReport } from "@scuttle/contracts";
+import type { TokenCounts } from "@scuttle/contracts";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { formatTokens } from "./usageFormat.ts";
@@ -12,7 +12,13 @@ const TOKEN_TYPE_SEGMENTS = [
 
 type TokenTypeKey = (typeof TOKEN_TYPE_SEGMENTS)[number]["key"];
 
-export function TokenTypeBreakdown({ totals }: { readonly totals: UsageReport["totals"] }) {
+export function TokenTypeBreakdown({
+  totals,
+  compact = false,
+}: {
+  readonly totals: TokenCounts;
+  readonly compact?: boolean;
+}) {
   const [hoveredTypeKey, setHoveredTypeKey] = useState<TokenTypeKey | null>(null);
   const totalProcessed = totals.processedTokens;
   const cacheDenominator = totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens;
@@ -40,7 +46,7 @@ export function TokenTypeBreakdown({ totals }: { readonly totals: UsageReport["t
           return (
             <span
               key={seg.key}
-              title={`${seg.label}: ${formatTokens(value)} (${sharePct}%)`}
+              title={`${seg.label}: ${value.toLocaleString()} (${sharePct}%)`}
               onPointerEnter={() => setHoveredTypeKey(seg.key)}
               style={{ width: `${pct}%`, backgroundColor: seg.color }}
               className={cn(
@@ -53,13 +59,17 @@ export function TokenTypeBreakdown({ totals }: { readonly totals: UsageReport["t
       </div>
       <div
         onPointerLeave={() => setHoveredTypeKey(null)}
-        className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta tabular-nums"
+        className={cn(
+          "items-center gap-x-4 gap-y-1 text-meta tabular-nums",
+          compact ? "grid grid-cols-2" : "flex flex-wrap",
+        )}
       >
         {TOKEN_TYPE_SEGMENTS.map((seg) => {
           const dimmed = hoveredTypeKey !== null && hoveredTypeKey !== seg.key;
           return (
             <span
               key={seg.key}
+              title={totals[seg.key].toLocaleString()}
               onPointerEnter={() => setHoveredTypeKey(seg.key)}
               className={cn(
                 "inline-flex cursor-default items-center gap-1.5 text-fg-muted transition-opacity duration-150",
@@ -72,7 +82,9 @@ export function TokenTypeBreakdown({ totals }: { readonly totals: UsageReport["t
                 className="size-1.5 rounded-[2px]"
               />
               <span>{seg.label}</span>
-              <span className="font-medium text-fg-secondary">{formatTokens(totals[seg.key])}</span>
+              <span className={cn("font-medium text-fg-secondary", compact && "ml-auto")}>
+                {formatTokens(totals[seg.key])}
+              </span>
             </span>
           );
         })}

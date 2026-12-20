@@ -66,7 +66,7 @@ test("sums billed model splits once, then turn totals, then legacy usage across 
     processedTokens: 265,
   });
   expect(report.costUsd).toBe(1);
-  expect(report.threads.map((t) => [t.threadId, t.processedTokens])).toEqual([
+  expect(report.threads.map((t) => [String(t.threadId), t.processedTokens])).toEqual([
     ["worker", 173],
     [threadId, 85],
     ["nested", 7],

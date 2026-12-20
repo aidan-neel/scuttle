@@ -19,6 +19,8 @@ const TokenCounts = Schema.Struct({
   cacheWriteTokens: Schema.Number,
 });
 
+export type TokenCounts = typeof TokenCounts.Type;
+
 export const AgentTokenReport = Schema.Struct({
   totals: TokenCounts,
   costUsd: Schema.Number,

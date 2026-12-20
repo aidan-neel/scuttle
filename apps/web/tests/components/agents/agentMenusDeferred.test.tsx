@@ -15,7 +15,31 @@ const ISO_LAYOUT_EFFECT = Bun.resolveSync(
 );
 
 const SIVI = makeAgent("sivi", "t-sivi", { name: "Sivi" });
-const PRIMARY = makeThread("t-sivi", { costUsd: 1.25 });
+const PRIMARY = makeThread("t-sivi", {
+  costUsd: 1.25,
+  lastUsage: { inputTokens: 19_000, outputTokens: 1_000, contextWindowTokens: 200_000 },
+});
+const getAgentTokens = mock(async () => ({
+  totals: {
+    processedTokens: 1_200_000,
+    inputTokens: 200_000,
+    outputTokens: 50_000,
+    cacheReadTokens: 900_000,
+    cacheWriteTokens: 50_000,
+  },
+  costUsd: 1.25,
+  threads: [
+    {
+      threadId: PRIMARY.id,
+      key: null,
+      title: "Sivi",
+      model: "model-a",
+      processedTokens: 1_200_000,
+      running: false,
+    },
+  ],
+  models: [{ model: "model-a", processedTokens: 1_200_000 }],
+}));
 const noop = () => undefined;
 
 const state: WorkspaceState = {
@@ -52,6 +76,7 @@ beforeAll(async () => {
     ...originals.workspace,
     useWorkspaceSelector: <T,>(selector: (s: WorkspaceState) => T) => selector(trackedState),
     useWorkspaceActions: () => ({
+      getAgentTokens,
       updateAgent: () => Promise.resolve(),
       loadAgentDetail: () => Promise.resolve(),
       deleteAgent: () => Promise.resolve(),
@@ -76,6 +101,7 @@ afterEach(async () => {
   root = null;
   document.body.innerHTML = "";
   read.clear();
+  getAgentTokens.mockClear();
 });
 
 afterAll(async () => {
@@ -138,31 +164,31 @@ describe("bot page options menu", () => {
       <menu.AgentHeaderMenu
         agent={SIVI}
         primaryThread={PRIMARY}
-        delegations={[]}
         handlers={{ onOpenProfile: noop, onRequestRemove: noop, onOpenWorkers: noop }}
       />,
     );
 
-  test("does not total the bot's spend while the menu is closed", async () => {
+  test("does not request token usage while the menu is closed", async () => {
     await renderHeader();
 
     expect(read.has("providers")).toBe(false);
+    expect(getAgentTokens).not.toHaveBeenCalled();
     expect(read.has("threads")).toBe(false);
   });
 
-  test("shows the total in the Cost item once the menu opens", async () => {
+  test("shows the total in the Tokens item once the menu opens", async () => {
     await renderHeader();
     await act(async () =>
       document.querySelector<HTMLElement>('[aria-label="Sivi options"]')?.click(),
     );
     await settle();
 
-    expect(menuItems().find((item) => item.textContent?.startsWith("Cost"))?.textContent).toBe(
-      "Cost$1.25",
+    expect(menuItems().find((item) => item.textContent?.startsWith("Tokens"))?.textContent).toBe(
+      "Tokens1.2M",
     );
   });
 
-  test("opens the cost breakdown from the Cost item", async () => {
+  test("opens the token breakdown from the Tokens item", async () => {
     await renderHeader();
     await act(async () =>
       document.querySelector<HTMLElement>('[aria-label="Sivi options"]')?.click(),
@@ -170,13 +196,16 @@ describe("bot page options menu", () => {
     await settle();
     await act(async () =>
       menuItems()
-        .find((item) => item.textContent?.startsWith("Cost"))
+        .find((item) => item.textContent?.startsWith("Tokens"))
         ?.click(),
     );
     await settle();
 
-    const popup = document.querySelector('[aria-label="Agent cost breakdown"]');
+    const popup = document.querySelector('[aria-label="Agent token breakdown"]');
     expect(popup?.textContent).toContain("$1.25");
-    expect(popup?.textContent).toContain("1 thread");
+    expect(popup?.textContent).toContain("Tokens by type");
+    expect(popup?.textContent).toContain("20k / 200k");
+    expect(popup?.textContent).toContain("model-a");
+    expect(popup?.querySelector('[title="1,200,000"]')).toBeTruthy();
   });
 });

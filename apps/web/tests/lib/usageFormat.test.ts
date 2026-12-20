@@ -10,8 +10,10 @@ import {
 describe("usageFormat", () => {
   test("formats token counts cleanly across scales", () => {
     expect(formatTokens(0)).toBe("0");
+    expect(formatTokens(1_200)).toBe("1.2k");
+    expect(formatTokens(3_400_000)).toBe("3.4M");
     expect(formatTokens(842)).toBe("842");
-    expect(formatTokens(44_100)).toBe("44.1K");
+    expect(formatTokens(44_100)).toBe("44.1k");
     expect(formatTokens(97_000_000)).toBe("97M");
     expect(formatTokens(4_640_000_000)).toBe("4.64B");
   });

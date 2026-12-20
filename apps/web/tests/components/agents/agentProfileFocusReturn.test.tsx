@@ -151,7 +151,6 @@ function BotHeader({ agent }: { readonly agent: Agent }) {
       <menu.AgentHeaderMenu
         agent={agent}
         primaryThread={makeThread("t-sivi")}
-        delegations={[]}
         handlers={{
           onOpenProfile: (opener) => {
             rememberOpener(opener);

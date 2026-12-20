@@ -199,7 +199,6 @@ function AgentView({ agentId }: { readonly agentId: string }) {
             <AgentHeaderMenu
               agent={agent}
               primaryThread={thread}
-              delegations={work?.delegations ?? []}
               handlers={{
                 onOpenProfile: openProfile,
                 onRequestRemove: () => setConfirmRemove(true),

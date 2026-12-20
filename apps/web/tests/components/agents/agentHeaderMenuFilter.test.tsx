@@ -79,7 +79,6 @@ const renderBotHeader = async () => {
         <menu.AgentHeaderMenu
           agent={SIVI}
           primaryThread={makeThread("t-sivi")}
-          delegations={[]}
           handlers={{ onOpenProfile: noop, onRequestRemove: noop, onOpenWorkers: noop }}
         />
         <FilterProbe />

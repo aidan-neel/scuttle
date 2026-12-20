@@ -44,7 +44,7 @@ export const formatTokens = (count: number): string => {
   }
   if (count >= 1_000) {
     const val = count / 1_000;
-    return `${val >= 100 ? Math.round(val) : val.toFixed(1).replace(/\.0$/, "")}K`;
+    return `${val >= 100 ? Math.round(val) : val.toFixed(1).replace(/\.0$/, "")}k`;
   }
   return Math.round(count).toLocaleString();
 };
@@ -61,7 +61,7 @@ export const formatAxisTokens = (count: number): string => {
   }
   if (count >= 1_000) {
     const val = count / 1_000;
-    return `${Number.isInteger(val) ? val : val.toFixed(1).replace(/\.0$/, "")}K`;
+    return `${Number.isInteger(val) ? val : val.toFixed(1).replace(/\.0$/, "")}k`;
   }
   return String(Math.round(count));
 };

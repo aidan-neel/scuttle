@@ -2,7 +2,7 @@ import { Menu } from "@base-ui/react/menu";
 import {
   ArrowLeftRight as ArrowLeftRightIcon,
   Copy as CopyIcon,
-  Dollar as DollarIcon,
+  ChartBar as ChartBarIcon,
   TrashTwo as TrashTwoIcon,
   Filter as FilterIcon,
   Dots as DotsIcon,
@@ -12,7 +12,7 @@ import {
   Users as UsersIcon,
 } from "@mynaui/icons-react";
 import type { UiIcon } from "@/components/ui/Icon.tsx";
-import type { Agent, AgentDelegation, Thread } from "@scuttle/contracts";
+import type { Agent, Thread } from "@scuttle/contracts";
 import { useRef, useState } from "react";
 import { useFleet } from "@/lib/fleet.tsx";
 import { warmLinkedEnvironments } from "@/components/environment/linkedEnvironments.ts";
@@ -32,7 +32,8 @@ import {
 import { LazyMoveEnvironmentDialog } from "@/components/shell/lazyDialogs.ts";
 import { useThreadFilter } from "@/components/shell/threadFilter.tsx";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
-import { AgentCostPopover, useAgentCost } from "./AgentCostPopover.tsx";
+import { AgentTokensPopover } from "./AgentTokensPopover.tsx";
+import { useAgentTokens, tokenLabel } from "./useAgentTokens.ts";
 import { useAgentWorkers } from "./agentWorkers.ts";
 
 interface AgentMenuHandlers {
@@ -169,27 +170,6 @@ function ContextEntries({
   );
 }
 
-function HeaderCostItem({
-  source,
-  onSelect,
-}: {
-  readonly source: {
-    readonly primaryThread: Thread;
-    readonly delegations: ReadonlyArray<AgentDelegation>;
-  };
-  readonly onSelect: () => void;
-}) {
-  const cost = useAgentCost(source);
-
-  return (
-    <Menu.Item onClick={onSelect} className={MENU_ITEM_CLASS}>
-      <Icon icon={DollarIcon} className="text-fg-muted" />
-      <span className="flex-1">Cost</span>
-      <span className="pl-4 text-fg-muted tabular-nums">{cost.totalLabel}</span>
-    </Menu.Item>
-  );
-}
-
 function HeaderEntries({
   agent,
   handlers,
@@ -219,23 +199,22 @@ function HeaderEntries({
 export function AgentHeaderMenu({
   agent,
   primaryThread,
-  delegations,
   handlers,
 }: {
   readonly agent: Agent;
   readonly primaryThread: Thread;
-  readonly delegations: ReadonlyArray<AgentDelegation>;
   readonly handlers: AgentMenuHandlers;
 }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const [costOpen, setCostOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [tokensOpen, setTokensOpen] = useState(false);
   const { hasMultipleEnvironments } = useFleet();
   const [moveOpen, setMoveOpen] = useState(false);
-  const cost = { primaryThread, delegations };
+  const tokens = useAgentTokens(agent.id, menuOpen || tokensOpen);
 
   return (
     <>
-      <Menu.Root modal={false}>
+      <Menu.Root modal={false} onOpenChange={setMenuOpen}>
         <Tooltip content={`${agent.name} options`}>
           <Menu.Trigger
             ref={triggerRef}
@@ -250,7 +229,20 @@ export function AgentHeaderMenu({
           </Menu.Trigger>
         </Tooltip>
         <MenuPopup label={`${agent.name} actions`} align="end">
-          <HeaderCostItem source={cost} onSelect={() => setCostOpen(true)} />
+          <Menu.Item onClick={() => setTokensOpen(true)} className={MENU_ITEM_CLASS}>
+            <Icon icon={ChartBarIcon} className="text-fg-muted" />
+            <span className="flex-1">Tokens</span>
+            <span
+              className="pl-4 text-fg-muted tabular-nums"
+              title={
+                tokens.kind === "ready" && tokens.report.models.length
+                  ? tokens.report.totals.processedTokens.toLocaleString()
+                  : undefined
+              }
+            >
+              {tokenLabel(tokens)}
+            </span>
+          </Menu.Item>
           {hasMultipleEnvironments && (
             <Menu.Item
               onClick={() => setMoveOpen(true)}
@@ -266,7 +258,13 @@ export function AgentHeaderMenu({
           <HeaderEntries agent={agent} handlers={handlers} opener={() => triggerRef.current} />
         </MenuPopup>
       </Menu.Root>
-      <AgentCostPopover {...cost} anchor={triggerRef} open={costOpen} onOpenChange={setCostOpen} />
+      <AgentTokensPopover
+        primaryThread={primaryThread}
+        tokens={tokens}
+        anchor={triggerRef}
+        open={tokensOpen}
+        onOpenChange={setTokensOpen}
+      />
       <LazyMount when={moveOpen} onDismiss={() => setMoveOpen(false)}>
         <LazyMoveEnvironmentDialog
           subject={{ kind: "bot", agent, thread: primaryThread }}
