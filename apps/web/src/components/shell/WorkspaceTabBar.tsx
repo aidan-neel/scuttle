@@ -21,7 +21,6 @@ import {
   shortcutTabIndex,
   showsWorkspaceTabBar,
   syncTabLabels,
-  tabBarSurface,
   tabFromPathname,
   tabKey,
   tabPath,
@@ -32,6 +31,7 @@ import {
   type WorkspaceTab,
   writeStoredTabs,
 } from "@/lib/workspaceTabs.ts";
+import { markdownToPlainText } from "./agentSubtitleText.ts";
 import { LiveBotIdenticon } from "./BotIdenticonLive.tsx";
 import { LazyRenameThreadDialog } from "./lazyDialogs.ts";
 import type { RenameThreadTarget } from "./RenameThreadDialog.tsx";
@@ -49,7 +49,8 @@ import {
   WorkspaceTabButton,
 } from "./WorkspaceTabParts.tsx";
 import { WorkspaceTabOverflow, type OverflowTabItem } from "./WorkspaceTabOverflow.tsx";
-import { WorkspaceTabStrip } from "./WorkspaceTabStrip.tsx";
+import { WorkspaceNavigation, type WorkspaceNavigationProps } from "./WorkspaceNavigation.tsx";
+import { WorkspaceTabStrip, type TitleBarProps } from "./WorkspaceTabStrip.tsx";
 
 const cachedIndexById = <T extends { readonly id: string }>() => {
   const cache = new WeakMap<ReadonlyArray<T>, ReadonlyMap<string, T>>();
@@ -87,17 +88,19 @@ export interface WorkspaceTabActions {
   readonly selectTab: (index: number) => void;
 }
 
-interface WorkspaceTabBarProps {
+interface WorkspaceTabBarProps extends TitleBarProps, WorkspaceNavigationProps {
   readonly pathname: string;
   readonly onNewThread: () => void;
-  readonly onVisibilityChange: (visible: boolean) => void;
   readonly tabActionsRef: RefObject<WorkspaceTabActions | null>;
 }
 
 export function WorkspaceTabBar({
   pathname,
   onNewThread,
-  onVisibilityChange,
+  titleBarRef,
+  chrome,
+  sidebar,
+  onToggleSidebar,
   tabActionsRef,
 }: WorkspaceTabBarProps) {
   const navigate = useNavigate();
@@ -218,10 +221,6 @@ export function WorkspaceTabBar({
     };
   });
 
-  useEffect(() => {
-    onVisibilityChange(visible);
-  }, [visible, onVisibilityChange]);
-
   if (!visible) return null;
 
   const workerParents = mapWorkerParents(agents, delegationLinks, agentWork);
@@ -245,7 +244,7 @@ export function WorkspaceTabBar({
       status={activity.status}
       thread={activity.thread}
       size="sm"
-      className="size-[1.125rem]"
+      className="size-4.5 [[aria-selected=true]_&]:size-4.75"
     />
   );
 
@@ -283,7 +282,9 @@ export function WorkspaceTabBar({
         listRef={setTabList}
         slotRef={setSlot}
         onNewThread={onNewThread}
-        surface={tabBarSurface(pathname)}
+        titleBarRef={titleBarRef}
+        chrome={chrome}
+        navigation={<WorkspaceNavigation sidebar={sidebar} onToggleSidebar={onToggleSidebar} />}
         overflow={
           <WorkspaceTabOverflow
             list={tabList}
@@ -311,6 +312,12 @@ export function WorkspaceTabBar({
             }
             const activity = agentActivity(agent);
             const cue = agentTabCue(agent, activity.status);
+            const title = activity.thread?.title;
+            const topic =
+              isActive &&
+              (title && title !== agent.name
+                ? title
+                : markdownToPlainText(agent.lastSummary ?? ""));
             return (
               <WorkspaceTabButton
                 key={key}
@@ -324,8 +331,19 @@ export function WorkspaceTabBar({
                 onPrefetch={() => void loadAgentDetail(agent.id).catch(() => undefined)}
               >
                 {agentIcon(agent, activity)}
-                <span className="max-w-[10.5rem] truncate font-medium">{agent.name}</span>
-                <TabLiveElapsed threadId={agent.primaryThreadId} />
+                <span className="max-w-[10.5rem] truncate">{agent.name}</span>
+                {topic && (
+                  <span
+                    title={topic}
+                    className="flex min-w-0 items-center gap-1.75 font-[450] text-fg-secondary @max-[40rem]/header:hidden"
+                  >
+                    <span aria-hidden className="text-fg-faint">
+                      /
+                    </span>
+                    <span className="max-w-46 truncate">{topic}</span>
+                  </span>
+                )}
+                <TabLiveElapsed threadId={agent.primaryThreadId} active={isActive} />
                 <TabStatus cue={cue} />
               </WorkspaceTabButton>
             );

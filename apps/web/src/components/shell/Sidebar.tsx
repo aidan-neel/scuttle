@@ -22,6 +22,7 @@ import { SettingsSidebarSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { formatShortcut } from "@/lib/shortcutLabels.ts";
 import { SIDEBAR_CONTENT_FADE_START, sidebarContentOpacity } from "@/lib/sidebarMotion.ts";
+import { cn } from "@/lib/utils.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { masterHomeLocation } from "@/lib/workspaceScope.ts";
@@ -43,6 +44,7 @@ const LazySettingsSidebarNav = preloadableLazy(() =>
 );
 
 interface SidebarProps {
+  readonly belowTitleBar?: boolean;
   readonly open: boolean;
   readonly contentWidth: MotionValue<number>;
   readonly collapseProgress: MotionValue<number>;
@@ -226,6 +228,7 @@ const SidebarBody = memo(function SidebarBody({
 });
 
 export function Sidebar({
+  belowTitleBar = false,
   open,
   contentWidth,
   collapseProgress,
@@ -251,7 +254,10 @@ export function Sidebar({
         x: contentX,
         visibility: open ? "visible" : restVisibility,
       }}
-      className="flex h-full shrink-0 flex-col px-2 pt-[calc(0.5rem+1px)] pb-2"
+      className={cn(
+        "flex h-full shrink-0 flex-col px-2 pb-2",
+        belowTitleBar ? "pt-1.5" : "pt-[calc(0.5rem+1px)]",
+      )}
     >
       {isSettings ? (
         <div
@@ -279,10 +285,16 @@ export function Sidebar({
         </div>
       ) : (
         <div
-          onDoubleClick={handleDesktopDragDoubleClick}
-          className="desktop-drag flex h-11 shrink-0 items-center gap-1 pr-1 pl-[max(0.5rem,calc(var(--desktop-mac-left-inset)-0.5rem))]"
+          data-sidebar-actions=""
+          onDoubleClick={belowTitleBar ? undefined : handleDesktopDragDoubleClick}
+          className={cn(
+            "flex shrink-0 items-center pr-1",
+            belowTitleBar
+              ? "mb-2.5 h-9 gap-0.5 pr-1.75 pl-1.75"
+              : "desktop-drag h-11 gap-1 pl-[max(0.5rem,calc(var(--desktop-mac-left-inset)-0.5rem))]",
+          )}
         >
-          {showLogo && (
+          {(showLogo || belowTitleBar) && (
             <Link
               {...masterHomeLocation()}
               tabIndex={0}
@@ -309,15 +321,17 @@ export function Sidebar({
           >
             <Icon icon={EditOneIcon} />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Collapse sidebar"
-            data-sidebar-toggle="collapse"
-            onClick={onCollapse}
-          >
-            <Icon icon={PanelLeftSolidIcon} />
-          </Button>
+          {!belowTitleBar && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Collapse sidebar"
+              data-sidebar-toggle="collapse"
+              onClick={onCollapse}
+            >
+              <Icon icon={PanelLeftSolidIcon} />
+            </Button>
+          )}
         </div>
       )}
 

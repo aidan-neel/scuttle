@@ -26,11 +26,9 @@ describe("home backdrop", () => {
     expect(homeRoute).not.toContain("LazyHomeBackdrop");
   });
 
-  test("renders in the canvas after the tab bar, so the frame starts below it", () => {
-    const tabBar = shellLayout.indexOf("<WorkspaceTabBar");
-    const routeContent = shellLayout.indexOf("{children}");
-
-    expect(tabBar).toBeGreaterThan(-1);
-    expect(tabBar).toBeLessThan(routeContent);
+  test("keeps the workspace title bar above the canvas during the new thread transition", () => {
+    expect(shellLayout).toMatch(
+      /<WorkspaceTabBar[\s\S]*data-workspace-canvas[\s\S]*<NewThreadTransition/,
+    );
   });
 });

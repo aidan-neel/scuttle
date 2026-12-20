@@ -266,12 +266,12 @@ describe("thread workspace pane", () => {
     expect(document.body.textContent).toContain("Opened");
   });
 
-  test("keeps the crew rail toggle beside the workspace toggle in the header", async () => {
+  test("places the crew rail toggle last in the title bar", async () => {
     await mount(BOT_THREAD);
     const labels = [...document.querySelectorAll("header button")].map((b) =>
       b.getAttribute("aria-label"),
     );
-    expect(labels).toEqual(["Show live crew rail", "Show workspace"]);
+    expect(labels).toEqual(["Show workspace", "Show live crew rail"]);
   });
 
   test("switches between Browser, Changes, PR, and Console from the rail, which also lists Simulator", async () => {

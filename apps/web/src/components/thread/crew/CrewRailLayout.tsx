@@ -300,8 +300,8 @@ export function CrewRailLayout({
         className={cn("@container/panels relative flex min-h-0 flex-1 overflow-clip", RAIL_BOTTOM)}
       >
         <WorkspaceHeaderActions>
-          <RailToggle ref={home} />
           {headerMenu}
+          <RailToggle ref={home} />
         </WorkspaceHeaderActions>
         {/* Reduced motion's global transition rule would land a rewrap's width and shift a frame late. */}
         <motion.section
