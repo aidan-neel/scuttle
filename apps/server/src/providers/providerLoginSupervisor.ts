@@ -11,6 +11,7 @@ import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import type * as ProviderService from "../services/ProviderService.ts";
 import { buildProviderRuntime, runCliProbe } from "./adapterSupport.ts";
+import { ANTIGRAVITY_STARTUP_MS } from "./antigravityPolicy.ts";
 import { getBuiltInProviderSpec, resolveExecutable } from "./catalog.ts";
 import { errorMessage } from "./guards.ts";
 import { lastMeaningfulLine, parseLoginOutput, safeErrorLine } from "./loginOutput.ts";
@@ -37,7 +38,7 @@ export interface LoginSupervisorDeps {
   readonly now: () => number;
   readonly loginTimeoutMs: number;
   readonly retentionMs: number;
-  readonly verifyTimeoutMs: number;
+  readonly verifyTimeoutMs: number | undefined;
   readonly clearHint: (id: ProviderId) => void;
 }
 
@@ -170,7 +171,10 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
       getBuiltInProviderSpec(config.kind).defaultBinary,
     );
     if (executable === undefined) return false;
-    const timeoutMs = Math.min(STATUS_CHECK_TIMEOUT_MS, deps.verifyTimeoutMs);
+    const timeoutMs = Math.min(
+      config.kind === "antigravity" ? ANTIGRAVITY_STARTUP_MS : STATUS_CHECK_TIMEOUT_MS,
+      deps.verifyTimeoutMs ?? Infinity,
+    );
     try {
       const result = await runCliProbe(executable, check.args, runtime.env, timeoutMs);
       return result.ok && check.isSignedIn(result.stdout || result.stderr);
@@ -193,7 +197,11 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
       yield* Effect.sleep("500 millis");
       const retried = yield* refresh;
       return Option.isSome(retried) && retried.value.status === "ready";
-    }).pipe(Effect.timeoutOption(deps.verifyTimeoutMs));
+    }).pipe(
+      Effect.timeoutOption(
+        deps.verifyTimeoutMs ?? (config.kind === "antigravity" ? 180_000 : 20_000),
+      ),
+    );
 
   const superviseLogin = (live: LiveLogin, config: ProviderConfig) =>
     Effect.gen(function* () {

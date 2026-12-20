@@ -11,8 +11,9 @@ import serverPkg from "../../package.json";
 import { MCP_STDIO_BRIDGE_COMMAND } from "../mcp/stdioBridge.ts";
 import { isStandaloneBinaryDir } from "../standaloneBinary.ts";
 import { buildClientCapabilitiesMeta } from "./acpQuirks.ts";
-import { antigravityAcpAuthMethod } from "./antigravityPolicy.ts";
+import { ANTIGRAVITY_STARTUP_MS, antigravityAcpAuthMethod } from "./antigravityPolicy.ts";
 import { asString, errorMessage, isObject } from "./guards.ts";
+import { safeErrorLine } from "./loginOutput.ts";
 import { JsonRpcResponseError, type StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
 import type { HarnessTurnInput } from "./types.ts";
 
@@ -124,11 +125,10 @@ export const acpInitParams = (agentId: string, meta = buildClientCapabilitiesMet
 export const authenticateAcpIfNeeded = async (
   rpc: StdioJsonRpcProcess,
   config: Pick<ProviderConfig, "kind" | "authMethod">,
-  timeoutMs = 15_000,
 ): Promise<void> => {
   const methodId = antigravityAcpAuthMethod(config);
   if (!methodId) return;
-  await rpc.request("authenticate", { methodId }, timeoutMs);
+  await rpc.request("authenticate", { methodId }, ANTIGRAVITY_STARTUP_MS);
 };
 
 const antigravitySessionMeta = (kind: ProviderKind, append: string | undefined) => {
@@ -194,9 +194,13 @@ const deleteProbeSession = async (
 const ACP_AUTH_REQUIRED = -32000;
 const AUTH_FAILURE_MESSAGE = /auth|sign\s*in|log\s*in|unauthenticated|api\s*key/i;
 
+export const isAcpAuthRequired = (error: unknown) =>
+  error instanceof JsonRpcResponseError && error.code === ACP_AUTH_REQUIRED;
+
 const isAcpAuthFailure = (err: unknown) =>
-  (err instanceof JsonRpcResponseError && err.code === ACP_AUTH_REQUIRED) ||
-  AUTH_FAILURE_MESSAGE.test(errorMessage(err));
+  isAcpAuthRequired(err) || AUTH_FAILURE_MESSAGE.test(errorMessage(err));
+
+export const antigravitySignInMessage = "Sign in to Antigravity in Settings → Providers.";
 
 type AcpModelRefiner = (
   rpc: StdioJsonRpcProcess,
@@ -215,42 +219,50 @@ export const runAcpSessionProbe = async (
   cwd: string,
   config?: Pick<ProviderConfig, "kind" | "authMethod">,
   refineModels?: AcpModelRefiner,
-) => {
+): Promise<Pick<ProviderSnapshot, "models" | "status" | "message">> => {
   let models: ReadonlyArray<ProviderModel> = spec.fallbackModels;
-  let status: ProviderSnapshot["status"] = "ready";
-  let message: string | undefined;
+  const antigravity = agentId === "antigravity";
+  let openingSession = false;
   try {
-    const initResult = await rpc.request("initialize", acpInitParams(agentId), 7_000);
+    const initResult = await rpc.request(
+      "initialize",
+      acpInitParams(agentId),
+      antigravity ? ANTIGRAVITY_STARTUP_MS : 7_000,
+    );
     // Google sign-in can open a browser from `authenticate`, which a background probe must not do.
     const probeMethod = config ? antigravityAcpAuthMethod(config) : undefined;
     if (config && probeMethod && probeMethod !== "oauth-personal") {
-      const authErr = await authenticateAcpIfNeeded(rpc, config, 7_000)
-        .then(() => null)
-        .catch(errorMessage);
-      if (authErr !== null) {
-        status = "unauthenticated";
-        message = authErr;
-        return { models: [...models], status, message };
-      }
+      await authenticateAcpIfNeeded(rpc, config);
     }
-    const sessionRes = await rpc
-      .request("session/new", { cwd, mcpServers: [] }, 12_000)
-      .catch((err: unknown) => {
-        if (isAcpAuthFailure(err)) {
-          status = "unauthenticated";
-          message = errorMessage(err);
-        }
-        return null;
-      });
+    openingSession = true;
+    const sessionRes = await rpc.request(
+      "session/new",
+      { cwd, mcpServers: [] },
+      antigravity ? 30_000 : 12_000,
+    );
+    openingSession = false;
     if (sessionRes !== null) models = extractModels(sessionRes, spec.fallbackModels);
     const probeSessionId = isObject(sessionRes) ? asString(sessionRes.sessionId) : undefined;
+    if (antigravity && !probeSessionId)
+      throw new Error("Antigravity did not return an ACP session ID.");
     if (refineModels && probeSessionId && models !== spec.fallbackModels)
       models = await refineModels(rpc, probeSessionId, models);
     await deleteProbeSession(rpc, initResult, sessionRes);
-  } catch {
-    return { models: [...models], status };
+  } catch (error) {
+    if (antigravity) {
+      const auth = isAcpAuthRequired(error) || (openingSession && isAcpAuthFailure(error));
+      const personal = (config?.authMethod ?? "oauth-personal") === "oauth-personal";
+      return {
+        models: [...models],
+        status: auth ? "unauthenticated" : "unavailable",
+        message: auth && personal ? antigravitySignInMessage : safeErrorLine(errorMessage(error)),
+      };
+    }
+    if (openingSession && isAcpAuthFailure(error)) {
+      return { models: [...models], status: "unauthenticated", message: errorMessage(error) };
+    }
   } finally {
     rpc.kill();
   }
-  return { models: [...models], status, ...(message ? { message } : {}) };
+  return { models: [...models], status: "ready" };
 };
