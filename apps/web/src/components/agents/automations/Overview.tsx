@@ -117,14 +117,14 @@ function Timeline({ task, runs, now }: Pick<Props, "task" | "runs" | "now">) {
             : `Next run in ${min >= 60 ? Math.floor(min / 60) + "h " : ""}${min % 60}m`}
         </h3>
         {!overdue && (
-          <span className="font-mono">
+          <span className="tabular-nums">
             {!today(next) && dayText(next, timezone, now) + " "}
             {nextTime}
           </span>
         )}
         <span className="ml-auto">
           Active daily{" "}
-          <span className="font-mono text-fg-secondary">
+          <span className="tabular-nums text-fg-secondary">
             {hourText(config.start)} – {config.end === 24 ? "24:00" : hourText(config.end)}
           </span>
         </span>
@@ -158,7 +158,7 @@ function Timeline({ task, runs, now }: Pick<Props, "task" | "runs" | "now">) {
           <span className="absolute size-1.5 -translate-x-1/2 rounded-full bg-fg" />
         </span>
       </div>
-      <div className="flex justify-between font-mono text-label text-fg-faint">
+      <div className="flex justify-between tabular-nums text-label text-fg-faint">
         {[0, 6, 12, 18, 24].map((i) => {
           const label = hourText((offset + i + 24) % 24);
           return (
@@ -246,7 +246,10 @@ function History({ task, runs, now, detail }: Pick<Props, "task" | "runs" | "now
                 const m = metrics(r),
                   date = new Date(r.startedAt);
                 return (
-                  <tr key={r.id} className="relative h-12 cursor-pointer font-mono hover:bg-fg/5">
+                  <tr
+                    key={r.id}
+                    className="relative h-12 cursor-pointer tabular-nums hover:bg-fg/5"
+                  >
                     <td>
                       <button
                         tabIndex={0}

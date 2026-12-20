@@ -115,9 +115,7 @@ function AutomationList({
                     {next ? (
                       <>
                         {dayText(next, task.timezone, now)}{" "}
-                        <span className="font-mono tabular-nums">
-                          {localTime(next, task.timezone, true)}
-                        </span>
+                        <span className="tabular-nums">{localTime(next, task.timezone, true)}</span>
                       </>
                     ) : (
                       "—"

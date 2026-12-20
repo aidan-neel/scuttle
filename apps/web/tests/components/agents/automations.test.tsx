@@ -189,7 +189,7 @@ test("lists active before paused, opens setup and drills into the selected run",
   expect(document.body.textContent).toContain("Weekly triage");
   expect(document.body.textContent).not.toContain("Run history");
 });
-test("previews and saves the selected cadence and verification", async () => {
+test("selects and saves the selected cadence and verification", async () => {
   const save = mock(() => {});
   await render(
     <sheet.Setup
@@ -220,7 +220,7 @@ test("previews and saves the selected cadence and verification", async () => {
   );
   await act(async () => screenshot!.click());
   await click("3h");
-  expect(document.body.textContent).toContain("0 8,11,14,17,20 * * *");
+  expect(dialog.querySelector('button[aria-pressed="true"]')?.textContent).toBe("3h");
   await click("Create automation");
   expect(save).toHaveBeenCalledWith(
     expect.objectContaining({

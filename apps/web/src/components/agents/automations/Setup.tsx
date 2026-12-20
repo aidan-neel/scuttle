@@ -1,5 +1,4 @@
 import { Menu } from "@base-ui/react/menu";
-import { Lock } from "@mynaui/icons-react";
 import { createScuttleApiClient } from "@scuttle/client-runtime";
 import {
   AgentIssueState,
@@ -17,18 +16,17 @@ import { Checkbox } from "@/components/ui/Checkbox.tsx";
 import { DialogShell, DialogTitle, DialogCloseButton } from "@/components/ui/DialogShell.tsx";
 import { Picker, PillChevron, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { RadioGroup } from "@/components/ui/RadioGroup.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { MENU_ITEM_CLASS, MenuPopup } from "@/components/ui/Menu.tsx";
 import { targetBaseUrl, useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { usePlatformEvents } from "@/lib/platformEvents.ts";
-import { dayText, hourText, localTime, preview } from "./scheduleView.ts";
+import { hourText, preview } from "./scheduleView.ts";
 
 const field =
   "flex h-8 min-w-0 items-center gap-2 rounded-control border border-edge bg-panel px-3 text-label text-fg outline-none focus-visible:shadow-focus disabled:opacity-40";
 const trigger = field + " justify-between";
 const row =
-  "grid min-h-8 items-center gap-1 @sm:grid-cols-[9rem_minmax(0,1fr)] @sm:gap-3 text-label text-fg-muted";
+  "grid min-h-8 items-center gap-1 @xl:grid-cols-[12rem_minmax(0,1fr)] @xl:gap-3 text-label text-fg-muted";
 const block = "flex flex-col gap-2 border-t border-dialog-line py-3";
 const title = "mb-1 text-body font-medium";
 const checks = ["tests", "typecheck", "screenshot"] as const;
@@ -149,7 +147,6 @@ export function Setup({
         github: github && { ...github, labels: labelList(remoteLabels) },
       },
     });
-  const next = plan.runs[0];
   return (
     <DialogShell
       open
@@ -211,7 +208,7 @@ export function Setup({
             <label className={row}>
               Cron expression
               <input
-                className={field + " font-mono"}
+                className={field + " tabular-nums"}
                 value={cadence.expression}
                 onChange={(e) => patch({ cadence: { kind: "cron", expression: e.target.value } })}
               />
@@ -222,8 +219,8 @@ export function Setup({
               <Picker
                 label="Start hour"
                 variant="field"
-                className={trigger + " w-24 font-mono tabular-nums"}
-                popupClassName="font-mono tabular-nums"
+                className={trigger + " w-22 tabular-nums"}
+                popupClassName="tabular-nums"
                 value={String(config.start)}
                 options={hours.slice(0, 24)}
                 onValueChange={(value) => patch({ start: Number(value) })}
@@ -232,8 +229,8 @@ export function Setup({
               <Picker
                 label="End hour"
                 variant="field"
-                className={trigger + " w-24 font-mono tabular-nums"}
-                popupClassName="font-mono tabular-nums"
+                className={trigger + " w-22 tabular-nums"}
+                popupClassName="tabular-nums"
                 value={String(config.end)}
                 options={hours.slice(1)}
                 onValueChange={(value) => patch({ end: Number(value) })}
@@ -241,7 +238,7 @@ export function Setup({
               <Picker
                 label="Time zone"
                 variant="field"
-                className={trigger + " flex-1 basis-48 font-sans"}
+                className={trigger + " flex-1 basis-44"}
                 value={timezone}
                 options={(zones.includes(timezone) ? zones : [timezone, ...zones]).map((value) => ({
                   value,
@@ -255,17 +252,6 @@ export function Setup({
             <p role="alert" className="text-label text-danger">
               {plan.error}
             </p>
-          )}
-          {next && (
-            <div className="flex flex-wrap items-center gap-x-3 text-meta text-fg-muted @sm:pl-[9.75rem]">
-              <span>
-                Next run {dayText(next, timezone, now).toLowerCase()} at{" "}
-                <span className="font-mono tabular-nums">{localTime(next, timezone)}</span>
-              </span>
-              {cadence.kind === "interval" && (
-                <span className="ml-auto font-mono">{plan.cron}</span>
-              )}
-            </div>
           )}
         </div>
         <div className={block}>
@@ -369,7 +355,7 @@ export function Setup({
           {config.action === "fix" && (
             <>
               <Row label="Model">
-                <div className="min-w-0 [&>button]:h-8 [&>button]:w-full [&>button]:border [&>button]:border-edge [&>button]:bg-panel [&>button]:px-3 [&>button]:text-label [&>button>.truncate]:order-first [&>button>.truncate]:mr-auto">
+                <div className="min-w-0 [&>button]:h-8 [&>button]:w-full [&>button]:border [&>button]:border-edge [&>button]:bg-panel [&>button]:px-3 [&>button]:text-label [&>button>.truncate]:mr-auto">
                   <ModelPicker
                     providers={providers}
                     variant="field"
@@ -417,11 +403,7 @@ export function Setup({
           {error}
         </p>
       )}
-      <footer className="flex flex-wrap items-center shrink-0 gap-2 border-t border-dialog-line px-5 py-3">
-        <span className="mr-auto flex items-center gap-2 text-meta text-fg-muted">
-          <Icon icon={Lock} className="size-4" />
-          Never merges. PRs wait for your approval.
-        </span>
+      <footer className="flex flex-wrap justify-end items-center shrink-0 gap-2 border-t border-dialog-line px-5 py-3">
         <Button variant="quiet" disabled={busy} onClick={cancel}>
           Cancel
         </Button>

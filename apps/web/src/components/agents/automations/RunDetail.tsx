@@ -107,7 +107,7 @@ export function RunDetail({
         >
           {run.status}
         </span>
-        <span className="ml-auto font-mono text-fg-muted">
+        <span className="ml-auto tabular-nums text-fg-muted">
           {dayText(date, task.timezone, now)}, {localTime(date, task.timezone, true)} · {m.duration}{" "}
           · {m.cost}
         </span>
@@ -131,7 +131,7 @@ export function RunDetail({
             ) : (
               <Link
                 tabIndex={0}
-                className="font-mono text-input"
+                className="tabular-nums text-input"
                 to="/issues"
                 search={{ issue: id }}
               >
