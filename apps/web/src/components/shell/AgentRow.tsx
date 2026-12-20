@@ -219,6 +219,7 @@ function AgentRowView({
       {task && (
         <Link
           to="/automations"
+          tabIndex={0}
           search={{ automation: task.id, agent: row.agent.id }}
           aria-label={"Open automation for " + row.agent.name}
           className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-control text-fg-muted outline-none hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
