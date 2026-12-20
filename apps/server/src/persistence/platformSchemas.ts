@@ -13,6 +13,7 @@ export const ensureDelegationColumns = (
 ): void => {
   ensureColumn(db, "agent_delegations", "interrupted_at", "TEXT");
   ensureColumn(db, "agent_delegations", "batch_id", "TEXT");
+  ensureColumn(db, "agent_delegations", "worktree_start_json", "TEXT");
   const activeIndex = db
     .query<{ readonly sql: string | null }, []>(
       "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_agent_delegations_active'",
@@ -50,6 +51,10 @@ export const ensurePlatformSchemas = (db: Database): void => {
   ensureColumn(db, "turns", "final_report", "TEXT");
   ensureColumn(db, "agent_issues", "attachments_json", "TEXT");
   ensureColumn(db, "agent_issues", "is_tracking", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, "agents", "is_default", "INTEGER NOT NULL DEFAULT 0");
+  db.run(
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_agents_default ON agents(is_default) WHERE is_default = 1;",
+  );
   ensureColumn(db, "agents", "use_global_context", "INTEGER NOT NULL DEFAULT 1");
   ensureColumn(db, "turns", "assistant_attachments_json", "TEXT");
   ensureColumn(db, "queued_turns", "origin", "TEXT");

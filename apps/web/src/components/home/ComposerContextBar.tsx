@@ -3,7 +3,14 @@ import {
   Monitor as MonitorIcon,
   GitBranch as GitBranchIcon,
 } from "@mynaui/icons-react";
-import { type Project, SCRATCH_PROJECT_NAME, type ThreadRuntime } from "@scuttle/contracts";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import {
+  type Agent,
+  type Project,
+  SCRATCH_PROJECT_NAME,
+  type ThreadRuntime,
+} from "@scuttle/contracts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
 import { ProjectMark } from "@/components/ui/ProjectMark.tsx";
@@ -24,7 +31,16 @@ export const TRAY_ICON_LABEL = "@max-2xl/tray:sr-only";
 
 export const NO_PROJECT_VALUE = "no-project" as const;
 
+export const MASTER_AGENT_VALUE = "master-agent";
+
 export interface ComposerProjectControl {
+  readonly masterAgent?:
+    | {
+        readonly agent: Agent;
+        readonly selected: boolean;
+        readonly onSelect: () => void;
+      }
+    | undefined;
   readonly projects: ReadonlyArray<Project>;
   readonly activeProject: Project | null;
   readonly onSelectProject: (project: Project) => void;
@@ -59,9 +75,15 @@ export const projectPickerOptions = (projects: ReadonlyArray<Project>, iconClass
 ];
 
 export function ProjectPicker({ project, side = "top", className }: ProjectPickerProps) {
-  const { projects, activeProject, onSelectProject, onSelectScratch, onAddProject } = project;
-  const value =
-    activeProject === null || activeProject.isScratch ? NO_PROJECT_VALUE : activeProject.id;
+  const { masterAgent, projects, activeProject, onSelectProject, onSelectScratch, onAddProject } =
+    project;
+  const options = projectPickerOptions(projects, "size-3");
+  const master = masterAgent?.agent;
+  const value = masterAgent?.selected
+    ? MASTER_AGENT_VALUE
+    : activeProject === null || activeProject.isScratch
+      ? NO_PROJECT_VALUE
+      : activeProject.id;
 
   return (
     <Picker
@@ -69,8 +91,23 @@ export function ProjectPicker({ project, side = "top", className }: ProjectPicke
       variant="bare"
       side={side}
       value={value}
-      options={projectPickerOptions(projects, "size-3")}
+      options={
+        master
+          ? [
+              {
+                value: MASTER_AGENT_VALUE,
+                label: master.name,
+                icon: <BotIdenticon avatar={botAvatarFor(master)} size="sm" />,
+              },
+              ...options,
+            ]
+          : options
+      }
       onValueChange={(id) => {
+        if (id === MASTER_AGENT_VALUE && masterAgent) {
+          masterAgent.onSelect();
+          return;
+        }
         if (id === NO_PROJECT_VALUE) {
           onSelectScratch();
           return;

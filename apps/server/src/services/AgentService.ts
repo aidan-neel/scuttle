@@ -1,7 +1,6 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import { formatAgentName } from "@scuttle/shared/agentName";
 import type {
-  Agent,
   AgentDetail,
   CreateAgentInput,
   SendTurnInput,
@@ -12,6 +11,7 @@ import type {
 import { AgentId, ProjectId, type ThreadId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Semaphore from "effect/Semaphore";
 import * as Layer from "effect/Layer";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
@@ -26,7 +26,9 @@ import * as GitService from "./GitService.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as ProviderService from "./ProviderService.ts";
 import { ResourceWatcherService } from "./ResourceWatcherService.ts";
+import { WorktreeService } from "./WorktreeService.ts";
 import * as ThreadService from "./ThreadService.ts";
+import { makeAgentQueries } from "./agent/agentQueries.ts";
 import { makeAgentCreator } from "./agent/agentCreate.ts";
 import { makeAgentBounceOps } from "./agent/agentBounceOps.ts";
 import { forkCheckInScheduler } from "./agent/agentCheckInScheduler.ts";
@@ -38,7 +40,11 @@ import { makeAgentIssueOps } from "./agent/agentIssueOps.ts";
 import { ForgeAccounts } from "./gitForge/forgeAccounts.ts";
 import { makeAgentMemoryOps } from "./agent/agentMemoryOps.ts";
 import { makeAgentScratchpadOps } from "./agent/agentScratchpadOps.ts";
-import { buildSetupStartPrompt } from "./agent/agentPrompts.ts";
+import {
+  buildSetupStartPrompt,
+  DEFAULT_MASTER_AGENT_NAME,
+  DEFAULT_MASTER_AGENT_PURPOSE,
+} from "./agent/agentPrompts.ts";
 import { makeThreadRestartResume } from "./agent/threadRestartResume.ts";
 import type { UnifiedAgentServiceShape } from "./agent/agentServiceTypes.ts";
 import {
@@ -53,7 +59,7 @@ import {
   listCheckIns,
   listMemories,
   listProjectsMissingAgents,
-  readAgentById,
+  readDefaultAgent,
   updateAgentRow,
 } from "./agent/agentStore.ts";
 import {
@@ -128,18 +134,27 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       ),
     );
 
-    const requireAgent = (agentId: AgentId): Effect.Effect<Agent, AgentServiceError> =>
-      Effect.sync(() => readAgentById(db, agentId)).pipe(
-        Effect.flatMap((agent) =>
-          agent !== null
-            ? Effect.succeed(agent)
-            : Effect.fail(notFound(`Agent "${agentId}" was not found.`)),
-        ),
-      );
+    const { requireAgent, getTokens, listDelegations: listAgentDelegations } = makeAgentQueries(db);
 
     const createAgentForProject = makeAgentCreator({ db, eventBus, providers, threads, git });
 
+    const seedLock = Semaphore.makeUnsafe(1);
     const ensureSeeded = Effect.fn("AgentService.ensureSeeded")(function* () {
+      if (readDefaultAgent(db) === null) {
+        const scratch = yield* projects.ensureScratch({}).pipe(Effect.orDie);
+        yield* createAgentForProject({
+          project: scratch,
+          name: DEFAULT_MASTER_AGENT_NAME,
+          purpose: DEFAULT_MASTER_AGENT_PURPOSE,
+          isDefault: true,
+          runtime: "local",
+          useGlobalContext: true,
+        }).pipe(
+          Effect.catch((error) =>
+            readDefaultAgent(db) === null ? Effect.die(error) : Effect.void,
+          ),
+        );
+      }
       const missing = listProjectsMissingAgents(db);
       for (const row of missing) {
         const project = yield* projects.get(ProjectId.make(row.id)).pipe(Effect.option);
@@ -149,7 +164,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           name: formatAgentName(project.value.name, "Agent"),
         }).pipe(Effect.ignore);
       }
-    });
+    }, seedLock.withPermit);
 
     const sendThreadTurn = Effect.fn("AgentService.sendThreadTurn")(function* (
       threadId: ThreadId,
@@ -210,6 +225,8 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     });
     const supervisor = yield* RemoteDelegationSupervisor;
     const delegationOps = makeAgentDelegationOps({
+      scope: yield* Effect.scope,
+      worktrees: yield* WorktreeService,
       cancelRemoteTask: supervisor.cancelRemoteTask,
       db,
       eventBus,
@@ -352,6 +369,12 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
 
     const remove = Effect.fn("AgentService.remove")(function* (agentId: AgentId, images?: "keep") {
       const existing = yield* requireAgent(agentId);
+      if (existing.isDefault === true) {
+        return yield* new AgentServiceError({
+          reason: "rejected",
+          detail: `${existing.name} is the default Scuttle agent and cannot be removed.`,
+        });
+      }
       const reason = "Agent was deleted.";
       bounceOps.cancelPendingForAgent(existing.id, reason);
       const work = collectAgentOwnedWork(db, existing.id, existing.primaryThreadId);
@@ -396,6 +419,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     return AgentService.of({
       list,
       getDetail,
+      getTokens,
       create,
       moveEnvironment: makeAgentEnvironmentMove({ db, threads }),
       update,
@@ -421,8 +445,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       deleteIssue: issueOps.remove,
       syncIssues: issueOps.sync,
       assignIssue: delegationOps.assignIssue,
-      listDelegations: (agentId) =>
-        requireAgent(agentId).pipe(Effect.map((agent) => listDelegations(db, agent.id))),
+      listDelegations: listAgentDelegations,
       delegateTask: delegationOps.delegateTask,
       cancelDelegation: delegationOps.cancelDelegation,
       askParent: bounceOps.askParent,

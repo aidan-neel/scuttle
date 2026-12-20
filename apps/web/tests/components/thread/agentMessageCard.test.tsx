@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { ActivityItem, ModelSelection, ThreadTurn } from "@scuttle/contracts";
 import { ActivityId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
-import { createElement } from "react";
+import { LeadIdentityContext } from "../../../src/components/agents/leadIdentity.ts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ThreadTurnView } from "@/components/thread/ThreadTurnView.tsx";
+
+const LEAD = { name: "Crab", avatar: { shape: "orb", color: "pink" }, face: null } as const;
 
 const NOW = "2026-12-17T10:15:00.000Z";
 const THREAD_ID = ThreadId.make("thread_1");
@@ -49,20 +51,31 @@ const makeTurn = (
   ...(fields.origin === undefined ? {} : { origin: fields.origin }),
 });
 
+const render = (turn: ThreadTurn, agent: boolean) =>
+  renderToStaticMarkup(
+    <LeadIdentityContext value={agent ? LEAD : null}>
+      <ThreadTurnView
+        turn={turn}
+        returnFocusId="composer"
+        onRespondApproval={async () => undefined}
+      />
+    </LeadIdentityContext>,
+  );
+
 describe("ThreadTurnView inter-agent messages", () => {
   test("renders inbound MCP and peer messages as Received message cards without transport chrome", () => {
-    const html = renderToStaticMarkup(
-      createElement(ThreadTurnView, {
-        turn: makeTurn({
-          origin: "agent",
-          userMessage:
-            "[Message from Crab via the Scuttle MCP server]:\nPlease verify **cross-machine** sync.",
-          assistantMessage: "Starting verification now.",
-        }),
-        returnFocusId: "composer",
-        onRespondApproval: async () => undefined,
-      }),
-    );
+    const turn = makeTurn({
+      origin: "agent",
+      userMessage:
+        "[Message from Crab via the Scuttle MCP server]:\nPlease verify **cross-machine** sync.",
+      assistantMessage: "Starting verification now.",
+    });
+    const html = render(turn, true);
+
+    const plain = render(turn, false);
+    expect(plain).toMatch(/Received message from <span[^>]*>Crab<\/span>/);
+    expect(plain).toContain("cross-machine");
+    expect(plain).not.toMatch(/data-agent-message|bot-identicon|via the Scuttle MCP server/);
 
     expect(html).toContain('data-agent-message="received"');
     expect(html).toContain("Received message from");
@@ -72,31 +85,30 @@ describe("ThreadTurnView inter-agent messages", () => {
   });
 
   test("renders outbound sent and live sending agent messages inline in the turn", () => {
-    const html = renderToStaticMarkup(
-      createElement(ThreadTurnView, {
-        turn: makeTurn({
-          userMessage: "Coordinate with Crab and Scout.",
-          assistantMessage: "Messages dispatched.",
-          activities: [
-            makeActivity("act_sent", {
-              label: "Sent message to Crab",
-              activeLabel: "Sending message to Crab",
-              detail: "Check the macOS installer signing.",
-              status: "completed",
-              completedAt: "2026-12-17T10:15:02.000Z",
-            }),
-            makeActivity("act_sending", {
-              label: "Sending message to Scout",
-              activeLabel: "Sending message to Scout",
-              detail: "Audit the Windows updater flow.",
-              status: "running",
-            }),
-          ],
+    const turn = makeTurn({
+      userMessage: "Coordinate with Crab and Scout.",
+      assistantMessage: "Messages dispatched.",
+      activities: [
+        makeActivity("act_sent", {
+          label: "Sent message to Crab",
+          activeLabel: "Sending message to Crab",
+          detail: "Check the macOS installer signing.",
+          status: "completed",
+          completedAt: "2026-12-17T10:15:02.000Z",
         }),
-        returnFocusId: "composer",
-        onRespondApproval: async () => undefined,
-      }),
-    );
+        makeActivity("act_sending", {
+          label: "Sending message to Scout",
+          activeLabel: "Sending message to Scout",
+          detail: "Audit the Windows updater flow.",
+          status: "running",
+        }),
+      ],
+    });
+    const html = render(turn, true);
+
+    const plain = render(turn, false);
+    expect(plain).toContain('aria-expanded="false"');
+    expect(plain).not.toContain("data-agent-message");
 
     expect(html).toContain('data-agent-message="sent"');
     expect(html).toContain('data-agent-message-status="sent"');

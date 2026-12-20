@@ -1,9 +1,9 @@
 import { X as XIcon } from "@mynaui/icons-react";
 import type { Thread } from "@scuttle/contracts";
-import { deriveBotAvatar, botAvatarFor } from "@scuttle/shared/botAvatar";
+import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { useNavigate } from "@tanstack/react-router";
 import { AnimatePresence } from "motion/react";
-import { useState } from "react";
+import { use, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -31,6 +31,7 @@ function WorkerNode({
   readonly onSelect: () => void;
 }) {
   const navigate = useNavigate();
+  const lead = use(LeadIdentityContext);
   const live = useThreadLive(member.childThreadId);
   const presence = resolveWorkerPresence(live, member);
   const output = liveOutputOf(live);
@@ -48,7 +49,7 @@ function WorkerNode({
       <RailRow
         name={member.name}
         remote={member.remote}
-        avatar={member.avatar}
+        avatar={lead ? member.avatar : null}
         presence={presence}
         branch={member.branch}
         runtime={member.runtime}
@@ -62,7 +63,7 @@ function WorkerNode({
       <AnimatePresence initial={false}>
         {selected && output !== undefined && output.tail.length > 0 && (
           <HeightReveal key="peek" className="overflow-hidden">
-            <OutputPeek output={output} className="mt-1 mb-1.5 ml-9" />
+            <OutputPeek output={output} className={lead ? "mt-1 mb-1.5 ml-9" : "mt-1 mb-1.5"} />
           </HeightReveal>
         )}
       </AnimatePresence>
@@ -92,7 +93,7 @@ export function CrewRail({
   const crew = useCrew(thread.id, live?.roundStartedAt, "last-round");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const leadName = lead?.name ?? "Lead";
-  const leadAvatar = lead === undefined ? deriveBotAvatar(thread.id) : botAvatarFor(lead);
+  const leadAvatar = use(LeadIdentityContext)?.avatar ?? null;
   const presence = resolveLeadPresence(live, crew.scope === "live" ? crew.members : []);
   const selected =
     crew.members.find((member) => member.childThreadId === selectedId) ??
@@ -103,7 +104,7 @@ export function CrewRail({
       (member) =>
         [
           member.childThreadId,
-          { name: member.name, avatar: member.avatar, isLead: false },
+          { name: member.name, avatar: leadAvatar ? member.avatar : null, isLead: false },
         ] as const,
     ),
   ]);

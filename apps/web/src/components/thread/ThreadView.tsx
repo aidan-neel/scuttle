@@ -17,10 +17,7 @@ import {
   type ComposerHandle,
   type ComposerSubmitPayload,
 } from "@/components/home/Composer.tsx";
-import {
-  CompactingBanner,
-  resolveCompactingNotice,
-} from "@/components/thread/CompactingBanner.tsx";
+import { resolveCompactingNotice } from "@/components/thread/CompactingRow.tsx";
 import {
   ContextBoundaryDivider,
   contextTailBoundary,
@@ -34,7 +31,7 @@ import {
 import { threadDraftKey } from "@/components/home/composerDrafts.ts";
 import { ThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
 import { estimateContextUsage } from "@/components/home/contextUsage.ts";
-import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTurnsTray.tsx";
+import { QueuedTurnBubbles, useQueuedTurns } from "@/components/thread/QueuedTurnBubbles.tsx";
 import { useComposerFocusRetention } from "@/components/home/useComposerFocusRetention.ts";
 import { useThreadLocationControls } from "@/components/home/useThreadLocationControls.ts";
 import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
@@ -136,7 +133,7 @@ export function ThreadView({
     onHandled: onJumpHandled,
   });
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
-  const queue = useQueuedTurnsTray({
+  const queue = useQueuedTurns({
     detail,
     running: isRunning,
     composerRef,
@@ -216,24 +213,30 @@ export function ThreadView({
         ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
       });
       setSubmitError(queuedInsteadOfSteerNotice(payload.mode, result));
-      return toSubmitOutcome(result, queue.tray.items);
+      return toSubmitOutcome(result, queue.bubbles.items);
     } catch (error) {
       setSubmitError(describeApiError(error, "Failed to send message."));
       return { kind: "failed" };
     }
   };
 
-  const handleCompact = () => {
-    if (compacting || isRunning) return;
+  const handleCompact = (focus?: string): ComposerSubmitOutcome => {
+    if (compacting || isRunning) {
+      setSubmitError(
+        compacting ? "Already compacting." : "Stop the running turn before compacting.",
+      );
+      return { kind: "failed" };
+    }
     setSubmitError(null);
     setCompaction({ threadId: scopedThreadId, running: true });
-    void compactThread(scopedThreadId)
+    void compactThread(scopedThreadId, focus ? { focus } : {})
       .catch((error: unknown) => {
         setSubmitError(describeApiError(error, "Failed to compact thread."));
       })
       .finally(() => {
         setCompaction({ threadId: scopedThreadId, running: false });
       });
+    return { kind: "started" };
   };
 
   const handleStop = () => {
@@ -302,10 +305,12 @@ export function ThreadView({
               <HoldEndContext value={scrollHold.holdEnd}>
                 <BotLiveTail
                   {...liveTail}
+                  compactingNotice={compactingNotice}
                   crew={crew}
                   returnFocusId={threadComposerId(thread.id)}
                   onOpenWorker={onOpenThread}
                 />
+                <QueuedTurnBubbles key={turns.at(-1)?.id ?? thread.id} {...queue.bubbles} />
               </HoldEndContext>
             </div>
           </BareKeyProjectContext>
@@ -334,10 +339,8 @@ export function ThreadView({
             turns: detail.turns,
           })}
         />
-        <CompactingBanner notice={compactingNotice} />
         {!thread.environment && (
           <VoiceNoticeStack>
-            <QueuedTurnsTray {...queue.tray} />
             <Composer
               ref={composerRef}
               id={threadComposerId(thread.id)}
@@ -361,7 +364,7 @@ export function ThreadView({
               onInteractionModeChange={handleInteractionModeChange}
               runtimeMode={thread.runtimeMode}
               onRuntimeModeChange={handleRuntimeModeChange}
-              onCompact={compacting ? undefined : handleCompact}
+              onCompact={handleCompact}
               onClear={clear.onClear}
               filesRoot={thread.cwd}
               environment={<ThreadEnvironmentPill subject={{ kind: "thread", thread }} />}

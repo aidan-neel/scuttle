@@ -36,6 +36,14 @@ function messageEnds(source: string, complete: boolean) {
   return breaks;
 }
 
+export function transcriptText(turn: ThreadTurn) {
+  const text = turn.assistantMessage;
+  if (turn.status === "failed" && text.trim() === turn.error?.trim()) return "";
+  return turn.status === "failed" || turn.status === "interrupted"
+    ? trimSettledPendingLink(text)
+    : text;
+}
+
 export function useDeliveredReply(turn: ThreadTurn, pendingSecret = false) {
   const running = turn.status === "running";
   const approval = turn.approvals.find((item) => item.status === "pending");
@@ -60,17 +68,7 @@ export function useDeliveredReply(turn: ThreadTurn, pendingSecret = false) {
     return () => clearTimeout(timer);
   }, [delay, sent.content, sent.id]);
 
-  if (!live) {
-    const text = turn.assistantMessage;
-    if (turn.status === "failed" && text.trim() === turn.error?.trim()) {
-      return { content: "", typing: false };
-    }
-
-    return {
-      content: turn.status === "completed" ? text : trimSettledPendingLink(text),
-      typing: false,
-    };
-  }
+  if (!live) return { content: transcriptText(turn), typing: false };
 
   const text = turn.assistantMessage.replaceAll("\r\n", "\n");
   const same = turn.id === sent.id && text.startsWith(sent.content);

@@ -1,3 +1,5 @@
+import { readWorktreeStart } from "./agent/workerWorktreeStore.ts";
+import { readActiveDelegationByChildThread } from "./agent/agentWorkStore.ts";
 import type { Database } from "bun:sqlite";
 import type {
   ProviderConfig,
@@ -109,6 +111,13 @@ export const makeThreadTurnSend = (deps: {
     options?: { readonly origin?: TurnOrigin },
   ) {
     const existing = yield* requireThread(threadId);
+    const worker =
+      existing.runtime === "worktree" && readActiveDelegationByChildThread(db, threadId);
+    if (worker && readWorktreeStart(db, worker.id)?.kind === "preparing") {
+      return yield* new ThreadServiceError({
+        detail: "The worker's worktree is still being prepared.",
+      });
+    }
     const providerConfig = yield* deps.requireEnabledProvider(
       (input.modelSelection ?? existing.modelSelection).providerId,
     );

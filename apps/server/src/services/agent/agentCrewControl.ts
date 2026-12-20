@@ -42,6 +42,7 @@ const notFound = (delegationId: string) =>
   });
 
 export const makeCrewControl = (deps: {
+  readonly cancelStartup: (threadId: ThreadId) => Effect.Effect<void>;
   readonly db: Database;
   readonly cancelRemoteTask: (
     existing: AgentDelegation,
@@ -66,6 +67,7 @@ export const makeCrewControl = (deps: {
       restoreDelegation: false,
       ...(reason ? { answer: reason } : {}),
     });
+    yield* deps.cancelStartup(existing.childThreadId);
     yield* threads.interrupt(existing.childThreadId).pipe(Effect.ignore);
     const latest = readDelegationByDelegationId(db, existing.id) ?? existing;
     if (!isActiveDelegationStatus(latest.status)) return latest;

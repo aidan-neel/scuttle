@@ -8,7 +8,15 @@ import type {
 } from "@scuttle/contracts";
 import { isActiveDelegationStatus } from "@scuttle/contracts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { formatUsd, modelLabel } from "./agentCost.ts";
+import { formatUsd } from "@/components/settings/usage/usageFormat.ts";
+
+export const modelLabel = (providers: ReadonlyArray<ProviderSnapshot>, slug: string): string => {
+  for (const provider of providers) {
+    const found = provider.models.find((m) => m.slug === slug);
+    if (found !== undefined) return found.name;
+  }
+  return slug;
+};
 
 export interface AgentWorker {
   readonly threadId: string;

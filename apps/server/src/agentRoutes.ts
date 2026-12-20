@@ -206,6 +206,11 @@ export const handleAgentApiRequest = (
       }
     }
 
+    const agentTokens = matchRoute(pathname, /^\/api\/agents\/([^/]+)\/tokens$/);
+    if (method === "GET" && agentTokens !== null) {
+      return yield* respond(agents.getTokens(AgentId.make(agentTokens[0]!)));
+    }
+
     const agentTurns = matchRoute(pathname, /^\/api\/agents\/([^/]+)\/turns$/);
     if (method === "POST" && agentTurns !== null) {
       const id = AgentId.make(agentTurns[0]!);

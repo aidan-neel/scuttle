@@ -4,6 +4,7 @@ import {
   AgentDelegation,
   AgentDelegationQuestion,
   AgentDetail,
+  AgentTokenReport,
   AgentIssue,
   AgentIssueActivity,
   AgentMemory,
@@ -43,6 +44,7 @@ import { lazyDecode } from "./httpHelpers.ts";
 export const decodeWorkspace = lazyDecode(WorkspaceSnapshot);
 export const decodeAgents = lazyDecode(Schema.Array(Agent));
 export const decodeAgent = lazyDecode(Agent);
+export const decodeAgentTokenReport = lazyDecode(AgentTokenReport);
 export const decodeAgentDetail = lazyDecode(AgentDetail);
 export const decodeAgentMemories = lazyDecode(Schema.Array(AgentMemory));
 export const decodeAgentMemory = lazyDecode(AgentMemory);

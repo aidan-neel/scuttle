@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { DEFAULT_SECTION, parseSectionId } from "@/components/settings/sections.ts";
+import { NewThreadTransition } from "@/components/home/NewThreadTransition.tsx";
 import { GlobalVoiceIndicator } from "@/components/speech/GlobalVoiceIndicator.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
@@ -23,8 +24,7 @@ import {
   useMediaQuery,
 } from "@/lib/sidebarDrawer.ts";
 import { SIDEBAR } from "@/lib/sidebarWidth.ts";
-import { cn } from "@/lib/utils.ts";
-import { homeLocation } from "@/lib/workspaceScope.ts";
+import { homeLocation, masterHomeLocation } from "@/lib/workspaceScope.ts";
 import { COMPOSER_ID } from "./composerIds.ts";
 import { desktopChromeStyle } from "./desktopChromeVars.ts";
 import { LazySearchDialog } from "./lazyDialogs.ts";
@@ -238,7 +238,7 @@ export function ShellLayout({
               {desktopChrome.showLogo && (
                 <Link
                   tabIndex={0}
-                  {...homeLocation()}
+                  {...masterHomeLocation()}
                   className="flex h-9 items-center rounded-control px-2 outline-none focus-visible:shadow-focus"
                 >
                   <ScuttleLogo className="text-fg" wordmark={false} />
@@ -248,10 +248,7 @@ export function ShellLayout({
           )}
           <div
             data-workspace-canvas=""
-            className={cn(
-              "relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-canvas md:border md:border-canvas-edge",
-              tabBarVisible && "[--workspace-tab-bar-height:2.75rem]",
-            )}
+            className="group/home relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-canvas md:border md:border-canvas-edge"
           >
             <WorkspaceTabBar
               pathname={location.pathname}
@@ -261,7 +258,7 @@ export function ShellLayout({
             />
             {desktopChrome.isDesktop && !hasRouteHeader && <DesktopDragStrip />}
             {!hasRouteHeader && <ExpandSidebarButton className="absolute top-2 left-2.5 z-30" />}
-            {children}
+            <NewThreadTransition pathname={location.pathname}>{children}</NewThreadTransition>
             <SelfDevStatusPill />
             <GlobalVoiceIndicator />
           </div>

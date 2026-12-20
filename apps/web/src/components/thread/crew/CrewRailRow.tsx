@@ -26,13 +26,20 @@ function Phrase({ presence }: { readonly presence: Presence }) {
 function Location({
   branch,
   runtime,
+  agent,
 }: {
+  readonly agent: boolean;
   readonly branch: string | undefined;
   readonly runtime: string | undefined;
 }) {
   if (branch === undefined) return null;
   return (
-    <p className="flex min-w-0 items-center gap-1 font-mono text-[0.75rem] text-fg-muted">
+    <p
+      className={cn(
+        "flex min-w-0 items-center gap-1 text-[0.75rem] text-fg-muted",
+        agent && "font-mono",
+      )}
+    >
       <Icon icon={GitBranchIcon} className="size-3 shrink-0" />
       <span className="truncate">{branch}</span>
       {runtime !== undefined && (
@@ -58,7 +65,7 @@ export function RailRow({
 }: {
   readonly name: string;
   readonly remote?: RemoteWorkerRef | undefined;
-  readonly avatar: BotAvatar;
+  readonly avatar: BotAvatar | null;
   readonly presence: Presence | null;
   readonly branch?: string | undefined;
   readonly runtime?: string | undefined;
@@ -75,12 +82,14 @@ export function RailRow({
         selected && "bg-fg/6",
       )}
     >
-      <BotIdenticon
-        avatar={avatar}
-        size="rail"
-        mood={presence === null ? "idle" : presenceMood(presence)}
-        className="mt-px"
-      />
+      {avatar && (
+        <BotIdenticon
+          avatar={avatar}
+          size="rail"
+          mood={presence === null ? "idle" : presenceMood(presence)}
+          className="mt-px"
+        />
+      )}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center gap-2">
           <button
@@ -114,7 +123,7 @@ export function RailRow({
               <Phrase presence={presence} />
             </button>
           ))}
-        <Location branch={branch} runtime={runtime} />
+        <Location agent={avatar !== null} branch={branch} runtime={runtime} />
       </div>
     </div>
   );

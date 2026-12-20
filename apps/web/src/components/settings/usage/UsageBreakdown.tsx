@@ -79,7 +79,10 @@ export function UsageProvidersCard({
                 />
               </div>
             </div>
-            <span className="shrink-0 text-right text-body font-semibold text-fg tabular-nums">
+            <span
+              title={entry.processedTokens.toLocaleString()}
+              className="shrink-0 text-right text-body font-semibold text-fg tabular-nums"
+            >
               {formatTokens(entry.processedTokens)}
             </span>
           </button>
@@ -142,7 +145,7 @@ function SortHeaderButton({
 }
 
 const BREAKDOWN_GRID =
-  "grid grid-cols-[1.25rem_minmax(0,1fr)_3.5rem_4.5rem] items-center gap-2 px-4 sm:grid-cols-[1.25rem_minmax(0,1fr)_4.75rem_3.5rem_4.5rem]";
+  "grid grid-cols-[1.25rem_minmax(0,1fr)_4.5rem_3.5rem] items-center gap-2 px-4 sm:grid-cols-[1.25rem_minmax(0,1fr)_4.5rem_3.5rem_4.75rem]";
 
 function BreakdownRow({
   rank,
@@ -181,12 +184,15 @@ function BreakdownRow({
           />
         </div>
       </div>
-      <span className="hidden text-right text-label text-fg-secondary tabular-nums sm:block">
-        {formatUsd(costUsd)}
+      <span
+        title={tokens.toLocaleString()}
+        className="text-right text-label font-medium text-fg tabular-nums"
+      >
+        {formatTokens(tokens)}
       </span>
       <span className="text-right text-meta text-fg-muted tabular-nums">{formatShare(share)}</span>
-      <span className="text-right text-label font-medium text-fg tabular-nums">
-        {formatTokens(tokens)}
+      <span className="hidden text-right text-label text-fg-secondary tabular-nums sm:block">
+        {formatUsd(costUsd)}
       </span>
     </div>
   );
@@ -320,9 +326,9 @@ export function UsageBreakdownCard({
         {(
           [
             { column: "name", label: tab === "model" ? "Model" : timeLabel, align: "left" },
-            { column: "cost", label: "Cost", className: "hidden sm:inline-flex" },
-            { column: "share", label: "Share" },
             { column: "tokens", label: "Tokens" },
+            { column: "share", label: "Share" },
+            { column: "cost", label: "Cost", className: "hidden sm:inline-flex" },
           ] as const
         ).map((header) => (
           <SortHeaderButton
@@ -352,7 +358,7 @@ export function UsageBreakdownCard({
                     >
                       <BrandLogo brand={entry.providerKind} className="size-[0.9375rem] shrink-0" />
                     </span>
-                    <span title={entry.model} className="truncate font-mono text-label text-fg">
+                    <span title={entry.model} className="truncate text-label text-fg">
                       {entry.model}
                     </span>
                   </div>

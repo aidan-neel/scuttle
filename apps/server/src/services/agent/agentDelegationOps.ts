@@ -1,3 +1,4 @@
+import { makeWorkerStartup, type StartupDeps } from "./workerStartup.ts";
 import type { Database } from "bun:sqlite";
 import {
   type Agent,
@@ -58,27 +59,29 @@ const defaultIssueBrief = (issue: AgentIssue): string =>
         ...promptIssueDescription(issue),
       ].join("\n");
 
-export const makeAgentDelegationOps = (deps: {
-  readonly db: Database;
-  readonly cancelRemoteTask: Parameters<typeof makeCrewControl>[0]["cancelRemoteTask"];
-  readonly eventBus: EventBus.EventBus["Service"];
-  readonly projects: ProjectService.ProjectService["Service"];
-  readonly providers: ProviderService.ProviderService["Service"];
-  readonly threads: ThreadService.ThreadService["Service"];
-  readonly git: GitService.GitService["Service"];
-  readonly gitForge: GitForgeService.GitForgeService["Service"];
-  readonly requireAgent: (agentId: AgentId) => Effect.Effect<Agent, AgentServiceError>;
-  readonly sendAgentTurn: SendTurn<AgentId>;
-  readonly sendThreadTurn: SendTurn<ThreadId>;
-  readonly bounceOps: Pick<
-    ReturnType<typeof makeAgentBounceOps>,
-    "handlePrimaryOrParentTurnSettled" | "cancelForDelegation"
-  >;
-  readonly wakeupDebounceMs?: number;
-  readonly workerBlock: () => string | null;
-  readonly maxActiveWorkers: number | null;
-  readonly completionProbe: CompletionProbe;
-}) => {
+export const makeAgentDelegationOps = (
+  deps: StartupDeps & {
+    readonly db: Database;
+    readonly cancelRemoteTask: Parameters<typeof makeCrewControl>[0]["cancelRemoteTask"];
+    readonly eventBus: EventBus.EventBus["Service"];
+    readonly projects: ProjectService.ProjectService["Service"];
+    readonly providers: ProviderService.ProviderService["Service"];
+    readonly threads: ThreadService.ThreadService["Service"];
+    readonly git: GitService.GitService["Service"];
+    readonly gitForge: GitForgeService.GitForgeService["Service"];
+    readonly requireAgent: (agentId: AgentId) => Effect.Effect<Agent, AgentServiceError>;
+    readonly sendAgentTurn: SendTurn<AgentId>;
+    readonly sendThreadTurn: SendTurn<ThreadId>;
+    readonly bounceOps: Pick<
+      ReturnType<typeof makeAgentBounceOps>,
+      "handlePrimaryOrParentTurnSettled" | "cancelForDelegation"
+    >;
+    readonly wakeupDebounceMs?: number;
+    readonly workerBlock: () => string | null;
+    readonly maxActiveWorkers: number | null;
+    readonly completionProbe: CompletionProbe;
+  },
+) => {
   const {
     db,
     eventBus,
@@ -95,7 +98,6 @@ export const makeAgentDelegationOps = (deps: {
   } = deps;
 
   const slots = makeWorkerSlots(db, deps.maxActiveWorkers, deps.workerBlock);
-  const peers = makeAgentPeerOps({ db, eventBus, threads, slots });
 
   const settleWaitingWorker = (
     threadId: ThreadId,
@@ -123,7 +125,16 @@ export const makeAgentDelegationOps = (deps: {
     wakeup.delegationLeftActive(parentThreadId);
     resume.drain();
   };
+  const startup = makeWorkerStartup({ ...deps, delegationLeftActive: leftActive });
+  const peers = makeAgentPeerOps({
+    db,
+    eventBus,
+    threads,
+    slots,
+    waitForWorker: startup.waitForWorker,
+  });
   const crew = makeCrewControl({
+    cancelStartup: startup.cancel,
     cancelRemoteTask: deps.cancelRemoteTask,
     db,
     eventBus,
@@ -161,6 +172,8 @@ export const makeAgentDelegationOps = (deps: {
     settleWorker,
   });
   const core = makeAgentDelegationCore({
+    startup,
+    worktrees: deps.worktrees,
     db,
     eventBus,
     providers,
@@ -233,9 +246,9 @@ export const makeAgentDelegationOps = (deps: {
     caller?: DelegationCaller,
   ) {
     const agent = yield* requireAgent(agentId);
-    const project = yield* getProject(agent.projectId);
+    const project = yield* getProject(input.projectId ?? agent.projectId);
     const worker = workerThreadOf(agentId, caller?.callerThreadId);
-    if (!worker)
+    if (!worker && project.id === agent.projectId)
       yield* refreshLocalThreadBranch({ db, eventBus, git, projects }, agent.primaryThreadId).pipe(
         Effect.mapError(
           (err) => new AgentServiceError({ reason: "not-found", detail: err.message }),
@@ -246,7 +259,10 @@ export const makeAgentDelegationOps = (deps: {
       ...input,
       ...caller,
       ...(worker
-        ? { fallbackSelection: worker.modelSelection, branch: input.branch ?? worker.branch }
+        ? {
+            fallbackSelection: worker.modelSelection,
+            ...(worker.projectId === project.id ? { branch: input.branch ?? worker.branch } : {}),
+          }
         : {}),
       parentThreadId: worker?.id ?? agent.primaryThreadId,
       project,
@@ -261,7 +277,7 @@ export const makeAgentDelegationOps = (deps: {
   ) {
     const parentThread = readThreadById(db, parentThreadId);
     if (!parentThread) return yield* notFound("Thread", parentThreadId);
-    const project = yield* getProject(parentThread.projectId);
+    const project = yield* getProject(input.projectId ?? parentThread.projectId);
     return {
       ...input,
       ...caller,
@@ -271,7 +287,9 @@ export const makeAgentDelegationOps = (deps: {
       fallbackSelection: parentThread.modelSelection,
       role: input.role ?? "workhorse",
       kind: input.kind ?? "task",
-      branch: input.branch ?? parentThread.branch,
+      ...(project.id === parentThread.projectId
+        ? { branch: input.branch ?? parentThread.branch }
+        : {}),
     } satisfies DelegationRequest & Partial<DelegationCaller>;
   });
 

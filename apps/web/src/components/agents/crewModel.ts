@@ -6,7 +6,7 @@ import type {
   ThreadTurn,
 } from "@scuttle/contracts";
 import { memoByRefs } from "@/lib/refMemo.ts";
-import { formatUsd } from "./agentCost.ts";
+import { formatUsd } from "@/components/settings/usage/usageFormat.ts";
 
 type CrewSource = Pick<AgentDelegation, "key" | "title">;
 

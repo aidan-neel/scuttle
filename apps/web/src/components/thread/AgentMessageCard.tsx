@@ -149,7 +149,6 @@ interface ReceivedAgentMessageProps {
   readonly message: InboundAgentMessage;
   readonly startedAt: string;
   readonly entering?: boolean;
-  readonly lead?: boolean;
   readonly onRewind?: (() => void) | undefined;
 }
 
@@ -157,7 +156,6 @@ export function ReceivedAgentMessage({
   message,
   startedAt,
   entering = false,
-  lead = false,
   onRewind,
 }: ReceivedAgentMessageProps) {
   const reduced = useReducedMotion() === true;
@@ -180,7 +178,7 @@ export function ReceivedAgentMessage({
       initial={entering ? (reduced ? { opacity: 0 } : { opacity: 0, x: -10, scale: 0.985 }) : false}
       animate={{ opacity: 1, x: 0, scale: 1 }}
       transition={reduced ? crossfade : spring.smooth}
-      className={cn("group/prompt relative", lead ? "mb-3 ml-8" : "mb-5")}
+      className="group/prompt relative mb-3 ml-8"
     >
       <div
         data-user-bubble=""

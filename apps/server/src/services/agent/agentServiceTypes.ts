@@ -5,6 +5,7 @@ import type {
   AgentDelegation,
   AgentDelegationQuestion,
   AgentDetail,
+  AgentTokenReport,
   AgentIssue,
   AgentIssueActivity,
   AgentMemory,
@@ -54,6 +55,7 @@ import type { CrewFindingView } from "./crewFindings.ts";
 import type { AgentServiceError } from "./errors.ts";
 
 export interface DelegationCaller {
+  readonly backgroundWorktree?: boolean;
   readonly callerProviderKind: ProviderKind | null;
   /** The thread that delegates. A worker's own workers report to it instead of to the agent. */
   readonly callerThreadId?: ThreadId;
@@ -73,6 +75,7 @@ export interface DelegateSeatsInput extends Omit<
 
 interface AgentServiceShape {
   readonly list: () => Effect.Effect<ReadonlyArray<Agent>>;
+  readonly getTokens: (agentId: AgentId) => Effect.Effect<AgentTokenReport, AgentServiceError>;
   readonly getDetail: (agentId: AgentId) => Effect.Effect<AgentDetail, AgentServiceError>;
   readonly create: (input: CreateAgentInput) => Effect.Effect<Agent, AgentServiceError>;
   readonly moveEnvironment: (

@@ -4,7 +4,7 @@ import {
   pathsMissingFromWorktree,
   uncommittedWorkWarnings,
   unseenChanges,
-} from "../../src/mcp/delegationBriefPaths.ts";
+} from "../../src/services/agent/delegationBriefPaths.ts";
 
 describe("delegation brief paths", () => {
   it("extracts relative file paths and skips URLs, absolute and parent paths", () => {

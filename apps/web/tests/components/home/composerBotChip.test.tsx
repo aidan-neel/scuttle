@@ -9,6 +9,7 @@ import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { $createParagraphNode, $getRoot, type LexicalEditor } from "lexical";
 import { act } from "react";
 import type { Root } from "react-dom/client";
+import { LeadIdentityContext } from "../../../src/components/agents/leadIdentity.ts";
 import { createAgentEmbed } from "../../../src/components/home/composerEmbeds.ts";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 
@@ -45,7 +46,7 @@ const SIVIR = {
   projectName: "sivir-ui",
 } as const;
 
-async function mountEditor() {
+async function mountEditor(plain = false) {
   const container = document.createElement("div");
   document.body.append(container);
   root = client.createRoot(container);
@@ -53,21 +54,23 @@ async function mountEditor() {
   const editorRef: { current: LexicalEditor | null } = { current: null };
   await act(async () =>
     root?.render(
-      <LexicalComposer
-        initialConfig={{
-          namespace: "composer-bot-chip-test",
-          nodes: [embedNode.ComposerEmbedNode],
-          onError: (error) => {
-            throw error;
-          },
-        }}
-      >
-        <EditorRefPlugin editorRef={editorRef} />
-        <PlainTextPlugin
-          contentEditable={<ContentEditable aria-label="Task" />}
-          ErrorBoundary={LexicalErrorBoundary}
-        />
-      </LexicalComposer>,
+      <LeadIdentityContext value={plain ? null : undefined}>
+        <LexicalComposer
+          initialConfig={{
+            namespace: "composer-bot-chip-test",
+            nodes: [embedNode.ComposerEmbedNode],
+            onError: (error) => {
+              throw error;
+            },
+          }}
+        >
+          <EditorRefPlugin editorRef={editorRef} />
+          <PlainTextPlugin
+            contentEditable={<ContentEditable aria-label="Task" />}
+            ErrorBoundary={LexicalErrorBoundary}
+          />
+        </LexicalComposer>
+      </LeadIdentityContext>,
     ),
   );
 
@@ -94,8 +97,8 @@ const chipAvatar = (container: HTMLElement) => {
   };
 };
 
-async function insertAgentChip(agent: Parameters<typeof createAgentEmbed>[0]) {
-  const { container, editor } = await mountEditor();
+async function insertAgentChip(agent: Parameters<typeof createAgentEmbed>[0], plain = false) {
+  const { container, editor } = await mountEditor(plain);
   await act(async () =>
     editor.update(
       () => {
@@ -146,6 +149,13 @@ const legacyAgentEmbed = {
 };
 
 describe("composer bot mention chip", () => {
+  test("uses a neutral icon for a mention inside a plain thread", async () => {
+    expect(await insertAgentChip(SIVIR, true)).toMatchObject({
+      avatarCount: 1,
+      isBotIdenticon: false,
+    });
+  });
+
   test("draws the bot's own avatar, not the generic pixel identicon", async () => {
     const avatar = await insertAgentChip({ ...SIVIR, avatar: { shape: "orb", color: "pink" } });
 

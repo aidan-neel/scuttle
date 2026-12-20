@@ -9,7 +9,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { AgentHeaderMenu } from "@/components/agents/AgentActionsMenu.tsx";
-import { AgentTabs, AutomationTab } from "@/components/agents/automations/AutomationTab.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { AgentConversation } from "@/components/agents/AgentConversation.tsx";
 import { AgentPageRemoveConfirm } from "@/components/agents/AgentPageRemoveConfirm.tsx";
 import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
@@ -96,7 +97,6 @@ function AgentView({ agentId }: { readonly agentId: string }) {
   const [load, setLoad] = useState<LoadState>(() =>
     isAgentId(agentId) && isFresh ? { kind: "loaded" } : { kind: "loading" },
   );
-  const [automations, setAutomations] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [workersOpen, setWorkersOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -188,25 +188,30 @@ function AgentView({ agentId }: { readonly agentId: string }) {
     );
   if (agent === undefined || thread === undefined) return content;
 
+  const requestRemove = () => {
+    if (!agent.isDefault) setConfirmRemove(true);
+  };
+  const avatar = botAvatarFor(agent);
+  const leadIdentity = {
+    avatar,
+    name: agent.name,
+    face: <BotIdenticon avatar={avatar} size="sm" mood="waiting" />,
+  };
   return (
-    <>
+    <LeadIdentityContext value={leadIdentity}>
       <ThreadPanels
         thread={thread}
         turns={detail?.turns}
         headerMenu={
-          <>
-            <AgentTabs open={automations} onChange={setAutomations} />
-            <AgentHeaderMenu
-              agent={agent}
-              primaryThread={thread}
-              delegations={work?.delegations ?? []}
-              handlers={{
-                onOpenProfile: openProfile,
-                onRequestRemove: () => setConfirmRemove(true),
-                onOpenWorkers: () => setWorkersOpen(true),
-              }}
-            />
-          </>
+          <AgentHeaderMenu
+            agent={agent}
+            primaryThread={thread}
+            handlers={{
+              onOpenProfile: openProfile,
+              onRequestRemove: requestRemove,
+              onOpenWorkers: () => setWorkersOpen(true),
+            }}
+          />
         }
         onSendToThread={async (prompt) => {
           await sendTurn(thread.id, {
@@ -216,21 +221,23 @@ function AgentView({ agentId }: { readonly agentId: string }) {
           });
         }}
       >
-        {automations ? (
-          <AutomationTab agent={agent} conversation={() => setAutomations(false)} />
-        ) : (
-          content
-        )}
+        {content}
       </ThreadPanels>
       <AgentProfileDialog
         agent={agent}
         open={profileOpen}
         onOpenChange={setProfileOpen}
-        onRequestRemove={() => setConfirmRemove(true)}
+        onRequestRemove={requestRemove}
         returnFocus={profileFocus.returnFocus}
       />
       <AgentWorkersModal agent={agent} open={workersOpen} onOpenChange={setWorkersOpen} />
-      <AgentPageRemoveConfirm agent={agent} open={confirmRemove} onOpenChange={setConfirmRemove} />
-    </>
+      {!agent.isDefault && (
+        <AgentPageRemoveConfirm
+          agent={agent}
+          open={confirmRemove}
+          onOpenChange={setConfirmRemove}
+        />
+      )}
+    </LeadIdentityContext>
   );
 }

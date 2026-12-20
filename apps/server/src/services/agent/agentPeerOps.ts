@@ -20,6 +20,7 @@ export interface PeerMessageDelivery {
 const rejected = (detail: string) => new AgentServiceError({ reason: "rejected", detail });
 
 export const makeAgentPeerOps = (deps: {
+  readonly waitForWorker: (caller: ThreadId, target: string) => Effect.Effect<void>;
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly threads: Pick<ThreadService.ThreadService["Service"], "dispatchTurn">;
@@ -33,6 +34,7 @@ export const makeAgentPeerOps = (deps: {
     message: string,
     callerProviderKind?: ProviderKind,
   ) {
+    yield* deps.waitForWorker(callerThreadId, target);
     const crewmate = findCrewmate(db, callerThreadId, target);
     if (crewmate.kind === "missing")
       return yield* new AgentServiceError({ reason: "not-found", detail: crewmate.detail });

@@ -19,6 +19,7 @@ export const insertThreadWithProject = (deps: {
     readonly modelSelection: CreateThreadInput["modelSelection"];
     readonly runtimeMode?: CreateThreadInput["runtimeMode"];
     readonly interactionMode?: CreateThreadInput["interactionMode"];
+    readonly plannedWorktree?: import("./worktree/worktreeInputs.ts").PlannedLocation | undefined;
     readonly setupWorktree?: boolean;
     readonly headBranch?: string | undefined;
     readonly worktreePath?: string | undefined;

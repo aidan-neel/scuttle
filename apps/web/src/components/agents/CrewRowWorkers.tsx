@@ -1,7 +1,8 @@
 import { ChevronDown as ChevronDownIcon } from "@mynaui/icons-react";
 import type { Agent, AgentDelegation, ThreadLive } from "@scuttle/contracts";
 import { AnimatePresence } from "motion/react";
-import { useId, useState } from "react";
+import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
+import { use, useId, useState } from "react";
 import { liveOutputOf, OutputPeek } from "@/components/thread/crew/CrewWorkerRow.tsx";
 import { delegationFace, workerName } from "@/components/thread/crew/useCrew.ts";
 import { SubagentInlineLink } from "@/components/thread/SubagentInlineLink.tsx";
@@ -78,7 +79,7 @@ function CrewRowWorker({
   const peekId = useId();
   const live = useThreadLive(isDelegationActive(delegation) ? delegation.childThreadId : undefined);
   const output = liveOutputOf(live);
-  const face = delegationFace(delegation, bot);
+  const lead = use(LeadIdentityContext);
   const name = workerName(delegation, bot);
   const phrase = workerPhrase(delegation, live, needsYou);
   const open = peeking && output !== undefined;
@@ -89,12 +90,14 @@ function CrewRowWorker({
         data-crew-worker={delegation.childThreadId}
         className="flex h-7.5 min-w-0 items-center gap-2.5 text-[0.8125rem] leading-[1.125rem]"
       >
-        <BotIdenticon
-          avatar={face.avatar}
-          size="row"
-          mood={faceMood(delegation, needsYou, live)}
-          className={FACE_ON_TEXT}
-        />
+        {lead && (
+          <BotIdenticon
+            avatar={delegationFace(delegation, bot).avatar}
+            size="row"
+            mood={faceMood(delegation, needsYou, live)}
+            className={FACE_ON_TEXT}
+          />
+        )}
         <span className="flex w-15 shrink-0 min-w-0">
           <SubagentInlineLink
             threadId={delegation.childThreadId}
@@ -140,7 +143,7 @@ function CrewRowWorker({
       <AnimatePresence initial={false}>
         {open && (
           <HeightReveal key="peek" id={peekId} className="overflow-hidden">
-            <OutputPeek output={output} quiet className="mb-1.5 ml-7.5" />
+            <OutputPeek output={output} quiet className={lead ? "mb-1.5 ml-7.5" : "mb-1.5"} />
           </HeightReveal>
         )}
       </AnimatePresence>

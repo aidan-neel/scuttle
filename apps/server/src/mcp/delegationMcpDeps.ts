@@ -1,3 +1,4 @@
+import { readWorktreeStart } from "../services/agent/workerWorktreeStore.ts";
 import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type * as C from "@scuttle/contracts";
@@ -14,6 +15,7 @@ import {
 } from "../services/agent/agentWorkStore.ts";
 import type * as ModelPerformanceService from "../services/ModelPerformanceService.ts";
 import type * as ModelTierService from "../services/ModelTierService.ts";
+import type * as ProjectService from "../services/ProjectService.ts";
 import type * as ProviderService from "../services/ProviderService.ts";
 import type * as ThreadService from "../services/ThreadService.ts";
 import type * as UsageLimitService from "../services/UsageLimitService.ts";
@@ -73,6 +75,7 @@ const parseModelSelection = (raw?: string): StoredModelSelection => {
 export const makeDelegationMcpHandlers = (deps: {
   readonly db: Database;
   readonly perfSvc: ModelPerformanceService.ModelPerformanceService["Service"];
+  readonly projects: ProjectService.ProjectService["Service"];
   readonly provSvc: ProviderService.ProviderService["Service"];
   readonly threadSvc: ThreadService.ThreadService["Service"];
   readonly agentSvc: AgentService.AgentService["Service"];
@@ -167,14 +170,18 @@ export const makeDelegationMcpHandlers = (deps: {
         ? "running"
         : (delegation?.status ?? detail?.thread.status.kind ?? "unknown");
     const title = delegation?.title ?? detail?.thread.title;
-    const currentActivity = workerRunning
-      ? turn
-        ? describeWorkerActivity(
-            turn.activities,
-            questions.findLast((q) => q.status === "answered")?.answeredAt,
-          )
-        : "Starting the worker's first turn"
-      : undefined;
+    const start = delegation ? readWorktreeStart(db, delegation.id) : null;
+    const currentActivity =
+      start?.kind === "preparing" && status === "running"
+        ? "Preparing the worker's worktree"
+        : workerRunning
+          ? turn
+            ? describeWorkerActivity(
+                turn.activities,
+                questions.findLast((q) => q.status === "answered")?.answeredAt,
+              )
+            : "Starting the worker's first turn"
+          : undefined;
     const finalText = turn
       ? (readTurnFinalReport(db, turn.id) ?? turn.assistantMessage.trim())
       : undefined;
@@ -212,6 +219,7 @@ export const makeDelegationMcpHandlers = (deps: {
         effort: selection?.effort || undefined,
         helperModels: selection?.helperModels,
       }),
+      ...(start?.kind === "ready" && start.warnings.length ? { warnings: start.warnings } : {}),
       summary,
       ...(summary === null
         ? {

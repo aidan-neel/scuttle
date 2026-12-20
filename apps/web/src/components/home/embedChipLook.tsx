@@ -7,7 +7,11 @@ import {
   Image as ImageIcon,
   Lamp as LampIcon,
   TextAlignLeft as TextAlignLeftIcon,
+  Users as UsersIcon,
 } from "@mynaui/icons-react";
+import { use } from "react";
+import type { BotAvatar } from "@scuttle/shared/botAvatar";
+import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { lensFullContext } from "@scuttle/shared/lens";
 import { useEmbedImageSrc } from "@/components/thread/useAttachmentSrc.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
@@ -150,6 +154,20 @@ export function embedChipLook(embed: ComposerEmbed, imageNumber: number | null):
   }
 }
 
+export function AgentMentionIcon({
+  avatar,
+  className,
+}: {
+  readonly avatar: BotAvatar;
+  readonly className: string;
+}) {
+  return use(LeadIdentityContext) === null ? (
+    <Icon icon={UsersIcon} className={cn("size-4", className)} />
+  ) : (
+    <BotIdenticon avatar={avatar} size="sm" className={className} />
+  );
+}
+
 function contextLook(embed: EmbedOf<"context">): EmbedChipLook {
   const title = embed.path ?? (embed.subtitle ? `${embed.label} · ${embed.subtitle}` : embed.label);
   switch (embed.target) {
@@ -160,11 +178,7 @@ function contextLook(embed: EmbedOf<"context">): EmbedChipLook {
     case "agent":
       return {
         lead: (
-          <BotIdenticon
-            avatar={embed.avatar}
-            size="sm"
-            className="inline-block align-[-0.1875rem]"
-          />
+          <AgentMentionIcon avatar={embed.avatar} className="inline-block align-[-0.1875rem]" />
         ),
         label: embed.label,
         tone: "neutral",
