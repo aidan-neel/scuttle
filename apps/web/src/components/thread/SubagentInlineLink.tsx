@@ -167,7 +167,7 @@ export function SubagentInlineLink({
     return (
       <HoverCard trigger={trigger}>
         <p className="text-meta text-fg-muted">
-          {loading ? "Loading detailsâ€¦" : "Thread not found. It may have been deleted."}
+          {loading ? "Loading details…" : "Thread not found. It may have been deleted."}
         </p>
       </HoverCard>
     );

@@ -33,7 +33,7 @@ const STATUS_CLASS: Record<AgentDelegationStatus, string> = {
 const countLabel = (workers: ReadonlyArray<AgentWorker>): string => {
   const active = workers.filter((w) => w.status !== "queued" && isWorkerActive(w)).length;
   const total = `${workers.length} ${workers.length === 1 ? "worker" : "workers"}`;
-  return active > 0 ? `${total} Â· ${active} active` : total;
+  return active > 0 ? `${total} · ${active} active` : total;
 };
 
 interface AgentWorkersDialogProps {
