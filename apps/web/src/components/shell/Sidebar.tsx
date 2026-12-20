@@ -1,5 +1,6 @@
 import {
   ArrowLeft as ArrowLeftIcon,
+  ClockCircle,
   ListCheck as ListCheckIcon,
   EditOne as EditOneIcon,
   Search as SearchIcon,
@@ -152,6 +153,20 @@ const SidebarBody = memo(function SidebarBody({
         actions={
           <>
             <SidebarUpdateBadge />
+            <Tooltip content="Automations">
+              <Link
+                to="/automations"
+                aria-label="Automations"
+                tabIndex={0}
+                className={buttonClass(
+                  "ghost",
+                  "icon",
+                  pathname === "/automations" ? "bg-fg/7 text-fg" : "",
+                )}
+              >
+                <Icon icon={ClockCircle} />
+              </Link>
+            </Tooltip>
             <Tooltip content={needsYouCount > 0 ? `Issues (${needsYouCount} need you)` : "Issues"}>
               <Link
                 to="/issues"
@@ -165,7 +180,7 @@ const SidebarBody = memo(function SidebarBody({
               >
                 <Icon icon={ListCheckIcon} />
                 {needsYouCount > 0 && (
-                  <span className="absolute top-0.5 right-0.5 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-danger px-0.5 font-mono text-[0.5625rem] leading-none font-semibold text-white">
+                  <span className="absolute top-0.5 right-0.5 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-danger px-0.5 tabular-nums text-[0.5625rem] leading-none font-semibold text-white">
                     {needsYouCount > 9 ? "9+" : needsYouCount}
                   </span>
                 )}
