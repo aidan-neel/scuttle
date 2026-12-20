@@ -223,17 +223,23 @@ export function ThreadView({
     }
   };
 
-  const handleCompact = () => {
-    if (compacting || isRunning) return;
+  const handleCompact = (focus?: string): ComposerSubmitOutcome => {
+    if (compacting || isRunning) {
+      setSubmitError(
+        compacting ? "Already compacting." : "Stop the running turn before compacting.",
+      );
+      return { kind: "failed" };
+    }
     setSubmitError(null);
     setCompaction({ threadId: scopedThreadId, running: true });
-    void compactThread(scopedThreadId)
+    void compactThread(scopedThreadId, focus ? { focus } : {})
       .catch((error: unknown) => {
         setSubmitError(describeApiError(error, "Failed to compact thread."));
       })
       .finally(() => {
         setCompaction({ threadId: scopedThreadId, running: false });
       });
+    return { kind: "started" };
   };
 
   const handleStop = () => {
@@ -361,7 +367,7 @@ export function ThreadView({
               onInteractionModeChange={handleInteractionModeChange}
               runtimeMode={thread.runtimeMode}
               onRuntimeModeChange={handleRuntimeModeChange}
-              onCompact={compacting ? undefined : handleCompact}
+              onCompact={handleCompact}
               onClear={clear.onClear}
               filesRoot={thread.cwd}
               environment={<ThreadEnvironmentPill subject={{ kind: "thread", thread }} />}

@@ -4,6 +4,7 @@ import {
   Chat as ChatIcon,
   Command as CommandIcon,
   Folder as FolderIcon,
+  Minimize as MinimizeIcon,
   Plus as PlusIcon,
   Users as UsersIcon,
 } from "@mynaui/icons-react";
@@ -28,6 +29,7 @@ interface ComposerPlusMenuProps {
   readonly filesRoot?: string | undefined;
   readonly onUpload: () => void;
   readonly onMention: (category: MentionCategory) => void;
+  readonly onCompact?: (() => void) | "busy" | undefined;
   readonly onSkills: (() => void) | undefined;
 }
 
@@ -47,6 +49,7 @@ export function ComposerPlusMenu({
   filesRoot,
   onUpload,
   onMention,
+  onCompact,
   onSkills,
 }: ComposerPlusMenuProps) {
   const warmFiles = () => {
@@ -109,6 +112,22 @@ export function ComposerPlusMenu({
                 {label}
               </Menu.Item>
             ))}
+            {onCompact && (
+              <>
+                <MenuSeparator />
+                <Menu.Item
+                  disabled={onCompact === "busy"}
+                  onClick={() => {
+                    if (onCompact !== "busy") onCompact();
+                  }}
+                  className={MENU_ITEM_CLASS}
+                >
+                  <Icon icon={MinimizeIcon} className="text-fg-muted" />
+                  <span className="flex-1">Compact conversation</span>
+                  <span className="font-mono text-meta text-fg-faint">/compact</span>
+                </Menu.Item>
+              </>
+            )}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

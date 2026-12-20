@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { ModelSelection, ProviderSnapshot, ScuttleSkill } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
-import { buildSlashContent, type SlashView } from "@/components/home/ComposerSlashMenu.tsx";
+import {
+  buildSlashContent,
+  parseCompactCommandPrompt,
+  type SlashView,
+} from "@/components/home/ComposerSlashMenu.tsx";
 import { modelFavoriteKey } from "@/lib/modelFavorites.ts";
 
 const model = (slug: string, name: string): ProviderSnapshot["models"][number] => ({
@@ -121,6 +125,18 @@ describe("slash menu ranking", () => {
     expect(ids("clear")[0]).toBe("clear");
   });
 
+  test("shows Compact only when available", () => {
+    expect(ids("compact")[0]).toBe("compact");
+    const unavailable = buildSlashContent(
+      { ...OPTIONS, onCompact: undefined, query: "compact" },
+      () => false,
+      SKILLS,
+    );
+    expect(
+      unavailable.sections.flatMap((section) => section.items.map((item) => item.id)),
+    ).not.toContain("compact");
+  });
+
   test("omits clear when no clear handler is given", () => {
     const withoutClear = buildSlashContent(
       { ...OPTIONS, onClear: undefined, query: "clear" },
@@ -182,5 +198,25 @@ describe("slash submenu current item", () => {
 
   test("names no current item at the root", () => {
     expect(currentId(SELECTION, { kind: "root" })).toBeUndefined();
+  });
+});
+
+describe("parseCompactCommandPrompt", () => {
+  test("accepts a bare command and trims focus text", () => {
+    expect(parseCompactCommandPrompt("/compact", 0)).toEqual({ kind: "compact", focus: undefined });
+    expect(parseCompactCommandPrompt("  /compact  focus text ", 0)).toEqual({
+      kind: "compact",
+      focus: "focus text",
+    });
+    expect(parseCompactCommandPrompt("  /compact  ", 0)).toEqual({
+      kind: "compact",
+      focus: undefined,
+    });
+  });
+
+  test("keeps other words and attachments as messages", () => {
+    expect(parseCompactCommandPrompt("/compaction", 0)).toEqual({ kind: "none" });
+    expect(parseCompactCommandPrompt("/compactfoo", 0)).toEqual({ kind: "none" });
+    expect(parseCompactCommandPrompt("/compact", 1)).toEqual({ kind: "none" });
   });
 });
