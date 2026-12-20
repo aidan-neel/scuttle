@@ -79,4 +79,4 @@ export const waitForIdleThread = async (
 };
 
 export const headerNewThread = (page: Page) =>
-  page.locator('div:has(> [data-sidebar-toggle="collapse"]) > button[aria-label="New thread"]');
+  page.locator('[data-sidebar-actions] > button[aria-label="New thread"]');

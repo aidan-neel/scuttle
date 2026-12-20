@@ -102,7 +102,7 @@ const CONTROL_FILL = {
   close: "group-hover/wc:bg-[#c42b1c] group-hover/wc:text-white group-active/wc:bg-[#b22719]",
 } as const;
 
-type WindowControlsEdge = "canvas" | "window";
+type WindowControlsEdge = "canvas" | "window" | "titlebar";
 
 function WindowControlButton({
   label,
@@ -162,6 +162,7 @@ export function WindowControls({
       aria-label="Window controls"
       className={cn(
         "desktop-no-drag absolute top-0 right-0 z-40 flex h-11 items-stretch",
+        edge === "titlebar" && "h-10",
         edge === "canvas" && "md:h-[calc(3.25rem+1px)]",
       )}
     >

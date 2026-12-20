@@ -3,7 +3,15 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { act, useState } from "react";
 import type { Root } from "react-dom/client";
 import { useTabListScroll } from "../../../src/components/shell/useTabListScroll.ts";
+import { useDesktopChrome } from "../../../src/components/shell/WindowControls.tsx";
+import { WorkspaceTabOverflow } from "../../../src/components/shell/WorkspaceTabOverflow.tsx";
 import { WorkspaceTabStrip } from "../../../src/components/shell/WorkspaceTabStrip.tsx";
+import { WorkspaceTabBar } from "../../../src/components/shell/WorkspaceTabBar.tsx";
+import { WorkspaceHeaderProvider } from "../../../src/components/shell/WorkspaceHeaderContext.tsx";
+import { WorkspaceBoundary } from "../../../src/lib/workspace.tsx";
+import { liveStore } from "../../../src/lib/liveStore.ts";
+import { createWorkspaceController } from "../../../src/lib/workspaceController.ts";
+import { makeAgent, makeThread } from "../../support/workspaceFixtures.ts";
 
 type ClientModule = typeof import("react-dom/client");
 
@@ -19,6 +27,8 @@ beforeAll(async () => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
+  liveStore.seed([]);
+  Reflect.deleteProperty(window, "scuttleDesktop");
   document.body.innerHTML = "";
 });
 
@@ -37,9 +47,25 @@ function Strip({
   readonly active?: number | null;
 }) {
   const [list, setList] = useState<HTMLDivElement | null>(null);
-  useTabListScroll(list, active === null ? null : `tab-${active}`);
+  const chrome = useDesktopChrome();
+  const overflowing = useTabListScroll(list, active === null ? null : `tab-${active}`);
   return (
-    <WorkspaceTabStrip listRef={setList} slotRef={null} onNewThread={onNewThread}>
+    <WorkspaceTabStrip
+      titleBarRef={null}
+      chrome={chrome}
+      navigation={null}
+      listRef={setList}
+      slotRef={null}
+      onNewThread={onNewThread}
+      overflow={
+        <WorkspaceTabOverflow
+          list={list}
+          items={[]}
+          overflowing={overflowing}
+          onSelect={() => undefined}
+        />
+      }
+    >
       {Array.from({ length: TAB_COUNT }, (_, index) => (
         <button key={index} type="button" role="tab" aria-selected={index === active}>
           Tab {index}
@@ -175,6 +201,63 @@ class RecordingResizeObserver implements ResizeObserver {
 }
 
 describe("WorkspaceTabStrip", () => {
+  test("shows only the agent name and live status on the active agent tab", async () => {
+    const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } =
+      await import("@tanstack/react-router");
+    const controller = createWorkspaceController({ kind: "local" });
+    const agent = makeAgent("crab", "primary", { name: "Crab", lastSummary: "Investigating drag" });
+    const thread = makeThread(agent.primaryThreadId, { title: "Fix board drag on Windows" });
+    controller.store.dispatch({
+      kind: "loaded",
+      projects: [],
+      providers: [],
+      agents: [agent],
+      threads: [thread],
+    });
+    const since = new Date(Date.now() - 2000).toISOString();
+    controller.liveStore.seed([
+      {
+        threadId: thread.id,
+        roundStartedAt: since,
+        turnStartedAt: since,
+        activity: { kind: "thinking", since },
+      },
+    ]);
+    const pathname = `/bots/${agent.id}`;
+    function Bar() {
+      return (
+        <WorkspaceBoundary controller={controller}>
+          <WorkspaceHeaderProvider>
+            <WorkspaceTabBar
+              pathname={pathname}
+              chrome={useDesktopChrome()}
+              sidebar="expanded"
+              onToggleSidebar={() => undefined}
+              onNewThread={() => undefined}
+              titleBarRef={null}
+              tabActionsRef={{ current: null }}
+            />
+          </WorkspaceHeaderProvider>
+        </WorkspaceBoundary>
+      );
+    }
+    const router = createRouter({
+      routeTree: createRootRoute({ component: Bar }),
+      history: createMemoryHistory({ initialEntries: [pathname] }),
+    });
+    await router.load();
+    const host = document.body.appendChild(document.createElement("div"));
+    await act(async () => {
+      root = client.createRoot(host);
+      root.render(<RouterProvider router={router} />);
+    });
+    const tab = host.querySelector('[role="tab"][aria-selected="true"]');
+    expect(tab?.getAttribute("aria-label")).toBe("Crab");
+    expect(tab?.textContent).toMatch(/^CrabWorking\d+s$/);
+    expect(tab?.textContent).not.toContain("/");
+    expect(tab?.textContent).not.toContain(thread.title);
+  });
+
   test("keeps New thread outside the scrolling tab list so overflow never hides it", async () => {
     const { list, plus } = await renderStrip();
 
@@ -194,13 +277,63 @@ describe("WorkspaceTabStrip", () => {
     expect(slot?.className).toContain("ml-auto");
   });
 
-  test("keeps New thread clickable and full size inside the desktop drag strip", async () => {
+  test("contains the tab list without a drag region or window controls on web", async () => {
+    const { header, list } = await renderStrip();
+    expect(header.getAttribute("aria-label")).toBe("Workspace title bar");
+    expect(header.contains(list)).toBe(true);
+    expect(header.classList.contains("desktop-drag")).toBe(false);
+    expect(header.querySelector('[aria-label="Window controls"]')).toBeNull();
+  });
+
+  test("shows the overflow menu trigger only when tabs no longer fit", async () => {
+    const { header, list } = await renderStrip();
+    const trigger = () => header.querySelector('button[aria-label="Show all open tabs"]');
+    expect(trigger()).toBeNull();
+    const bar = layOutTabs(list);
+    await act(async () => list.dispatchEvent(new Event("scroll")));
+    expect(trigger()).not.toBeNull();
+    bar.width = bar.content;
+    await act(async () => list.dispatchEvent(new Event("scroll")));
+    expect(trigger()).toBeNull();
+  });
+
+  test.each(["win32", "darwin"] as const)(
+    "routes title bar events to the %s bridge",
+    async (platform) => {
+      let toggles = 0;
+      Reflect.set(window, "scuttleDesktop", {
+        info: { platform },
+        minimizeWindow: () => undefined,
+        toggleMaximizeWindow: () => {
+          toggles += 1;
+        },
+        closeWindow: () => undefined,
+      });
+      const { header, plus } = await renderStrip();
+      const controls = header.querySelector('[aria-label="Window controls"]');
+      expect(header.classList.contains("desktop-drag")).toBe(true);
+      if (platform === "win32") {
+        expect(
+          [...header.querySelectorAll('[aria-label="Window controls"] button')].map((button) =>
+            button.getAttribute("aria-label"),
+          ),
+        ).toEqual(["Minimize", "Maximize", "Close"]);
+      } else {
+        expect(controls).toBeNull();
+      }
+      plus.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      expect(toggles).toBe(0);
+      header.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      expect(toggles).toBe(1);
+    },
+  );
+
+  test("keeps New thread clickable and full size inside the title bar", async () => {
     let clicks = 0;
-    const { header, plus } = await renderStrip(() => {
+    const { plus } = await renderStrip(() => {
       clicks += 1;
     });
 
-    expect(header.className).toContain("desktop-drag");
     expect(plus.className).toContain("desktop-no-drag");
     expect(plus.className).toContain("shrink-0");
     await act(async () => plus.click());

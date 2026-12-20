@@ -241,7 +241,7 @@ const captureLiveStates = async (ctx: ScenarioContext) => {
     `[...document.querySelectorAll(${js(SIDEBAR_IDENTICON)})].map((bot) => bot.dataset.mood)`,
   );
   const tabMoods = await page.eval(`(() => {
-    const tabs = [...document.querySelectorAll("main header:not(:has(h2)) .bot-identicon")];
+    const tabs = [...document.querySelectorAll("header [role=tab] .bot-identicon")];
     const moodOf = (name) => tabs.find((bot) => bot.parentElement.textContent.startsWith(name))?.dataset.mood ?? null;
     return { pip: moodOf("Pip Ponders"), ivy: moodOf("Ivy Idle") };
   })()`);

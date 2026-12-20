@@ -55,7 +55,7 @@ export function RailToggle({
       ref={ref}
       type="button"
       variant="ghost"
-      size="icon-sm"
+      size="icon"
       aria-label={open ? "Hide live crew rail" : "Show live crew rail"}
       aria-pressed={open}
       title={open ? "Hide live crew rail" : "Show live crew rail"}

@@ -43,11 +43,6 @@ export const showsWorkspaceTabBar = (pathname: string, openTabCount: number): bo
   return onTabRoute && tabFromPathname(pathname) !== null;
 };
 
-export type TabBarSurface = "clear" | "solid";
-
-export const tabBarSurface = (pathname: string): TabBarSurface =>
-  pathname === "/" ? "clear" : "solid";
-
 export const upsertOpenTab = (
   tabs: ReadonlyArray<WorkspaceTab>,
   tab: WorkspaceTab,

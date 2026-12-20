@@ -73,7 +73,7 @@ export function WorkspaceTabOverflow({
         aria-label="Show all open tabs"
         className={buttonClass(
           "ghost",
-          "icon-sm",
+          "icon",
           "desktop-no-drag shrink-0 text-fg-muted hover:text-fg data-popup-open:bg-(--wash) data-popup-open:text-fg",
         )}
       >

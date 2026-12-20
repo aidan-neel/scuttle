@@ -431,6 +431,15 @@ html[data-render="software"] [data-shimmer]::after {
   display: none;
 }
 
+.workspace-tabs > [aria-selected="false"] + [aria-selected="false"]::before {
+  content: "";
+  position: absolute;
+  left: -0.125rem;
+  width: 1px;
+  height: 0.875rem;
+  background: var(--color-edge);
+}
+
 .desktop-drag {
   user-select: none;
 }
