@@ -21,6 +21,7 @@ import {
   ProviderRowAction,
   ProviderRowStatus,
 } from "./ProviderAuthControls.tsx";
+import { WorkerSettingsGroup } from "./WorkerSettingsGroup.tsx";
 import { SettingsGroup } from "./primitives.tsx";
 import { isRemovableProviderInstance, ProviderRuntimeGroup } from "./ProviderRuntimeGroup.tsx";
 import { ProviderSignInGroup } from "./ProviderSignInGroup.tsx";
@@ -204,6 +205,7 @@ export function ProvidersSection() {
 
   return (
     <div className="space-y-8">
+      <WorkerSettingsGroup />
       {machines.length > 0 && (
         <div className="space-y-2">
           <div role="tablist" aria-label="Environment providers" className="flex flex-wrap gap-1.5">

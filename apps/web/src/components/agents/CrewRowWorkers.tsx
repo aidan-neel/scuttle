@@ -10,7 +10,7 @@ import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { ToolPhrase } from "@/components/ui/CodePill.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { isDelegationActive } from "@/lib/agentStatus.ts";
+import { isDelegationActive, queuedLabel } from "@/lib/agentStatus.ts";
 import { type BotMood, liveMoodFor } from "@/lib/botMood.ts";
 import { activityPresence } from "@/lib/livePresence.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
@@ -27,10 +27,12 @@ const SETTLED_PHRASE: Partial<Record<AgentDelegation["status"], string>> = {
 export type WorkerPhrase = { readonly text: string; readonly tone: "faint" | "input" | "danger" };
 
 export const workerPhrase = (
-  delegation: Pick<AgentDelegation, "status">,
+  delegation: Pick<AgentDelegation, "status" | "queue">,
   live: ThreadLive | undefined,
   needsYou: boolean,
 ): WorkerPhrase => {
+  if (delegation.status === "queued")
+    return { text: queuedLabel(delegation.queue?.position), tone: "faint" };
   if (needsYou) return { text: "Needs your OK", tone: "input" };
   if (delegation.status === "waiting_parent")
     return { text: "Waiting for an answer", tone: "faint" };
@@ -57,6 +59,7 @@ const faceMood = (
   needsYou: boolean,
   live: ThreadLive | undefined,
 ): BotMood => {
+  if (delegation.status === "queued") return "idle";
   if (needsYou || delegation.status === "waiting_parent") return "waiting";
   if (delegation.status === "failed") return "error";
   if (delegation.status === "completed") return "happy";

@@ -68,8 +68,9 @@ export function CrewRow({
 
   const botFor = (delegation: AgentDelegation) =>
     agents.find((agent) => agent.primaryThreadId === delegation.childThreadId);
-  const active = delegations.filter(isDelegationActive);
-  const live = active.length > 0;
+  const active = delegations.filter((d) => d.status !== "queued" && isDelegationActive(d));
+  const queued = delegations.filter((d) => d.status === "queued").length;
+  const live = active.length + queued > 0;
   const phase = live ? "live" : "done";
   const open = openWhile === phase;
   const named = namedWorkers(active.map((delegation) => ({ delegation, bot: botFor(delegation) })));
@@ -80,7 +81,9 @@ export function CrewRow({
   const whoText = counted
     ? workerCount(active.length)
     : named.map(({ delegation, bot }) => workerName(delegation, bot)).join(",");
-  const headline = !live ? null : (
+  const headline = !live ? null : active.length === 0 ? (
+    `${queued} queued`
+  ) : (
     <>
       <InlineSwap text={whoText}>
         {counted ? (
@@ -92,6 +95,7 @@ export function CrewRow({
         )}
       </InlineSwap>
       {" working"}
+      {queued > 0 ? `, ${queued} queued` : null}
     </>
   );
   const toggle = () => setOpenWhile(open ? null : phase);

@@ -88,6 +88,7 @@ const toDelegationLink = (delegation: AgentDelegation): DelegationLink => ({
   parentThreadId: delegation.parentThreadId,
   childThreadId: delegation.childThreadId,
   status: delegation.status,
+  ...(delegation.queue ? { queue: delegation.queue } : {}),
   ...(delegation.key !== undefined ? { key: delegation.key } : {}),
   title: delegation.title,
   role: delegation.role,

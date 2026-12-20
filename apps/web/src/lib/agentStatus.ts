@@ -15,6 +15,9 @@ export type AgentActivityStatus =
 export const isDelegationActive = (delegation: Pick<AgentDelegation, "status">): boolean =>
   isActiveDelegationStatus(delegation.status);
 
+export const queuedLabel = (position: number | undefined) =>
+  position ? `Queued #${position}` : "Queued";
+
 export const countActiveDelegations = (
   agent: Agent,
   loadedDelegations?: ReadonlyArray<AgentDelegation>,
@@ -22,7 +25,7 @@ export const countActiveDelegations = (
   if (loadedDelegations !== undefined) {
     let count = 0;
     for (const delegation of loadedDelegations) {
-      if (isDelegationActive(delegation)) count += 1;
+      if (delegation.status !== "queued" && isDelegationActive(delegation)) count += 1;
     }
     return count;
   }

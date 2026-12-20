@@ -168,6 +168,15 @@ describe("resolveWorkerPresence", () => {
 });
 
 describe("crew counts", () => {
+  test("keeps queued workers idle and shows their position", () => {
+    const queued = member({ status: "queued", queuePosition: 2 });
+    expect(countCrew([queued]).working).toBe(0);
+    expect(resolveWorkerPresence(undefined, queued)).toMatchObject({
+      phrase: "Queued #2",
+      since: null,
+      watchQuiet: false,
+    });
+  });
   test("an asking worker counts as needing you, not as working", () => {
     const crew = [
       member(),

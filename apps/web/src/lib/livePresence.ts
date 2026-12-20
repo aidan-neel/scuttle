@@ -1,3 +1,4 @@
+import { queuedLabel } from "./agentStatus.ts";
 import type {
   AgentDelegationStatus,
   CompactionStage,
@@ -24,6 +25,7 @@ export interface Presence {
 
 export interface CrewMemberStatus {
   readonly name: string;
+  readonly queuePosition?: number | undefined;
   readonly status: AgentDelegationStatus;
   readonly createdAt: string;
   readonly completedAt?: string | undefined;
@@ -180,6 +182,14 @@ export const resolveWorkerPresence = (
   live: ThreadLive | undefined,
   member: CrewMemberStatus,
 ): Presence => {
+  if (member.status === "queued")
+    return {
+      kind: "settled",
+      phrase: queuedLabel(member.queuePosition),
+      since: null,
+      tone: "default",
+      watchQuiet: false,
+    };
   if (member.ask !== undefined) {
     return {
       kind: "blocked",
@@ -209,7 +219,9 @@ export interface CrewCounts {
 }
 
 export const countCrew = (crew: ReadonlyArray<CrewMemberStatus>): CrewCounts => ({
-  working: crew.filter((member) => isMemberActive(member) && member.ask === undefined).length,
+  working: crew.filter(
+    (member) => member.status !== "queued" && isMemberActive(member) && member.ask === undefined,
+  ).length,
   needsYou: crew.filter((member) => member.ask !== undefined).length,
   done: crew.filter((member) => !isMemberActive(member)).length,
 });
