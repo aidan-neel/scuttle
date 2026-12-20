@@ -1,5 +1,5 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import type { Agent, AgentIssue } from "@scuttle/contracts";
 import { AgentId, AgentIssueId, ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
 import { act, useLayoutEffect } from "react";
@@ -58,7 +58,12 @@ const ISSUE: AgentIssue = {
   updatedAt: AT,
 };
 
-const state: WorkspaceState = { ...createInitialWorkspaceState(), loading: false, agents: [BOT] };
+const state: WorkspaceState = {
+  ...createInitialWorkspaceState(),
+  loading: false,
+  agents: [BOT],
+  issues: [ISSUE],
+};
 const calls: Array<ReadonlyArray<unknown>> = [];
 const opened: Array<string> = [];
 const deleted: Array<string> = [];
@@ -301,4 +306,61 @@ describe("the issue card context menu", () => {
     expect(document.querySelector('[role="dialog"] [role="alert"]')).not.toBeNull();
     expect(deleted).toEqual([]);
   });
+});
+
+const dragCard = async (destination: string) => {
+  const { Route } = await import("../../../src/routes/issues.tsx");
+  const Page = Route.options.component;
+  if (!Page) throw new Error("Missing issues page");
+  const search = spyOn(Route, "useSearch").mockReturnValue({});
+  try {
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = client.createRoot(container);
+    await act(async () => root?.render(<Page />));
+    const card = container.querySelector<HTMLElement>("[data-issue-card]");
+    const target = container.querySelector<HTMLElement>(
+      `[aria-label="New issue in ${destination}"]`,
+    );
+    if (!card || !target) throw new Error("Missing board");
+    const hit = spyOn(document, "elementFromPoint").mockReturnValue(target);
+    try {
+      for (const type of ["pointerdown", "pointermove", "pointerup"]) {
+        await act(async () => {
+          card.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              pointerId: 1,
+              isPrimary: true,
+              button: 0,
+              clientX: type === "pointerdown" ? 400 : 100,
+              clientY: 100,
+            }),
+          );
+        });
+      }
+    } finally {
+      hit.mockRestore();
+    }
+  } finally {
+    search.mockRestore();
+  }
+};
+
+test("dragging a card to another column saves the new state without opening it", async () => {
+  await dragCard("In progress");
+  expect(calls).toEqual([
+    ["updateIssue", BOT.id, ISSUE.id, { state: "in_progress", actor: "user" }],
+  ]);
+});
+
+test("dropping back in the original column does nothing", async () => {
+  await dragCard("Todo");
+  expect(calls).toEqual([]);
+});
+
+test("a rejected drop shows the board error", async () => {
+  failure = new Error("offline");
+  await dragCard("In progress");
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain("offline");
 });
