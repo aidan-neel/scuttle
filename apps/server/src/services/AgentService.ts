@@ -1,7 +1,6 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import { formatAgentName } from "@scuttle/shared/agentName";
 import type {
-  Agent,
   AgentDetail,
   CreateAgentInput,
   SendTurnInput,
@@ -29,7 +28,7 @@ import * as ProviderService from "./ProviderService.ts";
 import { ResourceWatcherService } from "./ResourceWatcherService.ts";
 import { WorktreeService } from "./WorktreeService.ts";
 import * as ThreadService from "./ThreadService.ts";
-import { readAgentTokens } from "./agent/agentTokens.ts";
+import { makeAgentQueries } from "./agent/agentQueries.ts";
 import { makeAgentCreator } from "./agent/agentCreate.ts";
 import { makeAgentBounceOps } from "./agent/agentBounceOps.ts";
 import { forkCheckInScheduler } from "./agent/agentCheckInScheduler.ts";
@@ -61,7 +60,6 @@ import {
   listMemories,
   listProjectsMissingAgents,
   readDefaultAgent,
-  readAgentById,
   updateAgentRow,
 } from "./agent/agentStore.ts";
 import {
@@ -136,14 +134,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       ),
     );
 
-    const requireAgent = (agentId: AgentId): Effect.Effect<Agent, AgentServiceError> =>
-      Effect.sync(() => readAgentById(db, agentId)).pipe(
-        Effect.flatMap((agent) =>
-          agent !== null
-            ? Effect.succeed(agent)
-            : Effect.fail(notFound(`Agent "${agentId}" was not found.`)),
-        ),
-      );
+    const { requireAgent, getTokens, listDelegations: listAgentDelegations } = makeAgentQueries(db);
 
     const createAgentForProject = makeAgentCreator({ db, eventBus, providers, threads, git });
 
@@ -428,10 +419,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     return AgentService.of({
       list,
       getDetail,
-      getTokens: Effect.fn("AgentService.getTokens")(function* (agentId: AgentId) {
-        const agent = yield* requireAgent(agentId);
-        return readAgentTokens(db, agent.primaryThreadId);
-      }),
+      getTokens,
       create,
       moveEnvironment: makeAgentEnvironmentMove({ db, threads }),
       update,
@@ -457,8 +445,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       deleteIssue: issueOps.remove,
       syncIssues: issueOps.sync,
       assignIssue: delegationOps.assignIssue,
-      listDelegations: (agentId) =>
-        requireAgent(agentId).pipe(Effect.map((agent) => listDelegations(db, agent.id))),
+      listDelegations: listAgentDelegations,
       delegateTask: delegationOps.delegateTask,
       cancelDelegation: delegationOps.cancelDelegation,
       askParent: bounceOps.askParent,
