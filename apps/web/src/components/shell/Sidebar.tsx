@@ -24,7 +24,7 @@ import { formatShortcut } from "@/lib/shortcutLabels.ts";
 import { SIDEBAR_CONTENT_FADE_START, sidebarContentOpacity } from "@/lib/sidebarMotion.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { homeLocation } from "@/lib/workspaceScope.ts";
+import { masterHomeLocation } from "@/lib/workspaceScope.ts";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { useFleet } from "@/lib/fleet.tsx";
 import { AgentList } from "./AgentList.tsx";
@@ -284,7 +284,7 @@ export function Sidebar({
         >
           {showLogo && (
             <Link
-              {...homeLocation()}
+              {...masterHomeLocation()}
               tabIndex={0}
               className="flex items-center rounded-control outline-none focus-visible:shadow-focus"
             >

@@ -36,6 +36,13 @@ describe("orderAgents", () => {
     makeAgent({ name: "Builder", pinned: true, updatedAt: "2026-12-02T10:00:00.000Z" }),
   ];
 
+  test("the default agent precedes pinned and regular agents in both sorts", () => {
+    const master = makeAgent({ name: "Zulu", isDefault: true });
+    for (const sort of ["name", "recent"] as const) {
+      expect(orderAgents([...agents, master], sort)[0]).toBe(master);
+    }
+  });
+
   test("keeps pinned agents ahead of unpinned agents when sorting by recency", () => {
     expect(orderAgents(agents, "recent").map((agent) => agent.name)).toEqual([
       "Builder",

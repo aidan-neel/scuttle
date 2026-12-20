@@ -15,6 +15,8 @@ import type * as AgentService from "../services/AgentService.ts";
 import { isInboundParentThread } from "../services/environment/remote/inboundParents.ts";
 import { readCallerProviderKind } from "../services/antigravityOrchestration.ts";
 import type * as ModelTierService from "../services/ModelTierService.ts";
+import { resolveProject } from "../services/projectResolve.ts";
+import * as ProjectService from "../services/ProjectService.ts";
 import type * as ProviderService from "../services/ProviderService.ts";
 import { readThreadById } from "../services/threadStore.ts";
 import type * as UsageLimitService from "../services/UsageLimitService.ts";
@@ -73,6 +75,7 @@ const helperModelsWarnings = (
 
 export const makeDelegateTaskHandlers = (deps: {
   readonly db: Database;
+  readonly projects: ProjectService.ProjectService["Service"];
   readonly provSvc: ProviderService.ProviderService["Service"];
   readonly agentSvc: AgentService.AgentService["Service"];
   readonly worktrees: WorktreeService.WorktreeService["Service"];
@@ -89,6 +92,7 @@ export const makeDelegateTaskHandlers = (deps: {
   ) => {
     const child = readThreadById(db, Ids.ThreadId.make(childThreadId));
     const parent = readThreadById(db, Ids.ThreadId.make(parentThreadId));
+    if (child?.projectId !== parent?.projectId) return [];
     const project = db
       .query<{ readonly path: string; readonly default_branch: string }, [string]>(
         "SELECT path, default_branch FROM projects WHERE id = ?",
@@ -134,11 +138,14 @@ export const makeDelegateTaskHandlers = (deps: {
   };
 
   const branchMismatchWarnings = (
+    childThreadId: Ids.ThreadId,
     parentThreadId: string,
     input: DelegateTaskMcpInput,
   ): ReadonlyArray<DelegationWarning> => {
     const requested = input.branch?.trim();
-    const current = readThreadById(db, Ids.ThreadId.make(parentThreadId))?.branch;
+    const parent = readThreadById(db, Ids.ThreadId.make(parentThreadId));
+    if (parent?.projectId !== readThreadById(db, childThreadId)?.projectId) return [];
+    const current = parent?.branch;
     if (!requested || !current || requested === current || input.shareWorktreeWith) return [];
     return [
       {
@@ -184,7 +191,7 @@ export const makeDelegateTaskHandlers = (deps: {
         requestedBase,
       )),
       ...workerSetupWarnings(delegation.childThreadId),
-      ...branchMismatchWarnings(session.threadId, input),
+      ...branchMismatchWarnings(delegation.childThreadId, session.threadId, input),
       ...helperModelsWarnings(input, delegation),
     ];
     const issue = linkedIssueRef(db, delegation.agentId, delegation.issueId);
@@ -207,7 +214,23 @@ export const makeDelegateTaskHandlers = (deps: {
     };
   };
 
-  const taskFor = (session: McpSessionContext, input: DelegateTaskMcpInput) => {
+  const resolveTarget = async (input: DelegateTaskMcpInput) => {
+    const target = input.projectId
+      ? resolveProject({ kind: "id", projectId: Ids.ProjectId.make(input.projectId) })
+      : input.cwd
+        ? resolveProject({ kind: "cwd", cwd: input.cwd, create: false })
+        : input.scratch
+          ? resolveProject({ kind: "scratch" })
+          : undefined;
+    if (!target) return undefined;
+    const resolved = await run(
+      target.pipe(Effect.provideService(ProjectService.ProjectService, deps.projects)),
+    );
+    if (resolved.kind === "unresolved") throw new Error(resolved.message);
+    return resolved.project.id;
+  };
+
+  const taskFor = async (session: McpSessionContext, input: DelegateTaskMcpInput) => {
     const agentId = session.agentId ?? readAgentIdForThread(db, session.threadId) ?? undefined;
     return {
       agentId: agentId ? Ids.AgentId.make(agentId) : undefined,
@@ -216,6 +239,7 @@ export const makeDelegateTaskHandlers = (deps: {
         title: input.title,
         brief: input.brief,
         ...omitUndefined({
+          projectId: await resolveTarget(input),
           runtime: input.runtime,
           runtimeMode: input.runtimeMode,
           branch: input.branch || undefined,
@@ -254,7 +278,7 @@ export const makeDelegateTaskHandlers = (deps: {
       callerProviderKind,
     );
     const choice = await run(fallBackOnQuota(deps, picked, input.effort));
-    const { agentId, task } = taskFor(session, input);
+    const { agentId, task } = await taskFor(session, input);
     const request = {
       ...task,
       role: input.role ?? "medium",
@@ -281,7 +305,7 @@ export const makeDelegateTaskHandlers = (deps: {
   ): Promise<DelegateSeatsMcpResult> => {
     const inbound = isInboundParentThread(db, session.threadId);
     const choice = pickSeats(db, session, input, await run(provSvc.listSnapshots()), inbound);
-    const { agentId, task } = taskFor(session, input);
+    const { agentId, task } = await taskFor(session, input);
     const { delegations, failures } = await run(
       agentSvc.delegateSeats(
         agentId

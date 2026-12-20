@@ -62,7 +62,7 @@ function useAgentMenuEntries(
   const workerCount = useAgentWorkers(agent).length;
   const threadFilter = useThreadFilter();
   const isFiltered = threadFilter.projectId === agent.projectId;
-  return [
+  const common: ActionEntry[] = [
     {
       kind: "item",
       id: "pin",
@@ -85,6 +85,10 @@ function useAgentMenuEntries(
       detail: String(workerCount),
       onSelect: handlers.onOpenWorkers,
     },
+  ];
+  if (agent.isDefault) return common;
+  return [
+    ...common,
     {
       kind: "item",
       id: "filter",
@@ -251,7 +255,7 @@ export function AgentHeaderMenu({
         </Tooltip>
         <MenuPopup label={`${agent.name} actions`} align="end">
           <HeaderCostItem source={cost} onSelect={() => setCostOpen(true)} />
-          {hasMultipleEnvironments && (
+          {!agent.isDefault && hasMultipleEnvironments && (
             <Menu.Item
               onClick={() => setMoveOpen(true)}
               onPointerEnter={warmLinkedEnvironments}

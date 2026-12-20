@@ -233,9 +233,9 @@ export const makeAgentDelegationOps = (deps: {
     caller?: DelegationCaller,
   ) {
     const agent = yield* requireAgent(agentId);
-    const project = yield* getProject(agent.projectId);
+    const project = yield* getProject(input.projectId ?? agent.projectId);
     const worker = workerThreadOf(agentId, caller?.callerThreadId);
-    if (!worker)
+    if (!worker && project.id === agent.projectId)
       yield* refreshLocalThreadBranch({ db, eventBus, git, projects }, agent.primaryThreadId).pipe(
         Effect.mapError(
           (err) => new AgentServiceError({ reason: "not-found", detail: err.message }),
@@ -246,7 +246,10 @@ export const makeAgentDelegationOps = (deps: {
       ...input,
       ...caller,
       ...(worker
-        ? { fallbackSelection: worker.modelSelection, branch: input.branch ?? worker.branch }
+        ? {
+            fallbackSelection: worker.modelSelection,
+            ...(worker.projectId === project.id ? { branch: input.branch ?? worker.branch } : {}),
+          }
         : {}),
       parentThreadId: worker?.id ?? agent.primaryThreadId,
       project,
@@ -261,7 +264,7 @@ export const makeAgentDelegationOps = (deps: {
   ) {
     const parentThread = readThreadById(db, parentThreadId);
     if (!parentThread) return yield* notFound("Thread", parentThreadId);
-    const project = yield* getProject(parentThread.projectId);
+    const project = yield* getProject(input.projectId ?? parentThread.projectId);
     return {
       ...input,
       ...caller,
@@ -271,7 +274,9 @@ export const makeAgentDelegationOps = (deps: {
       fallbackSelection: parentThread.modelSelection,
       role: input.role ?? "workhorse",
       kind: input.kind ?? "task",
-      branch: input.branch ?? parentThread.branch,
+      ...(project.id === parentThread.projectId
+        ? { branch: input.branch ?? parentThread.branch }
+        : {}),
     } satisfies DelegationRequest & Partial<DelegationCaller>;
   });
 

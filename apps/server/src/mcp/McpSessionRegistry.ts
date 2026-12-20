@@ -6,6 +6,7 @@ export const DEFAULT_MCP_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 export interface IssueMcpTokenInput {
   readonly threadId: string;
   readonly projectId: string;
+  readonly isDefaultAgent?: boolean | undefined;
   readonly agentId?: string | undefined;
   readonly delegationId?: string | undefined;
   readonly providerId?: string | undefined;
@@ -31,6 +32,7 @@ interface StoredSession {
   readonly context: {
     readonly threadId: string;
     readonly projectId: string;
+    readonly isDefaultAgent?: boolean | undefined;
     readonly agentId?: string | undefined;
     readonly delegationId?: string | undefined;
     readonly providerId?: string | undefined;
@@ -76,6 +78,7 @@ export const makeMcpSessionRegistry = (options?: McpSessionRegistryOptions): Mcp
         projectId: input.projectId,
         ...omitUndefined({
           agentId: input.agentId,
+          isDefaultAgent: input.isDefaultAgent,
           delegationId: input.delegationId,
           providerId: input.providerId,
         }),
