@@ -156,6 +156,7 @@ export const createThreadWithLocation = (input: {
   readonly modelSelection: CreateThreadInput["modelSelection"];
   readonly runtimeMode?: CreateThreadInput["runtimeMode"];
   readonly interactionMode?: CreateThreadInput["interactionMode"];
+  readonly plannedWorktree?: import("./worktree/worktreeInputs.ts").PlannedLocation | undefined;
   readonly setupWorktree?: boolean;
   readonly headBranch?: string | undefined;
   readonly worktreePath?: string | undefined;
@@ -165,7 +166,7 @@ export const createThreadWithLocation = (input: {
   readonly initialStatus: ThreadStatus;
 }): Effect.Effect<Thread, string> =>
   Effect.gen(function* () {
-    const threadId = ThreadId.make(crypto.randomUUID());
+    const threadId = input.plannedWorktree?.threadId ?? ThreadId.make(crypto.randomUUID());
     const runtime = input.project.isScratch ? "local" : input.runtime;
     const isWorktree = runtime === "worktree";
     if (input.project.isScratch && input.environment === null) {
@@ -176,17 +177,20 @@ export const createThreadWithLocation = (input: {
         `Worktrees need this machine. Pick Local to start a thread on ${input.environment.name}.`,
       );
     }
-    const location = yield* initialLocation({
-      worktrees: input.worktrees,
-      project: input.project,
-      threadId,
-      title: input.title,
-      branch: input.branch,
-      setupWorktree: isWorktree && input.setupWorktree === true,
-      headBranch: input.headBranch,
-      worktreePath: isWorktree ? input.worktreePath : undefined,
-      startFromOrigin: input.startFromOrigin,
-    });
+    const location =
+      isWorktree && input.plannedWorktree
+        ? { ...input.plannedWorktree, cwd: input.plannedWorktree.worktreePath }
+        : yield* initialLocation({
+            worktrees: input.worktrees,
+            project: input.project,
+            threadId,
+            title: input.title,
+            branch: input.branch,
+            setupWorktree: isWorktree && input.setupWorktree === true,
+            headBranch: input.headBranch,
+            worktreePath: isWorktree ? input.worktreePath : undefined,
+            startFromOrigin: input.startFromOrigin,
+          });
 
     const now = new Date().toISOString();
     const thread = insertThreadRow(input.db, {
