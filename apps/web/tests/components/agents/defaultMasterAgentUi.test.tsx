@@ -131,7 +131,6 @@ for (const isDefault of [true, false]) {
         <menu.AgentHeaderMenu
           agent={agent}
           primaryThread={thread}
-          delegations={[]}
           handlers={{ onOpenProfile: noop, onRequestRemove: noop, onOpenWorkers: noop }}
         />
       </threadFilter.ThreadFilterProvider>,

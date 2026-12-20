@@ -36,7 +36,9 @@ const decodeModelCosts = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(ModelCostSchema)),
 );
 const decodeDetail = Schema.decodeUnknownOption(Schema.fromJsonString(TurnCostDetail));
-const decodeStoredDetail = Schema.decodeUnknownOption(Schema.fromJsonString(StoredTurnCostDetail));
+export const decodeStoredDetail = Schema.decodeUnknownOption(
+  Schema.fromJsonString(StoredTurnCostDetail),
+);
 const decodeModelSelection = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({

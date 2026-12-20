@@ -30,6 +30,7 @@ type ApiPassthroughKeys =
   | "editQueuedTurn"
   | "cancelQueuedTurn"
   | "promoteQueuedTurn"
+  | "getAgentTokens"
   | "getPerformanceSummary"
   | "updatePerformanceSettings"
   | "rateModelRun"
