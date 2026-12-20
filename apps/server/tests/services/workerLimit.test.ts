@@ -1,3 +1,4 @@
+import { makeWorkerSettings } from "../../src/services/resources/workerSettings.ts";
 import { existsSync } from "node:fs";
 import { spyOn, afterEach, describe, expect, it } from "bun:test";
 import type { ModelSelection } from "@scuttle/contracts";
@@ -76,8 +77,13 @@ describe("the limit on active workers", () => {
     await start(2);
     const block = spyOn(crew.watcher, "workerBlock").mockReturnValue("cpu");
     expect((await crew.delegate("Hot")).queue).toEqual({ position: 1, reason: "cpu" });
-    expect(crew.watcher.workerContext()).toBe(
-      "Workers: 0 running, 1 queued, limit 2. Host: CPU normal, memory normal.",
+    const settings = makeWorkerSettings(crew.db, 2, () => ({
+      cpu: "critical",
+      memory: "warning",
+      cpuUsed: 0.987,
+    }));
+    expect(settings.workerContext()).toBe(
+      "Workers: 0 running, 1 queued, limit 2. Host: CPU critical (99%), memory warning.",
     );
     block.mockRestore();
     await crew.started("Hot");

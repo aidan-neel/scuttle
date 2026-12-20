@@ -180,6 +180,8 @@ export const assembleAgentDelta = (input: {
   );
   const needsYouIssues = openIssues.filter((i) => i.state === "needs_you");
   const recentUserUpdates = listRecentUserIssueActivities(db, agentId, 4);
+  const empty = !unnotified.length && !runningCount && !openIssues.length;
+  if (empty) return { header: input.workerContext?.() ?? "", surfacedDelegations: [] };
   const lines: string[] = [`<scuttle_agent_delta profileHash="${profileHash}">`];
   if (unnotified.length > 0) {
     lines.push("Newly settled delegations:");
