@@ -133,6 +133,7 @@ const settled = (thread: Thread): Thread => ({ ...thread, settledAt: thread.upda
 describe("sidebar empty states", () => {
   test("keeps the Threads header and its controls with no threads, like Agents", async () => {
     const host = await render({});
+    expect(emptyState(section(host, "threads-heading"))).not.toBeNull();
     for (const [id, title, add] of [
       ["threads-heading", "Threads", "New thread"],
       ["agents-heading", "Agents", "New agent"],
@@ -146,10 +147,25 @@ describe("sidebar empty states", () => {
     }
   });
 
-  test("keeps only the Threads header when the last thread settles", async () => {
+  test("offers a new thread when only agent conversations exist", async () => {
+    const thread = makeThread("t-crab");
+    const host = await render({
+      agents: [makeAgent("crab", thread.id)],
+      agentThreadIds: new Set([thread.id]),
+      threads: [thread],
+    });
+    const empty = emptyState(section(host, "threads-heading"));
+    expect(empty?.textContent).toContain("Ask a quick question without an agent.");
+    expect(empty?.textContent).toContain("New thread");
+    expect(empty?.querySelector("kbd")?.textContent).toMatch(/^(Ctrl\+Shift\+N|⌘⇧N)$/);
+    await act(async () => empty?.click());
+    expect(onNewThread).toHaveBeenCalledTimes(1);
+  });
+
+  test("offers a new thread and keeps the header action when the last thread settles", async () => {
     const host = await render({ threads: [settled(makeThread("done"))] });
     const threads = section(host, "threads-heading");
-    expect(threads.textContent).toBe("Threads");
+    expect(emptyState(threads)).not.toBeNull();
 
     const add = threads.querySelector<HTMLButtonElement>('button[aria-label="New thread"]');
     await act(async () => add?.click());
