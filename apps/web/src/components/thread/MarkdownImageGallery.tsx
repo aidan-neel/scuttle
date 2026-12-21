@@ -99,7 +99,9 @@ function ImageFallback({ image }: { readonly image: GalleryImage }) {
       className="inline-flex max-w-full items-center gap-1.5 rounded-chip border border-edge/60 bg-panel px-2.5 py-1.5 align-middle font-sans text-meta text-fg-secondary"
     >
       <Icon icon={ImageIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
-      <span className="truncate">{image.name}</span>
+      <span className="wrap-anywhere">
+        {image.alt && image.alt !== image.name ? `${image.alt} (${image.name})` : image.name}
+      </span>
     </span>
   );
 }
@@ -189,6 +191,8 @@ function ImageCard({
       className={cn(
         "group/image relative align-top",
         tile ? "block min-w-0" : "inline-block max-w-full",
+        // A percentage minimum inside the shrink-wrapped card cannot size its wrapper.
+        !tile && image.alt.length > 0 && "min-w-[min(16rem,100%)]",
       )}
     >
       <button
@@ -199,14 +203,7 @@ function ImageCard({
         onClick={(event) => gallery?.openImage(image, event.currentTarget)}
         className={cn(
           "cursor-zoom-in overflow-hidden rounded-card border border-edge/70 bg-chrome/60 text-left align-top transition-[border-color] duration-(--dur-hover) hover:border-edge-strong focus-visible:shadow-focus focus-visible:outline-none",
-          tile
-            ? "flex w-full min-w-0 flex-col"
-            : cn(
-                "block w-fit max-w-full",
-                // An unloaded <img> has no intrinsic width; without this floor the w-fit card
-                // collapses and the w-0 caption wraps one character per line.
-                image.alt.length > 0 && "min-w-[min(16rem,100%)]",
-              ),
+          tile ? "flex w-full min-w-0 flex-col" : "block w-full",
         )}
       >
         {src === undefined ? (
@@ -226,7 +223,7 @@ function ImageCard({
                 ? "block aspect-[16/10] w-full object-cover"
                 : cn(
                     "mx-auto block max-h-[26rem] max-w-full object-contain",
-                    imageLoading && "h-40 min-w-[min(16rem,100%)]",
+                    imageLoading && "h-40 w-64",
                   )
             }
           />
