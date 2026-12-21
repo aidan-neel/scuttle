@@ -28,8 +28,13 @@ it("registers fx.sh and detects its version, active model and per-model efforts 
     status: "ready",
     version: "0.0.21",
     models: [
-      { slug: "demo/small", name: "Demo Small", efforts: [] },
-      { slug: "demo/large", isDefault: true, efforts: ["low", "high"], defaultEffort: "high" },
+      { slug: "anthropic/claude-sonnet-4.5", name: "Claude Sonnet 4.5", efforts: [] },
+      {
+        slug: "google/gemini-4-neon",
+        isDefault: true,
+        efforts: ["low", "medium", "high", "xhigh"],
+        defaultEffort: "high",
+      },
     ],
   });
   expect(f.actions()).toEqual(["--version", "status --json", "models --json"]);
@@ -69,13 +74,14 @@ it("shows signed out without invoking a login or listing models", async () => {
   const f = fixture("signed-out");
   const snapshot = await f.probe();
   expect(deriveAuthStatus(snapshot, null, null).kind).toBe("signed_out");
-  expect(snapshot.message).toContain("Sign in to fx.sh");
+  expect(snapshot).toMatchObject({ status: "unauthenticated", version: "0.0.21", models: [] });
+  expect(snapshot.message).toContain("fx login");
   expect(f.actions()).toEqual(["--version", "status --json"]);
 });
 
 for (const providerSessionId of [undefined, "synthetic"]) {
   it(`surfaces ACP auth errors on ${providerSessionId ? "resume" : "new"} without starting over`, async () => {
-    const f = fixture("auth");
+    const f = fixture("signed-out");
     const { input } = makeHarnessInput("auto", { ...f, providerSessionId });
     await expect(adapter.runTurn(input)).rejects.toThrow("Sign in to fx.sh");
     expect(f.actions().slice(1)).toEqual([
@@ -84,6 +90,13 @@ for (const providerSessionId of [undefined, "synthetic"]) {
     ]);
   });
 }
+
+it("preserves a missing session error without loading or starting another session", async () => {
+  const f = fixture("signed-out");
+  const { input } = makeHarnessInput("auto", { ...f, providerSessionId: "missing" });
+  await expect(adapter.runTurn(input)).rejects.toThrow("Session not found");
+  expect(f.actions().slice(1)).toEqual(["initialize", "session/resume"]);
+});
 
 for (const [mode, flag] of [
   ["approval-required", "ask"],
@@ -112,7 +125,7 @@ it("streams, selects a model and effort, passes MCP, counts usage and resumes th
   const f = fixture();
   const { input, events } = makeHarnessInput("auto", {
     ...f,
-    model: "demo/large",
+    model: "google/gemini-4-neon",
     effort: "low",
     externalMcpServers: [
       {
@@ -153,7 +166,7 @@ it("streams, selects a model and effort, passes MCP, counts usage and resumes th
   ).toEqual(["session/new", "session/prompt", "session/resume", "session/prompt"]);
   expect(actions.filter((a) => a === "scuttle http")).toHaveLength(2);
   expect(actions.filter((a) => a === "sample absolute")).toHaveLength(2);
-  expect(actions).toContain("model=demo/large");
+  expect(actions).toContain("model=google/gemini-4-neon");
   expect(actions).toContain("effort=low");
 });
 
@@ -166,7 +179,11 @@ it("rejects an invalid model before sending a prompt", async () => {
 
 it("stops if a selected model does not offer the requested effort", async () => {
   const f = fixture();
-  const { input } = makeHarnessInput("auto", { ...f, model: "demo/large", effort: "max" });
+  const { input } = makeHarnessInput("auto", {
+    ...f,
+    model: "google/gemini-4-neon",
+    effort: "max",
+  });
   await expect(adapter.runTurn(input)).rejects.toThrow("does not offer max effort");
   expect(f.actions()).not.toContain("session/prompt");
 });

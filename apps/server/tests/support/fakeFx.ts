@@ -16,27 +16,34 @@ const record = (value) => appendFileSync(${JSON.stringify(log)}, value + "\\n");
 const args = process.argv.slice(2);
 record(args.join(" "));
 const print = (value) => console.log(JSON.stringify(value));
-const models = [
-  { id: "demo/small", name: "Demo Small", efforts: [] },
-  { id: "demo/large", name: "Demo Large", efforts: ["auto", "low", "high"] },
+const authHelp = "fx needs access to Vercel AI Gateway. Run fx login to sign in, fx login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.";
+const models = scenario === "empty" ? [] : [
+  { id: "anthropic/claude-sonnet-4.5", name: "Claude Sonnet 4.5", efforts: [], fast: false, ultrafast: false },
+  { id: "google/gemini-4-neon", name: "Gemini 4 Neon", efforts: ["low", "medium", "high", "xhigh"], fast: true, ultrafast: false },
 ];
 if (args[0] === "--version") {
-  console.log("fx v0.0.21");
+  console.log("0.0.21");
 } else if (args.join(" ") === "status --json") {
   print(scenario === "other" ? {} : {
-    kind: "status", auth: scenario === "signed-out" ? "missing" : "configured provider",
-    model: "demo/large", effort: "high",
+    kind: "status", model: "google/gemini-4-neon", permission_mode: "auto",
+    ...(scenario === "signed-out"
+      ? { auth: "missing", auth_refreshable: false, auth_help: authHelp, model_origin: "default", effort: "auto" }
+      : { auth: "configured provider", effort: "high" }),
   });
 } else if (args.join(" ") === "models --json") {
-  print({ kind: "models", ids: scenario === "empty" ? [] : models.map(m => m.id), models });
+  print({
+    kind: "models", count: models.length, shown_count: models.length, more_count: 0,
+    private_models_hidden: true, ids: models.map(m => m.id), models,
+  });
 } else if (args[0] === "acp") {
   const send = (message) => print({ jsonrpc: "2.0", ...message });
   const sessionId = "synthetic";
   const update = (update) => send({ method: "session/update", params: { sessionId, update } });
   const chunk = (text) => update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
-  const options = (model) => ({ configOptions: [
-    { id: "model", currentValue: model, options: models.map(m => ({ value: m.id, name: m.name })) },
-    { id: "effort", currentValue: "high", options: [{ value: "low" }, { value: "high" }] },
+  let model = models[0];
+  const options = () => ({ configOptions: [
+    { id: "model", currentValue: model.id, options: models.map(m => ({ value: m.id, name: m.name })) },
+    ...(model.efforts.length ? [{ id: "effort", currentValue: "high", options: model.efforts.map(value => ({ value })) }] : []),
   ] });
   let promptId;
   const finish = () => {
@@ -51,16 +58,31 @@ if (args[0] === "--version") {
     const fail = (code, message) => send({ id, error: { code, message } });
     record(method ?? result.outcome.optionId);
     if (method === "initialize" && params.protocolVersion === 1) {
-      reply({ protocolVersion: 1, agentCapabilities: { mcpCapabilities: { http: true } } });
+      reply({
+        protocolVersion: 1,
+        agentCapabilities: {
+          loadSession: true,
+          promptCapabilities: { image: true, audio: false, embeddedContext: true },
+          mcpCapabilities: { http: true, sse: false, acp: false },
+          sessionCapabilities: { list: {}, resume: {}, close: {}, systemPrompt: {} },
+          _meta: { fx: { steering: true, sessionUsage: true, historyPages: true } },
+        },
+        agentInfo: { name: "fx", title: "fx", version: "0.0.21" },
+        authMethods: [],
+      });
     } else if (method === "session/new" || method === "session/resume") {
-      if (scenario === "auth") { fail(-32000, "Authentication required"); continue; }
-      if (method === "session/resume" && params.sessionId !== sessionId) { fail(-32602, "Unknown session"); continue; }
+      if (method === "session/resume" && params.sessionId !== sessionId) { fail(-32602, "Session not found"); continue; }
+      if (scenario === "signed-out") { fail(-32000, authHelp); continue; }
       for (const server of params.mcpServers) record(server.name + " " + (server.type ?? (isAbsolute(server.command) ? "absolute" : "relative")));
-      reply({ sessionId, ...options("demo/small") });
+      reply({ sessionId, ...options() });
     } else if (method === "session/set_config_option") {
       record(params.configId + "=" + params.value);
-      if (params.configId === "model" && !models.some(m => m.id === params.value)) fail(-32602, "Unknown model");
-      else reply(options(params.value));
+      if (params.configId === "model") {
+        const selected = models.find(m => m.id === params.value);
+        if (!selected) { fail(-32602, "Unknown model"); continue; }
+        model = selected;
+      }
+      reply(options());
     } else if (method === "session/prompt") {
       promptId = id;
       if (scenario === "cancel") chunk("Waiting");
