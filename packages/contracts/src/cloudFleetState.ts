@@ -96,6 +96,7 @@ export type CloudAgentScratchpad = typeof CloudAgentScratchpad.Type;
 export const CLOUD_AGENT_ITEMS_MAX = 500;
 
 export const CloudAgent = Schema.Struct({
+  isDefault: Schema.optionalKey(Schema.Boolean),
   ...durableFields,
   name: label(200),
   identiconStyle: Schema.NullOr(label(64)),

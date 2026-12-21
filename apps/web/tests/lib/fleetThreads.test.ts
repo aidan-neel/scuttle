@@ -6,7 +6,7 @@ import {
   type Thread,
 } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
-import { hasTransportRoute } from "../../src/lib/fleet.tsx";
+import { hasTransportRoute, wantsRemoteWorkspace } from "../../src/lib/fleet.tsx";
 import {
   buildUnifiedThreads,
   makeCloudHostResolver,
@@ -212,6 +212,13 @@ describe("resolveThreadTarget", () => {
 });
 
 describe("hasTransportRoute", () => {
+  test("keeps a connected workspace during a reconnect until the host is offline", () => {
+    const connecting = linked("studio", "Studio", "offline", "connecting");
+    expect(wantsRemoteWorkspace(connecting, true)).toBe(true);
+    expect(wantsRemoteWorkspace(connecting, false)).toBe(false);
+    expect(wantsRemoteWorkspace(linked("studio", "Studio", "offline"), true)).toBe(false);
+  });
+
   test("requires a direct URL, relay tunnel, or active connection before opening a remote workspace", () => {
     const idleOnline = linked("env_idle", "Idle Box", "online");
     expect(hasTransportRoute(idleOnline)).toBe(false);

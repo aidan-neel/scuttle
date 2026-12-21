@@ -45,7 +45,8 @@ import { easeOut } from "@/lib/motion.ts";
 import { useRenderMode } from "@/lib/renderMode.ts";
 import { registerHomeComposer } from "@/lens/homeDraftBridge.ts";
 import { useEnvironmentProviders } from "@/lib/useEnvironmentProviders.ts";
-import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { useUnifiedAgents } from "@/lib/useFleetThreads.ts";
+import { useActiveWorkspace, useWorkspaceSelector, WorkspaceBoundary } from "@/lib/workspace.tsx";
 
 export const Route = createFileRoute("/")({ component: HomePage });
 
@@ -64,15 +65,16 @@ export function HomePage() {
       }),
     [router],
   );
-  const agents = useWorkspaceSelector((s) => s.agents);
-  const defaultAgent = agents.find((agent) => agent.isDefault) ?? null;
+  const { master: defaultRow } = useUnifiedAgents();
+  const defaultAgent = defaultRow?.agent ?? null;
   const master =
     resolveHomeTargetMode(defaultAgent, isExplicitNewThread, override) === "master-agent"
       ? defaultAgent
       : null;
-  const primaryThread = useWorkspaceSelector(
-    (s) => master && s.threads.find((thread) => thread.id === master.primaryThreadId),
-  );
+  const remote = master && defaultRow?.location === "remote" ? defaultRow.controller : null;
+  const localWorkspace = useActiveWorkspace();
+  const localActions = localWorkspace.actions;
+  const { updateAgent, updateThread, sendTurn } = remote?.actions ?? localActions;
   const projects = useWorkspaceSelector((s) => s.projects);
   const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
   const branchesByProject = useWorkspaceSelector((s) => s.branchesByProject);
@@ -81,12 +83,9 @@ export function HomePage() {
     loadBranches,
     setDefaultModelSelection,
     createThread,
-    updateAgent,
-    updateThread,
-    sendTurn,
     ensureScratchProject,
     listDirectory,
-  } = useWorkspaceActions();
+  } = localActions;
 
   const handoff = use(NewThreadHandoff);
   const [interactionMode, setInteractionMode] = useState<InteractionMode>("default");
@@ -122,7 +121,9 @@ export function HomePage() {
   const environment = master
     ? null
     : newThreadEnvironment(environmentPick, projects, selectedProjectId);
-  const { providers, defaultModelSelection } = useEnvironmentProviders(environment?.id ?? null);
+  const { providers, defaultModelSelection } = useEnvironmentProviders(
+    (master ? defaultRow?.environment : environment)?.id ?? null,
+  );
   const [remoteModelOverride, setRemoteModelOverride] = useState<{
     readonly envId: string;
     readonly selection: typeof defaultModelSelection;
@@ -197,6 +198,9 @@ export function HomePage() {
         ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
       };
       if (master) {
+        const primaryThread = defaultRow?.controller?.store
+          .getState()
+          .threads.find((thread) => thread.id === master.primaryThreadId);
         if (
           primaryThread?.interactionMode !== interactionMode ||
           primaryThread.runtimeMode !== runtimeMode
@@ -257,63 +261,65 @@ export function HomePage() {
           <div className="-mt-6 mb-12 flex justify-center">
             <ScuttleLogo className="text-[1.75rem] text-fg" />
           </div>
-          <Composer
-            ref={composerRef}
-            draftKey="home"
-            providers={providers}
-            placeholder={
-              master ? `Message ${master.name}, / for commands, @ for context` : undefined
-            }
-            modelSelection={master?.modelSelection ?? activeModelSelection}
-            onModelSelectionChange={(selection) => {
-              if (master) {
-                setSubmitError(null);
-                void updateAgent(master.id, { modelSelection: selection }).catch(
-                  (error: unknown) => {
-                    setSubmitError(describeApiError(error, "Could not update model."));
-                  },
-                );
-              } else if (environment !== null) {
-                setRemoteModelOverride({ envId: environment.id, selection });
-              } else {
-                setDefaultModelSelection(selection);
+          <WorkspaceBoundary controller={remote ?? localWorkspace}>
+            <Composer
+              ref={composerRef}
+              draftKey="home"
+              providers={providers}
+              placeholder={
+                master ? `Message ${master.name}, / for commands, @ for context` : undefined
               }
-            }}
-            onSubmit={handleSubmit}
-            interactionMode={interactionMode}
-            onInteractionModeChange={setInteractionMode}
-            runtimeMode={runtimeMode}
-            onRuntimeModeChange={setRuntimeMode}
-            project={{
-              masterAgent: defaultAgent
-                ? {
-                    agent: defaultAgent,
-                    selected: master !== null,
-                    onSelect: () => setOverride("master"),
-                  }
-                : undefined,
-              projects: environmentProjects,
-              activeProject,
-              onSelectProject: chooseProject,
-              onSelectScratch: () => {
-                setOverride("project");
-                setEnvironmentPick({ kind: "chosen", binding: environment });
-                const scratch = scratchProjectOn(projects, environment);
-                setScratchChosen(scratch === null);
-                if (scratch !== null) selectProject(scratch.id);
-              },
-              onAddProject: openAddProject,
-            }}
-            environment={
-              master ? undefined : (
-                <NewThreadEnvironmentPill
-                  value={environment}
-                  onValueChange={(binding) => setEnvironmentPick({ kind: "chosen", binding })}
-                />
-              )
-            }
-            filesRoot={filesRoot}
-          />
+              modelSelection={master?.modelSelection ?? activeModelSelection}
+              onModelSelectionChange={(selection) => {
+                if (master) {
+                  setSubmitError(null);
+                  void updateAgent(master.id, { modelSelection: selection }).catch(
+                    (error: unknown) => {
+                      setSubmitError(describeApiError(error, "Could not update model."));
+                    },
+                  );
+                } else if (environment !== null) {
+                  setRemoteModelOverride({ envId: environment.id, selection });
+                } else {
+                  setDefaultModelSelection(selection);
+                }
+              }}
+              onSubmit={handleSubmit}
+              interactionMode={interactionMode}
+              onInteractionModeChange={setInteractionMode}
+              runtimeMode={runtimeMode}
+              onRuntimeModeChange={setRuntimeMode}
+              project={{
+                masterAgent: defaultAgent
+                  ? {
+                      agent: defaultAgent,
+                      selected: master !== null,
+                      onSelect: () => setOverride("master"),
+                    }
+                  : undefined,
+                projects: environmentProjects,
+                activeProject,
+                onSelectProject: chooseProject,
+                onSelectScratch: () => {
+                  setOverride("project");
+                  setEnvironmentPick({ kind: "chosen", binding: environment });
+                  const scratch = scratchProjectOn(projects, environment);
+                  setScratchChosen(scratch === null);
+                  if (scratch !== null) selectProject(scratch.id);
+                },
+                onAddProject: openAddProject,
+              }}
+              environment={
+                master ? undefined : (
+                  <NewThreadEnvironmentPill
+                    value={environment}
+                    onValueChange={(binding) => setEnvironmentPick({ kind: "chosen", binding })}
+                  />
+                )
+              }
+              filesRoot={filesRoot}
+            />
+          </WorkspaceBoundary>
         </motion.div>
         <LazyMount when={addProjectOpen} onDismiss={() => setAddProjectOpen(false)}>
           <LazyAddProjectDialog

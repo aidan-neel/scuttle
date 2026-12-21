@@ -16,7 +16,7 @@ import { ensureRemoteOrchestrationSchemas } from "./remoteOrchestrationSchemas.t
 import { ensureThreadFeatureSchemas, ensureThreadTriageSchemas } from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
-const CURRENT_SCHEMA_VERSION = 14;
+const CURRENT_SCHEMA_VERSION = 15;
 
 const removeRegistryProviders = (db: Database) => {
   db.run("DELETE FROM provider_configs WHERE kind = 'acp-registry'");
@@ -402,6 +402,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       if (version < 6) ensureAgentPrimaryThreadUnique(db);
       if (version < 7) ensureThreadFeatureSchemas(db);
       if (version < 8) removeRegistryProviders(db);
+      if (version < 15) db.run("UPDATE agents SET pinned = 1 WHERE is_default = 1 AND pinned = 0");
       ensureTurnCostIndex(db);
       ensureDelegationCorrelationIndexes(db);
     })();

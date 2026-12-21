@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { FleetAgentsContext, useAgentDirectory } from "./useFleetThreads.ts";
 import { FleetProvider } from "./fleet.tsx";
 import { LiveStoreContext } from "./liveStore.ts";
 import { TargetContext } from "./workspaceScope.ts";
@@ -42,13 +43,20 @@ export function WorkspaceBoundary({
   );
 }
 
+function FleetAgents({ children }: { children: ReactNode }) {
+  const directory = useAgentDirectory();
+  return <FleetAgentsContext value={directory}>{children}</FleetAgentsContext>;
+}
+
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [controller] = useState(initialWorkspaceController);
   useEffect(() => attachLocal(controller), [controller]);
 
   return (
     <WorkspaceBoundary controller={controller}>
-      <FleetProvider local={controller}>{children}</FleetProvider>
+      <FleetProvider local={controller}>
+        <FleetAgents>{children}</FleetAgents>
+      </FleetProvider>
     </WorkspaceBoundary>
   );
 }

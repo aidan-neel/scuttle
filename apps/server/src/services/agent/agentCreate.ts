@@ -93,7 +93,7 @@ export const makeAgentCreator = (deps: {
         checkInIntervalMinutes: input.checkInIntervalMinutes,
         environment: environment ?? undefined,
       }),
-      pinned: false,
+      pinned: input.isDefault === true,
       needsAttention: false,
       createdAt: now,
       updatedAt: now,

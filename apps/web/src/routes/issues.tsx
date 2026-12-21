@@ -38,6 +38,7 @@ import { MENU_ITEM_CLASS, MenuGroup, MenuPopup, MenuSeparator } from "@/componen
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { agentChoices } from "@/lib/fleetSelectors.ts";
 
 const LazyCreateIssueDialog = preloadableLazy(() =>
   import("@/components/issues/CreateIssueDialog.tsx").then((m) => m.CreateIssueDialog),
@@ -65,7 +66,7 @@ const PRESET_TABS: ReadonlyArray<{ readonly id: IssuePresetFilter; readonly labe
 
 function IssuesPage() {
   const issues = useWorkspaceSelector((s) => s.issues);
-  const agents = useWorkspaceSelector((s) => s.agents);
+  const agents = agentChoices(useWorkspaceSelector((s) => s.agents));
   const workspaceLoading = useWorkspaceSelector((s) => s.loading);
   const { issue: issueParam } = Route.useSearch();
   const navigate = useNavigate();

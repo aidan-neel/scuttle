@@ -95,10 +95,8 @@ export function FleetProvider({
     cloud.cloudAgents.some(remoteBinding) ||
     cloud.cloudThreads.some(remoteBinding);
   const [remotes, setRemotes] = useState<Controllers>(() => new Map());
-  const wanted = machines.filter(
-    (machine) =>
-      hasTransportRoute(machine) &&
-      (isReachable(machine) || machine.environment.status === "online"),
+  const wanted = machines.filter((machine) =>
+    wantsRemoteWorkspace(machine, remotes.has(machine.environment.id)),
   );
   if (
     remotes.size !== wanted.length ||
@@ -163,6 +161,10 @@ export const hasTransportRoute = ({ connection, environment }: FleetEnvironment)
 export const isReachable = ({ connection, environment }: FleetEnvironment) =>
   connection.kind === "connected" ||
   (connection.kind !== "unavailable" && environment.status === "online");
+
+export const wantsRemoteWorkspace = (machine: FleetEnvironment, attached: boolean) =>
+  (attached && machine.connection.kind === "connecting") ||
+  (hasTransportRoute(machine) && (isReachable(machine) || machine.environment.status === "online"));
 
 export type EnvironmentConnectionState = "online" | "connecting" | "offline";
 

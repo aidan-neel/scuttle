@@ -1,7 +1,11 @@
 import { Menu } from "@base-ui/react/menu";
+import { useNavigate } from "@tanstack/react-router";
+import { agentLocation } from "@/lib/workspaceScope.ts";
+import { useUnifiedAgents } from "@/lib/useFleetThreads.ts";
 import {
   ArrowLeftRight as ArrowLeftRightIcon,
   Copy as CopyIcon,
+  ClockCircle,
   ChartBar as ChartBarIcon,
   TrashTwo as TrashTwoIcon,
   Filter as FilterIcon,
@@ -60,6 +64,21 @@ function useAgentMenuEntries(
   opener: () => HTMLElement | null,
 ): ReadonlyArray<ActionEntry> {
   const { updateAgent } = useWorkspaceActions();
+  const { defaults } = useUnifiedAgents();
+  const { cloud } = useFleet();
+  const navigate = useNavigate();
+  const histories = agent.isDefault ? defaults.filter((row) => row.agent.id !== agent.id) : [];
+  const togglePin = async () => {
+    const patch = { pinned: !agent.pinned };
+    await updateAgent(agent.id, patch);
+    await Promise.allSettled(
+      histories.map((row) =>
+        row.kind === "live"
+          ? row.controller?.actions.updateAgent(row.agent.id, patch)
+          : cloud?.updateCloudAgent(row.agent.id, patch),
+      ),
+    );
+  };
   const workerCount = useAgentWorkers(agent).length;
   const threadFilter = useThreadFilter();
   const isFiltered = threadFilter.projectId === agent.projectId;
@@ -69,7 +88,7 @@ function useAgentMenuEntries(
       id: "pin",
       label: agent.pinned ? "Unpin" : "Pin",
       icon: agent.pinned ? MapPinOffIcon : PinIcon,
-      onSelect: () => void updateAgent(agent.id, { pinned: !agent.pinned }),
+      onSelect: () => void togglePin(),
     },
     {
       kind: "item",
@@ -87,7 +106,18 @@ function useAgentMenuEntries(
       onSelect: handlers.onOpenWorkers,
     },
   ];
-  if (agent.isDefault) return common;
+  if (agent.isDefault) {
+    for (const row of histories) {
+      common.push({
+        kind: "item",
+        id: row.agent.id,
+        label: `History on ${row.hostName ?? "this machine"}`,
+        icon: ClockCircle,
+        onSelect: () => void navigate(agentLocation(row.agent.id)),
+      });
+    }
+    return common;
+  }
   return [
     ...common,
     {

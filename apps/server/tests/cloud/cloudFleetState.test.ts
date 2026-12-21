@@ -129,6 +129,9 @@ describe("cloud fleet", () => {
     );
 
     expect(cloud.agents.size).toBe(2);
+    expect([...cloud.agents.values()].filter((entry) => entry.isDefault)).toMatchObject([
+      { pinned: true, isDefault: true },
+    ]);
     const agent = [...cloud.agents.values()].find((entry) => entry.name === "Fleet");
     if (!agent) throw new Error("Agent did not sync");
     expect(agent).toMatchObject({
