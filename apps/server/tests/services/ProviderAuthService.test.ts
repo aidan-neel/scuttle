@@ -374,6 +374,7 @@ describe("ProviderAuthService login", () => {
       "codex",
       "antigravity",
       "opencode",
+      "fx",
       "muse",
       "copilot",
       "devin",
