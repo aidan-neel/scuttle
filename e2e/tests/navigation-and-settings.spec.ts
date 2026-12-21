@@ -44,6 +44,19 @@ test("old Model stack links open General without a Model stack navigation entry"
   await expect(page.locator('a[href="/settings/stack"]')).toHaveCount(0);
 });
 
+test("the expanded sidebar keeps text off masked and transform layers", async ({ page }) => {
+  await openHome(page);
+  await expect(page.locator("html")).toHaveAttribute("data-render", /^(hardware|software)$/);
+  await page.evaluate(() => {
+    document.documentElement.dataset.render = "hardware";
+  });
+
+  const rail = page.locator("[data-sidebar-rail]");
+  const workspace = rail.getByRole("navigation", { name: "Workspace" });
+  await expect(rail).toHaveCSS("will-change", "auto");
+  await expect(workspace).toHaveCSS("mask-image", "none");
+});
+
 test("the sidebar collapses and expands", async ({ page }) => {
   await openHome(page);
   const collapse = page.locator('[data-sidebar-toggle="collapse"]:visible');
