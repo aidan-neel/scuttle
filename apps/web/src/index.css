@@ -402,7 +402,6 @@ html[data-render="hardware"] [data-transcript-scroller] {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  html[data-render="hardware"] [data-sidebar-rail],
   html[data-render="hardware"] [data-crew-rail-slot] {
     will-change: transform;
   }

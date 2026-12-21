@@ -109,7 +109,7 @@ const SidebarBody = memo(function SidebarBody({
           <nav
             ref={navRef}
             aria-label="Workspace"
-            className="scrollbar-none scroll-fade-y -mx-2 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-2 pt-0.5 pb-6"
+            className="scrollbar-none -mx-2 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-2 pt-0.5 pb-6"
           >
             <AgentList
               filterProjectId={filterProjectId}
@@ -125,6 +125,11 @@ const SidebarBody = memo(function SidebarBody({
               newThreadRef={newThreadRef}
             />
           </nav>
+          {/* Masking the scroll container costs the entire list subpixel text rendering. */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -inset-x-2 bottom-0 h-[20px] bg-linear-to-t from-sidebar to-transparent md:from-chrome"
+          />
         </div>
       )}
 
