@@ -23,6 +23,9 @@ import { rememberCrewRailOpen, setCrewRailOpen, useCrewRailOpen } from "@/lib/cr
 import { crossfade, spring } from "@/lib/motion.ts";
 import { createBlockResizeFilter } from "@/lib/resizeFilter.ts";
 import { cn } from "@/lib/utils.ts";
+import { PrRail } from "../EntityHoverCards.tsx";
+import type { PrRef } from "../entityLinks.ts";
+import { PrRailContext } from "../prRail.ts";
 import { RailToggle } from "./CrewDock.tsx";
 import { CrewRail } from "./CrewRail.tsx";
 import {
@@ -232,9 +235,11 @@ function useEscapeCloses(close: () => void, enabled: boolean) {
 
 function RailSlot({
   thread,
+  pr,
   conversation,
 }: {
   readonly thread: Thread;
+  readonly pr: PrRef | null;
   readonly conversation: RefObject<HTMLElement | null>;
 }) {
   const present = useIsPresent();
@@ -260,7 +265,11 @@ function RailSlot({
         RAIL_OVERLAY,
       )}
     >
-      <CrewRail thread={thread} className={RAIL_CARD} />
+      {pr ? (
+        <PrRail key={pr.canonicalUrl} pr={pr} className={RAIL_CARD} />
+      ) : (
+        <CrewRail thread={thread} className={RAIL_CARD} />
+      )}
     </motion.div>
   );
 }
@@ -274,7 +283,10 @@ export function CrewRailLayout({
   readonly headerMenu: ReactNode;
   readonly children: ReactNode;
 }) {
-  const open = useCrewRailOpen();
+  const crewOpen = useCrewRailOpen();
+  const [pr, select] = useState<PrRef | null>(null);
+  const open = crewOpen || pr !== null;
+  const prOpener = useRef<HTMLElement | null>(null);
   const area = useRef<HTMLDivElement>(null);
   const conversation = useRef<HTMLElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -283,42 +295,58 @@ export function CrewRailLayout({
   useRailFloor(area, open);
 
   useLayoutEffect(() => {
-    rememberCrewRailOpen(open && !over);
-  }, [open, over]);
+    rememberCrewRailOpen(crewOpen && !over);
+  }, [crewOpen, over]);
 
   const dismissOverlay = useEffectEvent(() => {
+    select(null);
     if (over) setCrewRailOpen(false);
   });
 
   useLayoutEffect(() => () => dismissOverlay(), [thread.id]);
 
   return (
-    <RailFocusContext value={{ opener, home }}>
-      <div
-        ref={area}
-        data-crew-rail-area=""
-        className={cn("@container/panels relative flex min-h-0 flex-1 overflow-clip", RAIL_BOTTOM)}
-      >
-        <WorkspaceHeaderActions>
-          {headerMenu}
-          <RailToggle ref={home} />
-        </WorkspaceHeaderActions>
-        {/* Reduced motion's global transition rule would land a rewrap's width and shift a frame late. */}
-        <motion.section
-          ref={conversation}
-          style={{ x, opacity: fade }}
-          className="relative flex min-h-0 min-w-0 flex-1 flex-col transition-none [&_.max-w-composer]:transition-none"
+    <PrRailContext
+      value={{
+        pr,
+        select: (next, link) => {
+          if (link) prOpener.current = link;
+          select(next);
+        },
+      }}
+    >
+      <RailFocusContext value={{ opener: pr ? prOpener : opener, home }}>
+        <div
+          ref={area}
+          data-crew-rail-area=""
+          className={cn(
+            "@container/panels relative flex min-h-0 flex-1 overflow-clip",
+            RAIL_BOTTOM,
+          )}
         >
-          {children}
-          {/* Inside the section, so the composer's palette (z-40) stays above the scrim. */}
+          <WorkspaceHeaderActions>
+            {headerMenu}
+            <RailToggle ref={home} />
+          </WorkspaceHeaderActions>
+          {/* Reduced motion's global transition rule would land a rewrap's width and shift a frame late. */}
+          <motion.section
+            ref={conversation}
+            style={{ x, opacity: fade }}
+            className="relative flex min-h-0 min-w-0 flex-1 flex-col transition-none [&_.max-w-composer]:transition-none"
+          >
+            {children}
+            {/* Inside the section, so the composer's palette (z-40) stays above the scrim. */}
+            <AnimatePresence initial={false}>
+              {open && over && <RailScrim key="crew-rail-scrim" />}
+            </AnimatePresence>
+          </motion.section>
           <AnimatePresence initial={false}>
-            {open && over && <RailScrim key="crew-rail-scrim" />}
+            {open && (
+              <RailSlot key="crew-rail" pr={pr} thread={thread} conversation={conversation} />
+            )}
           </AnimatePresence>
-        </motion.section>
-        <AnimatePresence initial={false}>
-          {open && <RailSlot key="crew-rail" thread={thread} conversation={conversation} />}
-        </AnimatePresence>
-      </div>
-    </RailFocusContext>
+        </div>
+      </RailFocusContext>
+    </PrRailContext>
   );
 }

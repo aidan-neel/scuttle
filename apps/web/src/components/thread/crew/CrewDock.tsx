@@ -1,3 +1,5 @@
+import { use } from "react";
+import { PrRailContext } from "../prRail.ts";
 import { ChevronDown as ChevronDownIcon, PanelRight as PanelRightIcon } from "@mynaui/icons-react";
 import type { Ref } from "react";
 import { Button } from "@/components/ui/Button.tsx";
@@ -48,7 +50,8 @@ export function RailToggle({
   readonly className?: string;
   readonly ref?: Ref<HTMLButtonElement>;
 }) {
-  const open = useCrewRailOpen();
+  const rail = use(PrRailContext);
+  const open = useCrewRailOpen() && !rail?.pr;
   const remember = useRememberRailOpener();
   return (
     <Button
@@ -60,6 +63,7 @@ export function RailToggle({
       aria-pressed={open}
       title={open ? "Hide live crew rail" : "Show live crew rail"}
       onClick={(event) => {
+        rail?.select(null);
         remember(event.currentTarget);
         setCrewRailOpen(!open);
       }}

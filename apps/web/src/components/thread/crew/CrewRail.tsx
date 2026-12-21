@@ -1,15 +1,12 @@
-import { X as XIcon } from "@mynaui/icons-react";
+import { RailCard } from "./RailCard.tsx";
 import type { Thread } from "@scuttle/contracts";
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { useNavigate } from "@tanstack/react-router";
 import { AnimatePresence } from "motion/react";
 import { use, useState } from "react";
-import { Button } from "@/components/ui/Button.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { isMemberActive, resolveLeadPresence, resolveWorkerPresence } from "@/lib/livePresence.ts";
 import { useLiveState, useThreadLive } from "@/lib/liveStore.ts";
-import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { threadLocation } from "@/lib/workspaceScope.ts";
 import { RailRow } from "./CrewRailRow.tsx";
@@ -17,7 +14,7 @@ import { CrewRailSummary } from "./CrewRailSummary.tsx";
 import { liveOutputOf, OutputPeek } from "./CrewWorkerRow.tsx";
 import { CrewTape, type TapeActor } from "./CrewTape.tsx";
 import { type CrewMember, useCrew } from "./useCrew.ts";
-import { handFocusOn, useCloseCrewRail } from "./railFocus.ts";
+import { handFocusOn } from "./railFocus.ts";
 
 const RAIL = "[data-crew-rail]";
 
@@ -85,7 +82,6 @@ export function CrewRail({
   readonly className?: string;
 }) {
   const navigate = useNavigate();
-  const close = useCloseCrewRail();
   const lead = useWorkspaceSelector((s) =>
     s.agents.find((agent) => agent.primaryThreadId === thread.id),
   );
@@ -110,25 +106,13 @@ export function CrewRail({
   ]);
 
   return (
-    <aside
-      aria-label="Live crew"
-      data-crew-rail=""
-      className={cn("flex min-h-0 w-[22rem] max-w-full shrink-0 flex-col bg-canvas", className)}
+    <RailCard
+      label="Live crew"
+      closeLabel="Close live crew rail"
+      className={className}
+      title="Crew"
+      summary={<CrewRailSummary members={crew.members} scope={crew.scope} />}
     >
-      <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-4">
-        <h2 className="text-body font-semibold text-fg">Crew</h2>
-        <CrewRailSummary members={crew.members} scope={crew.scope} />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Close live crew rail"
-          onClick={close}
-          className="text-fg-muted hover:text-fg"
-        >
-          <Icon icon={XIcon} />
-        </Button>
-      </div>
       <div
         data-crew-roster=""
         className="scrollbar-none scroll-fade-y max-h-[55%] shrink-0 overflow-y-auto px-2 pb-3 [mask-repeat:no-repeat] [mask-size:100%_calc(100%-0.75rem)]"
@@ -166,6 +150,6 @@ export function CrewRail({
       </div>
       <div className="mx-4 h-px shrink-0 bg-line" />
       <LiveCrewTape actors={actors} />
-    </aside>
+    </RailCard>
   );
 }
