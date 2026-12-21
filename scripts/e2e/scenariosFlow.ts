@@ -233,6 +233,13 @@ const inlineLinks: Scenario = {
       await page.waitForSelector(close, 3_000);
       const title = await page.text('[data-crew-rail-slot] aside[aria-label="Pull request"] h3');
       check("Thread PR opens the rail with the PR title", title === STUB_PR_TITLE, title);
+      await page.waitFor(
+        `(() => {
+        const slot = document.querySelector("[data-crew-rail-slot]");
+        return slot && Math.abs(slot.getBoundingClientRect().right - slot.parentElement.getBoundingClientRect().right) < 1;
+      })()`,
+        3000,
+      );
       await ctx.shot("thread-pr-rail");
       await page.click(close);
       await page.waitFor(`!document.querySelector(${js(close)})`, 3_000);
