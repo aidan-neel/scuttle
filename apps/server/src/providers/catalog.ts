@@ -139,6 +139,14 @@ const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
     ],
   },
   {
+    id: ProviderId.make("fx"),
+    kind: "fx",
+    name: "fx.sh",
+    defaultBinary: "fx",
+    setupHint: "Install fx.sh on macOS or Linux from https://fx.sh.",
+    fallbackModels: [],
+  },
+  {
     id: ProviderId.make("muse"),
     kind: "muse",
     name: "Muse Code",

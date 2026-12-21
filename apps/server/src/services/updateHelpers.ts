@@ -321,6 +321,13 @@ export const detectBuiltInUpdatePlan = (
         ...(resolvedPath ? { command: ["uv", "tool", "upgrade", "mistral-vibe"] as const } : {}),
         displayCommand: "uv tool upgrade mistral-vibe",
       };
+    case "fx":
+      return {
+        method: "manual",
+        canSelfUpdate: false,
+        displayCommand: "fx upgrade",
+        releaseUrl: "https://fx.sh/docs/getting-started/installation",
+      };
     case "muse":
       return {
         method: "manual",

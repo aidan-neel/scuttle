@@ -18,6 +18,7 @@ export const autoloadedRootFiles = (
     case "codex":
     case "cursor":
     case "devin":
+    case "fx":
     case "mistral-vibe":
       return ["AGENTS.md"];
     case "opencode":

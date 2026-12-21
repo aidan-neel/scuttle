@@ -1,3 +1,4 @@
+import { Terminal } from "@mynaui/icons-react";
 import type { ProviderKind } from "@scuttle/contracts";
 import { BRAND_ICONS } from "@/components/ui/brandIcons.ts";
 import antigravitySvg from "@/assets/antigravity.svg";
@@ -69,6 +70,10 @@ export function BrandLogo({
         className={cn("shrink-0 object-contain select-none", className)}
       />
     );
+  }
+
+  if (brand === "fx") {
+    return <Terminal role="img" aria-label="fx.sh" className={cn("shrink-0", className)} />;
   }
 
   if (brand === "opencode") {

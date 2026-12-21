@@ -72,6 +72,11 @@ export function ProviderAuthScope({ children }: { readonly children: ReactNode }
 export function ProviderRowStatus({ provider }: { readonly provider: ProviderSnapshot }) {
   const info = useProviderAuthInfo(provider.id);
   const badge = info === null ? null : authBadge(info);
+  const detail =
+    provider.kind === "fx" &&
+    (info?.status.kind === "not_installed" || info?.status.kind === "signed_out")
+      ? provider.message
+      : badge?.detail;
 
   return (
     <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-label text-fg-muted">
@@ -84,10 +89,10 @@ export function ProviderRowStatus({ provider }: { readonly provider: ProviderSna
         <>
           <AuthDot tone={badge.tone} className="size-1.5" />
           <span className="shrink-0">{badge.label}</span>
-          {badge.detail !== null && (
+          {detail && (
             <span className="truncate">
               <span aria-hidden>· </span>
-              {badge.detail}
+              {detail}
             </span>
           )}
         </>

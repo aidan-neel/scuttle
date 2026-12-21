@@ -8,6 +8,7 @@ export const PROVIDER_META: Record<
   antigravity: { label: "Antigravity", color: "var(--usage-antigravity)" },
   codex: { label: "Codex", color: "var(--usage-codex)" },
   opencode: { label: "OpenCode", color: "var(--usage-opencode)" },
+  fx: { label: "fx.sh", color: "var(--color-fg-secondary)" },
   copilot: { label: "GitHub Copilot", color: "var(--usage-copilot)" },
   muse: { label: "Muse Code", color: "var(--usage-muse)" },
   cursor: { label: "Grok Build", color: "var(--usage-cursor)" },

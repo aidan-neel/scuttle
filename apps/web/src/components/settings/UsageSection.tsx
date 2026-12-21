@@ -37,6 +37,7 @@ const PROVIDER_ORDER: ReadonlyArray<ProviderKind> = [
   "antigravity",
   "codex",
   "opencode",
+  "fx",
   "copilot",
   "muse",
   "devin",

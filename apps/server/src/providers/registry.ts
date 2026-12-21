@@ -16,6 +16,7 @@ const ADAPTERS: Record<ProviderKind, ProbeableAdapter> = {
   codex: codexAdapter,
   antigravity: createAcpAdapter("antigravity"),
   opencode: createAcpAdapter("opencode"),
+  fx: createAcpAdapter("fx"),
   copilot: createAcpAdapter("copilot"),
   muse: museAdapter,
   devin: devinAdapter,

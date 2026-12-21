@@ -152,9 +152,13 @@ export const openAcpSession = async (
       mcpServers,
       ...antigravitySessionMeta(input.config.kind, input.systemPromptAppend),
     };
-    sessionResult = await rpc
-      .request("session/resume", resumeParams, 20_000)
-      .catch(() => rpc.request("session/load", resumeParams, 20_000).catch(() => null));
+    const resume = rpc.request("session/resume", resumeParams, 20_000);
+    sessionResult =
+      input.config.kind === "fx"
+        ? await resume
+        : await resume.catch(() =>
+            rpc.request("session/load", resumeParams, 20_000).catch(() => null),
+          );
     if (sessionResult === null) {
       sessionId = undefined;
       turnPrompt = input.freshSessionPrompt ?? input.prompt;

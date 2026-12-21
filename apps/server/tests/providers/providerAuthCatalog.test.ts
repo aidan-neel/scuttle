@@ -17,6 +17,7 @@ const KINDS: ReadonlyArray<ProviderKind> = [
   "codex",
   "antigravity",
   "opencode",
+  "fx",
   "copilot",
   "muse",
   "devin",

@@ -30,6 +30,7 @@ import {
   resolveExecutable,
   tokenizeLaunchArgs,
 } from "./catalog.ts";
+import { fxMcpServers, fxPermissionMode, fxSignInMessage, probeFx } from "./fxAcp.ts";
 import { asString, isObject } from "./guards.ts";
 import { type ApprovalRequestKind, approvalDisposition } from "./runtimePolicy.ts";
 import type { ResolvedProviderRuntime } from "./shadowHomes.ts";
@@ -43,10 +44,11 @@ import {
 } from "./types.ts";
 import { parseAcpCostUsd, parseAcpUsage } from "./usageParsing.ts";
 
-type AcpProviderKind = Extract<ProviderKind, "antigravity" | "opencode" | "copilot">;
+type AcpProviderKind = Extract<ProviderKind, "antigravity" | "opencode" | "fx" | "copilot">;
 const ACP_BASE_ARGS: Record<AcpProviderKind, ReadonlyArray<string>> = {
   antigravity: ["acp"],
   opencode: ["acp"],
+  fx: ["acp"],
   copilot: ["--acp"],
 };
 
@@ -187,7 +189,7 @@ export const handleAcpPermission = async (
     approvalDisposition(
       input.runtimeMode,
       acpRequestKind(asString(toolCall.kind)),
-      input.config.kind === "antigravity" ? "provider" : "scuttle",
+      input.config.kind === "antigravity" || input.config.kind === "fx" ? "provider" : "scuttle",
     ) === "allow"
   ) {
     const allow =
@@ -233,8 +235,18 @@ const applyAcpModelAndEffort = async (
     input.model.trim() &&
     input.model !== "default" &&
     (shouldAlwaysSetModel(agentId) || currentAcpModel(sessionResult) !== input.model);
+  if (
+    agentId === "fx" &&
+    wantsModel &&
+    !extractAcpModels(sessionResult, []).some((model) => model.slug === input.model)
+  ) {
+    throw new Error(
+      `fx.sh rejected model "${input.model}". Choose a model from the fx.sh catalog.`,
+    );
+  }
   const modelResult = wantsModel
     ? await setOption(rpc, sessionId, "model", input.model).catch((error: unknown) => {
+        if (agentId === "fx") throw error;
         if (agentId === "antigravity") {
           if (!(error instanceof JsonRpcResponseError && error.code === -32601)) throw error;
           return rpc.request("session/set_model", { sessionId, modelId: input.model });
@@ -246,10 +258,20 @@ const applyAcpModelAndEffort = async (
     : null;
 
   // The effort choices can change with the model, as with OpenCode's per-model variants.
-  const thinking = findThinkingOption(modelResult) ?? findThinkingOption(sessionResult);
+  const thinking =
+    agentId === "fx"
+      ? findThinkingOption(modelResult ?? sessionResult)
+      : (findThinkingOption(modelResult) ?? findThinkingOption(sessionResult));
   const thinkingId = asString(thinking?.id);
-  if (!input.effort || !thinking || !thinkingId || !offersValue(thinking, input.effort)) return;
-  await setOption(rpc, sessionId, thinkingId, input.effort).catch(() => null);
+  if (!input.effort) return;
+  if (!thinking || !thinkingId || !offersValue(thinking, input.effort)) {
+    if (agentId === "fx")
+      throw new Error(`fx.sh does not offer ${input.effort} effort for ${input.model}.`);
+    return;
+  }
+  const change = setOption(rpc, sessionId, thinkingId, input.effort);
+  if (agentId === "fx") await change;
+  else await change.catch(() => null);
 };
 
 export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
@@ -263,6 +285,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
 
       const binary = resolveExecutable(config.binaryPath, spec.defaultBinary);
       if (!binary) {
+        if (kind === "fx") return unavailable(spec.setupHint);
         return unavailable(`${spec.name} CLI (${spec.defaultBinary}) not found on PATH.`);
       }
 
@@ -277,10 +300,15 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
         kind === "antigravity" ? ANTIGRAVITY_STARTUP_MS : undefined,
       );
       if (!versionProbe.ok) {
+        if (kind === "fx") return unavailable("Could not run `fx --version`.", binary);
         return unavailable(versionProbe.stderr || `Failed to execute ${spec.name} CLI.`, binary);
       }
 
       const version = parseVersionNumber(versionProbe.stdout || versionProbe.stderr);
+      if (kind === "fx") {
+        if (!version) return unavailable("Could not identify the fx.sh CLI version.", binary);
+        return { ...base, resolvedPath: binary, version, ...(await probeFx(binary, runtime.env)) };
+      }
       const rpc = new StdioJsonRpcProcess({
         command: binary,
         args: buildAcpArgs(kind, runtime, config.launchArgs),
@@ -324,7 +352,11 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
 
     const rpc = new StdioJsonRpcProcess({
       command: executable,
-      args: buildAcpArgs(kind, runtime, input.config.launchArgs),
+      args: [
+        ...buildAcpArgs(kind, runtime, input.config.launchArgs),
+        // Changing mode over ACP persists it globally in fx. The launch flag is process-local.
+        ...(kind === "fx" ? ["--permission-mode", fxPermissionMode(input.runtimeMode)] : []),
+      ],
       cwd: input.cwd,
       env: { ...runtime.env, ...input.extraEnv },
       replaceEnv: true,
@@ -335,9 +367,12 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
           : Promise.resolve({}),
     });
 
+    let cancelTimer: ReturnType<typeof setTimeout> | undefined;
     const onAbort = () => {
       if (activeSessionId) rpc.notify("session/cancel", { sessionId: activeSessionId });
-      rpc.kill();
+      if (kind === "fx" && activeSessionId) {
+        cancelTimer = setTimeout(() => rpc.kill(), 1_000);
+      } else rpc.kill();
     };
     if (input.signal.aborted) onAbort();
     else input.signal.addEventListener("abort", onAbort, { once: true });
@@ -357,7 +392,9 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       const mcpServers = buildAcpMcpServers(
         capabilities,
         input.mcpServer,
-        input.externalMcpServers,
+        kind === "fx"
+          ? fxMcpServers(input.externalMcpServers, input.cwd, runtime.env)
+          : input.externalMcpServers,
       );
 
       const { sessionId, sessionResult, turnPrompt } = await openAcpSession(rpc, input, mcpServers);
@@ -367,6 +404,8 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       await applyAcpModelAndEffort(rpc, kind, input, sessionId, sessionResult);
 
       const attachments = filterImageAttachments(input.resolvedAttachments);
+      if (kind === "fx" && input.signal.aborted)
+        return { interrupted: true, providerSessionId: sessionId };
       const promptResult = await rpc.request(
         "session/prompt",
         { sessionId, prompt: buildAcpPromptBlocks(turnPrompt, attachments, supportsImages) },
@@ -383,6 +422,9 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
         ...firstToken.result(),
       };
     } catch (error) {
+      if (kind === "fx" && input.signal.aborted) return { interrupted: true };
+      if (kind === "fx" && isAcpAuthRequired(error))
+        throw new Error(fxSignInMessage, { cause: error });
       if (
         kind === "antigravity" &&
         isAcpAuthRequired(error) &&
@@ -393,7 +435,8 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       throw error;
     } finally {
       input.signal.removeEventListener("abort", onAbort);
-      if (kind === "antigravity") await rpc.close();
+      clearTimeout(cancelTimer);
+      if (kind === "antigravity" || kind === "fx") await rpc.close();
       else rpc.kill();
     }
   },

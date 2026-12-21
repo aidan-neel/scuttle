@@ -399,6 +399,7 @@ const resolveXdgRuntime = (
   const explicitShadow =
     config.shadowHomePath?.trim() ||
     (config.kind === "muse" ||
+    config.kind === "fx" ||
     config.kind === "devin" ||
     config.kind === "mistral-vibe" ||
     config.kind === "cursor"
@@ -407,6 +408,11 @@ const resolveXdgRuntime = (
   // OpenCode 2 keeps provider credentials in its database, so only a shadow home may move it.
   const stripKeys = new Set<string>();
   if (config.kind === "opencode" && explicitShadow) stripKeys.add("OPENCODE_DB");
+  if (config.kind === "fx" && explicitShadow) {
+    stripKeys.add("VERCEL_OIDC_TOKEN");
+    stripKeys.add("AI_GATEWAY_API_KEY");
+    stripKeys.add("GEMINI_API_KEY");
+  }
   if (config.kind === "muse" && explicitShadow) stripKeys.add("META_API_KEY");
   if (config.kind === "cursor" && explicitShadow) {
     stripKeys.add("XAI_API_KEY");
@@ -430,6 +436,7 @@ const resolveXdgRuntime = (
     env.XDG_CONFIG_HOME = configDir;
     env.XDG_DATA_HOME = dataDir;
     env.XDG_STATE_HOME = stateDir;
+    if (config.kind === "fx") env.FX_HOME = shadowHome;
     if (config.kind === "cursor") env.GROK_HOME = shadowHome;
     if (config.kind === "mistral-vibe") env.VIBE_HOME = shadowHome;
     if ((config.kind === "devin" || config.kind === "cursor") && platform === "win32")

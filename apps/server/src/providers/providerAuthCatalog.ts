@@ -262,6 +262,22 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
       apiKey: null,
     },
   },
+  fx: {
+    capabilities: {
+      login: { kind: "terminal", command: "fx login" },
+      apiKey: null,
+      signOut: false,
+      installCommand:
+        process.platform === "win32" ? null : "curl -fsSL https://fx.sh/setup.sh | bash",
+    },
+    runtime: {
+      loginArgs: null,
+      signOutArgs: null,
+      statusCheck: null,
+      accountHint: null,
+      apiKey: null,
+    },
+  },
   copilot: {
     capabilities: {
       login: { kind: "cli", command: "copilot login" },
