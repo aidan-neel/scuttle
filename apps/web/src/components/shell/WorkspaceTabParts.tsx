@@ -1,8 +1,9 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import { Chat as ChatIcon, Minimize as MinimizeIcon, SpinnerOne } from "@mynaui/icons-react";
+import { Chat as ChatIcon, Minimize as MinimizeIcon } from "@mynaui/icons-react";
 import { type Agent, isLiveActive, type Thread } from "@scuttle/contracts";
 import { type ReactNode, type Ref, useRef } from "react";
 import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
+import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import type { AgentActivityStatus } from "@/lib/agentStatus.ts";
@@ -74,7 +75,11 @@ export function TabLiveElapsed({
     <span className="inline-flex shrink-0 items-center gap-1.25 text-meta text-fg-secondary">
       {active && (
         <span className="inline-flex items-center gap-1.25 border-l border-edge pl-2 font-medium text-input">
-          <Icon icon={SpinnerOne} className="size-3.5" />
+          <DotSpinner
+            variant={live.activity.kind === "thinking" ? "thinking" : "working"}
+            label="Working"
+            className="size-3.5"
+          />
           <span className="@max-[36rem]/header:sr-only">Working</span>
         </span>
       )}

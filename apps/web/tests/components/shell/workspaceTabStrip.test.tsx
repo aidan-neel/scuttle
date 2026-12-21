@@ -1,5 +1,5 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { act, useState } from "react";
 import type { Root } from "react-dom/client";
 import { useTabListScroll } from "../../../src/components/shell/useTabListScroll.ts";
@@ -10,6 +10,7 @@ import { WorkspaceTabBar } from "../../../src/components/shell/WorkspaceTabBar.t
 import { WorkspaceHeaderProvider } from "../../../src/components/shell/WorkspaceHeaderContext.tsx";
 import { WorkspaceBoundary } from "../../../src/lib/workspace.tsx";
 import { liveStore } from "../../../src/lib/liveStore.ts";
+import * as renderMode from "../../../src/lib/renderMode.ts";
 import { createWorkspaceController } from "../../../src/lib/workspaceController.ts";
 import { makeAgent, makeThread } from "../../support/workspaceFixtures.ts";
 
@@ -202,6 +203,7 @@ class RecordingResizeObserver implements ResizeObserver {
 
 describe("WorkspaceTabStrip", () => {
   test("shows only the agent name and live status on the active agent tab", async () => {
+    using _renderer = spyOn(renderMode, "isSoftwareRenderer").mockReturnValue(false);
     const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } =
       await import("@tanstack/react-router");
     const controller = createWorkspaceController({ kind: "local" });
@@ -256,6 +258,11 @@ describe("WorkspaceTabStrip", () => {
     expect(tab?.textContent).toMatch(/^CrabWorking\d+s$/);
     expect(tab?.textContent).not.toContain("/");
     expect(tab?.textContent).not.toContain(thread.title);
+    const spinner = 'svg[role="img"][aria-label="Working"]';
+    expect(tab?.querySelector(spinner)?.classList.contains("animate-spinner")).toBe(true);
+
+    await act(async () => controller.liveStore.seed([]));
+    expect(tab?.querySelector(spinner)).toBeNull();
   });
 
   test("keeps New thread outside the scrolling tab list so overflow never hides it", async () => {
