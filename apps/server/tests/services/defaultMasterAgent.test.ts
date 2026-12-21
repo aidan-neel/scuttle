@@ -3,6 +3,7 @@ import { EnvironmentId } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import { removeLocalAgent, removeLocalThread } from "../../src/cloud/cloudFleetMaterialize.ts";
 import { SqliteDatabase } from "../../src/persistence/Sqlite.ts";
+import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import { AgentService } from "../../src/services/AgentService.ts";
 import { ProjectService } from "../../src/services/ProjectService.ts";
@@ -39,6 +40,7 @@ describe("default master agent", () => {
           expect(master).toMatchObject({
             name: "Scuttle",
             isDefault: true,
+            pinned: true,
             useGlobalContext: true,
             runtime: "local",
           });
@@ -51,6 +53,38 @@ describe("default master agent", () => {
           expect(primaryThread.thread.status.kind).toBe("idle");
           const { db } = yield* SqliteDatabase;
           expect(db.query("SELECT id FROM threads").all()).toHaveLength(1);
+        }),
+      fresh(),
+    ));
+
+  it("pins an existing master once and respects a later unpin", () =>
+    runApp(
+      () =>
+        Effect.gen(function* () {
+          const agents = yield* AgentService;
+          const { db } = yield* SqliteDatabase;
+          const master = (yield* agents.list())[0]!;
+          const other = yield* agents.create({ path: temp.make("other-"), name: "Scuttle" });
+          yield* agents.update(master.id, { pinned: false });
+          yield* agents.createMemory(master.id, {
+            category: "fact",
+            title: "Build",
+            content: "Run tests first",
+            pinned: false,
+            source: "user",
+          });
+          const before = yield* agents.getDetail(master.id);
+          const unchanged = yield* agents.getDetail(other.id);
+          db.run("PRAGMA user_version = 14");
+          applyScuttleMigrations(db);
+          expect(yield* agents.getDetail(master.id)).toEqual({
+            ...before,
+            agent: { ...before.agent, pinned: true },
+          });
+          expect(yield* agents.getDetail(other.id)).toEqual(unchanged);
+          yield* agents.update(master.id, { pinned: false });
+          applyScuttleMigrations(db);
+          expect((yield* agents.list())[0]!.pinned).toBe(false);
         }),
       fresh(),
     ));
