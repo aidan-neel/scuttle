@@ -13,6 +13,7 @@ import {
 } from "@/lib/agentStatus.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { agentChoices, useUnifiedAgents } from "@/lib/useFleetThreads.ts";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { createWorkspaceTabRestore, storedTabsForRoute } from "@/lib/workspaceTabRestore.ts";
 import {
@@ -109,9 +110,14 @@ export function WorkspaceTabBar({
   const navigate = useNavigate();
   const router = useRouter();
   const { setSlot } = useWorkspaceHeaderSlot();
-  const loading = useWorkspaceSelector((s) => s.loading);
+  const workspaceLoading = useWorkspaceSelector((s) => s.loading);
   const error = useWorkspaceSelector((s) => s.error);
-  const agents = useWorkspaceSelector((s) => s.agents);
+  const workspaceAgents = useWorkspaceSelector((s) => s.agents);
+  const { master, defaults, loading: fleetLoading } = useUnifiedAgents();
+  const loading = workspaceLoading || fleetLoading;
+  const activeDefault = defaults.find((row) => pathname === `/bots/${row.agent.id}`);
+  const shown = activeDefault?.kind === "live" ? activeDefault : master;
+  const agents = agentChoices(workspaceAgents, shown?.agent);
   const threads = useWorkspaceSelector((s) => s.threads);
   const agentWork = useWorkspaceSelector((s) => s.agentWork);
   const delegationLinks = useWorkspaceSelector((s) => s.delegationLinks);
@@ -143,7 +149,7 @@ export function WorkspaceTabBar({
     const agentLabels = new Map(agents.map((agent) => [agent.id, agent.name]));
     const threadLabels = new Map(threads.map((thread) => [thread.id, thread.title]));
     const agentIds = new Set(agentLabels.keys());
-    const threadIds = threadTabIds(threads, agents);
+    const threadIds = threadTabIds(threads, workspaceAgents);
 
     setStored((prev) => {
       const converted = convertPromotedThreadTabs(prev, agents);
@@ -152,7 +158,7 @@ export function WorkspaceTabBar({
 
       return updateStoredTabs(converted, labeled);
     });
-  }, [loading, error, agents, threads, activeKey]);
+  }, [loading, error, agents, threads, workspaceAgents, activeKey]);
 
   useEffect(() => {
     writeStoredTabs(stored);
@@ -329,7 +335,13 @@ export function WorkspaceTabBar({
                 onSelect={() =>
                   void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } })
                 }
-                onPrefetch={() => void loadAgentDetail(agent.id).catch(() => undefined)}
+                onPrefetch={() => {
+                  const load =
+                    agent.isDefault && shown?.controller
+                      ? shown.controller.actions.loadAgentDetail
+                      : loadAgentDetail;
+                  void load(agent.id).catch(() => undefined);
+                }}
               >
                 {agentIcon(agent, activity)}
                 <span className="max-w-[10.5rem] truncate">{agent.name}</span>

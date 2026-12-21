@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { EnvironmentId, type FleetEnvironment, type LinkedEnvironment } from "@scuttle/contracts";
+import { AgentMemoryId, TurnId } from "@scuttle/shared/ids";
+import { fleetAgentDirectory } from "../../src/lib/fleetSelectors.ts";
 import {
+  agentChoices,
   buildEnvironmentHostCounts,
   buildUnifiedAgents,
   makeCloudHostResolver,
@@ -11,7 +14,13 @@ import {
 import { createInitialWorkspaceState } from "../../src/lib/workspaceReducer.ts";
 import { createWorkspaceController } from "../../src/lib/workspaceController.ts";
 import { cloudAgent, cloudThread } from "../support/cloudFleetFixtures.ts";
-import { makeAgent, makeThread, TEST_TIME } from "../support/workspaceFixtures.ts";
+import {
+  makeAgent,
+  makeDetail,
+  makeThread,
+  makeTurn,
+  TEST_TIME,
+} from "../support/workspaceFixtures.ts";
 
 const environment = { id: EnvironmentId.make("env_online"), name: "Laptop" };
 const offline = { id: EnvironmentId.make("env_sleep"), name: "Studio Mac" };
@@ -53,6 +62,121 @@ const machines = [linked(environment, "online"), linked(offline, "offline")];
 const resolveCloudHost = makeCloudHostResolver(machines, String(self.id));
 
 describe("buildUnifiedAgents", () => {
+  test("keeps both histories and memories addressable after selecting one default by id", () => {
+    const here = makeAgent("z", "primary-z", { isDefault: true });
+    const there = makeAgent("a", "primary-a", { isDefault: true });
+    const local = localController();
+    const remote = remoteController(environment);
+    for (const [controller, agent] of [
+      [local, here],
+      [remote, there],
+    ] as const) {
+      controller.store.dispatch({
+        kind: "agentDetailLoaded",
+        detail: {
+          agent,
+          primaryThread: makeDetail(agent.primaryThreadId, [
+            makeTurn(agent.primaryThreadId, agent.id),
+          ]),
+          memories: [
+            {
+              id: AgentMemoryId.make(agent.id),
+              agentId: agent.id,
+              title: "Preference",
+              content: agent.id,
+              category: "fact",
+              source: "user",
+              pinned: false,
+              createdAt: TEST_TIME,
+              updatedAt: TEST_TIME,
+            },
+          ],
+          issues: [],
+          delegations: [],
+          checkIns: [],
+        },
+      });
+    }
+    const input = {
+      local: { controller: local, agents: local.store.getState().agents },
+      remotes: [{ environment, controller: remote, agents: remote.store.getState().agents }],
+      cloud: [{ ...cloudAgent, id: there.id }],
+      resolveCloudHost,
+    };
+    const { rows, defaults, master } = fleetAgentDirectory(input);
+    expect(rows.map((row) => row.agent.id)).toEqual([there.id]);
+    expect(agentChoices([here], master?.agent)).toEqual([there]);
+    expect(agentChoices([here, there])).toEqual([there]);
+    expect(agentChoices([there, here], here)).toEqual([here]);
+    expect(defaults.map((row) => row.agent.id)).toEqual([there.id, here.id]);
+    for (const { agent } of defaults) {
+      const resolved = resolveAgentTarget(input, agent.id, false);
+      if (resolved.kind !== "live" || !resolved.controller) throw new Error("Missing history");
+      const state = resolved.controller.store.getState();
+      expect(state.threadDetails[agent.primaryThreadId]?.turns[0]?.id).toBe(TurnId.make(agent.id));
+      expect(state.agentWork[agent.id]?.memories[0]?.content).toBe(agent.id);
+    }
+  });
+
+  test("an offline default yields to a live host until the next session", () => {
+    const here = { ...localAgent, isDefault: true };
+    const there = { ...remoteAgent, isDefault: true, createdAt: "2024-01-01T00:00:00.000Z" };
+    const input = {
+      local: { controller: localController(), agents: [here] },
+      remotes: [],
+      cloud: [{ ...cloudAgent, id: there.id, isDefault: true, createdAt: there.createdAt }],
+      resolveCloudHost,
+    };
+    const fallback = fleetAgentDirectory(input, there.id);
+    expect(fallback.rows).toHaveLength(1);
+    expect(fallback.master?.location).toBe("local");
+    const connected = {
+      ...input,
+      remotes: [{ environment, controller: remoteController(environment), agents: [there] }],
+    };
+    expect(fleetAgentDirectory(connected, fallback.master?.agent.id).master?.agent).toBe(here);
+    expect(fleetAgentDirectory(connected).master?.hostName).toBe(environment.name);
+  });
+
+  test("recognizes the original offline scratch profile without matching by name", () => {
+    const legacy = {
+      ...cloudAgent,
+      projectName: "No project",
+      instructionsMd:
+        "# Ada\n\nYou are **Ada**, the default master Scuttle orchestrator across all registered projects, persistent agents, and linked machines.",
+    };
+    const rows = buildUnifiedAgents({
+      local: { controller: localController(), agents: [{ ...localAgent, isDefault: true }] },
+      remotes: [],
+      cloud: [legacy, { ...legacy, id: "custom", isDefault: false }],
+      resolveCloudHost,
+    });
+    expect(rows.map((row) => row.agent.id)).toEqual([localAgent.id, "custom"]);
+  });
+
+  test("linked machines agree on the oldest live default, even if renamed", () => {
+    const older = {
+      ...remoteAgent,
+      name: "Atlas",
+      isDefault: true,
+      createdAt: "2025-01-01T00:00:00.000Z",
+    };
+    const newer = { ...localAgent, name: "Scuttle", isDefault: true };
+    const userAgent = makeAgent("custom", "custom-thread", { name: "Scuttle" });
+    for (const [here, there] of [
+      [newer, older],
+      [older, newer],
+    ] as const) {
+      const rows = buildUnifiedAgents({
+        local: { controller: localController(), agents: [here, userAgent] },
+        remotes: [{ environment, controller: remoteController(environment), agents: [there] }],
+        cloud: [],
+        resolveCloudHost,
+      });
+      expect(rows.map((row) => row.agent.id).sort()).toEqual([userAgent.id, older.id]);
+    }
+  });
+
   test("combines local, remote, and offline cloud agents while live rows win by id", () => {
     const cloud = [
       cloudAgent,

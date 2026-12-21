@@ -5,6 +5,7 @@ import { AgentMemoryPanel } from "@/components/agents/AgentMemoryPanel.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { formatRelativeAge } from "@/lib/format.ts";
+import { agentChoices } from "@/lib/fleetSelectors.ts";
 import { cn } from "@/lib/utils";
 import { useActiveWorkspace, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SettingsGroup, SettingsRow } from "./primitives.tsx";
@@ -281,7 +282,7 @@ function AgentMemoriesGroup({ agents }: { readonly agents: ReadonlyArray<Agent> 
 }
 
 export function ContextMemorySection() {
-  const agents = useWorkspaceSelector((state) => state.agents);
+  const agents = agentChoices(useWorkspaceSelector((state) => state.agents));
 
   return (
     <>
