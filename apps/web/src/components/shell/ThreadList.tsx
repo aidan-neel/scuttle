@@ -25,6 +25,7 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import type { DeleteThreadOptions } from "./DeleteThreadDialog.tsx";
 import type { RenameThreadTarget } from "./RenameThreadDialog.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
+import { EmptyThreads } from "./SidebarEmptyState.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
 import type { SnoozeTarget } from "./SnoozeDialog.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
@@ -186,7 +187,6 @@ export function ThreadList({
 
   const showSkeleton = loading && rows.length === 0 && skeletonHints.openThreads > 0;
   const isEmpty = rows.length === 0 && !loading;
-  const headerOnly = isEmpty && filterProjectId === null && view === "active";
 
   useEffect(() => {
     if (loading || filterProjectId !== null || view !== "active") return;
@@ -397,7 +397,9 @@ export function ThreadList({
         <Skeleton loading label="Loading threads">
           <SidebarThreadListSkeleton count={skeletonHints.openThreads} />
         </Skeleton>
-      ) : headerOnly ? null : (
+      ) : isEmpty && filterProjectId === null && view === "active" ? (
+        <EmptyThreads onNewThread={onNewThread} />
+      ) : (
         <ContextMenu.Root onOpenChange={rowMenu.onOpenChange}>
           <ContextMenu.Trigger className="block" {...rowMenu.triggerProps}>
             <ul
