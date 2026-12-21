@@ -231,9 +231,9 @@ const inlineLinks: Scenario = {
       await page.click(pr);
       const close = '[aria-label="Close pull request"]';
       await page.waitForSelector(close, 3_000);
-      const title = await page.text('[role="dialog"] h2');
-      check("Thread PR opens a sheet with the PR title", title === STUB_PR_TITLE, title);
-      await ctx.shot("thread-pr-sheet");
+      const title = await page.text('[data-crew-rail-slot] aside[aria-label="Pull request"] h3');
+      check("Thread PR opens the rail with the PR title", title === STUB_PR_TITLE, title);
+      await ctx.shot("thread-pr-rail");
       await page.click(close);
       await page.waitFor(`!document.querySelector(${js(close)})`, 3_000);
     }

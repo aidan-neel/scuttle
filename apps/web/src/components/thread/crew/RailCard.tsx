@@ -28,7 +28,7 @@ export function RailCard({
       className={cn("flex min-h-0 w-[22rem] max-w-full shrink-0 flex-col bg-canvas", className)}
     >
       <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-4">
-        <h2 className="text-body font-semibold text-fg">{title}</h2>
+        <h2 className="min-w-0 text-body font-semibold text-fg">{title}</h2>
         {summary}
         <Button
           type="button"

@@ -1,3 +1,4 @@
+import { PrRailContext } from "../prRail.ts";
 import { createContext, type RefObject, use } from "react";
 import { setCrewRailOpen } from "@/lib/crewRail.ts";
 import { isEditableElement } from "@/lib/globalShortcuts.ts";
@@ -28,10 +29,12 @@ export function useRememberRailOpener(): (toggle: HTMLElement) => void {
 /** Closes the rail. Focus that was in the rail goes back to its toggle; focus elsewhere stays put. */
 export function useCloseCrewRail(): () => void {
   const focus = use(RailFocusContext);
+  const rail = use(PrRailContext);
   return () => {
     const active = document.activeElement;
     const stranded = active === null || active === document.body || active.closest(RAIL) !== null;
-    setCrewRailOpen(false);
+    if (rail?.pr) rail.select(null);
+    else setCrewRailOpen(false);
     if (!stranded) return;
     const opener = focus?.opener.current;
     const target = opener?.isConnected === true ? opener : focus?.home.current;

@@ -1,4 +1,5 @@
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { PrRailContext } from "./prRail.ts";
+import { type ReactNode, use, useLayoutEffect, useRef } from "react";
 import { useCrewRailOpen } from "@/lib/crewRail.ts";
 import { createBlockResizeFilter } from "@/lib/resizeFilter.ts";
 
@@ -9,7 +10,8 @@ export const canvasFloor = (canvas: HTMLElement): number =>
 
 export function ComposerDock({ children }: { readonly children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  const railOpen = useCrewRailOpen();
+  const rail = use(PrRailContext);
+  const railOpen = useCrewRailOpen() || !!rail?.pr;
 
   useLayoutEffect(() => {
     if (!railOpen) return;
