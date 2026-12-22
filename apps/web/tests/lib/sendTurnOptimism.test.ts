@@ -81,8 +81,45 @@ const setup = () => {
         }),
     });
   const turns = () => store.getState().threadDetails[runningThread.id]?.turns ?? [];
-  return { send, turns, resolve: (result: SendTurnResult) => resolveSend?.(result) };
+  return { send, turns, dispatchPush, resolve: (result: SendTurnResult) => resolveSend?.(result) };
 };
+
+test.each(["running", "completed"] as const)(
+  "a late send response preserves a %s reply pushed over WebSocket",
+  async (status) => {
+    const { send, turns, dispatchPush, resolve } = setup();
+    dispatchPush({
+      kind: "turn.upserted",
+      turn: { ...serverTurn("turn-active", "first ask"), status: "completed" },
+    });
+    dispatchPush({
+      kind: "thread.upserted",
+      thread: { ...runningThread, status: { kind: "idle" } },
+    });
+
+    const turn = serverTurn("turn-next", "second ask");
+    const pending = send({ prompt: turn.userMessage });
+    dispatchPush({ kind: "turn.upserted", turn });
+    dispatchPush({
+      kind: "turn.delta",
+      threadId: turn.threadId,
+      turnId: turn.id,
+      channel: "assistant",
+      delta: "second reply",
+    });
+    if (status === "completed") {
+      dispatchPush({
+        kind: "turn.upserted",
+        turn: { ...turn, status, assistantMessage: "second reply" },
+      });
+    }
+    resolve({ kind: "started", turn });
+    await pending;
+
+    expect(turns()).toHaveLength(2);
+    expect(turns()[1]).toMatchObject({ id: turn.id, status, assistantMessage: "second reply" });
+  },
+);
 
 describe("sendTurnWithOptimism while a turn is running", () => {
   test("shows a steering message immediately and reconciles it with the server's new turn", async () => {
