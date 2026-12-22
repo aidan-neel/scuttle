@@ -17,7 +17,7 @@ import {
   summarizeFleet,
   THIS_MACHINE,
 } from "@/lib/fleetUpdates.ts";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { useSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
 
 const UPDATE_TINT = "text-[color-mix(in_oklab,var(--color-primary)_45%,var(--color-fg))]";
@@ -27,7 +27,7 @@ const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
 function ProgressRing({ progress }: { readonly progress: number }) {
   const fill = Math.max(0, Math.min(1, progress));
-  const software = isSoftwareRenderer();
+  const software = useSoftwareRenderer();
   const spinnerLength = RING_LENGTH * 0.3;
 
   return (

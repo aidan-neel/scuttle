@@ -12,14 +12,6 @@ const notify = () => {
   for (const listener of listeners) listener();
 };
 
-const remember = (software: boolean): boolean => {
-  if (cachedSoftwareRenderer !== software) {
-    cachedSoftwareRenderer = software;
-    notify();
-  }
-  return software;
-};
-
 function openHardwareProbeContext(
   canvas: HTMLCanvasElement,
 ): WebGL2RenderingContext | WebGLRenderingContext | null {
@@ -27,31 +19,32 @@ function openHardwareProbeContext(
   return canvas.getContext("webgl2", attrs) ?? canvas.getContext("webgl", attrs);
 }
 
-export function detectSoftwareRenderer(): boolean {
-  if (cachedSoftwareRenderer !== null) {
-    return cachedSoftwareRenderer;
-  }
-  if (typeof document === "undefined") {
-    return false;
-  }
-
+function probeSoftwareRenderer(): boolean {
   const canvas = document.createElement("canvas");
   const gl = openHardwareProbeContext(canvas);
-  if (!gl) {
-    return remember(true);
-  }
+  if (!gl || gl.isContextLost?.()) return true;
 
-  let software = false;
-  const debugInfo = gl.getExtension("WEBGL_debug_renderer_info");
-  if (debugInfo) {
+  try {
+    const debugInfo = gl.getExtension("WEBGL_debug_renderer_info");
+    if (!debugInfo) return false;
     const renderer = gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL);
     const vendor = gl.getParameter(debugInfo.UNMASKED_VENDOR_WEBGL);
     const info = `${typeof renderer === "string" ? renderer : ""} ${typeof vendor === "string" ? vendor : ""}`;
-    software = SOFTWARE_RENDERER_RE.test(info);
+    return SOFTWARE_RENDERER_RE.test(info);
+  } finally {
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
+}
 
-  gl.getExtension("WEBGL_lose_context")?.loseContext();
-  return remember(software);
+export function detectSoftwareRenderer(): boolean {
+  if (cachedSoftwareRenderer !== null) return cachedSoftwareRenderer;
+  if (typeof document === "undefined") return false;
+  try {
+    cachedSoftwareRenderer = probeSoftwareRenderer();
+  } catch {
+    cachedSoftwareRenderer = true;
+  }
+  return cachedSoftwareRenderer;
 }
 
 export function detectRenderMode(): RenderMode {
@@ -59,7 +52,7 @@ export function detectRenderMode(): RenderMode {
 }
 
 export function isSoftwareRenderer(): boolean {
-  return detectSoftwareRenderer();
+  return cachedSoftwareRenderer ?? typeof document !== "undefined";
 }
 
 export function initRenderMode(): void {
@@ -85,6 +78,10 @@ const subscribeToRenderMode = (onChange: () => void) => {
 /** Reads the detected renderer without probing, and re-renders once detection lands. */
 export const useRenderMode = (): RenderMode | null =>
   useSyncExternalStore(subscribeToRenderMode, getRenderMode, () => null);
+
+/** Keep motion off until the idle probe confirms hardware acceleration. */
+export const useSoftwareRenderer = () =>
+  useSyncExternalStore(subscribeToRenderMode, isSoftwareRenderer, () => false);
 
 /**
  * Runs `initRenderMode` after the first paint when the main thread is idle, so creating the

@@ -5,7 +5,7 @@ import { ActivityId, ApprovalId, ProviderId, ThreadId, TurnId } from "@scuttle/s
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import "../../support/happyDomAnimationCancel.ts";
-import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
+import { initRenderMode, resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 
 type ClientModule = typeof import("react-dom/client");
 type WorkModule = typeof import("../../../src/components/thread/WorkProgress.tsx");
@@ -33,6 +33,7 @@ beforeAll(async () => {
   getContext = HTMLCanvasElement.prototype.getContext;
   Reflect.set(HTMLCanvasElement.prototype, "getContext", () => fakeGpu);
   resetRenderModeCache();
+  initRenderMode();
   client = await import("react-dom/client");
   motion = await import("motion/react");
   motion.MotionGlobalConfig.skipAnimations = true;
@@ -428,6 +429,7 @@ describe("WorkProgress row", () => {
     Reflect.set(HTMLCanvasElement.prototype, "getContext", () => null);
     resetRenderModeCache();
     try {
+      initRenderMode();
       await render(makeTurn());
 
       expect(document.querySelector("[data-work-live]")).not.toBeNull();
@@ -435,6 +437,7 @@ describe("WorkProgress row", () => {
     } finally {
       Reflect.set(HTMLCanvasElement.prototype, "getContext", () => fakeGpu);
       resetRenderModeCache();
+      await act(async () => initRenderMode());
     }
   });
 });

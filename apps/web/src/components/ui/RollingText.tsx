@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { digitTick } from "@/lib/motion.ts";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { useSoftwareRenderer } from "@/lib/renderMode.ts";
 
 export interface RollToken {
   readonly key: string;
@@ -25,7 +25,8 @@ export const rollTokens = (text: string): ReadonlyArray<RollToken> =>
  */
 export function RollingText({ text, live }: { readonly text: string; readonly live: boolean }) {
   const reduced = useReducedMotion() === true;
-  if (!live || reduced || isSoftwareRenderer()) return <span className="tabular-nums">{text}</span>;
+  const software = useSoftwareRenderer();
+  if (!live || reduced || software) return <span className="tabular-nums">{text}</span>;
 
   return (
     <>

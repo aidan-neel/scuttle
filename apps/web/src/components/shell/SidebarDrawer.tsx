@@ -3,7 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect } from "react";
 import { useEditorReturnFocus } from "@/lib/editorReturnFocus.ts";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { useSoftwareRenderer } from "@/lib/renderMode.ts";
 import { SIDEBAR_DRAWER_ATTRIBUTE } from "@/lib/sidebarDrawer.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -18,7 +18,8 @@ interface SidebarDrawerProps {
 
 export function SidebarDrawer({ open, onOpenChange, container, children }: SidebarDrawerProps) {
   const router = useRouter();
-  const still = useReducedMotion() === true || isSoftwareRenderer();
+  const software = useSoftwareRenderer();
+  const still = useReducedMotion() === true || software;
   const returnFocus = useEditorReturnFocus(open);
 
   useEffect(() => {

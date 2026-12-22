@@ -2,7 +2,7 @@ import { Check as CheckIcon } from "@mynaui/icons-react";
 import { useEffect, useState } from "react";
 import { DitherBackdrop } from "@/components/backdrop/DitherBackdrop";
 import { PATTERN_OPTIONS } from "@/components/backdrop/patterns";
-import { isSoftwareRenderer } from "@/lib/renderMode";
+import { useSoftwareRenderer } from "@/lib/renderMode";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -235,6 +235,7 @@ function ThemeCard({
 
 export function AppearanceSection() {
   const { theme, ditherBackground, backdropStyle, ditherPattern } = usePreferences();
+  const software = useSoftwareRenderer();
   const reducedMotion = usePrefersReducedMotion();
 
   useEffect(() => () => applyTheme(readPreferences().theme), []);
@@ -298,7 +299,7 @@ export function AppearanceSection() {
               disabled={!ditherBackground}
               onValueChange={(value) => writePreference("ditherPattern", value)}
             />
-            {ditherBackground && !isSoftwareRenderer() && (
+            {ditherBackground && !software && (
               <div className="relative h-32 overflow-hidden bg-canvas">
                 <DitherBackdrop preview />
               </div>

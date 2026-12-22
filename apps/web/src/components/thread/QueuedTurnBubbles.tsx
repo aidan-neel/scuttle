@@ -13,7 +13,7 @@ import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { userBubbleClass } from "./userBubble.ts";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { useSoftwareRenderer } from "@/lib/renderMode.ts";
 import { activeQueuedTurns } from "@/lib/threadDetailReducer.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
@@ -144,7 +144,7 @@ export function QueuedTurnBubbles({
   onCancelEdit,
   onRemove,
 }: QueuedTurnBubblesProps & { readonly lead?: boolean }) {
-  const fadeOnly = isSoftwareRenderer();
+  const fadeOnly = useSoftwareRenderer();
 
   return (
     <ol aria-label="Queued messages" className="empty:hidden">

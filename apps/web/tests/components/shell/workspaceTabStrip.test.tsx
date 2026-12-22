@@ -203,7 +203,7 @@ class RecordingResizeObserver implements ResizeObserver {
 
 describe("WorkspaceTabStrip", () => {
   test("shows only the agent name and live status on the active agent tab", async () => {
-    using _renderer = spyOn(renderMode, "isSoftwareRenderer").mockReturnValue(false);
+    using _renderer = spyOn(renderMode, "useSoftwareRenderer").mockReturnValue(false);
     const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } =
       await import("@tanstack/react-router");
     const controller = createWorkspaceController({ kind: "local" });
