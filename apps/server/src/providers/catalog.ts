@@ -41,6 +41,12 @@ const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
         defaultEffort: "high",
       },
       {
+        slug: "claude-opus-5-6",
+        name: "Claude Opus 5.6",
+        efforts: [...ALL_EFFORT_LEVELS],
+        defaultEffort: "high",
+      },
+      {
         slug: "claude-sonnet-5-5",
         name: "Claude Sonnet 5.5",
         efforts: [...ALL_EFFORT_LEVELS],
