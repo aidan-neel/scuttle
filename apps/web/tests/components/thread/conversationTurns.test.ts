@@ -85,6 +85,7 @@ const all = [ask, answer, wake, peer];
 const renderList = (allTurns: ReadonlyArray<ThreadTurn>) =>
   renderToStaticMarkup(
     createElement(ThreadTurnList, {
+      providers: [],
       turns: visibleConversationTurns(allTurns),
       allTurns,
       threadId: THREAD_ID,

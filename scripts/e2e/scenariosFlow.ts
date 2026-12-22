@@ -357,6 +357,7 @@ const midRunChanges: Scenario = {
       modelSelection: { ...fx.model, model: "fake-slow" },
     });
     check("Model change accepted mid-run", model.status < 400, model);
+    await bodyIncludes(page, "Handoff pending: Fake Slow");
     const branch = await h.api("PATCH", `/api/threads/${id}`, { branch: "e2e-feature" });
     check("Branch change accepted mid-run", branch.status < 400, branch);
     const runtime = await h.api("PATCH", `/api/threads/${id}`, { runtime: "worktree" });
@@ -383,6 +384,19 @@ const midRunChanges: Scenario = {
       { runtime: thread.runtime, worktreePath: thread.worktreePath },
     );
     await ctx.shot("after-changes");
+    await bodyIncludes(page, "Handed off to Fake Slow");
+    await page.waitForGone("[data-handoff-pending]", 5_000);
+
+    await h.apiOk("PATCH", `/api/threads/${id}`, { modelSelection: fx.model });
+    await bodyIncludes(page, "Handoff pending: Fake Fast");
+    await openThread(ctx, id);
+    await bodyIncludes(page, "Handoff pending: Fake Fast");
+    await h.apiOk("PATCH", `/api/threads/${id}`, {
+      modelSelection: { ...fx.model, model: "fake-slow" },
+    });
+    await page.waitForGone("[data-handoff-pending]", 5_000);
+    await h.apiOk("POST", `/api/threads/${id}/compact`, {});
+    await bodyIncludes(page, "Context compacted");
   },
 };
 

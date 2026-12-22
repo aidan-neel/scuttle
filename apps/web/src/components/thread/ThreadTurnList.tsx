@@ -1,4 +1,5 @@
 import type {
+  ProviderSnapshot,
   RespondApprovalInput,
   ThreadCheckpoint,
   ThreadTurn,
@@ -21,7 +22,7 @@ import { FollowTravelContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts"
 import { ViewportRootContext } from "@/lib/useNearViewport.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { CheckoutFileProvider } from "./CheckoutFileViewer.tsx";
-import { SessionEpochDivider } from "./ContextClearedDivider.tsx";
+import { ContextBoundaryDivider, contextTurnBoundary } from "./ContextClearedDivider.tsx";
 import { DeferredVizCard } from "./DeferredPanels.tsx";
 import { SecretRequestCards, useSecretRequests } from "./SecretRequestCard.tsx";
 import { TurnGroup, TurnReveal } from "./TurnReveal.tsx";
@@ -189,6 +190,7 @@ const sameTurns = (track: TurnKeys, threadId: string, turns: ReadonlyArray<Keyed
   track.turns.every((turn, index) => turn.id === turns[index]?.id);
 
 interface ThreadTurnListProps {
+  readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly turns: ReadonlyArray<ThreadTurn>;
   /** Every turn of the thread. Rewind targets and visualization links also involve hidden turns. */
   readonly allTurns: ReadonlyArray<ThreadTurn>;
@@ -221,6 +223,7 @@ interface ThreadTurnListProps {
 }
 
 export function ThreadTurnList({
+  providers,
   turns,
   allTurns,
   threadId,
@@ -341,20 +344,13 @@ export function ThreadTurnList({
                 >
                   {(opening) => {
                     const prevTurn = index > 0 ? turns[index - 1] : undefined;
-                    const epochChanged =
-                      prevTurn !== undefined &&
-                      (turn.sessionEpoch ?? 0) > (prevTurn.sessionEpoch ?? 0);
-                    const sameModel =
-                      prevTurn !== undefined &&
-                      turn.modelSelection.providerId === prevTurn.modelSelection.providerId &&
-                      turn.modelSelection.model === prevTurn.modelSelection.model;
                     return (
                       <>
-                        {epochChanged && (
-                          <SessionEpochDivider
-                            label={sameModel ? "Context compacted" : "New context session"}
-                          />
-                        )}
+                        <ContextBoundaryDivider
+                          placement="turn"
+                          boundary={contextTurnBoundary(prevTurn, turn)}
+                          providers={providers}
+                        />
                         <ThreadTurnView
                           turn={turn}
                           pendingSecret={

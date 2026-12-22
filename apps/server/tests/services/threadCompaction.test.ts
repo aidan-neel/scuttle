@@ -64,6 +64,7 @@ describe("thread compaction and session rollover", () => {
         const turn0 = yield* agents.sendTurn(agent.id, { prompt: "Design auth layer" });
         expect(turn0.sessionEpoch).toBe(0);
         yield* awaitTurn(events, { id: turn0.id });
+        yield* threads.update(agent.primaryThreadId, { modelSelection: GPT_5_CODEX });
 
         const compactRes = yield* apiRequest(
           "POST",
@@ -84,6 +85,8 @@ describe("thread compaction and session rollover", () => {
         expect(compactPayload.summary).toContain("Auth invariant");
         expect(compactPayload.summary).toContain("Add refresh tokens");
 
+        expect(compactPayload.thread.modelSelection.model).toBe(GPT_5_CODEX.model);
+        yield* threads.update(agent.primaryThreadId, { modelSelection: turn0.modelSelection });
         const turn1 = yield* threads.sendTurn(agent.primaryThreadId, {
           prompt: "Continue with refresh tokens",
         });
@@ -172,17 +175,29 @@ describe("thread compaction and session rollover", () => {
         expect(codexPrompts[0]).toContain("Drafted plan in Claude.");
         expect(codexPrompts[0]).toContain("Implement the schema");
 
-        // Switching model via ThreadService.update also rolls over cleanly to epoch 2.
-        const afterUpdateSwitch = yield* threads.update(idleThread.id, {
-          modelSelection: {
-            providerId: ProviderId.make("codex"),
-            providerKind: "codex",
-            model: "gpt-6-codex",
-          },
-        });
-        expect(afterUpdateSwitch.sessionEpoch).toBe(2);
-        expect(afterUpdateSwitch.providerSessionId).toBeUndefined();
-        expect(afterUpdateSwitch.activeSummary).toContain("Implement the schema");
+        const switchTo = (modelSelection: ThreadTurn["modelSelection"]) =>
+          threads.update(idleThread.id, { modelSelection });
+        yield* switchTo(preTurnUpdated.modelSelection);
+        const restored = yield* switchTo(GPT_5_CODEX);
+        expect(restored.sessionEpoch).toBe(1);
+        expect(restored.providerSessionId).toBe("codex-sess-1");
+
+        yield* switchTo(preTurnUpdated.modelSelection);
+        const target = { ...GPT_5_CODEX, model: "gpt-6-codex" };
+        yield* switchTo(target);
+        const pending = yield* threads.getDetail(idleThread.id);
+        expect(pending.thread.modelSelection.model).toBe(target.model);
+        expect(pending.turns.at(-1)?.modelSelection.model).toBe(GPT_5_CODEX.model);
+        expect(pending.thread.sessionEpoch).toBe(1);
+        expect(pending.thread.providerSessionId).toBe("codex-sess-1");
+        expect(pending.thread.activeSummary).toBe(restored.activeSummary);
+
+        const t2 = yield* threads.sendTurn(idleThread.id, { prompt: "Verify the schema" });
+        expect(t2.sessionEpoch).toBe(2);
+        expect(t2.modelSelection.model).toBe(target.model);
+        yield* awaitTurn(events, { id: t2.id });
+        expect(codexPrompts[1]).toContain("<scuttle_session_handoff>");
+        expect(codexPrompts[1]).toContain("Implement the schema");
       }),
     );
   });

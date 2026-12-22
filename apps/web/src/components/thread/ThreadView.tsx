@@ -18,10 +18,7 @@ import {
   type ComposerSubmitPayload,
 } from "@/components/home/Composer.tsx";
 import { resolveCompactingNotice } from "@/components/thread/CompactingRow.tsx";
-import {
-  ContextBoundaryDivider,
-  contextTailBoundary,
-} from "@/components/thread/ContextClearedDivider.tsx";
+import { ContextTailDividers } from "@/components/thread/ContextClearedDivider.tsx";
 import { useClearThread } from "@/components/thread/useClearThread.ts";
 import {
   type ComposerSubmitOutcome,
@@ -278,6 +275,7 @@ export function ThreadView({
               )}
               <EnvironmentHandoffList handoffs={handoffs.leading} />
               <ThreadTurnList
+                providers={providers}
                 turns={turns}
                 allTurns={detail.turns}
                 threadId={thread.id}
@@ -301,7 +299,7 @@ export function ThreadView({
                   </>
                 )}
               />
-              <ContextBoundaryDivider kind={contextTailBoundary(detail.turns, thread)} />
+              <ContextTailDividers turns={detail.turns} thread={thread} providers={providers} />
               <HoldEndContext value={scrollHold.holdEnd}>
                 <BotLiveTail
                   {...liveTail}
