@@ -1,55 +1,6 @@
-﻿import { EffortLevel, type ProviderModel } from "@scuttle/contracts";
+import { EffortLevel, type ProviderModel } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import { getBuiltInProviderSpec } from "./catalog.ts";
-import { safeErrorLine } from "./loginOutput.ts";
-import { killProcessTree } from "./processTree.ts";
-import { resolveSpawnTarget } from "./windowsSpawn.ts";
-
-// The Agent SDK's initialize reply includes both the selectable models and sign-in state.
-const request = {
-  type: "control_request",
-  request_id: "models",
-  request: { subtype: "initialize" },
-};
-
-export const initializeClaude = async (
-  command: string,
-  env: Record<string, string>,
-  signal: AbortSignal,
-) => {
-  const target = resolveSpawnTarget(command, [
-    "--print",
-    "--input-format",
-    "stream-json",
-    "--output-format",
-    "stream-json",
-    "--verbose",
-    "--no-session-persistence",
-    "--safe-mode",
-    "--strict-mcp-config",
-  ]);
-  const proc = Bun.spawn([target.command, ...target.args], {
-    env,
-    stdin: Buffer.from(JSON.stringify(request) + "\n"),
-    stdout: "pipe",
-    stderr: "pipe",
-    detached: process.platform !== "win32",
-    windowsHide: true,
-  });
-  const abort = () => killProcessTree(proc, "SIGKILL");
-  signal.addEventListener("abort", abort, { once: true });
-  try {
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
-    if (code !== 0) throw new Error(safeErrorLine(stderr) || "Claude exited with status " + code);
-    return stdout;
-  } finally {
-    signal.removeEventListener("abort", abort);
-  }
-};
 
 const modelId = Schema.String.check(Schema.isPattern(/^[^\s-]\S*$/));
 const modelInfo = Schema.Struct({
@@ -65,7 +16,7 @@ const decodeControl = Schema.decodeUnknownOption(
     Schema.Struct({
       type: Schema.Literal("control_response"),
       response: Schema.Struct({
-        request_id: Schema.Literal(request.request_id),
+        request_id: Schema.Literal("models"),
         subtype: Schema.String,
         error: Schema.optionalKey(Schema.String),
         response: Schema.optionalKey(Schema.Unknown),

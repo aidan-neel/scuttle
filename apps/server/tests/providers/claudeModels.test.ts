@@ -53,6 +53,32 @@ describe("Claude fallback models", () => {
 });
 
 describe("Claude Code discovery", () => {
+  it("aborts in-flight discovery when the startup probe scope closes", async () => {
+    const started = Promise.withResolvers<AbortSignal>();
+    const signal = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* Effect.forkScoped(
+            probeClaude(
+              config,
+              { dataDir: import.meta.dir },
+              {
+                version: async () => ({ ok: true, stdout: "2.1.354", stderr: "" }),
+                initialize: (_command, _env, signal) =>
+                  new Promise<string>((resolve) => {
+                    signal.addEventListener("abort", () => resolve(""), { once: true });
+                    started.resolve(signal);
+                  }),
+              },
+            ),
+          );
+          return yield* Effect.promise(() => started.promise);
+        }),
+      ),
+    );
+    expect(signal.aborted).toBe(true);
+  });
+
   it("publishes new canonical models and collapses aliases without adopting the CLI default", async () => {
     const { snapshot, warnings } = await probe(
       async () =>

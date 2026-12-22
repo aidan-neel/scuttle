@@ -9,7 +9,6 @@ import {
   buildProviderRuntime,
   type ProbeableAdapter,
   type ProbeOptions,
-  runCliProbe,
   startFirstTokenClock,
   startProbe,
 } from "./adapterSupport.ts";
@@ -27,8 +26,9 @@ import {
   hasClaudeAuthHints,
   writeClaudeMcpConfigFile,
 } from "./claudeMcpAndSteer.ts";
-import { initializeClaude, readClaudeModels } from "./claudeModels.ts";
+import { readClaudeModels } from "./claudeModels.ts";
 import { handleClaudeControlRequest } from "./claudePermissions.ts";
+import { claudeCli } from "./claudeProbeCli.ts";
 import { countLiveBackgroundTasks, makeClaudeStdin } from "./claudeStdin.ts";
 import { claudeDuplicateBuiltIns, mergeDisallowedTools } from "./claudeToolGate.ts";
 import { asString, errorMessage, isObject } from "./guards.ts";
@@ -76,8 +76,6 @@ export const buildClaudeArgs = (input: HarnessTurnInput): string[] => {
   if (input.providerSessionId) args.push("--resume", input.providerSessionId);
   return args;
 };
-
-const claudeCli = { version: runCliProbe, initialize: initializeClaude };
 
 export const probeClaude = Effect.fn("Claude.probe")(function* (
   config: ProviderConfig,
