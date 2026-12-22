@@ -4,7 +4,7 @@ import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import { HORIZON_ACCENT } from "../../../src/components/backdrop/accents.ts";
 import { DitherAccent } from "../../../src/components/backdrop/DitherAccent.tsx";
-import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
+import { initRenderMode, resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 import { createFakeGl, type FakeGl } from "../../support/fakeWebGl.ts";
 import { type FrameDom, installFrameDom } from "../../support/frameDom.ts";
 
@@ -36,6 +36,7 @@ beforeAll(async () => {
 beforeEach(() => {
   resetRenderModeCache();
   fakeGl = createFakeGl();
+  initRenderMode();
   dom = installFrameDom();
 });
 

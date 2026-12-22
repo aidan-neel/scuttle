@@ -13,6 +13,7 @@ interface MockDebugInfo {
 }
 
 interface MockGl {
+  isContextLost?: () => boolean;
   getExtension: (name: string) => MockDebugInfo | { loseContext: () => void } | null;
   getParameter: (param: number) => unknown;
 }
@@ -80,6 +81,25 @@ describe("renderMode", () => {
     expect(detectSoftwareRenderer()).toBe(true);
     expect(isSoftwareRenderer()).toBe(true);
     expect(capturedAttrs).toEqual({ failIfMajorPerformanceCaveat: true });
+  });
+
+  test("uses software rendering when the probe throws", () => {
+    const { dataset } = installMockDocument({
+      gl: null,
+      onGetContext: () => {
+        throw new Error("WebGL blocked");
+      },
+    });
+    initRenderMode();
+    expect(dataset.render).toBe("software");
+  });
+
+  test("uses software rendering when the context is lost", () => {
+    const { dataset } = installMockDocument({
+      gl: { isContextLost: () => true, getExtension: () => null, getParameter: () => null },
+    });
+    initRenderMode();
+    expect(dataset.render).toBe("software");
   });
 
   test.each([
@@ -154,6 +174,7 @@ describe("renderMode", () => {
       },
     });
 
+    expect(detectSoftwareRenderer()).toBe(false);
     expect(isSoftwareRenderer()).toBe(false);
     expect(lostContext).toBe(true);
   });

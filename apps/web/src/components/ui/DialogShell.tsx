@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { containSelectAll } from "@/lib/globalShortcuts.ts";
 import { easeOut, spring } from "@/lib/motion.ts";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { useSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
 import { Button } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
@@ -42,7 +42,7 @@ function DialogLayers({
   className,
   children,
 }: Omit<DialogShellProps, "open" | "onOpenChange" | "onExitComplete">) {
-  const software = isSoftwareRenderer();
+  const software = useSoftwareRenderer();
   const still = useReducedMotion() === true || software;
   const exiting = !useIsPresent();
   const pointerEvents = exiting ? "none" : undefined;

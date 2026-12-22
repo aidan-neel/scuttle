@@ -19,7 +19,7 @@ import {
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { easeOut } from "@/lib/motion.ts";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { isSoftwareRenderer, useSoftwareRenderer } from "@/lib/renderMode.ts";
 import { formatModelSize, summarizeLanguages } from "@/speech/modelFormat.ts";
 import { isBusyModel, preferredLanguages, useSpeechModels } from "@/speech/useSpeechModels.ts";
 import { useVoice } from "@/speech/VoiceContext.tsx";
@@ -64,13 +64,13 @@ function useMorphHeight() {
     const outer = outerRef.current;
     const inner = innerRef.current;
     if (outer === null || inner === null) return;
-    const animate =
-      !isSoftwareRenderer() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let measured = false;
     const observer = new ResizeObserver(([entry]) => {
       if (entry === undefined) return;
       const height = entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height;
-      outer.style.transition = measured && animate ? HEIGHT_TRANSITION : "none";
+      outer.style.transition =
+        measured && !reduced && !isSoftwareRenderer() ? HEIGHT_TRANSITION : "none";
       outer.style.height = `${height}px`;
       measured = true;
     });
@@ -116,7 +116,8 @@ function SetupBody({
   const navigate = useNavigate();
   const models = useSpeechModels(controller);
   const { outerRef, innerRef } = useMorphHeight();
-  const still = useReducedMotion() === true || isSoftwareRenderer();
+  const software = useSoftwareRenderer();
+  const still = useReducedMotion() === true || software;
   const { status, settings } = snapshot;
   const choice = chooseSetupSpeechModel(models.models, {
     selectedModelId: settings.modelId,

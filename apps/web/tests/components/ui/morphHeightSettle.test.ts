@@ -1,7 +1,7 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { settleMorphedContent } from "../../../src/components/ui/MorphHeight.tsx";
-import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
+import { initRenderMode, resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 
 const GPU_PROBE = {
   getExtension: (name: string) =>
@@ -31,6 +31,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   resetRenderModeCache();
+  initRenderMode();
   reduced = false;
 });
 

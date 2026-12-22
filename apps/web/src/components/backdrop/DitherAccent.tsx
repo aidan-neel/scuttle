@@ -2,7 +2,7 @@ import type { DitherAccentSpec } from "@/components/backdrop/accents";
 import { ACCENT_STRENGTH } from "@/components/backdrop/blend";
 import { useDitherBackground } from "@/components/settings/preferences.ts";
 import { DitherShader } from "@/lib/dither/shader";
-import { isSoftwareRenderer } from "@/lib/renderMode";
+import { useSoftwareRenderer } from "@/lib/renderMode";
 
 export function DitherAccent({
   accent,
@@ -14,7 +14,7 @@ export function DitherAccent({
   readonly className?: string;
 }) {
   const animatedBackdrop = useDitherBackground();
-  if (isSoftwareRenderer()) {
+  if (useSoftwareRenderer()) {
     return null;
   }
 

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { spring } from "@/lib/motion.ts";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { useSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
 import { useMicrophoneInventory } from "@/speech/microphones.ts";
 import type { ComposerVoice } from "@/speech/useComposerVoice.ts";
@@ -113,7 +113,8 @@ export function VoiceInputPill({
 
 export function ComposerVoicePill({ composerVoice }: { readonly composerVoice: ComposerVoice }) {
   const { voice, mine, focusEditor } = composerVoice;
-  const still = useReducedMotion() === true || isSoftwareRenderer();
+  const software = useSoftwareRenderer();
+  const still = useReducedMotion() === true || software;
   if (voice === null) return null;
   const { phase } = voice.snapshot;
   return (

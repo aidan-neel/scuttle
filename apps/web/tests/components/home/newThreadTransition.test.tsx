@@ -1,4 +1,5 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { ThreadId } from "@scuttle/shared/ids";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { act, use } from "react";
 import type { Root } from "react-dom/client";
@@ -7,7 +8,12 @@ import {
   NewThreadHandoff,
   NewThreadTransition,
 } from "../../../src/components/home/NewThreadTransition.tsx";
-import { initRenderMode, resetRenderModeCache } from "../../../src/lib/renderMode.ts";
+import { QueuedTurnBubbles } from "../../../src/components/thread/QueuedTurnBubbles.tsx";
+import {
+  getRenderMode,
+  initRenderMode,
+  resetRenderModeCache,
+} from "../../../src/lib/renderMode.ts";
 
 let root: Root;
 let canvas: HTMLElement;
@@ -38,7 +44,6 @@ beforeAll(() => {
   stub(globalThis, "cancelAnimationFrame", () => {});
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   stub(HTMLCanvasElement.prototype, "getContext", () => ({ getExtension: () => null }));
-  initRenderMode();
   localStorage.setItem("scuttle.preferences.v1", JSON.stringify({ ditherBackground: false }));
   stub(Element.prototype, "animate", function (this: Element, frames: PropertyIndexedKeyframes) {
     const animation = {
@@ -62,6 +67,7 @@ beforeAll(() => {
 });
 
 beforeEach(async () => {
+  initRenderMode();
   const { createRoot } = await import("react-dom/client");
   canvas = document.createElement("main");
   canvas.dataset.workspaceCanvas = "";
@@ -115,6 +121,43 @@ async function render(pathname: string, id?: string) {
     ),
   );
 }
+
+test("mounting the thread queue leaves renderer detection to startup", async () => {
+  resetRenderModeCache();
+  await render("/threads/new");
+  const noop = () => {};
+  await act(async () =>
+    root.render(
+      <NewThreadTransition pathname="/threads/new">
+        <QueuedTurnBubbles
+          items={[
+            {
+              id: "queued",
+              threadId: ThreadId.make("new"),
+              prompt: "Follow up",
+              position: 1,
+              status: "queued",
+              createdAt: "2026-12-01T00:00:00Z",
+              updatedAt: "2026-12-01T00:00:00Z",
+            },
+          ]}
+          running
+          editingId={null}
+          busyId={null}
+          onSteerNow={noop}
+          onEdit={noop}
+          onCancelEdit={noop}
+          onRemove={noop}
+        />
+      </NewThreadTransition>,
+    ),
+  );
+  expect(getRenderMode()).toBeNull();
+  const spinner = canvas.querySelector('[aria-label="Queued"]');
+  expect(spinner?.classList.contains("animate-spinner")).toBe(false);
+  await act(async () => initRenderMode());
+  expect(spinner?.classList.contains("animate-spinner")).toBe(true);
+});
 
 test("the matching dock consumes the home measurements once, even when it mounts late", async () => {
   await act(() => send(async () => {}));

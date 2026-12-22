@@ -1,4 +1,4 @@
-import { isSoftwareRenderer } from "@/lib/renderMode";
+import { useSoftwareRenderer } from "@/lib/renderMode";
 import { cn } from "@/lib/utils";
 
 type DotSpinnerVariant = "working" | "thinking" | "loading";
@@ -16,7 +16,7 @@ interface DotSpinnerProps {
 }
 
 export function DotSpinner({ variant, label, className }: DotSpinnerProps) {
-  const software = isSoftwareRenderer();
+  const software = useSoftwareRenderer();
 
   return (
     <svg
