@@ -41,5 +41,10 @@ export function stageSpeechRuntime(
   ]);
   const backend = platform === "darwin" ? (arch === "arm64" ? "metal" : "cpu") : "cpu-vulkan";
   stage(speech, `@transcribe-cpp/${platform}-${arch}-${backend}`);
-  stage(koffi, `@koromix/koffi-${platform}-${arch}`);
+  // linuxdeploy scans every ELF, including Koffi's unused musl build. Speech supports glibc only.
+  stage(
+    koffi,
+    `@koromix/koffi-${platform}-${arch}`,
+    platform === "linux" ? ["package.json", "index.js", `linux_${arch}`] : undefined,
+  );
 }

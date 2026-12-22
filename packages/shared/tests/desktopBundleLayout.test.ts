@@ -51,7 +51,12 @@ describe("resolveBundleLayout", () => {
     const exists = (file: string) => NodeFS.existsSync(NodePath.join(modules, file));
     expect(exists("transcribe-cpp/dist/index.js")).toBe(true);
     expect(exists("koffi/index.js")).toBe(true);
-    expect(exists(`@koromix/koffi-${process.platform}-${process.arch}`)).toBe(true);
+    const koffi = `@koromix/koffi-${process.platform}-${process.arch}`;
+    expect(exists(koffi)).toBe(true);
+    if (process.platform === "linux") {
+      expect(exists(`${koffi}/linux_${process.arch}/koffi.node`)).toBe(true);
+      expect(exists(`${koffi}/musl_${process.arch}`)).toBe(false);
+    }
     const providers = NodeFS.readdirSync(NodePath.join(modules, "@transcribe-cpp"));
     expect(providers).toHaveLength(1);
     expect(exists(`@transcribe-cpp/${providers[0]}/contract.json`)).toBe(true);

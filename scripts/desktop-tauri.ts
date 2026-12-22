@@ -122,7 +122,6 @@ export const selectReleaseArtifacts = (
 
 export const tauriBuildArgs = (platform: DesktopPlatform): readonly string[] => [
   "build",
-  ...(platform === "linux" ? ["--verbose"] : []),
   "--config",
   `src-tauri/${BUNDLE_CONFIG_FILE}`,
   "--bundles",
