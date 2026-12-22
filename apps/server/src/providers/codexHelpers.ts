@@ -57,7 +57,9 @@ const hasCodexConfigKey = (args: ReadonlyArray<string>, key: string): boolean =>
   return args.some((arg) => arg.startsWith(prefix) || arg.includes(` ${prefix}`));
 };
 
-const WORKER_TOOL_OUTPUT_TOKEN_LIMIT = 2_000;
+// Codex can print both copies of an MCP reply (text and structuredContent), about 20,000 characters
+// for a two-tool scuttle_tool_search. 4,000 tokens still clips that.
+const WORKER_TOOL_OUTPUT_TOKEN_LIMIT = 5_000;
 
 export const codexAppServerArgs = (
   runtime: ResolvedProviderRuntime,
