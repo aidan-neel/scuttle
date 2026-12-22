@@ -8,8 +8,7 @@ import * as Layer from "effect/Layer";
 import * as ServerConfig from "../../src/config.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { handleProviderRoute } from "../../src/providerRoutes.ts";
-import { runCliProbe } from "../../src/providers/adapterSupport.ts";
-import { probeClaude } from "../../src/providers/claudeAdapter.ts";
+import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as ProviderService from "../../src/services/ProviderService.ts";
 import { writeFakeScript } from "../support/fakeProvider.ts";
@@ -140,10 +139,9 @@ describe("ProviderService multi-account Shadow Homes", () => {
     );
     const isolatedDir = NodePath.join(root, "isolated-claude");
     NodeFS.mkdirSync(isolatedDir, { recursive: true });
-    const cli = { version: runCliProbe, initialize: async () => "" };
 
     const unauthSnap = await Effect.runPromise(
-      probeClaude(
+      claudeAdapter.probe(
         {
           id: ProviderId.make("claude-iso"),
           kind: "claude",
@@ -154,7 +152,6 @@ describe("ProviderService multi-account Shadow Homes", () => {
           shadowHomePath: isolatedDir,
         },
         { dataDir: root },
-        cli,
       ),
     );
     expect(unauthSnap.version).toBe("2.1.0");
@@ -164,7 +161,7 @@ describe("ProviderService multi-account Shadow Homes", () => {
 
     NodeFS.writeFileSync(NodePath.join(isolatedDir, ".credentials.json"), '{"token":"ok"}\n');
     const readySnap = await Effect.runPromise(
-      probeClaude(
+      claudeAdapter.probe(
         {
           id: ProviderId.make("claude-iso"),
           kind: "claude",
@@ -175,7 +172,6 @@ describe("ProviderService multi-account Shadow Homes", () => {
           shadowHomePath: isolatedDir,
         },
         { dataDir: root },
-        cli,
       ),
     );
     expect(readySnap.status).toBe("ready");
