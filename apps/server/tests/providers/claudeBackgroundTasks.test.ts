@@ -176,6 +176,8 @@ describe("worker brief", () => {
       brief: "Fix the bug.",
     });
     expect(brief).toContain("## Before You Reply");
-    expect(brief).toContain("never end your reply while a `run_in_background` command");
+    expect(brief).toContain(
+      "Never send your final reply while a verification or background command is still running",
+    );
   });
 });
