@@ -66,10 +66,10 @@ export const pickBestSelection = (
     }
     if (match && match.status === "ready") {
       const enabledModels = match.models.filter((m) => isEnabled(match.id, m.slug));
-      const model =
-        enabledModels.find((m) => m.slug === preferred.model) ??
-        enabledModels.find((m) => m.isDefault) ??
-        enabledModels[0];
+      const selected = enabledModels.find((m) => m.slug === preferred.model);
+      if (!selected && match.kind === "claude" && isEnabled(match.id, preferred.model))
+        return preferred;
+      const model = selected ?? enabledModels.find((m) => m.isDefault) ?? enabledModels[0];
       if (model) return selectionFor(match, model, preferred.effort);
     }
   }

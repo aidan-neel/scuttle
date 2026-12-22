@@ -13,7 +13,8 @@ export const localizeSelection = (
 
   const exact = ready.find(
     (provider) =>
-      provider.id === selection.providerId && (!provider.models.length || offersModel(provider)),
+      provider.id === selection.providerId &&
+      (provider.kind === "claude" || !provider.models.length || offersModel(provider)),
   );
   if (exact) return { kind: "exact", selection } as const;
 
