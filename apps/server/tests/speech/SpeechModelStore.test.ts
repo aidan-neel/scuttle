@@ -94,15 +94,41 @@ describe("SpeechModelStore", () => {
     const result = await runWithStore(dataDir, { homeDir }, (store) =>
       Effect.gen(function* () {
         const linked = yield* store.link([model], sourceRoot);
-        const installed = yield* store.installedPath(model);
+        const installed = yield* Effect.flip(store.installedPath(model));
         const readyAfterCheck = yield* store.isReady(model);
         return { linked, installed, readyAfterCheck };
       }),
     );
 
     expect(result.linked).toEqual([]);
-    expect(result.installed).toBeUndefined();
+    expect(result.installed.message).toContain("checksum mismatch");
     expect(result.readyAfterCheck).toBe(false);
+  });
+
+  test("a retry replaces a broken cache only after the new bytes verify", async () => {
+    const dataDir = makeTempDir();
+    const bytes = new TextEncoder().encode("valid-gguf");
+    const model = makeTestModel(bytes);
+    const dir = NodePath.join(dataDir, "speech", "models");
+    NodeFS.mkdirSync(dir, { recursive: true });
+    const file = NodePath.join(dir, model.filename);
+    NodeFS.writeFileSync(file, bytes.subarray(0, 2));
+    const wrong = new Uint8Array(bytes.length);
+    let calls = 0;
+    const fetch = async () => new Response(++calls === 1 ? wrong : bytes);
+    await runWithStore(dataDir, { homeDir: dataDir, fetch }, (store) =>
+      Effect.gen(function* () {
+        expect((yield* Effect.flip(store.installedPath(model))).reason).toBe("size");
+        expect((yield* Effect.flip(store.download(model))).reason).toBe("verification");
+        expect(NodeFS.readdirSync(dir)).toEqual([model.filename]);
+        NodeFS.writeFileSync(file, wrong);
+        expect((yield* Effect.flip(store.installedPath(model))).reason).toBe("verification");
+        expect(yield* store.download(model)).toBe(file);
+        expect(yield* store.installedPath(model)).toBe(file);
+        expect(NodeFS.readFileSync(file)).toEqual(Buffer.from(bytes));
+      }),
+    );
+    expect(calls).toBe(2);
   });
 
   test("links known copy from ~/.t3/userdata/speech/models without network and supports Range downloads", async () => {

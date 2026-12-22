@@ -1,6 +1,7 @@
 import { SPEECH_SAMPLE_RATE } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { safeErrorLine } from "../providers/loginOutput.ts";
 
 export const MAX_SPEECH_DURATION_SECONDS = 5 * 60;
 export const MAX_SPEECH_BYTES =
@@ -34,11 +35,47 @@ export function decodeSpeechPcm(pcmBytes: Uint8Array): Float32Array {
   return pcm;
 }
 
+export class SpeechModelDownloadError extends Schema.TaggedError<SpeechModelDownloadError>()(
+  "SpeechModelDownloadError",
+  {
+    modelId: Schema.String,
+    reason: Schema.Literals(["status", "range", "size", "verification", "io"]),
+    status: Schema.optional(Schema.Number),
+    detail: Schema.optional(Schema.String),
+  },
+) {
+  override get message(): string {
+    switch (this.reason) {
+      case "status":
+        return `Speech model download failed (HTTP ${this.status}).`;
+      case "range":
+        return "Speech model download could not resume. Retry the download.";
+      case "size":
+        return "Speech model file has the wrong size. Download it again.";
+      case "verification":
+        return "Speech model checksum mismatch. Download it again.";
+      case "io":
+        return "Speech model file could not be read or written.";
+    }
+  }
+}
+
 export class SpeechOperationError extends Schema.TaggedError<SpeechOperationError>()(
   "SpeechOperationError",
   { operation: Schema.String, cause: Schema.Defect() },
 ) {
   override get message(): string {
+    if (this.cause instanceof SpeechModelDownloadError) {
+      if (this.cause.reason === "io" && this.operation === "model download") {
+        return "Speech model download failed. Check your connection and available disk space.";
+      }
+      return this.cause.message;
+    }
+    if (this.operation === "native engine startup")
+      return "Speech engine could not start. Repair or reinstall Scuttle.";
+    if (this.operation === "model loading timeout") return "Speech model loading timed out.";
+    if (this.operation === "model preparation")
+      return "Speech engine could not load the selected model.";
     return `Speech ${this.operation} failed.`;
   }
 }
@@ -99,6 +136,21 @@ const isSpeechError = Schema.is(
 
 export const toSpeechError = (operation: string, cause: unknown): SpeechError =>
   isSpeechError(cause) ? cause : new SpeechOperationError({ operation, cause });
+
+export const logSpeechFailure = (error: SpeechError) => {
+  if (!(error instanceof SpeechOperationError)) return Effect.void;
+  const cause = error.cause;
+  const detail =
+    cause instanceof SpeechModelDownloadError
+      ? (cause.detail ?? cause.message)
+      : cause instanceof Error
+        ? cause.message
+        : String(cause);
+  return Effect.logError(error.message, {
+    operation: error.operation,
+    detail: safeErrorLine(detail.replace(/https?:\/\/\S+/gi, "[url]")),
+  });
+};
 
 export const trySpeechOperation = <A>(operation: string, run: () => A) =>
   Effect.try({ try: run, catch: (cause) => new SpeechOperationError({ operation, cause }) });

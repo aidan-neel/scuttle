@@ -38,6 +38,7 @@ import {
   selectInstalledSpeechModel,
 } from "./speechCatalogOps.ts";
 import {
+  logSpeechFailure,
   type SpeechError,
   SpeechModelNotFoundError,
   SpeechOperationError,
@@ -181,6 +182,7 @@ const make = (options: SpeechServiceOptions = {}) =>
 
     const installedModelPath = (definition: SpeechModel) =>
       store.installedPath(definition).pipe(
+        Effect.mapError((cause) => toSpeechError("model verification", cause)),
         Effect.filterOrFail(
           (modelPath): modelPath is string => modelPath !== undefined,
           () => new SpeechModelNotFoundError({ modelId: definition.id }),
@@ -249,7 +251,7 @@ const make = (options: SpeechServiceOptions = {}) =>
           Effect.timeout("2 minutes"),
           Effect.catchTags({
             TimeoutError: (cause) =>
-              Effect.fail(new SpeechOperationError({ operation: "model preparation", cause })),
+              Effect.fail(new SpeechOperationError({ operation: "model loading timeout", cause })),
           }),
         );
       });
@@ -291,33 +293,36 @@ const make = (options: SpeechServiceOptions = {}) =>
         Effect.flatMap((settings) =>
           runtime.exclusive("model preparation", loadSelectedModel(settings)),
         ),
+        Effect.tapError(logSpeechFailure),
       ),
       transcribe: Effect.fn("SpeechService.transcribe")(function* (pcmBytes, options) {
         const settings = yield* readSettings("transcription");
-        return yield* runtime.exclusive(
-          "transcription",
-          Effect.gen(function* () {
-            yield* requireSupported;
-            const definition = selectedModel(settings);
-            const modelPath = yield* installedModelPath(definition);
-            return yield* runBatchTranscription(
-              {
-                settings,
-                definition,
-                modelPath,
-                lifetimeSignal: runtime.lifetimeSignal,
-                loadModel: runtime.loadModel,
-                silenceModelPath,
-                canRetryOnCpu,
-                dropModel: runtime.dropModel,
-                markAutoCpu: runtime.markAutoCpu,
-                onActiveChange: runtime.adjustActiveTranscriptions,
-              },
-              pcmBytes,
-              options,
-            );
-          }),
-        );
+        return yield* runtime
+          .exclusive(
+            "transcription",
+            Effect.gen(function* () {
+              yield* requireSupported;
+              const definition = selectedModel(settings);
+              const modelPath = yield* installedModelPath(definition);
+              return yield* runBatchTranscription(
+                {
+                  settings,
+                  definition,
+                  modelPath,
+                  lifetimeSignal: runtime.lifetimeSignal,
+                  loadModel: runtime.loadModel,
+                  silenceModelPath,
+                  canRetryOnCpu,
+                  dropModel: runtime.dropModel,
+                  markAutoCpu: runtime.markAutoCpu,
+                  onActiveChange: runtime.adjustActiveTranscriptions,
+                },
+                pcmBytes,
+                options,
+              );
+            }),
+          )
+          .pipe(Effect.tapError(logSpeechFailure));
       }),
       startStream: Effect.fn("SpeechService.startStream")(function* (options) {
         const session = yield* Scope.fork(yield* Effect.scope);
@@ -333,6 +338,7 @@ const make = (options: SpeechServiceOptions = {}) =>
           .pipe(
             Effect.as(false),
             Effect.catchTags({ SpeechDownloadCancelledError: () => Effect.succeed(true) }),
+            Effect.tapError(logSpeechFailure),
           );
         return { ...(yield* modelsEffect), cancelled };
       }),

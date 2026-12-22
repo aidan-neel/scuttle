@@ -73,6 +73,34 @@ const fakeSpeechLayer = (
 };
 
 describe("SpeechService and speechRoutes", () => {
+  test("preparation returns only the failed stage and releases the worker for retry", async () => {
+    let attempts = 0;
+    const layer = fakeSpeechLayer(async () => {
+      attempts++;
+      if (attempts === 1) {
+        throw new SpeechService.SpeechOperationError({
+          operation: "native engine startup",
+          cause: "Cannot load library from https://example.test/?token=private",
+        });
+      }
+      throw new Error("Bad weights at https://example.test/?token=private");
+    });
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const speech = yield* SpeechService.SpeechService;
+        const preparation = yield* Effect.flip(speech.prepareModel);
+        expect(preparation.message).toBe(
+          "Speech engine could not start. Repair or reinstall Scuttle.",
+        );
+        const transcription = yield* Effect.flip(
+          speech.transcribe(new Uint8Array(64), DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS),
+        );
+        expect(transcription.message).toBe("Speech engine could not load the selected model.");
+      }).pipe(Effect.provide(layer)),
+    );
+    expect(attempts).toBe(2);
+  });
+
   test("serves status, models, settings round-trip, and project dictionary round-trip via HTTP", async () => {
     const tmpDir = makeTempDir();
     const server = await startScuttleServer({
