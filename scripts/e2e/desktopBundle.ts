@@ -1,14 +1,18 @@
 import * as NodeFS from "node:fs";
 import { isBuiltin } from "node:module";
 import * as NodePath from "node:path";
+import { speechRuntimePackages } from "../desktop-speech.ts";
 
 export interface DesktopBundleLayout {
   readonly kind: "desktop-bundle";
   readonly bundleDir: string;
+  readonly platform: NodeJS.Platform;
+  readonly arch: string;
   readonly executable: string;
   readonly bunRuntime: string;
   readonly resourcesDir: string;
   readonly serverScript: string;
+  readonly serverModulesDir: string;
   readonly stdioBridge: string;
   readonly webDistDir: string;
   readonly skillsRoot: string;
@@ -41,12 +45,60 @@ export const pickAppExecutable = (names: readonly string[]): string | null => {
 export const readPlistExecutable = (infoPlistXml: string): string | null =>
   /<key>CFBundleExecutable<\/key>\s*<string>([^<]+)<\/string>/.exec(infoPlistXml)?.[1] ?? null;
 
+const BINARY_HEADER_BYTES = 4096;
+
+const readBinaryArch = (path: string): string | null => {
+  let fd: number;
+  try {
+    fd = NodeFS.openSync(path, "r");
+  } catch {
+    return null;
+  }
+  try {
+    const bytes = new Uint8Array(BINARY_HEADER_BYTES);
+    const read = NodeFS.readSync(fd, bytes, 0, bytes.length, 0);
+    const view = new DataView(bytes.buffer, 0, read);
+    if (read >= 2 && bytes[0] === 0x4d && bytes[1] === 0x5a && read >= 0x40) {
+      const pe = view.getUint32(0x3c, true);
+      if (pe + 6 <= read && view.getUint32(pe, true) === 0x00004550) {
+        const machine = view.getUint16(pe + 4, true);
+        return machine === 0x8664 ? "x64" : machine === 0xaa64 ? "arm64" : null;
+      }
+    }
+    if (
+      read >= 20 &&
+      bytes[0] === 0x7f &&
+      bytes[1] === 0x45 &&
+      bytes[2] === 0x4c &&
+      bytes[3] === 0x46
+    ) {
+      const machine = view.getUint16(18, bytes[5] !== 2);
+      return machine === 0x3e ? "x64" : machine === 0xb7 ? "arm64" : null;
+    }
+    if (read >= 8) {
+      const magic = view.getUint32(0, true);
+      if (magic === 0xfeedfacf || magic === 0xfeedface) {
+        const cpu = view.getUint32(4, true);
+        return cpu === 0x01000007 ? "x64" : cpu === 0x0100000c ? "arm64" : null;
+      }
+    }
+    return null;
+  } finally {
+    NodeFS.closeSync(fd);
+  }
+};
+
 const resolveDirs = (bundleDir: string) => {
   const at = (...parts: ReadonlyArray<string>) => NodePath.join(bundleDir, ...parts);
   const infoPlist = at("Contents/Info.plist");
   if (NodeFS.existsSync(infoPlist)) {
     const named = readPlistExecutable(NodeFS.readFileSync(infoPlist, "utf8"));
-    return { exeDir: at("Contents/MacOS"), resourcesDir: at("Contents/Resources"), named };
+    return {
+      platform: "darwin" as const,
+      exeDir: at("Contents/MacOS"),
+      resourcesDir: at("Contents/Resources"),
+      named,
+    };
   }
   if (NodeFS.existsSync(at("usr/bin"))) {
     const libDir = at("usr/lib");
@@ -55,25 +107,39 @@ const resolveDirs = (bundleDir: string) => {
           NodeFS.existsSync(NodePath.join(libDir, name, "server")),
         )
       : undefined;
-    return { exeDir: at("usr/bin"), resourcesDir: at("usr/lib", appLib ?? "scuttle"), named: null };
+    return {
+      platform: "linux" as const,
+      exeDir: at("usr/bin"),
+      resourcesDir: at("usr/lib", appLib ?? "scuttle"),
+      named: null,
+    };
   }
-  return { exeDir: bundleDir, resourcesDir: bundleDir, named: null };
+  return {
+    platform: "win32" as const,
+    exeDir: bundleDir,
+    resourcesDir: bundleDir,
+    named: null,
+  };
 };
 
 // Tauri puts the app and its sidecar in one folder (Contents/MacOS, usr/bin, or the Windows
 // install folder) and the mapped resources in Contents/Resources, usr/lib/<product>, or beside the exe.
 export const resolveBundleLayout = (bundleDir: string): DesktopBundleLayout => {
-  const { exeDir, resourcesDir, named } = resolveDirs(bundleDir);
+  const { exeDir, resourcesDir, named, platform } = resolveDirs(bundleDir);
   const files = listFiles(exeDir);
   const executable = named ?? pickAppExecutable(files) ?? "missing-app-executable";
   const bunRuntime = files.includes(`${SIDECAR}.exe`) ? `${SIDECAR}.exe` : SIDECAR;
+  const bunRuntimePath = NodePath.join(exeDir, bunRuntime);
   return {
     kind: "desktop-bundle",
     bundleDir,
+    platform,
+    arch: readBinaryArch(bunRuntimePath) ?? process.arch,
     executable: NodePath.join(exeDir, executable),
-    bunRuntime: NodePath.join(exeDir, bunRuntime),
+    bunRuntime: bunRuntimePath,
     resourcesDir,
     serverScript: NodePath.join(resourcesDir, "server/server.mjs"),
+    serverModulesDir: NodePath.join(resourcesDir, "server/node_modules"),
     stdioBridge: NodePath.join(resourcesDir, "server/stdioBridge.mjs"),
     webDistDir: NodePath.join(resourcesDir, "web"),
     skillsRoot: NodePath.join(resourcesDir, "astack"),
@@ -156,6 +222,43 @@ const checkSelfContainedScript = (label: string, path: string): LayoutCheck => {
   }
 };
 
+const checkSpeechRuntime = (layout: DesktopBundleLayout): LayoutCheck => {
+  const modules = layout.serverModulesDir;
+  const expected = speechRuntimePackages(layout.platform, layout.arch);
+  const issues: string[] = [];
+  if (!isNonEmptyFile(NodePath.join(modules, expected.transcribe, "dist/index.js"))) {
+    issues.push(`missing ${expected.transcribe}/dist/index.js`);
+  }
+  if (!isNonEmptyFile(NodePath.join(modules, expected.koffi, "index.js"))) {
+    issues.push(`missing ${expected.koffi}/index.js`);
+  }
+  const backendRoot = NodePath.join(modules, "@transcribe-cpp");
+  const backends = NodeFS.existsSync(backendRoot)
+    ? NodeFS.readdirSync(backendRoot, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => `@transcribe-cpp/${entry.name}`)
+    : [];
+  if (backends.length !== 1) {
+    issues.push(`expected one @transcribe-cpp backend, found ${backends.length}`);
+  } else {
+    const backend = backends[0]!;
+    if (backend !== expected.backend) {
+      issues.push(`expected backend ${expected.backend}, found ${backend}`);
+    } else if (!isNonEmptyFile(NodePath.join(modules, backend, "contract.json"))) {
+      issues.push(`missing ${backend}/contract.json`);
+    }
+  }
+  if (!isNonEmptyFile(NodePath.join(modules, expected.koffiNative, "package.json"))) {
+    issues.push(`missing ${expected.koffiNative}`);
+  }
+  return {
+    label: "server speech runtime",
+    ok: issues.length === 0,
+    detail:
+      issues.length === 0 ? `${expected.backend}, ${expected.koffiNative}` : issues.join("; "),
+  };
+};
+
 const checkSkills = (skillsRoot: string): LayoutCheck => {
   const skillsDir = NodePath.join(skillsRoot, "skills");
   const skills = NodeFS.existsSync(skillsDir)
@@ -175,6 +278,7 @@ export const checkBundleLayout = (layout: DesktopBundleLayout): ReadonlyArray<La
   },
   checkSelfContainedScript("server/server.mjs", layout.serverScript),
   checkSelfContainedScript("server/stdioBridge.mjs", layout.stdioBridge),
+  checkSpeechRuntime(layout),
   ...checkWebAssets(layout.webDistDir),
   checkSkills(layout.skillsRoot),
 ];
