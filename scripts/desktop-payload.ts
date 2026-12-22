@@ -85,11 +85,10 @@ const bundleServerEntry = (
     { cwd: REPO_ROOT },
   );
 
-export const bundleServerEntrypoint = async (
+const bundleServerFiles = async (
   outDir: string,
   meta: DesktopChannelMeta,
-  run: RunCommand = runChecked,
-  windowsFromWsl = false,
+  run: RunCommand,
 ): Promise<void> => {
   log("Bundling @scuttle/server entrypoint and MCP bridge...");
   recreateDir(outDir);
@@ -100,8 +99,24 @@ export const bundleServerEntrypoint = async (
     meta,
     run,
   );
-  // The speech subprocess resolves its native packages at runtime, outside Bun's import graph.
-  if (!windowsFromWsl) return stageSpeechRuntime(REPO_ROOT, outDir, process.platform, process.arch);
+};
+
+// The speech subprocess resolves its native packages at runtime, outside Bun's import graph.
+export const bundleServerEntrypoint = async (
+  outDir: string,
+  meta: DesktopChannelMeta,
+  run: RunCommand = runChecked,
+): Promise<void> => {
+  await bundleServerFiles(outDir, meta, run);
+  stageSpeechRuntime(REPO_ROOT, outDir, process.platform, process.arch);
+};
+
+export const bundleServerEntrypointForWindowsFromWsl = async (
+  outDir: string,
+  meta: DesktopChannelMeta,
+  run: RunCommand = runChecked,
+): Promise<void> => {
+  await bundleServerFiles(outDir, meta, run);
   await withPrivateTempDir("scuttle-speech-", async (root) => {
     for (const pattern of [
       "package.json",

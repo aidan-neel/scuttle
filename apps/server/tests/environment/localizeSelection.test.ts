@@ -18,6 +18,20 @@ const local: ProviderSnapshot = {
 };
 const exact = { ...local, id: selection.providerId };
 
+it("keeps an unlisted Claude model only on its saved ready account", () => {
+  const saved = {
+    ...selection,
+    providerId: ProviderId.make("claude"),
+    providerKind: "claude",
+    model: "claude-sonnet-5-7",
+  } as const;
+  const account = { ...exact, id: saved.providerId, kind: saved.providerKind };
+  expect(localizeSelection(saved, [account])).toEqual({ kind: "exact", selection: saved });
+  expect(localizeSelection(saved, [{ ...account, id: ProviderId.make("other") }]).kind).toBe(
+    "unavailable",
+  );
+});
+
 it("prefers an exact provider and accepts an empty catalog only for the exact ID", () => {
   for (const provider of [exact, { ...exact, models: [] }]) {
     expect(localizeSelection(selection, [local, provider])).toEqual({ kind: "exact", selection });

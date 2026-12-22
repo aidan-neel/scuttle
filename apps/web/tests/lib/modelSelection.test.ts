@@ -190,6 +190,18 @@ describe("default model selection persistence", () => {
     expect(readStoredSelection()?.model).toBe("gpt-6.1-sol");
   });
 
+  test("keeps an unlisted Claude selection on refresh unless explicitly disabled", () => {
+    const preferred: ModelSelection = {
+      providerId: CLAUDE_READY.id,
+      providerKind: "claude",
+      model: "claude-sonnet-5-7",
+      effort: "high",
+    };
+    expect(pickBestSelection([CLAUDE_READY], preferred)).toEqual(preferred);
+    setModelDisabled(modelFavoriteKey(preferred.providerId, preferred.model), true);
+    expect(pickBestSelection([CLAUDE_READY], preferred).model).toBe("claude-opus-5-5");
+  });
+
   test("pickBestSelection does not keep a disabled probing model", () => {
     const preferred: ModelSelection = {
       providerId: ProviderId.make("codex"),

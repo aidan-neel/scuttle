@@ -25,6 +25,18 @@ export const ALL_EFFORT_LEVELS: ReadonlyArray<EffortLevel> = [
 const CODEX_EFFORTS: ReadonlyArray<EffortLevel> = ["low", "medium", "high", "xhigh"];
 export const MUSE_EFFORTS = { efforts: [...ALL_EFFORT_LEVELS], defaultEffort: "high" } as const;
 
+const claudeModel = (
+  slug: string,
+  name: string,
+  efforts: ReadonlyArray<EffortLevel> = ALL_EFFORT_LEVELS,
+  defaultEffort: EffortLevel = "high",
+): ProviderModel => ({
+  slug,
+  name: `Claude ${name}`,
+  efforts,
+  ...(efforts.length ? { defaultEffort } : {}),
+});
+
 const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
   {
     id: ProviderId.make("claude"),
@@ -33,37 +45,20 @@ const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
     defaultBinary: "claude",
     setupHint: "Install Claude Code (`npm i -g @anthropic-ai/claude-code`) and run `claude login`.",
     fallbackModels: [
-      {
-        slug: "claude-opus-5-5",
-        name: "Claude Opus 5.5",
-        isDefault: true,
-        efforts: [...ALL_EFFORT_LEVELS],
-        defaultEffort: "high",
-      },
-      {
-        slug: "claude-opus-5-6",
-        name: "Claude Opus 5.6",
-        efforts: [...ALL_EFFORT_LEVELS],
-        defaultEffort: "high",
-      },
-      {
-        slug: "claude-sonnet-5-5",
-        name: "Claude Sonnet 5.5",
-        efforts: [...ALL_EFFORT_LEVELS],
-        defaultEffort: "high",
-      },
-      {
-        slug: "claude-haiku-5-5",
-        name: "Claude Haiku 5.5",
-        efforts: [...STANDARD_EFFORTS],
-        defaultEffort: "medium",
-      },
-      {
-        slug: "claude-fable-5-2",
-        name: "Claude Fable 5.2",
-        efforts: [...ALL_EFFORT_LEVELS],
-        defaultEffort: "high",
-      },
+      { ...claudeModel("claude-opus-5-5", "Opus 5.5"), isDefault: true },
+      claudeModel("claude-opus-5-6", "Opus 5.6"),
+      claudeModel("claude-sonnet-5-6", "Sonnet 5.6"),
+      claudeModel("claude-sonnet-5-5", "Sonnet 5.5"),
+      claudeModel("claude-haiku-5-5", "Haiku 5.5", STANDARD_EFFORTS, "medium"),
+      claudeModel("claude-fable-5-2", "Fable 5.2"),
+      claudeModel("claude-fable-5-1", "Fable 5.1"),
+      claudeModel("claude-haiku-4-5-20251001", "Haiku 4.5", []),
+      claudeModel("claude-sonnet-5", "Sonnet 5"),
+      claudeModel("claude-opus-5", "Opus 5"),
+      claudeModel("claude-fable-5", "Fable 5"),
+      claudeModel("claude-opus-4-8", "Opus 4.8"),
+      claudeModel("claude-opus-4-7", "Opus 4.7"),
+      claudeModel("claude-opus-4-6", "Opus 4.6", [...STANDARD_EFFORTS, "max"]),
     ],
   },
   {
