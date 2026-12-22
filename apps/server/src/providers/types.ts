@@ -14,6 +14,7 @@ import type {
   UserInputQuestion,
 } from "@scuttle/contracts";
 import type * as Effect from "effect/Effect";
+import type { ThreadHistoryRole } from "../services/threadHistoryFilters.ts";
 
 // Blocking tools such as scuttle_ask_parent and scuttle_ask_user outlast the CLIs' ~60s default.
 export const SCUTTLE_MCP_TOOL_TIMEOUT_SEC = 3_900;
@@ -130,6 +131,7 @@ export interface HarnessTurnInput {
   readonly providerSessionId?: string | undefined;
   readonly compactAtTokens?: number | undefined;
   readonly contextWindowTokens?: number | undefined;
+  readonly threadRole?: ThreadHistoryRole | undefined;
   readonly resolvedAttachments?: ReadonlyArray<ResolvedAttachment> | undefined;
   readonly extraEnv?: Readonly<Record<string, string>> | undefined;
   readonly dataDir?: string | undefined;

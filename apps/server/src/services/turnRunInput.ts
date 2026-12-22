@@ -9,6 +9,7 @@ import {
   type Thread,
   type ThreadAttachment,
 } from "@scuttle/contracts";
+import { describeThreadOwner } from "../mcp/delegationRows.ts";
 import type { HarnessTurnInput, ResolvedAttachment } from "../providers/types.ts";
 import { findStoredAttachment, tryReadStoredAttachment } from "./AttachmentService.ts";
 import { readTurnsForThread } from "./threadStore.ts";
@@ -45,6 +46,7 @@ export const buildHarnessTurnInput = (input: {
     providerSessionId: input.providerSessionId,
     compactAtTokens,
     contextWindowTokens,
+    threadRole: describeThreadOwner(db, thread.id).threadRole,
     resolvedAttachments: launchOptions?.resolvedAttachments,
     mcpServer: launchOptions?.mcpServer,
     externalMcpServers: launchOptions?.externalMcpServers,

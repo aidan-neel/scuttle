@@ -310,7 +310,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
 
   const rpc = new StdioJsonRpcProcess({
     command: executable,
-    args: codexAppServerArgs(runtime, input.config.launchArgs, input.compactAtTokens),
+    args: codexAppServerArgs(runtime, input.config.launchArgs, input),
     cwd: input.cwd,
     env: { ...runtime.env, ...input.extraEnv },
     replaceEnv: true,
