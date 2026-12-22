@@ -85,6 +85,7 @@ export type HarnessEvent =
       readonly activeLabel?: string;
       readonly detail?: string;
       readonly durationMs?: number;
+      readonly resultChars?: number;
     }
   | {
       readonly kind: "activity.output";

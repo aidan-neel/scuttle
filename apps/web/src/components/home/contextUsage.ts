@@ -25,6 +25,7 @@ const SEGMENT_LABEL: Record<ContextSegmentKey, string> = {
   mcp: "MCP tools",
   environment: "Environment",
   conversation: "Conversation",
+  unattributed: "Unattributed",
 };
 
 interface ContextSegment {

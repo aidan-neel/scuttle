@@ -46,6 +46,7 @@ import {
   parseClaudeTurnTotals,
   parseClaudeUsage,
   promptTokens,
+  toolResultChars,
 } from "./usageParsing.ts";
 
 const claudePermissionMode = (input: HarnessTurnInput): string =>
@@ -268,7 +269,11 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
         if (call) {
           startContextTokens ??= promptTokens(call);
           turnTotals = addTurnUsage(currentCall.priorTotals, call);
-          input.emit({ kind: "usage", usage: call, turnTotals });
+          input.emit({
+            kind: "usage",
+            usage: { ...call, ...omitUndefined({ startContextTokens }) },
+            turnTotals,
+          });
         }
       } else if (innerType === "message_delta") {
         const call = parseClaudeStreamedCall(inner, currentCall?.usage);
@@ -277,7 +282,11 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
           if (currentCall) currentCall.usage = call;
           lastCallUsage = call;
           turnTotals = addTurnUsage(priorTotals, call);
-          input.emit({ kind: "usage", usage: call, turnTotals });
+          input.emit({
+            kind: "usage",
+            usage: { ...call, ...omitUndefined({ startContextTokens }) },
+            turnTotals,
+          });
         }
       } else if (innerType === "message_stop") {
         currentCall = undefined;
@@ -317,6 +326,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
         input.emit({
           kind: "activity.updated",
           key: toolUseId,
+          ...omitUndefined({ resultChars: toolResultChars(block.content) }),
           status: block.is_error === true ? "failed" : "completed",
         });
       }

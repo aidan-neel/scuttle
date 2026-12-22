@@ -21,6 +21,7 @@ import { carryContextWindow, recordTurnTotals } from "./turnCost.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 import { recordTurnApprovalRequest } from "./turnApprovalRequests.ts";
 import { upsertActivityRow, updateActivityRow } from "./turnRunnerHelpers.ts";
+import { makeTurnToolContext } from "./turnToolContext.ts";
 
 type HarnessEventOf<K extends HarnessEvent["kind"]> = Extract<HarnessEvent, { readonly kind: K }>;
 
@@ -78,6 +79,7 @@ export const makeTurnRecorder = (input: {
   const thinkingText = new Transcript();
   let lastDeltaAt = -Infinity;
   let needsParagraphBreak = false;
+  const toolContext = makeTurnToolContext();
   let activitySeq = 0;
   const activitiesByKey = new Map<string, ActivityItem>();
   let thinkingActivityKey: string | null = null;
@@ -336,6 +338,7 @@ export const makeTurnRecorder = (input: {
       carryContextWindow(event.usage, thread.lastUsage),
       contextBudget,
       assistantText.length + thinkingText.length,
+      toolContext.chars(),
     );
     if (event.turnTotals) turnTotals = event.turnTotals;
     unsavedUsage = {
@@ -352,6 +355,7 @@ export const makeTurnRecorder = (input: {
       return;
     }
     if (isClosed()) return;
+    toolContext.record(event);
     switch (event.kind) {
       case "session":
         return recordSession(event);
@@ -483,6 +487,7 @@ export const makeTurnRecorder = (input: {
     output: () => ({
       assistantText: assistantText.read(),
       thinkingText: thinkingText.read(),
+      toolChars: toolContext.chars(),
       latestUsage,
       turnTotals,
       firstTokenMs,

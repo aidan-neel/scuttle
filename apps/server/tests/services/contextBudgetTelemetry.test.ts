@@ -28,11 +28,15 @@ const measured: PreTurnBudget = {
 const sum = (breakdown: ContextBreakdown) =>
   CONTEXT_BREAKDOWN_KEYS.reduce((total, key) => total + breakdown[key], 0);
 
-const reconcile = (usage: TurnUsage, turnConversationTokens = 0, budget = measured) =>
-  reconcileContextBreakdown({ measured: budget, turnConversationTokens, usage });
+const reconcile = (
+  usage: TurnUsage,
+  turnConversationTokens = 0,
+  budget = measured,
+  turnToolTokens = 0,
+) => reconcileContextBreakdown({ measured: budget, turnConversationTokens, turnToolTokens, usage });
 
 describe("reconcileContextBreakdown", () => {
-  it("lifts the harness base to what the first request held beyond the measured sections", () => {
+  it("keeps unmeasured parts of the first request separate from system", () => {
     const usage: TurnUsage = {
       inputTokens: 2,
       cacheReadTokens: 30_000,
@@ -41,20 +45,21 @@ describe("reconcileContextBreakdown", () => {
     };
     const breakdown = reconcile(usage);
 
-    expect(breakdown.system).toBe(30_000 - (500 + 200 + 4_000 + 300 + 2_000 + 1_000 + 100));
+    expect(breakdown.system).toBe(measured.system);
+    expect(breakdown.unattributed).toBe(30_052 - 11_100);
     expect(breakdown.rules).toBe(500);
     expect(breakdown.mcp).toBe(4_000);
     expect(sum(breakdown)).toBe(contextOccupancyTokens(usage));
   });
 
-  it("attributes growth after the first request beyond the turn's own text to tools", () => {
+  it("caps tool output at growth beyond the turn's own text", () => {
     const usage: TurnUsage = {
       inputTokens: 2,
       cacheReadTokens: 38_000,
       outputTokens: 400,
       startContextTokens: 30_000,
     };
-    const breakdown = reconcile(usage, 250);
+    const breakdown = reconcile(usage, 250, measured, 50_000);
 
     expect(breakdown.tools).toBe(1_000 + (38_402 - 30_000 - 250));
     expect(breakdown.conversation).toBe(2_000 + 100 + 250);
@@ -87,13 +92,14 @@ describe("reconcileContextBreakdown", () => {
     expect(breakdown.mcp).toBeGreaterThan(breakdown.rules);
   });
 
-  it("puts what a provider without a first-request figure leaves unexplained into system", () => {
+  it("counts observed tools without a first-request figure and separates unknown context", () => {
     const usage: TurnUsage = { inputTokens: 20_000, outputTokens: 100 };
-    const breakdown = reconcile(usage, 100);
+    const breakdown = reconcile(usage, 100, measured, 4_000);
 
     expect(sum(breakdown)).toBe(20_100);
-    expect(breakdown.system).toBe(20_100 - (500 + 200 + 4_000 + 300 + 1_000 + 2_000 + 100 + 100));
-    expect(breakdown.tools).toBe(1_000);
+    expect(breakdown.system).toBe(measured.system);
+    expect(breakdown.tools).toBe(5_000);
+    expect(breakdown.unattributed).toBe(20_100 - 11_100 - 100 - 4_000);
   });
 
   it("never lets a context that shrank mid-turn produce a negative bucket", () => {

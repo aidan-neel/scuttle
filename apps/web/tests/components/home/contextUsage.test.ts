@@ -371,6 +371,7 @@ describe("estimateContextUsage with a server breakdown", () => {
     mcp: 2_500,
     environment: 900,
     conversation: 100,
+    unattributed: 0,
   };
   const lastUsage = {
     inputTokens: 2,
@@ -379,7 +380,7 @@ describe("estimateContextUsage with a server breakdown", () => {
     contextBreakdown,
   };
 
-  test("builds all seven segments from the breakdown without guessing a system size", () => {
+  test("builds all eight segments from the breakdown without guessing a system size", () => {
     const usage = estimateContextUsage({
       turns: [turn("a".repeat(40_000), "b", "c")],
       systemChars: 192_000,
@@ -395,6 +396,7 @@ describe("estimateContextUsage with a server breakdown", () => {
       ["mcp", 2_500],
       ["environment", 900],
       ["conversation", 100],
+      ["unattributed", 0],
     ]);
     expect(usage.usedTokens).toBe(42_000);
   });

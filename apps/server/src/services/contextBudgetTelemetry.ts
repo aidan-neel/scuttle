@@ -30,6 +30,7 @@ export interface PreTurnBudget extends SectionTokens {
 export interface ReconcileInput {
   readonly measured: PreTurnBudget;
   readonly turnConversationTokens: number;
+  readonly turnToolTokens: number;
   readonly usage: TurnUsage;
 }
 
@@ -68,6 +69,7 @@ const mapBreakdown = (
   mcp: map(source.mcp, "mcp"),
   environment: map(source.environment, "environment"),
   conversation: map(source.conversation, "conversation"),
+  unattributed: map(source.unattributed, "unattributed"),
 });
 
 const sumBreakdown = (breakdown: ContextBreakdown): number =>
@@ -91,49 +93,36 @@ const fitToOccupancy = (raw: ContextBreakdown, occupancy: number): ContextBreakd
   if (occupancy <= 0) return mapBreakdown(raw, () => 0);
   const rawSum = sumBreakdown(raw);
   if (rawSum === occupancy) return raw;
-  if (rawSum < occupancy) return { ...raw, system: raw.system + (occupancy - rawSum) };
+  if (rawSum < occupancy) return { ...raw, unattributed: occupancy - rawSum };
 
   return scaleToTotal(raw, occupancy);
 };
 
-/**
- * Splits the context the provider reported across the seven categories. Sections Scuttle
- * assembled keep their measured size. The harness base (`system`) is whatever the first request
- * held beyond those. Growth after the first request goes to the turn's own text first, then to
- * tool results, which never appear in assistant text. A measurement larger than the reported
- * total scales down, and the buckets always sum to the reported occupancy.
- */
 export const reconcileContextBreakdown = ({
   measured,
   turnConversationTokens,
+  turnToolTokens,
   usage,
 }: ReconcileInput): ContextBreakdown => {
   const occupancy = wholeTokens(contextOccupancyTokens(usage));
-  const rules = wholeTokens(measured.rules);
-  const skills = wholeTokens(measured.skills);
-  const mcp = wholeTokens(measured.mcp);
-  const environment = wholeTokens(measured.environment);
-  const priorConversation = wholeTokens(measured.priorConversationTokens);
-  const priorTools = wholeTokens(measured.priorToolTokens);
-  const userMessage = wholeTokens(measured.userMessageTokens);
-  const turnConversation = wholeTokens(turnConversationTokens);
   const start = wholeTokens(usage.startContextTokens);
-  const measuredSystem = wholeTokens(measured.system);
-
-  const known = rules + skills + mcp + environment + priorConversation + priorTools + userMessage;
-  const system = start > 0 ? Math.max(measuredSystem, start - known) : measuredSystem;
-  const growth = start > 0 ? Math.max(0, occupancy - start) : turnConversation;
-  const conversationGrowth = Math.min(growth, turnConversation);
+  const growth = start > 0 ? Math.max(0, occupancy - start) : occupancy;
+  const conversation = Math.min(growth, wholeTokens(turnConversationTokens));
+  const tools = Math.min(growth - conversation, wholeTokens(turnToolTokens));
 
   return fitToOccupancy(
     {
-      system,
-      tools: priorTools + (growth - conversationGrowth),
-      rules,
-      skills,
-      mcp,
-      environment,
-      conversation: priorConversation + userMessage + conversationGrowth,
+      system: wholeTokens(measured.system),
+      tools: wholeTokens(measured.priorToolTokens) + tools,
+      rules: wholeTokens(measured.rules),
+      skills: wholeTokens(measured.skills),
+      mcp: wholeTokens(measured.mcp),
+      environment: wholeTokens(measured.environment),
+      conversation:
+        wholeTokens(measured.priorConversationTokens) +
+        wholeTokens(measured.userMessageTokens) +
+        conversation,
+      unattributed: 0,
     },
     occupancy,
   );
@@ -143,12 +132,18 @@ export const withContextBreakdown = (
   usage: TurnUsage | undefined,
   measured: PreTurnBudget | undefined,
   turnConversationChars: number,
+  turnToolChars = 0,
 ): TurnUsage | undefined => {
   if (usage === undefined || measured === undefined) return usage;
   const turnConversationTokens = charsToTokens(turnConversationChars);
 
   return {
     ...usage,
-    contextBreakdown: reconcileContextBreakdown({ measured, turnConversationTokens, usage }),
+    contextBreakdown: reconcileContextBreakdown({
+      measured,
+      turnConversationTokens,
+      turnToolTokens: charsToTokens(turnToolChars),
+      usage,
+    }),
   };
 };

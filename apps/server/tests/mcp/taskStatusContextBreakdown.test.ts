@@ -10,7 +10,7 @@ describe("context breakdown in scuttle_task_status", () => {
   });
   afterEach(() => crew.dispose());
 
-  it("reports the worker's seven-category breakdown once the provider reports usage", async () => {
+  it("reports the worker's eight-category breakdown once the provider reports usage", async () => {
     const usage: TurnUsage = {
       inputTokens: 2,
       cacheReadTokens: 18_000,
