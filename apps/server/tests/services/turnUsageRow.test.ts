@@ -33,9 +33,30 @@ describe("parseTurnUsage", () => {
         mcp: 4_000,
         environment: 300,
         conversation: 1_826,
+        unattributed: 300,
       },
     };
     expect(parseTurnUsage(JSON.stringify(usage))).toEqual(usage);
+  });
+
+  it("keeps the mixed legacy system bucket only as unattributed context", () => {
+    const contextBreakdown = {
+      system: 162_000,
+      tools: 0,
+      rules: 2_000,
+      skills: 0,
+      mcp: 3_000,
+      environment: 0,
+      conversation: 4_000,
+    };
+    const usage = parseTurnUsage(
+      JSON.stringify({ inputTokens: 170_500, outputTokens: 500, contextBreakdown }),
+    );
+    expect(usage?.contextBreakdown).toEqual({
+      ...contextBreakdown,
+      system: 0,
+      unattributed: 162_000,
+    });
   });
 
   it("reads usage stored without a breakdown as usage without one", () => {
@@ -57,6 +78,7 @@ describe("parseTurnUsage", () => {
     };
     for (const contextBreakdown of [
       { ...full, mcp: -1 },
+      { ...full, unattributed: -1 },
       { system: 1 },
       "x",
       { ...full, tools: "1" },

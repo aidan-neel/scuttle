@@ -35,6 +35,7 @@ describe("TurnUsage", () => {
         mcp: 3,
         environment: 1,
         conversation: 2,
+        unattributed: 1,
       },
     };
     expect(decode(usage)).toEqual(usage);

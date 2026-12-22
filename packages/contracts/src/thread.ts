@@ -100,6 +100,7 @@ export const CONTEXT_BREAKDOWN_KEYS = [
   "mcp",
   "environment",
   "conversation",
+  "unattributed",
 ] as const;
 export type ContextBreakdownKey = (typeof CONTEXT_BREAKDOWN_KEYS)[number];
 
@@ -112,6 +113,7 @@ export const ContextBreakdown = Schema.Struct({
   mcp: Schema.Number,
   environment: Schema.Number,
   conversation: Schema.Number,
+  unattributed: Schema.Number,
 });
 export type ContextBreakdown = typeof ContextBreakdown.Type;
 
