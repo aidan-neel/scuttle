@@ -35,7 +35,12 @@ import type * as EventBus from "./EventBus.ts";
 import { decideAutoRollover, decideOverflowRecovery } from "./sessionRolloverPolicy.ts";
 import { activeSkillsRoot } from "./skillSettings.ts";
 import { rolloverThreadSession } from "./threadCompaction.ts";
-import { hasCompletedTurnInEpoch, readThreadById, readTurnsForThread } from "./threadStore.ts";
+import {
+  hasCompletedTurnInEpoch,
+  readSessionModelSelection,
+  readThreadById,
+  readTurnsForThread,
+} from "./threadStore.ts";
 import { readTurnById } from "./turnQueries.ts";
 import { insertActivityRow } from "./turnRunnerHelpers.ts";
 
@@ -100,7 +105,9 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
   ) => {
     const sessionId = thread.providerSessionId;
     if (!sessionId || !hasCompletedTurnInEpoch(db, thread.id, thread.sessionEpoch ?? 0)) return;
-    const config = await enabledProvider(thread.modelSelection);
+    const selection = readSessionModelSelection(db, thread);
+    if (!selection) return;
+    const config = await enabledProvider(selection);
     if (!config) return;
     const mcpServer = deps.mcpServerFor({
       threadId: thread.id,
@@ -114,8 +121,8 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
         config,
         cwd: thread.cwd,
         prompt: buildMemoryFlushPrompt(reason),
-        model: thread.modelSelection.model,
-        ...(thread.modelSelection.effort ? { effort: thread.modelSelection.effort } : {}),
+        model: selection.model,
+        ...(selection.effort ? { effort: selection.effort } : {}),
         runtimeMode: thread.runtimeMode,
         interactionMode: "default",
         dataDir: deps.dataDir,

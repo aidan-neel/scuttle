@@ -407,7 +407,7 @@ export const launchTurnExecution = (
     return adapter.runTurn({
       ...buildHarnessTurnInput({
         db,
-        thread: activeThread,
+        thread: { ...activeThread, modelSelection: turn.modelSelection },
         providerConfig,
         prompt: fullPrompt,
         providerSessionId: activeThread.providerSessionId,
