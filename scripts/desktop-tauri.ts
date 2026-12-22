@@ -145,7 +145,12 @@ const stagePayload = async (
   }
 
   await buildWebInto(NodePath.join(resourcesDir, "web"));
-  await bundleServerEntrypoint(NodePath.join(resourcesDir, "server"), meta);
+  await bundleServerEntrypoint(
+    NodePath.join(resourcesDir, "server"),
+    meta,
+    runChecked,
+    triple.includes("-windows-") && process.platform !== "win32",
+  );
   NodeFS.cpSync(VENDORED_SKILLS_DIR, NodePath.join(resourcesDir, "astack/skills"), {
     recursive: true,
   });

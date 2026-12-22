@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { DESKTOP_CHANNEL_META } from "../../../scripts/desktop-compile-args.ts";
+import { bundleServerEntrypoint } from "../../../scripts/desktop-payload.ts";
 import {
   checkBundleLayout,
   pickAppExecutable,
@@ -42,6 +44,30 @@ const fixture = () => {
 };
 
 describe("resolveBundleLayout", () => {
+  test("stages the speech worker's runtime dependencies beside the server", async () => {
+    const server = NodePath.join(fixture(), "server");
+    await bundleServerEntrypoint(server, DESKTOP_CHANNEL_META.dev, async () => {});
+    const modules = NodePath.join(server, "node_modules");
+    const exists = (file: string) => NodeFS.existsSync(NodePath.join(modules, file));
+    expect(exists("transcribe-cpp/dist/index.js")).toBe(true);
+    expect(exists("koffi/index.js")).toBe(true);
+    const koffi = `@koromix/koffi-${process.platform}-${process.arch}`;
+    expect(exists(koffi)).toBe(true);
+    if (process.platform === "linux") {
+      expect(exists(`${koffi}/linux_${process.arch}/koffi.node`)).toBe(true);
+      expect(exists(`${koffi}/musl_${process.arch}`)).toBe(false);
+    }
+    const providers = NodeFS.readdirSync(NodePath.join(modules, "@transcribe-cpp"));
+    expect(providers).toHaveLength(1);
+    expect(exists(`@transcribe-cpp/${providers[0]}/contract.json`)).toBe(true);
+    const probe = Bun.spawnSync([process.execPath, "-e", 'await import("transcribe-cpp")'], {
+      cwd: server,
+      env: { ...process.env, TRANSCRIBE_BACKENDS: "cpu" },
+    });
+    expect(probe.stderr.toString()).toBe("");
+    expect(probe.exitCode).toBe(0);
+  });
+
   test("reads a Windows install folder with the sidecar beside the exe", () => {
     const dir = fixture();
     for (const name of ["Scuttle.exe", "scuttle-bun.exe", "uninstall.exe"]) write(dir, name);
