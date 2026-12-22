@@ -1,6 +1,7 @@
 import { ActivityId, ApprovalId, ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as SchemaGetter from "effect/SchemaGetter";
 import {
   EnvironmentBinding,
   EnvironmentChoice,
@@ -104,8 +105,7 @@ export const CONTEXT_BREAKDOWN_KEYS = [
 ] as const;
 export type ContextBreakdownKey = (typeof CONTEXT_BREAKDOWN_KEYS)[number];
 
-/** Where a session's context tokens went. The buckets sum to the turn's context occupancy. */
-export const ContextBreakdown = Schema.Struct({
+const contextFields = {
   system: Schema.Number,
   tools: Schema.Number,
   rules: Schema.Number,
@@ -113,8 +113,23 @@ export const ContextBreakdown = Schema.Struct({
   mcp: Schema.Number,
   environment: Schema.Number,
   conversation: Schema.Number,
-  unattributed: Schema.Number,
-});
+};
+
+/** Where a session's context tokens went. The buckets sum to the turn's context occupancy. */
+export const ContextBreakdown = Schema.Struct({
+  ...contextFields,
+  unattributed: Schema.optionalKey(Schema.Number),
+}).pipe(
+  Schema.decodeTo(Schema.Struct({ ...contextFields, unattributed: Schema.Number }), {
+    // Older machines counted all unknown context as system tokens.
+    decode: SchemaGetter.transform(({ unattributed, ...fields }) =>
+      unattributed === undefined
+        ? { ...fields, system: 0, unattributed: fields.system }
+        : { ...fields, unattributed },
+    ),
+    encode: SchemaGetter.passthroughSubtype(),
+  }),
+);
 export type ContextBreakdown = typeof ContextBreakdown.Type;
 
 export const TurnUsage = Schema.Struct({

@@ -6,6 +6,60 @@ import { parseServerRpcMessage, resolveWebSocketUrl } from "../src/connection.ts
 import { createWsSupervisor, decodeServerPushEvent } from "../src/wsClient.ts";
 
 describe("client-runtime connection helpers", () => {
+  const modelSelection = { providerId: "claude", providerKind: "claude", model: "claude-opus-5-5" };
+  const usage = {
+    inputTokens: 1200,
+    outputTokens: 300,
+    contextBreakdown: {
+      system: 10,
+      tools: 4,
+      rules: 1,
+      skills: 1,
+      mcp: 3,
+      environment: 1,
+      conversation: 2,
+    },
+  };
+
+  test("accepts turn updates from machines with legacy context breakdowns", () => {
+    const turn = {
+      id: "turn-1",
+      threadId: "thread-1",
+      origin: "system",
+      userMessage: "Setup",
+      assistantMessage: "",
+      thinkingText: "",
+      status: "running",
+      startedAt: "2026-11-25T00:00:00Z",
+      modelSelection,
+      activities: [],
+      approvals: [],
+      usage,
+    };
+    expect(decodeServerPushEvent({ kind: "turn.upserted", turn })).not.toBeNull();
+  });
+
+  test("accepts thread updates from machines with legacy context breakdowns", () => {
+    const thread = {
+      id: "thread-1",
+      projectId: "proj-1",
+      projectName: "scuttle",
+      title: "Scuttle",
+      runtime: "local",
+      branch: "main",
+      cwd: "/repo",
+      modelSelection,
+      runtimeMode: "auto",
+      interactionMode: "default",
+      status: { kind: "idle" },
+      sessionEpoch: 1,
+      lastUsage: usage,
+      createdAt: "2026-11-25T00:00:00Z",
+      updatedAt: "2026-11-25T00:00:00Z",
+    };
+    expect(decodeServerPushEvent({ kind: "thread.upserted", thread })).not.toBeNull();
+  });
+
   test("derives ws URL from explicit http base URL", () => {
     expect(resolveWebSocketUrl("http://127.0.0.1:4310")).toBe("ws://127.0.0.1:4310/ws");
     expect(resolveWebSocketUrl("https://scuttle.example/app")).toBe("wss://scuttle.example/ws");

@@ -3,6 +3,15 @@ import * as Schema from "effect/Schema";
 import { TurnUsage } from "../src/thread.ts";
 
 const decode = Schema.decodeUnknownSync(TurnUsage);
+const legacyBreakdown = {
+  system: 10,
+  tools: 4,
+  rules: 1,
+  skills: 1,
+  mcp: 3,
+  environment: 1,
+  conversation: 2,
+};
 
 describe("TurnUsage", () => {
   test("keeps a tool turn's first-request context beside its last request's tokens", () => {
@@ -23,22 +32,26 @@ describe("TurnUsage", () => {
     });
   });
 
-  test("keeps a per-category context breakdown beside the provider's tokens", () => {
+  test("moves legacy system tokens to unattributed and writes all eight categories", () => {
+    const usage = decode({ inputTokens: 2, outputTokens: 20, contextBreakdown: legacyBreakdown });
+    const expected = { ...legacyBreakdown, system: 0, unattributed: 10 };
+    expect(usage.contextBreakdown).toEqual(expected);
+    expect(Schema.encodeSync(TurnUsage)(usage).contextBreakdown).toEqual(expected);
+  });
+
+  test("round-trips a current breakdown beside the provider's tokens", () => {
     const usage = {
       inputTokens: 2,
       outputTokens: 20,
-      contextBreakdown: {
-        system: 10,
-        tools: 4,
-        rules: 1,
-        skills: 1,
-        mcp: 3,
-        environment: 1,
-        conversation: 2,
-        unattributed: 1,
-      },
+      contextBreakdown: { ...legacyBreakdown, unattributed: 1 },
     };
     expect(decode(usage)).toEqual(usage);
+    expect(Schema.encodeSync(TurnUsage)(decode(usage))).toEqual(usage);
+  });
+
+  test("rejects a nonnumeric unattributed count", () => {
+    const contextBreakdown = { ...legacyBreakdown, unattributed: "1" };
+    expect(() => decode({ inputTokens: 2, outputTokens: 20, contextBreakdown })).toThrow();
   });
 
   test("rejects a breakdown missing a category", () => {
