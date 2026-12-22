@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "b
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { MarkdownView, MessageMarkdown } from "../../../src/components/thread/MarkdownView.tsx";
+import { initRenderMode, resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 
 type ClientModule = typeof import("react-dom/client");
 
@@ -95,6 +96,23 @@ describe("whole message arrivals", () => {
 });
 
 describe("MarkdownView stream completion", () => {
+  test("keeps text already shown when hardware smoothing starts mid-stream", async () => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    try {
+      Reflect.set(HTMLCanvasElement.prototype, "getContext", () => ({ getExtension: () => null }));
+      const container = await mount("First", true);
+      await rerender(REPLY, true);
+      const before = container.textContent;
+      expect(before).toContain("Second paragraph");
+
+      await act(async () => initRenderMode());
+      expect(container.textContent).toBe(before);
+    } finally {
+      HTMLCanvasElement.prototype.getContext = getContext;
+      resetRenderModeCache();
+    }
+  });
+
   test("keeps the same body and block nodes when a streamed reply completes", async () => {
     const container = await mount(REPLY, true);
     const body = container.firstElementChild;

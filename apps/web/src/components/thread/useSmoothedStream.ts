@@ -1,6 +1,6 @@
 import { useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { useRenderMode } from "@/lib/renderMode.ts";
+import { useSoftwareRenderer } from "@/lib/renderMode.ts";
 
 const MIN_CHARS_PER_SECOND = 90;
 const CATCHUP_PER_SECOND = 7;
@@ -29,8 +29,10 @@ export function useSmoothedStream(content: string, streaming: boolean) {
     setCatchingUp(!streaming && shown < target);
   }
 
-  const software = useRenderMode() === "software";
+  const software = useSoftwareRenderer();
   const animate = (streaming || catchingUp) && !reducedMotion && !software;
+
+  if (!animate && shown !== target) setShown(target);
 
   targetRef.current = target;
 
