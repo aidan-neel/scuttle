@@ -124,6 +124,9 @@ export const applySendTurnResult = (
     ]);
     return;
   }
+  // The POST returns the starting snapshot, even if the WebSocket already delivered the reply.
+  const turns = store.getState().threadDetails[threadId]?.turns;
+  if (result.turn.status === "running" && turns?.some((turn) => turn.id === result.turn.id)) return;
   dispatchPush({ kind: "turn.upserted", turn: result.turn });
 };
 
