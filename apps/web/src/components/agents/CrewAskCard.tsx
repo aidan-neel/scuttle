@@ -6,7 +6,7 @@ import type { CrewMember } from "@/components/thread/crew/useCrew.ts";
 import { isQuestionApproval } from "@/components/thread/questionModel.ts";
 import { QuestionWizard } from "@/components/thread/QuestionWizard.tsx";
 import { SubagentInlineLink } from "@/components/thread/SubagentInlineLink.tsx";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import { WorkerFace } from "./WorkerFace.tsx";
 
 export function CrewAskCard({
   member,
@@ -24,7 +24,7 @@ export function CrewAskCard({
 
   return (
     <div data-crew-ask={approval.id} className={ASK_CARD}>
-      <AskHeader face={lead && <BotIdenticon avatar={member.avatar} size="row" mood="waiting" />}>
+      <AskHeader face={lead && <WorkerFace look={member.look} size="row" mood="waiting" />}>
         <SubagentInlineLink
           threadId={member.childThreadId}
           label={<span className="font-medium">{member.name}</span>}

@@ -7,7 +7,9 @@ import type {
   StartDevServerRequest,
   TunnelSnapshot,
 } from "@scuttle/contracts";
+import { EnvironmentId } from "@scuttle/contracts";
 import { DevServerId, ProjectId, ThreadId, TunnelId } from "@scuttle/shared/ids";
+import { MotionGlobalConfig } from "motion/react";
 import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
@@ -74,7 +76,7 @@ const TUNNEL: TunnelSnapshot = {
   id: TunnelId.make("tn-1"),
   label: "devbox web",
   transport: "ssh",
-  environmentId: null,
+  environmentId: EnvironmentId.make("env-devbox"),
   environmentName: "devbox",
   devServerId: null,
   remoteHost: "127.0.0.1",
@@ -142,6 +144,7 @@ let events: EventsModule;
 let root: Root | null = null;
 
 beforeAll(async () => {
+  MotionGlobalConfig.skipAnimations = true;
   isoLayoutEffect = { ...(await import(ISO_LAYOUT_EFFECT)) };
   await mock.module(ISO_LAYOUT_EFFECT, () => ({ useIsoLayoutEffect: useLayoutEffect }));
   clientModule = { ...(await import(CLIENT)) };
@@ -164,6 +167,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  MotionGlobalConfig.skipAnimations = false;
   await mock.module(CLIENT, () => clientModule);
   await mock.module(ISO_LAYOUT_EFFECT, () => isoLayoutEffect);
   resetRenderModeCache();
@@ -245,12 +249,12 @@ describe("Dev servers popover", () => {
     await open();
     const text = popup().textContent ?? "";
 
-    expect(text).toContain("web:5173");
+    expect(text).toContain("weblocalhost:5173");
     expect(text).toContain("EADDRINUSE: port 4000 is already in use");
-    expect(text).toContain("storybook:6006external");
+    expect(text).toContain("storybooklocalhost:6006external");
     expect(text).not.toContain("elsewhere");
     expect(text).toContain("devbox web");
-    expect(text).toContain("devbox :3000");
+    expect(text).toContain("devbox:3000");
     expect(text).toContain("localhost:41000");
 
     for (const label of ["Open web", "Copy web URL", "Tunnel web", "Show web logs"]) {
@@ -297,11 +301,11 @@ describe("Dev servers popover", () => {
     expect(popup().textContent).toContain("localhost:41000");
 
     await click("Close devbox web tunnel");
-    expect(popup().textContent).toContain("No tunnels open");
+    expect(popup().textContent).toContain("Expose a local port for testing");
 
     await click("Stop web");
     expect(calls).toEqual(["tunnel ds-web", "close tn-1", "stop ds-web"]);
-    expect(popup().textContent).toContain("exited 0");
+    expect(popup().textContent).toContain("Exited with code 0");
     expect(action("Stop web")).toBeNull();
   });
 
@@ -319,8 +323,8 @@ describe("Dev servers popover", () => {
     );
 
     const text = popup().textContent ?? "";
-    expect(text).not.toContain("web:5173");
-    expect(text).toContain("No tunnels open");
+    expect(text).not.toContain("weblocalhost:5173");
+    expect(text).toContain("Expose a local port for testing");
     expect(text).toContain("worker");
   });
 
@@ -328,12 +332,12 @@ describe("Dev servers popover", () => {
     servers = [];
     tunnels = [];
     await open();
-    expect(popup().textContent).toContain("No dev servers running");
+    expect(popup().textContent).toContain("Run a local command to preview or share it");
 
     await click("Start dev server");
     expect(action("Start dev server")?.getAttribute("aria-expanded")).toBe("true");
-    const cwd = popup().querySelector<HTMLInputElement>("input[aria-label='Working directory']");
-    expect(cwd?.value).toBe(CWD);
+    const folder = popup().querySelector<HTMLInputElement>("input[aria-label='Folder']");
+    expect(folder?.value).toBe(CWD);
 
     await typeInto("Command", "bun run docs");
     const form = popup().querySelector("form[aria-label='Start dev server']");
@@ -344,7 +348,39 @@ describe("Dev servers popover", () => {
       { command: "bun run docs", cwd: CWD, projectId: PROJECT, threadId: THREAD },
     ]);
     expect(popup().querySelector("form")).toBeNull();
-    expect(popup().textContent).toContain("docs:5173");
+    expect(popup().textContent).toContain("docslocalhost:5173");
+  });
+
+  test("swaps the empty line for the form and returns focus to its button on Cancel", async () => {
+    servers = [];
+    tunnels = [];
+    await open();
+    await click("Open tunnel");
+    expect(popup().textContent).not.toContain("Expose a local port for testing");
+    expect(popup().querySelector("form[aria-label='Open tunnel']")).not.toBeNull();
+
+    popup().querySelector<HTMLInputElement>("input[aria-label='Port']")?.focus();
+    await click("Cancel");
+
+    expect(popup().querySelector("form")).toBeNull();
+    expect(popup().textContent).toContain("Expose a local port for testing");
+    expect(document.activeElement).toBe(action("Open tunnel"));
+  });
+
+  test("rejects a port out of range before opening a tunnel", async () => {
+    servers = [];
+    tunnels = [];
+    await open();
+    await click("Open tunnel");
+    await typeInto("Port", "70000");
+
+    const form = popup().querySelector("form[aria-label='Open tunnel']");
+    await act(async () => form?.dispatchEvent(new Event("submit", { bubbles: true })));
+
+    expect(popup().querySelector("[role='alert']")?.textContent).toBe(
+      "Enter a port from 1 to 65535.",
+    );
+    expect(calls).toEqual([]);
   });
 
   test("opens on the list it just loaded instead of fetching it again", async () => {

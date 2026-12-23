@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { TRAY_ICON_CHIP, TRAY_ICON_LABEL, TRAY_YIELDS_NEXT } from "./ComposerContextBar.tsx";
 
 const TRAY_LOOK = {
-  variant: "bare",
+  variant: "tray",
   marker: "status",
   side: "top",
   align: "start",

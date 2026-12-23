@@ -7,11 +7,9 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { DEFAULT_SECTION, parseSectionId } from "@/components/settings/sections.ts";
-import { NewThreadTransition } from "@/components/home/NewThreadTransition.tsx";
 import { GlobalVoiceIndicator } from "@/components/speech/GlobalVoiceIndicator.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
@@ -42,7 +40,6 @@ import {
   useDesktopChrome,
   WindowControls,
 } from "./WindowControls.tsx";
-import { type WorkspaceTabActions, WorkspaceTabBar } from "./WorkspaceTabBar.tsx";
 
 // Narrow viewports only: a desktop session never loads `@base-ui/react/drawer` for the drawer.
 const LazySidebarDrawer = preloadableLazy(() =>
@@ -64,16 +61,15 @@ export function ShellLayout({
   const navigate = useNavigate();
   const location = useRouterState({ select: (state) => state.location });
   const isSettings = isSettingsPath(location.pathname);
-  const [titleBar, setTitleBar] = useState<HTMLElement | null>(null);
-  const tabBarVisible = titleBar !== null;
   const hasRouteHeader =
-    tabBarVisible ||
     location.pathname.includes("/threads/") ||
     location.pathname.startsWith("/bots/") ||
     location.pathname.startsWith("/cloud/agents/") ||
     location.pathname === "/issues" ||
     location.pathname === "/pulls" ||
-    location.pathname === "/skills";
+    location.pathname === "/automations" ||
+    location.pathname === "/skills" ||
+    location.pathname === "/settings/providers";
   const settingsPathSegment = location.pathname.startsWith("/settings/")
     ? location.pathname.slice("/settings/".length).split("/")[0]
     : undefined;
@@ -105,8 +101,6 @@ export function ShellLayout({
     setDrawerOpen(false);
     setSearchOpen(true);
   }, []);
-
-  const tabActionsRef = useRef<WorkspaceTabActions | null>(null);
 
   const newThread = () => {
     void navigate({ ...homeLocation(), replace: location.pathname === "/" }).then(() =>
@@ -157,13 +151,8 @@ export function ShellLayout({
         }
         break;
       case "close-tab":
-        tabActionsRef.current?.closeActiveTab();
-        break;
       case "cycle-tab":
-        tabActionsRef.current?.cycleTab(action.delta);
-        break;
       case "select-tab":
-        tabActionsRef.current?.selectTab(action.index);
         break;
     }
   });
@@ -179,25 +168,8 @@ export function ShellLayout({
         style={chromeStyle}
         className="relative flex h-dvh flex-col overflow-x-clip bg-chrome text-fg"
       >
-        <WorkspaceTabBar
-          pathname={location.pathname}
-          onNewThread={newThread}
-          titleBarRef={setTitleBar}
-          tabActionsRef={tabActionsRef}
-          chrome={desktopChrome}
-          sidebar={
-            isNarrow
-              ? drawerOpen
-                ? "drawer-open"
-                : "drawer-closed"
-              : rail.open
-                ? "expanded"
-                : "collapsed"
-          }
-          onToggleSidebar={() => toggleSidebar(otherDialogOpen())}
-        />
         <div className="relative flex min-h-0 flex-1">
-          {desktopChrome.isDesktop && !tabBarVisible && (
+          {desktopChrome.isDesktop && (
             <div
               aria-hidden
               onDoubleClick={handleDesktopDragDoubleClick}
@@ -230,7 +202,6 @@ export function ShellLayout({
             >
               <Sidebar
                 {...sidebarProps}
-                belowTitleBar={tabBarVisible}
                 open={rail.open}
                 contentWidth={rail.contentWidth}
                 collapseProgress={rail.collapseProgress}
@@ -246,16 +217,11 @@ export function ShellLayout({
               )}
             </motion.aside>
           )}
-          <main
-            className={cn(
-              "relative flex min-w-0 flex-1 flex-col md:pr-2 md:pb-2",
-              !tabBarVisible && "md:pt-2",
-            )}
-          >
-            {desktopChrome.showWindowControls && !tabBarVisible && (
+          <main className="relative flex min-w-0 flex-1 flex-col md:pt-2 md:pr-2 md:pb-2">
+            {desktopChrome.showWindowControls && (
               <WindowControls maximized={desktopChrome.windowState.maximized} />
             )}
-            {!isSettings && !tabBarVisible && (
+            {!isSettings && (
               <div
                 onDoubleClick={handleDesktopDragDoubleClick}
                 className="desktop-drag relative z-10 flex h-[max(2.75rem,var(--desktop-mac-titlebar-height))] shrink-0 items-center border-b border-edge bg-sidebar pr-[calc(0.5rem+var(--desktop-controls-inset))] pl-[calc(0.5rem+var(--desktop-mac-left-inset))] md:hidden"
@@ -277,11 +243,15 @@ export function ShellLayout({
             )}
             <div
               data-workspace-canvas=""
-              className="group/home relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-canvas md:border md:border-canvas-edge"
+              className={cn(
+                "group/home relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-canvas md:border md:border-canvas-edge",
+                // A conversation and its crew rail are two panels, so the canvas behind them draws nothing.
+                "has-[[data-crew-rail-area]]:border-transparent has-[[data-crew-rail-area]]:bg-transparent",
+              )}
             >
               {desktopChrome.isDesktop && !hasRouteHeader && <DesktopDragStrip />}
               {!hasRouteHeader && <ExpandSidebarButton className="absolute top-2 left-2.5 z-30" />}
-              <NewThreadTransition pathname={location.pathname}>{children}</NewThreadTransition>
+              {children}
               <SelfDevStatusPill />
               <GlobalVoiceIndicator />
             </div>

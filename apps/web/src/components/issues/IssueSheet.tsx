@@ -139,20 +139,15 @@ export function IssueSheet({
           <>
             {issue ? (
               <>
-                <span className="shrink-0 font-mono text-label font-medium text-fg-muted">
+                <span className="mr-1 shrink-0 text-label font-medium text-fg-muted">
                   {issue.key}
                 </span>
                 {position && (
-                  <span className="ml-2 min-w-0 truncate text-label text-fg-muted">
+                  <span className="mr-1 min-w-0 truncate text-label text-fg-muted">
                     {position.index + 1} of {position.total} in{" "}
                     {ISSUE_STATE_META[issue.state].label}
                   </span>
                 )}
-              </>
-            ) : null}
-            <span className="flex-1" />
-            {issue && (
-              <>
                 <HeaderButton
                   label="Previous issue"
                   disabled={!position?.previous}
@@ -167,14 +162,11 @@ export function IssueSheet({
                 >
                   <Icon icon={ChevronDownIcon} />
                 </HeaderButton>
-                <span className="hidden @min-[46rem]/board:contents">
-                  <HeaderButton
-                    label={expanded ? "Restore size" : "Expand"}
-                    onClick={() => onExpandedChange(!expanded)}
-                  >
-                    <Icon icon={expanded ? MinimizeOneIcon : MaximizeIcon} />
-                  </HeaderButton>
-                </span>
+              </>
+            ) : null}
+            <span className="flex-1" />
+            {issue && (
+              <>
                 <Menu.Root modal={false}>
                   <Tooltip content="More actions">
                     <Menu.Trigger
@@ -215,6 +207,14 @@ export function IssueSheet({
                     </Menu.Item>
                   </MenuPopup>
                 </Menu.Root>
+                <span className="hidden @min-[46rem]/board:contents">
+                  <HeaderButton
+                    label={expanded ? "Restore size" : "Expand"}
+                    onClick={() => onExpandedChange(!expanded)}
+                  >
+                    <Icon icon={expanded ? MinimizeOneIcon : MaximizeIcon} />
+                  </HeaderButton>
+                </span>
               </>
             )}
             <HeaderButton label="Close issue" onClick={onClose}>

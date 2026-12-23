@@ -4,6 +4,7 @@ import * as NodePath from "node:path";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as ProviderService from "../../src/services/ProviderService.ts";
+import { writeFakeScript } from "../support/fakeProvider.ts";
 import { type AuthHarness, makeAuthHarness, pidIsAlive } from "../support/providerAuthHarness.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 import { waitUntil } from "../support/wait.ts";
@@ -272,23 +273,6 @@ describe("ProviderAuthService login", () => {
     expect(pidIsAlive(pid)).toBe(false);
   });
 
-  it("extracts the copilot device code and URL", async () => {
-    const h = makeAuthHarness(temp.make("scuttle-auth-"));
-    harness = h;
-    await h.useFake("copilot");
-    const copilot = ProviderId.make("copilot");
-
-    await h.auth((s) => s.startLogin(copilot));
-    const waiting = await h.waitForState("copilot", "awaiting_user");
-
-    expect(waiting.state).toMatchObject({
-      url: "https://github.com/login/device",
-      code: "ABCD-1234",
-      acceptsCode: false,
-    });
-    await h.cancel(copilot);
-  });
-
   it("shows the Devin terminal login and account and signs out through the configured launcher", async () => {
     const root = temp.make("scuttle-auth-devin-");
     const h = makeAuthHarness(root);
@@ -364,6 +348,63 @@ describe("ProviderAuthService login", () => {
     expect(refused.message).toContain("vibe --setup");
   });
 
+  it("runs built-in antigravity login through isolated `acp --gemini-dir ... --app-data-dir antigravity-acp --login`", async () => {
+    const root = temp.make("scuttle-auth-agy-");
+    const h = makeAuthHarness(root);
+    harness = h;
+    const id = ProviderId.make("antigravity");
+    const logPath = NodePath.join(root, "agy-login.json");
+    const binaryPath = writeFakeScript(
+      root,
+      "agy",
+      [
+        'import { writeFileSync } from "node:fs";',
+        "const args = process.argv.slice(2);",
+        'if (args[0] === "acp" && args.includes("--login")) {',
+        `  writeFileSync(${JSON.stringify(logPath)}, JSON.stringify({ args, fileToken: process.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE, ssh: process.env.SSH_CONNECTION, oauth: process.env.AGY_ACP_ENABLE_OAUTH ?? null, display: process.env.DISPLAY ?? null }));`,
+        '  console.log("Open this link in a browser to log in with Google: https://accounts.google.com/o/oauth2/auth?client_id=1071006060591&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback");',
+        '  console.log("Then paste the authorization code, or the full URL of the page you land on, and press Enter:");',
+        "  process.stdin.resume();",
+        "  process.stdin.once('data', () => process.exit(0));",
+        "} else {",
+        "  process.exit(0);",
+        "}",
+      ].join("\n"),
+    );
+
+    await h.run(
+      Effect.gen(function* () {
+        const providers = yield* ProviderService.ProviderService;
+        yield* providers.updateConfig(id, { binaryPath });
+      }),
+    );
+
+    const started = await h.auth((s) => s.startLogin(id));
+    const waiting = await h.waitForState("antigravity", "awaiting_user");
+
+    expect(waiting.state).toMatchObject({
+      kind: "awaiting_user",
+      url: "https://accounts.google.com/o/oauth2/auth?client_id=1071006060591&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback",
+      acceptsCode: true,
+    });
+    const recorded = JSON.parse(NodeFS.readFileSync(logPath, "utf8")) as {
+      args: string[];
+      fileToken: string;
+      ssh: string;
+      oauth: string | null;
+      display: string | null;
+    };
+    expect(recorded.args[0]).toBe("acp");
+    expect(recorded.args[1]).toBe("--gemini-dir");
+    expect(recorded.args.slice(3)).toEqual(["--app-data-dir", "antigravity-acp", "--login"]);
+    expect(recorded.fileToken).toBe("1");
+    expect(recorded.ssh).toBe("127.0.0.1 0 127.0.0.1 0");
+    expect(recorded.oauth).toBeNull();
+    expect(recorded.display).toBeNull();
+    await h.cancel(id);
+    expect(started.providerId).toBe(id);
+  });
+
   it("lists info for every provider in the same order as the provider list", async () => {
     const h = await setup();
 
@@ -375,7 +416,6 @@ describe("ProviderAuthService login", () => {
       "antigravity",
       "opencode",
       "muse",
-      "copilot",
       "devin",
       "mistral-vibe",
       "cursor",

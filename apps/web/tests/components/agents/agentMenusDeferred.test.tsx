@@ -205,7 +205,7 @@ describe("bot page options menu", () => {
     expect(popup?.textContent).toContain("$1.25");
     expect(popup?.textContent).toContain("Tokens by type");
     expect(popup?.textContent).toContain("20k / 200k");
-    expect(popup?.textContent).toContain("model-a");
+    expect(popup?.textContent).toContain("Model A");
     expect(popup?.querySelector('[title="1,200,000"]')).toBeTruthy();
   });
 });

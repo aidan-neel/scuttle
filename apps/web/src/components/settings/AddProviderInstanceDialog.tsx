@@ -41,11 +41,6 @@ const KIND_OPTIONS: ReadonlyArray<PickerOption<ProviderKind>> = [
     icon: <BrandLogo brand="opencode" className="size-[0.9375rem]" />,
   },
   {
-    value: "copilot",
-    label: "GitHub Copilot",
-    icon: <BrandLogo brand="copilot" className="size-[0.9375rem]" />,
-  },
-  {
     value: "muse",
     label: "Muse Code",
     icon: <BrandLogo brand="muse" className="size-[0.9375rem]" />,

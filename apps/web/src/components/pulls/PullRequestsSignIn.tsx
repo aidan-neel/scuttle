@@ -13,7 +13,7 @@ export function PullRequestsSignIn({
     <div className="px-4 pt-3">
       <section
         aria-label="Sign in to GitHub"
-        className="flex flex-col items-center gap-3 rounded-control border border-edge bg-panel px-4 py-5 text-center"
+        className="flex flex-col items-center gap-3 rounded-card bg-panel px-5 py-6 text-center"
       >
         <ForgeLogo forge="github" className="size-5" />
         <div>

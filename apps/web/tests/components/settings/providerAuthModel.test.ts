@@ -54,9 +54,9 @@ describe("authBadge", () => {
     expect(badge.detail).toBe("API key ••••1234");
   });
 
-  test("an error carries the server message", () => {
+  test("an error stays a short label and never repeats the server message", () => {
     const badge = authBadge(info({ status: { kind: "error", message: "probe crashed" } }));
-    expect(badge).toEqual({ tone: "danger", label: "Error", detail: "probe crashed" });
+    expect(badge).toEqual({ tone: "danger", label: "Needs attention", detail: null });
   });
 
   test("checking, disabled and not installed stay quiet", () => {
@@ -93,6 +93,17 @@ describe("authPanel", () => {
       kind: "not_installed",
       command: "brew install codex",
     });
+  });
+
+  test("an error keeps the full message and the API key option", () => {
+    const panel = authPanel(
+      info({
+        status: { kind: "error", message: "probe crashed" },
+        capabilities: { ...info().capabilities, apiKey: KEY_SPEC },
+      }),
+      null,
+    );
+    expect(panel).toEqual({ kind: "error", message: "probe crashed", apiKey: KEY_SPEC });
   });
 
   test("a terminal login exposes its command and the API key option", () => {

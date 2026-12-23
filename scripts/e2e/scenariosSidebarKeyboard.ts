@@ -7,7 +7,7 @@ import { STUB_PR_LIST } from "./scenariosPrWatch.ts";
 const ACTIVE = "document.activeElement?.outerHTML.slice(0, 160)";
 const SEARCH_INPUT = 'input[aria-label="Search agents, threads, messages, and projects"]';
 const FOOTER_LINKS = 'a[aria-label="Issues"], a[aria-label="Settings"]';
-const LOGO_LINK = "aside [data-sidebar-actions] a";
+const LOGO_LINK = "aside a[data-sidebar-logo]";
 
 const focusSettlesOn = (page: Page, expression: string, timeoutMs = 3_000) =>
   page.waitFor(expression, timeoutMs).then(

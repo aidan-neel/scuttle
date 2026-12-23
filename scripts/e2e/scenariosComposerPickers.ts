@@ -16,7 +16,6 @@ const PREFERENCES = "scuttle.preferences.v1";
 const BAR = "[data-composer-tray]";
 const PROJECT = `${BAR} [aria-label^="Project:"]`;
 const MODEL = `${BAR} button:not([aria-label])`;
-const APPROVALS = '[role="radiogroup"][aria-label="Approvals"]';
 const CONTEXT = `${BAR} [aria-label^="Context window:"]`;
 
 const homeIn = async (ctx: ScenarioContext, theme: string) => {
@@ -37,36 +36,6 @@ const barButtons = async (page: Page): Promise<ReadonlyArray<string>> => {
     `[...document.querySelectorAll(${js(`${BAR} button`)})].map((el) => el.getAttribute("aria-label") ?? "model")`,
   );
   return Array.isArray(value) ? value.map(String) : [];
-};
-
-const checkApprovals = async (ctx: ScenarioContext) => {
-  const { page, check } = ctx;
-  await page.click(MODEL);
-  await page.waitForSelector(APPROVALS, 5_000);
-  const radios = `${APPROVALS} [role="radio"]`;
-  const labels = await page.eval(
-    `[...document.querySelectorAll(${js(radios)})].map((el) => el.textContent.trim() + (el.getAttribute("aria-checked") === "true" ? "*" : ""))`,
-  );
-  check(
-    "The model picker holds Approvals with Ask, Edits, Auto and Full, Full on",
-    Array.isArray(labels) && labels.join("|") === "Ask|Edits|Auto|Full*",
-    labels,
-  );
-  const ask = await page.pick(radios, { text: "Ask", exact: true });
-  if (ask !== null) await page.click(ask);
-  await page.waitFor(
-    `[...document.querySelectorAll(${js(radios)})].some((el) => el.textContent.trim() === "Ask" && el.getAttribute("aria-checked") === "true")`,
-    5_000,
-  );
-  await Bun.sleep(400);
-  await ctx.shot("model-approvals");
-  await page.press("Escape");
-  await page.waitForGone(APPROVALS, 5_000);
-  check(
-    "The model trigger announces the approvals mode",
-    (await page.text(MODEL))?.includes("approvals Ask") === true,
-    await page.text(MODEL),
-  );
 };
 
 const checkNarrow = async (ctx: ScenarioContext) => {
@@ -93,7 +62,7 @@ const checkNarrow = async (ctx: ScenarioContext) => {
 
 const composerPickers: Scenario = {
   id: 80,
-  name: "Composer bar: project and model with approvals, automatic worktree on submit",
+  name: "Composer bar: project and model, automatic worktree on submit",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     await page.addInitScript(GPU_PROBE_STUB);
@@ -107,10 +76,8 @@ const composerPickers: Scenario = {
     const buttons = await barButtons(page);
     check(
       "Home bar has project and model controls without a manual checkout picker",
-      buttons.length === 2 &&
-        buttons[0]?.startsWith("Project:") === true &&
-        buttons[1] === "model" &&
-        !(await page.exists(CHECKOUT)),
+      buttons.map((name) => name.replace(/^Project: .+/, "Project")).join() ===
+        "Add context,Project,model,Dictate,Send message" && !(await page.exists(CHECKOUT)),
       buttons,
     );
 
@@ -125,17 +92,19 @@ const composerPickers: Scenario = {
       )) === true,
     );
 
-    await checkApprovals(ctx);
     await checkNarrow(ctx);
 
     await typeInComposer(page, "Composer pickers thread");
     await page.press("Enter");
-    await page.waitFor(`location.pathname.startsWith("/threads/")`, 15_000);
+    await page.waitFor(
+      `location.pathname.startsWith("/threads/") && !location.pathname.startsWith("/threads/pending-")`,
+      15_000,
+    );
     const id = String(await page.eval("location.pathname")).slice("/threads/".length);
     const thread = threadOf(await getThreadDetail(h, id));
     check(
-      "The thread starts in a new worktree and asks before tools run",
-      thread.runtime === "worktree" && thread.runtimeMode === "approval-required",
+      "The thread starts in a new worktree with full access",
+      thread.runtime === "worktree" && thread.runtimeMode === "full-access",
       { runtime: thread.runtime, runtimeMode: thread.runtimeMode },
     );
     await page.waitForSelector(LOCATION, 20_000);

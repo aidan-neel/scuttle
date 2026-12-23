@@ -2,6 +2,7 @@ import { Menu } from "@base-ui/react/menu";
 import { ChevronDown as ChevronDownIcon } from "@mynaui/icons-react";
 import type { UiIcon } from "@/components/ui/Icon.tsx";
 import { type ReactNode, useRef } from "react";
+import { COMPOSER_CONTROL } from "./composerControl.ts";
 import { useComposerReturnFocus } from "@/lib/composerFocus.ts";
 import { cn } from "@/lib/utils";
 import { Icon } from "./Icon.tsx";
@@ -20,7 +21,7 @@ interface PickerAction {
   readonly onSelect: () => void;
 }
 
-export type PickerVariant = "ghost" | "bare" | "pill" | "field";
+export type PickerVariant = "ghost" | "bare" | "tray" | "pill" | "field";
 
 export const pillTriggerClass = (className?: string, variant: PickerVariant = "pill") =>
   cn(
@@ -30,9 +31,9 @@ export const pillTriggerClass = (className?: string, variant: PickerVariant = "p
     "[&_svg]:pointer-events-none [&_svg]:shrink-0",
     variant === "field"
       ? [
-          "h-7 gap-[0.4375rem] rounded-control pr-1.5 pl-2 text-[0.84375rem] text-fg",
-          "hover:bg-(--wash) active:bg-(--wash-strong) active:duration-(--dur-tap)",
-          "data-popup-open:bg-(--wash)",
+          "h-8 gap-1.5 rounded-control bg-fg/7 pr-2.5 pl-3 text-body text-fg",
+          "hover:bg-fg/10 active:bg-fg/12 active:duration-(--dur-tap)",
+          "data-popup-open:bg-fg/10",
           "focus-visible:shadow-focus",
           "[&_svg:not([class*=size-])]:size-[0.9375rem]",
         ]
@@ -43,22 +44,30 @@ export const pillTriggerClass = (className?: string, variant: PickerVariant = "p
             "focus-visible:shadow-focus",
             "[&_svg:not([class*=size-])]:size-[0.8125rem]",
           ]
-        : variant === "ghost"
+        : variant === "tray"
           ? [
-              "h-6 gap-1 rounded-chip px-1.5 text-label text-fg-muted",
-              "hover:bg-(--wash) hover:text-fg active:bg-hover active:duration-(--dur-tap)",
-              "data-popup-open:bg-(--wash) data-popup-open:text-fg",
+              COMPOSER_CONTROL,
+              "gap-1.5 text-label text-fg-muted",
+              "hover:bg-(--wash) hover:text-fg data-popup-open:text-fg",
               "focus-visible:shadow-focus",
-              "[&_svg:not([class*=size-])]:size-[0.8125rem]",
+              "[&_svg:not([class*=size-])]:size-4",
             ]
-          : [
-              "h-6.5 gap-1.5 rounded-control pr-1.5 pl-2 text-label text-fg-secondary",
-              "bg-panel/70 shadow-[inset_0_0_0_1px_var(--color-edge)] backdrop-blur-xs",
-              "hover:bg-raised hover:text-fg active:bg-hover active:duration-(--dur-tap)",
-              "data-popup-open:bg-raised data-popup-open:text-fg data-popup-open:shadow-[inset_0_0_0_1px_var(--color-edge-strong)]",
-              "focus-visible:shadow-[var(--shadow-focus),inset_0_0_0_1px_var(--color-edge-strong)]",
-              "[&_svg:not([class*=size-])]:size-[0.9375rem]",
-            ],
+          : variant === "ghost"
+            ? [
+                "h-6 gap-1 rounded-chip px-1.5 text-label text-fg-muted",
+                "hover:bg-(--wash) hover:text-fg active:bg-hover active:duration-(--dur-tap)",
+                "data-popup-open:bg-(--wash) data-popup-open:text-fg",
+                "focus-visible:shadow-focus",
+                "[&_svg:not([class*=size-])]:size-[0.8125rem]",
+              ]
+            : [
+                "h-6.5 gap-1.5 rounded-control pr-1.5 pl-2 text-label text-fg-secondary",
+                "bg-panel/70 shadow-[inset_0_0_0_1px_var(--color-edge)] backdrop-blur-xs",
+                "hover:bg-raised hover:text-fg active:bg-hover active:duration-(--dur-tap)",
+                "data-popup-open:bg-raised data-popup-open:text-fg data-popup-open:shadow-[inset_0_0_0_1px_var(--color-edge-strong)]",
+                "focus-visible:shadow-[var(--shadow-focus),inset_0_0_0_1px_var(--color-edge-strong)]",
+                "[&_svg:not([class*=size-])]:size-[0.9375rem]",
+              ],
     className,
   );
 

@@ -115,10 +115,10 @@ describe("ContextSegments", () => {
     ]);
   });
 
-  test("draws one bar slice per category, sized against the compact budget", async () => {
+  test("draws one bar slice per non-zero category, sized against the compact budget", async () => {
     const { bars } = await render(breakdownUsage);
 
-    expect(bars).toHaveLength(8);
+    expect(bars).toHaveLength(7);
     expect(bars[0]).toBe("7.5%");
     expect(bars[6]).toBe("0.025%");
   });

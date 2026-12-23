@@ -13,7 +13,7 @@ import { getPlatformApi, usePlatformEvents } from "@/lib/platformEvents.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CreateScheduleDialog } from "./CreateScheduleDialog.tsx";
 import { type LoadState, type RunsState, ScheduleRow } from "./ScheduleRow.tsx";
-import { SettingsGroup } from "./primitives.tsx";
+import { SettingsEmpty, SettingsGroup } from "./primitives.tsx";
 import { SchedulesListSkeleton } from "./SettingsSkeletons.tsx";
 
 let cachedSchedules: ReadonlyArray<ScheduledTask> | null = null;
@@ -39,23 +39,6 @@ function useNow(): number {
     return () => window.clearInterval(id);
   }, []);
   return now;
-}
-
-function EmptyState({ onCreate }: { readonly onCreate: () => void }) {
-  return (
-    <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
-      <span className="grid size-9 place-items-center rounded-full bg-fg/6 text-fg-muted">
-        <Icon icon={CalendarIcon} className="size-[1.1875rem]" />
-      </span>
-      <div className="space-y-1">
-        <p className="text-body font-medium text-fg">No schedules</p>
-      </div>
-      <Button variant="secondary" size="md" onClick={onCreate}>
-        <Icon icon={PlusIcon} />
-        New schedule
-      </Button>
-    </div>
-  );
 }
 
 export function SchedulesSection() {
@@ -226,9 +209,18 @@ export function SchedulesSection() {
             <SchedulesListSkeleton />
           </Skeleton>
         ) : list.items.length === 0 ? (
-          <EmptyState onCreate={openCreate} />
+          <SettingsEmpty
+            icon={CalendarIcon}
+            title="No schedules"
+            action={
+              <Button tabIndex={0} variant="secondary" size="md" onClick={openCreate}>
+                <Icon icon={PlusIcon} />
+                New schedule
+              </Button>
+            }
+          />
         ) : (
-          <div className="divide-y divide-line">
+          <div>
             {list.items.map((task) => (
               <ScheduleRow
                 key={task.id}

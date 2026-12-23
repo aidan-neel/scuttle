@@ -417,4 +417,20 @@ describe("workspaceReducer", () => {
     expect(state.agentWork["a-1"]).toBeUndefined();
     expect(state.agentWorkEpochs["a-1"]).toBeUndefined();
   });
+
+  test("seeding a thread detail with markLoaded=false keeps its epoch unset for reconciliation", () => {
+    let state = reduceWorkspaceState(createInitialWorkspaceState(), {
+      kind: "threadDetailLoaded",
+      detail: detailWithTurn("t-new"),
+      markLoaded: false,
+    });
+    expect(state.threadDetails["t-new"]).toBeDefined();
+    expect(state.threadDetailEpochs["t-new"]).toBeUndefined();
+
+    state = reduceWorkspaceState(state, {
+      kind: "threadDetailLoaded",
+      detail: detailWithTurn("t-new"),
+    });
+    expect(state.threadDetailEpochs["t-new"]).toBe(0);
+  });
 });

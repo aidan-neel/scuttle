@@ -203,9 +203,9 @@ describe("thread panels with the right sidebar turned off", () => {
     await mount(thread, panels.ThreadPanels);
     await openTab(thread);
 
-    const labels = [...document.querySelectorAll("header button")].map((b) =>
-      b.getAttribute("aria-label"),
-    );
+    const labels = [...document.querySelectorAll("header button")]
+      .map((b) => b.getAttribute("aria-label"))
+      .filter((label) => label !== "Expand sidebar");
     expect(labels).toEqual(["Show live crew rail"]);
     expect(workspace()).toBeNull();
     expect(document.querySelector("[data-side-pane]")).toBeNull();
@@ -266,12 +266,12 @@ describe("thread workspace pane", () => {
     expect(document.body.textContent).toContain("Opened");
   });
 
-  test("places the crew rail toggle last in the title bar", async () => {
+  test("places the crew rail toggle before the workspace toggle in the title bar", async () => {
     await mount(BOT_THREAD);
-    const labels = [...document.querySelectorAll("header button")].map((b) =>
-      b.getAttribute("aria-label"),
-    );
-    expect(labels).toEqual(["Show workspace", "Show live crew rail"]);
+    const labels = [...document.querySelectorAll("header button")]
+      .map((b) => b.getAttribute("aria-label"))
+      .filter((label) => label !== "Expand sidebar");
+    expect(labels).toEqual(["Show live crew rail", "Show workspace"]);
   });
 
   test("switches between Browser, Changes, PR, and Console from the rail, which also lists Simulator", async () => {

@@ -3,7 +3,14 @@ import { type ComponentProps, type ReactNode, useLayoutEffect, useRef } from "re
 import { cn } from "@/lib/utils";
 import { Tooltip, type TooltipAlign, type TooltipSide } from "./Tooltip.tsx";
 
-type ButtonVariant = "primary" | "secondary" | "outline" | "ghost" | "quiet" | "destructive";
+type ButtonVariant =
+  | "primary"
+  | "keycap"
+  | "secondary"
+  | "outline"
+  | "ghost"
+  | "quiet"
+  | "destructive";
 type ButtonSize = "sm" | "md" | "dialog" | "lg" | "icon" | "icon-sm";
 
 const BASE = [
@@ -27,6 +34,10 @@ const VARIANTS: Record<ButtonVariant, string> = {
     "[--button-top:var(--fill-primary-top)] [--button-bottom:var(--fill-primary-bottom)]",
     "hover:[--button-top:var(--fill-primary-hover-top)] hover:[--button-bottom:var(--fill-primary-hover-bottom)]",
     "active:[--button-top:var(--fill-primary-press-top)] active:[--button-bottom:var(--fill-primary-press-bottom)]",
+  ].join(" "),
+  keycap: [
+    "font-medium text-(--keycap-fg) [background:var(--keycap-bg)] [--button-shadow:var(--keycap-shadow)]",
+    "hover:[background:var(--keycap-bg-hover)] active:[background:var(--keycap-bg-press)]",
   ].join(" "),
   secondary: [
     FILL,

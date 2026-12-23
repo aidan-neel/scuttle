@@ -80,17 +80,6 @@ describe("formatRepoContext inlining", () => {
     expect(rulesSection(await scan(), "opencode")).not.toContain("CLAUDE-ONLY-BODY");
   });
 
-  it("inlines none of AGENTS.md, CLAUDE.md, or GEMINI.md for copilot", async () => {
-    seed();
-    fixture.write("GEMINI.md", "GEMINI-BODY");
-    fixture.commit("gemini", 1);
-    const text = rulesSection(await scan(), "copilot");
-    expect(text).not.toContain("AGENTS-BODY");
-    expect(text).not.toContain("CLAUDE-BODY");
-    expect(text).not.toContain("GEMINI-BODY");
-    expect(text).toContain("ALWAYS-BODY");
-  });
-
   it("inlines identical root files once", async () => {
     fixture = makeFixture({ git: true });
     fixture.write("AGENTS.md", "SAME-BODY");

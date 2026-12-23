@@ -24,15 +24,10 @@ import {
   LazyConfirmDialog,
   LazyMoveEnvironmentDialog,
 } from "./lazyDialogs.ts";
-import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
+import { SectionHeader } from "./SectionHeader.tsx";
 import { SidebarEmptyState } from "./SidebarEmptyState.tsx";
 
 export type AgentSort = "recent" | "name";
-
-const SORT_OPTIONS = [
-  { value: "recent", label: "Recent" },
-  { value: "name", label: "Name" },
-] as const satisfies ReadonlyArray<{ value: AgentSort; label: string }>;
 
 type AgentOrder = Pick<Agent, "isDefault" | "pinned" | "name" | "updatedAt">;
 
@@ -70,7 +65,6 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const unified = useUnifiedAgents();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const [sort, setSort] = useState<AgentSort>("recent");
   const [profileRow, setProfileRow] = useState<LiveAgentRow | null>(null);
   const profileFocus = useOpenerReturnFocus();
   const menuRowRef = useRef<HTMLElement | null>(null);
@@ -99,7 +93,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           online: true as const,
         }))
       : unified.rows;
-  const orderedRows = orderAgents(fallbackLocalRows, sort);
+  const orderedRows = orderAgents(fallbackLocalRows, "recent");
   const pinnedCount = orderedRows.reduce((count, row) => count + (row.agent.pinned ? 1 : 0), 0);
   const unpinnedCount = orderedRows.length - pinnedCount;
   const [skeletonHints] = useState(readSidebarSkeletonHints);
@@ -127,28 +121,6 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
     profileFocus.rememberOpener(opener);
     setProfileRow(row);
   };
-
-  const clearFilter: SectionMenuEntry = {
-    kind: "action",
-    label: "Clear filter",
-    onSelect: () => onFilterChange(null),
-  };
-  const menu: ReadonlyArray<SectionMenuEntry> = [
-    {
-      kind: "choice",
-      label: "Sort by",
-      value: sort,
-      options: SORT_OPTIONS,
-      onValueChange: (value) => setSort(value === "name" ? "name" : "recent"),
-    },
-    ...(onCreateAgent
-      ? ([
-          { kind: "separator" },
-          { kind: "action", label: "New agent", onSelect: onCreateAgent },
-        ] as const)
-      : []),
-    ...(filterProjectId === null ? [] : [clearFilter]),
-  ];
 
   const rowActions: AgentRowActions = {
     open: (row) => void navigate({ to: "/bots/$agentId", params: { agentId: row.agent.id } }),
@@ -209,23 +181,11 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
 
   return (
     <section aria-labelledby="agents-heading">
-      {onCreateAgent ? (
-        <SectionHeader
-          id="agents-heading"
-          title="Agents"
-          addLabel="New agent"
-          onAdd={onCreateAgent}
-          addRef={newBotRef}
-          menu={menu}
-        />
-      ) : (
-        <h2
-          id="agents-heading"
-          className="flex h-8 items-center pl-2 text-button font-medium text-fg"
-        >
-          Agents
-        </h2>
-      )}
+      <SectionHeader
+        id="agents-heading"
+        title="Agents"
+        add={onCreateAgent && { label: "New agent", onAdd: onCreateAgent, buttonRef: newBotRef }}
+      />
 
       {showSkeleton ? (
         <Skeleton loading label="Loading agents">
@@ -233,13 +193,12 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         </Skeleton>
       ) : orderedRows.length === 0 && !loading && onCreateAgent ? (
         <SidebarEmptyState
-          mark={<BotIdenticon avatar={EMPTY_BOT_AVATAR} size="md" mood="sleeping" />}
-          title="No agents yet"
+          mark={<BotIdenticon avatar={EMPTY_BOT_AVATAR} size="sm" mood="sleeping" />}
           action="Create an agent"
           onAction={onCreateAgent}
         />
       ) : (
-        <ul ref={listRef} className="mt-0.5 flex flex-col gap-px">
+        <ul ref={listRef} className="flex flex-col gap-0.5">
           {orderedRows.map((row) => (
             <AgentRow
               key={`${row.kind}:${row.agent.id}`}
@@ -343,7 +302,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
             } else {
               await workspaceActions.deleteAgent(row.agent.id);
             }
-            removalFocus.afterRemoval([...neighbors, newBotRef.current]);
+            removalFocus.afterRemoval([...neighbors, () => newBotRef.current]);
             if (row.kind === "live" && filterProjectId === row.agent.projectId) {
               onFilterChange(null);
             }

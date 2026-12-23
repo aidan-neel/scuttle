@@ -39,7 +39,6 @@ describe("usage chart series on Daylight", () => {
       "usage-antigravity",
       "usage-codex",
       "usage-opencode",
-      "usage-copilot",
       "usage-muse",
       "usage-devin",
       "usage-mistral-vibe",
@@ -83,7 +82,7 @@ describe("Obsidian and Daylight blue badges", () => {
 describe("usage chart gridlines", () => {
   const rootTokens = tokensIn(blockBody(themesCss, ":root"));
   const lightTokens = tokensIn(blockBody(themesCss, 'html[data-appearance="light"]'));
-  const GRID_TOKENS = ["chart-grid", "chart-grid-base", "chart-crosshair"] as const;
+  const GRID_TOKENS = ["chart-grid", "chart-grid-base"] as const;
 
   const onSurface = (value: string, surface: string) => {
     const ink = new Color(value);
@@ -102,7 +101,6 @@ describe("usage chart gridlines", () => {
     expect(GRID_TOKENS.map((name) => rootTokens.get(name))).toEqual([
       "rgb(255 255 255 / 5%)",
       "rgb(255 255 255 / 11%)",
-      "rgb(255 255 255 / 22%)",
     ]);
   });
 

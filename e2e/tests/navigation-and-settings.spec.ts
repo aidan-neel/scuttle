@@ -10,8 +10,8 @@ test("the sidebar links reach issues and home", async ({ page }) => {
   await expect(page).toHaveURL(/\/issues$/);
   await expect(page.getByRole("heading", { level: 1, name: "Issues" })).toBeVisible();
 
-  await expect(page.getByRole("link", { name: "Pull requests", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Skills", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Pull requests", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Skills", exact: true })).toBeVisible();
 
   await headerNewThread(page).click();
   await expect(page).toHaveURL(/\/$/);
@@ -29,7 +29,7 @@ test("settings sections open from the cog and close back home", async ({ page })
     await expect(page.locator("main")).toBeVisible();
   }
 
-  await page.getByRole("button", { name: "Close settings" }).click();
+  await page.getByRole("button", { name: "Back to workspace" }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator(COMPOSER)).toBeVisible();
 });

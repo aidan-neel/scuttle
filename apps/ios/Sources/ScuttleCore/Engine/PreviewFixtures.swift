@@ -213,12 +213,6 @@ public enum PreviewFixtures {
                 name: "Mistral Vibe",
                 models: [ProviderModelInfo(id: "devstral-2512", label: "Devstral 2")]
             ),
-            ProviderSnapshot(
-                id: "copilot",
-                kind: "copilot",
-                name: "GitHub Copilot",
-                models: [ProviderModelInfo(id: "copilot-gpt", label: "Copilot GPT")]
-            ),
         ]
 
         let live = [

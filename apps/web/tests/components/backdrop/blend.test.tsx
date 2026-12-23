@@ -53,7 +53,7 @@ describe("backdrop blending", () => {
 
     expect(markup).toContain('data-backdrop-mode="dither"');
     expect(markup).not.toContain(`opacity:${GLYPH_BACKDROP_STRENGTH}`);
-    expect(markup).toContain("opacity-55");
+    expect(markup).toContain("opacity-18");
     expect(markup).not.toContain("focus-within");
   });
 

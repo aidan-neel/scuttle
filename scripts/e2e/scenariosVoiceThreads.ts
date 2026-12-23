@@ -10,12 +10,11 @@ import {
   type ScenarioContext,
   typeInComposer,
 } from "./scenarioKit.ts";
-import { MIC, NOTICE, record, setVoice, waitForText } from "./voiceKit.ts";
+import { dictate, FINISH, NOTICE, record, setVoice, waitForText } from "./voiceKit.ts";
 import { stubVoice } from "./voiceStubs.ts";
 
 const DICTATED = "Ship the release notes";
 const DRAFTS = "scuttle.composerDrafts.v1";
-const FINISH = '[aria-label="Finish dictation"], [aria-label="Stop dictation"]';
 const IN_COMPOSER = `form:has(${COMPOSER}) ${NOTICE}`;
 
 const turnCount = async (ctx: ScenarioContext, id: string) =>
@@ -134,8 +133,7 @@ const noticeStaysWithComposer = async (ctx: ScenarioContext) => {
   await draftIn(ctx, b, "bravo");
   await clickSidebarThread(page, a);
   await setVoice(page, "voice.transcript = { text: '' };");
-  await record(page);
-  await page.click(MIC);
+  await dictate(page);
   await page.waitForSelector(NOTICE, 5_000);
   await clickSidebarThread(page, b);
   await Bun.sleep(900);

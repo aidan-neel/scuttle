@@ -1,14 +1,12 @@
 /**
  * In-page probes for the bot view's faces and rows. Each is an expression for `page.eval`.
  *
- * `ALIGN` measures a face against the text beside it: the centre of the face's painted body and the
+ * `ALIGN` measures a face against the text beside it: the centre of the face and the
  * midline of the text's capitals, found from the text's baseline and the font's cap height.
  */
 export const ALIGN_HELPER = `
 window.__align = (face, text) => {
   if (!face || !text) return null;
-  const body = face.querySelector(".bi-body") ?? face;
-  const painted = body.getBoundingClientRect();
   const box = face.getBoundingClientRect();
   const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT, {
     acceptNode: (node) => (node.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
@@ -25,12 +23,11 @@ window.__align = (face, text) => {
   const baseline = line.top + metrics.fontBoundingBoxAscent;
   const capMid = baseline - pen.measureText("H").actualBoundingBoxAscent / 2;
   const xMid = baseline - pen.measureText("x").actualBoundingBoxAscent / 2;
-  const faceMid = painted.top + painted.height / 2;
+  const faceMid = box.top + box.height / 2;
   const round = (value) => Math.round(value * 100) / 100;
   return {
     text: node.textContent.trim().slice(0, 32),
     faceMid: round(faceMid),
-    boxMid: round(box.top + box.height / 2),
     capMid: round(capMid),
     xMid: round(xMid),
     offset: round(faceMid - capMid),
@@ -41,10 +38,12 @@ window.__align = (face, text) => {
 };
 `;
 
-/** Every inline worker face beside its name, in the given rows. */
+const FACE = ".bot-identicon, span[aria-hidden]:has(> svg[shape-rendering])";
+
+/** How each worker's face sits beside its name, in the given rows. */
 export const workerAligns = (rowSelector: string, textSelector: string) =>
   `[...document.querySelectorAll(${JSON.stringify(rowSelector)})].map((row) =>
-    window.__align(row.querySelector(".bot-identicon"), row.querySelector(${JSON.stringify(textSelector)})))`;
+    window.__align(row.querySelector(${JSON.stringify(FACE)}), row.querySelector(${JSON.stringify(textSelector)})))`;
 
 /** Live clocks in the transcript: the work row's and the crew row's. */
 export const LIVE_CLOCKS = `document.querySelectorAll('[data-reading-column] :is([data-work-live], [data-crew-clock])').length`;
@@ -52,12 +51,12 @@ export const LIVE_CLOCKS = `document.querySelectorAll('[data-reading-column] :is
 /** Faces on any turn's work row: a thread shows none beside its turns. */
 export const WORK_ROW_FACES = `document.querySelectorAll("[data-work-row] .bot-identicon").length`;
 
-/** Face bodies that still draw a ring, and any animation running on a face. */
+/** Faces that still draw a ring, and any animation running on a face. */
 export const FACE_MOTION = `(() => {
-  const faces = [...document.querySelectorAll("[data-reading-column] .bot-identicon")];
+  const faces = [...document.querySelectorAll(${JSON.stringify(FACE)})].filter((face) => face.closest("[data-reading-column]"));
   const ringed = faces
-    .map((face) => getComputedStyle(face.querySelector(".bi-body")))
-    .filter((style) => style.stroke !== "none" && parseFloat(style.strokeWidth) > 0).length;
+    .map((face) => getComputedStyle(face))
+    .filter((style) => parseFloat(style.borderTopWidth) > 0 || style.boxShadow !== "none").length;
   const moving = faces.flatMap((face) =>
     face.getAnimations({ subtree: true }).map((animation) => animation.animationName ?? "transition"),
   );
@@ -73,17 +72,6 @@ export const centreOffset = (selector: string) => `(() => {
   const lane = column.getBoundingClientRect();
   // CDP cannot return -0, which a centre a hair left of the column's rounds to.
   return Math.round(box.left + box.width / 2 - (lane.left + lane.width / 2)) || 0;
-})()`;
-
-/** Whether every named worker in the selected row is painted in the input blue. */
-export const namesInInputBlue = (selector: string) => `(() => {
-  const names = [...document.querySelectorAll(${JSON.stringify(selector)})];
-  const probe = document.createElement("span");
-  probe.style.color = "var(--color-input)";
-  document.body.append(probe);
-  const blue = getComputedStyle(probe).color;
-  probe.remove();
-  return { count: names.length, blue: names.length > 0 && names.every((name) => getComputedStyle(name).color === blue) };
 })()`;
 
 export const WORK_ROW_STYLE = `(() => {

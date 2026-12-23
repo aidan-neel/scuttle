@@ -39,7 +39,7 @@ const fakeFetch = (respond: () => Response | Error) => {
 };
 
 const setup = async (
-  kind: "claude" | "codex" | "copilot",
+  kind: "claude" | "codex",
   respond: () => Response | Error = () => new Response("{}", { status: 200 }),
   env: Record<string, string> = {},
 ) => {
@@ -176,18 +176,6 @@ describe("ProviderAuthService API keys", () => {
     expect(info.status.kind).toBe("signed_out");
   });
 
-  it("only removes the key when the provider has no sign-out command", async () => {
-    const { h } = await setup("copilot");
-    const copilot = ProviderId.make("copilot");
-    const token = "github_pat_ABCDEFGHIJKLMNOP1234";
-
-    const saved = await save(h, copilot, token);
-    expect(saved.apiKey?.masked).toBe("••••1234");
-    const info = await h.auth((s) => s.signOut(copilot));
-
-    expect(info.apiKey).toBeNull();
-  });
-
   it("hands a codex key to the CLI on stdin and keeps only the masked summary", async () => {
     const { h, fetcher } = await setup("codex");
 
@@ -280,24 +268,6 @@ describe("ProviderAuthService API keys", () => {
     await setMethod("oauth-personal");
     await h.auth((s) => s.removeApiKey(agy));
     expect(await authMethod()).toBe("oauth-personal");
-  });
-
-  it("stores the copilot token under COPILOT_GITHUB_TOKEN and refuses classic tokens", async () => {
-    const { h } = await setup("copilot");
-    const copilot = ProviderId.make("copilot");
-
-    const classic = await rejected(h, copilot, `ghp_${"a".repeat(30)}`);
-    await save(h, copilot, "github_pat_ABCDEFGHIJKLMNOP1234");
-    const config = await h.run(
-      Effect.gen(function* () {
-        return yield* (yield* ProviderService.ProviderService).getConfig(copilot);
-      }),
-    );
-    const { env } = buildProviderRuntime("copilot", config, h.dataDir);
-
-    expect(classic).toStartWith("Classic tokens (ghp_…) don't work with Copilot CLI.");
-    expect(env.COPILOT_GITHUB_TOKEN).toBe("github_pat_ABCDEFGHIJKLMNOP1234");
-    expect(env.GH_TOKEN).toBeUndefined();
   });
 
   it("treats a Gemini 400 as a rejected key", async () => {

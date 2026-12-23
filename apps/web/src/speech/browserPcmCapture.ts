@@ -1,10 +1,11 @@
 import { SPEECH_SAMPLE_RATE } from "@scuttle/contracts";
 import { DEFAULT_MICROPHONE_ID } from "./microphoneModel.ts";
-import { concatPcm, createPcmResampler, rmsLevel } from "./pcmResampler.ts";
+import { concatPcm, createPcmResampler, loudness, rmsLevel } from "./pcmResampler.ts";
 import { PCM_WORKLET_PROCESSOR, pcmWorkletUrl } from "./pcmWorklet.ts";
 
 export const MAX_DICTATION_MS = 5 * 60_000 - 2_000;
 const FLUSH_TIMEOUT_MS = 250;
+const CONTEXT_START_TIMEOUT_MS = 4_000;
 
 type VoiceCaptureErrorKind = "unsupported" | "permission-denied" | "no-device" | "failed";
 
@@ -26,6 +27,7 @@ export interface PcmCaptureOptions {
   readonly onLimit?: (() => void) | undefined;
   readonly onDisconnect?: () => void;
   readonly maxDurationMs?: number;
+  readonly startTimeoutMs?: number;
 }
 
 export interface PcmCapture {
@@ -101,27 +103,94 @@ const openMicrophone = async (microphoneId: string): Promise<OpenMicrophone> => 
 
 export async function requestMicrophoneAccess(): Promise<void> {
   const { stream } = await openMicrophone(DEFAULT_MICROPHONE_ID);
-  for (const track of stream.getTracks()) track.stop();
+  stopTracks(stream);
 }
 
-const openGraph = (
-  stream: MediaStream,
-): { context: AudioContext; source: MediaStreamAudioSourceNode } => {
+interface AudioGraph {
+  readonly context: AudioContext;
+  readonly source: MediaStreamAudioSourceNode;
+}
+
+const closeContext = (context: AudioContext) => void context.close().catch(() => undefined);
+
+const stopTracks = (stream: MediaStream) => {
+  for (const track of stream.getTracks()) track.stop();
+};
+
+const connectSource = (stream: MediaStream, options: AudioContextOptions): AudioGraph => {
+  const context = new AudioContext(options);
   try {
-    const context = new AudioContext({
+    return { context, source: context.createMediaStreamSource(stream) };
+  } catch (error) {
+    closeContext(context);
+    throw error;
+  }
+};
+
+const openGraph = (stream: MediaStream): AudioGraph => {
+  try {
+    return connectSource(stream, {
       sampleRate: SPEECH_SAMPLE_RATE,
       latencyHint: "interactive",
     });
-    try {
-      return { context, source: context.createMediaStreamSource(stream) };
-    } catch {
-      void context.close();
-    }
   } catch {
-    // Some engines reject a fixed sample rate; fall through to the device rate.
+    // Some engines reject a fixed sample rate, so use the device's own.
+    return connectSource(stream, { latencyHint: "interactive" });
   }
-  const context = new AudioContext({ latencyHint: "interactive" });
-  return { context, source: context.createMediaStreamSource(stream) };
+};
+
+// A context created without a recent click, as the global shortcut does, starts suspended.
+const waitUntilRunning = async (context: AudioContext, timeoutMs: number): Promise<void> => {
+  if (context.state === "running") return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("It sent no audio.")), timeoutMs);
+  });
+  try {
+    await Promise.race([context.resume(), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+interface CaptureGraph extends AudioGraph {
+  readonly node: AudioWorkletNode;
+  readonly close: () => void;
+}
+
+const openCaptureGraph = async (
+  stream: MediaStream,
+  startTimeoutMs: number,
+): Promise<CaptureGraph> => {
+  const { context, source } = openGraph(stream);
+  try {
+    await context.audioWorklet.addModule(pcmWorkletUrl());
+    const node = new AudioWorkletNode(context, PCM_WORKLET_PROCESSOR, {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [1],
+    });
+    const sink = context.createGain();
+    sink.gain.value = 0;
+    source.connect(node);
+    node.connect(sink);
+    sink.connect(context.destination);
+
+    await waitUntilRunning(context, startTimeoutMs);
+    if (!stream.active) throw new DOMException("It was unplugged.", "NotFoundError");
+
+    const close = () => {
+      node.port.onmessage = null;
+      source.disconnect();
+      node.disconnect();
+      sink.disconnect();
+      closeContext(context);
+    };
+    return { context, source, node, close };
+  } catch (error) {
+    closeContext(context);
+    throw error;
+  }
 };
 
 export async function startPcmCapture(options: PcmCaptureOptions): Promise<PcmCapture> {
@@ -129,29 +198,14 @@ export async function startPcmCapture(options: PcmCaptureOptions): Promise<PcmCa
     throw unsupportedCapture();
   }
   const { stream, microphoneId } = await openMicrophone(options.microphoneId);
-  let graph: ReturnType<typeof openGraph>;
-  try {
-    graph = openGraph(stream);
-    await graph.context.audioWorklet.addModule(pcmWorkletUrl());
-  } catch (error) {
-    for (const track of stream.getTracks()) track.stop();
+  const graph = await openCaptureGraph(
+    stream,
+    options.startTimeoutMs ?? CONTEXT_START_TIMEOUT_MS,
+  ).catch((error: unknown) => {
+    stopTracks(stream);
     throw describeMediaError(error);
-  }
-  const { context, source } = graph;
-  if (!stream.active) {
-    void context.close().catch(() => undefined);
-    throw describeMediaError(new DOMException("It was unplugged.", "NotFoundError"));
-  }
-  const node = new AudioWorkletNode(context, PCM_WORKLET_PROCESSOR, {
-    numberOfInputs: 1,
-    numberOfOutputs: 1,
-    outputChannelCount: [1],
   });
-  const sink = context.createGain();
-  sink.gain.value = 0;
-  source.connect(node);
-  node.connect(sink);
-  sink.connect(context.destination);
+  const { context, node } = graph;
 
   const resampler = createPcmResampler(context.sampleRate, SPEECH_SAMPLE_RATE);
   const startedAt = performance.now();
@@ -164,8 +218,11 @@ export async function startPcmCapture(options: PcmCaptureOptions): Promise<PcmCa
   const emit = (samples: Float32Array) => {
     const pcm = resampler.push(samples);
     if (pcm.length > 0) options.onChunk(pcm);
+  };
+
+  const meter = (rms: number) => {
     const elapsedMs = performance.now() - startedAt;
-    options.onLevel?.(rmsLevel(samples), elapsedMs);
+    options.onLevel?.(loudness(rms), elapsedMs);
     if (!limitReached && elapsedMs >= maxDurationMs) {
       limitReached = true;
       options.onLimit?.();
@@ -174,13 +231,22 @@ export async function startPcmCapture(options: PcmCaptureOptions): Promise<PcmCa
 
   node.port.onmessage = (event: MessageEvent<unknown>) => {
     if (done) return;
-    const data = event.data;
-    if (data instanceof Float32Array) emit(data);
-    else if (typeof data === "object" && data !== null && "flushed" in data) {
-      if (data.flushed instanceof Float32Array) emit(data.flushed);
+    const message = event.data;
+    if (typeof message === "number") meter(message);
+    else if (message instanceof Float32Array) emit(message);
+    else if (typeof message === "object" && message !== null && "flushed" in message) {
+      if (message.flushed instanceof Float32Array) emit(message.flushed);
       onFlushed?.();
     }
   };
+
+  // The system can suspend a running context, for example when the output device changes.
+  const resumeIfSuspended = () => {
+    if (!done && context.state !== "running" && context.state !== "closed") {
+      void context.resume().catch(() => undefined);
+    }
+  };
+  context.addEventListener("statechange", resumeIfSuspended);
 
   for (const track of stream.getAudioTracks()) {
     track.addEventListener("ended", () => {
@@ -190,12 +256,9 @@ export async function startPcmCapture(options: PcmCaptureOptions): Promise<PcmCa
 
   const teardown = () => {
     done = true;
-    node.port.onmessage = null;
-    source.disconnect();
-    node.disconnect();
-    sink.disconnect();
-    for (const track of stream.getTracks()) track.stop();
-    void context.close().catch(() => undefined);
+    context.removeEventListener("statechange", resumeIfSuspended);
+    graph.close();
+    stopTracks(stream);
   };
 
   return {
@@ -263,15 +326,14 @@ export async function startMicMonitor(input: {
     throw unsupportedCapture();
   }
   const { stream } = await openMicrophone(input.microphoneId);
-  let context: AudioContext;
-  let source: MediaStreamAudioSourceNode;
+  let graph: AudioGraph;
   try {
-    context = new AudioContext({ latencyHint: "interactive" });
-    source = context.createMediaStreamSource(stream);
+    graph = connectSource(stream, { latencyHint: "interactive" });
   } catch (error) {
-    for (const track of stream.getTracks()) track.stop();
+    stopTracks(stream);
     throw describeMediaError(error);
   }
+  const { context, source } = graph;
   const analyser = context.createAnalyser();
   analyser.fftSize = 2048;
   const sink = context.createGain();
@@ -301,8 +363,8 @@ export async function startMicMonitor(input: {
       source.disconnect();
       analyser.disconnect();
       sink.disconnect();
-      for (const track of stream.getTracks()) track.stop();
-      void context.close().catch(() => undefined);
+      stopTracks(stream);
+      closeContext(context);
     },
   };
 }

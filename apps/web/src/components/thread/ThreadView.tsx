@@ -5,7 +5,6 @@ import type {
   AgentDelegation,
   InteractionMode,
   ModelSelection,
-  RuntimeMode,
   ThreadDetail,
   ThreadRuntime,
 } from "@scuttle/contracts";
@@ -55,7 +54,6 @@ import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
 import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingAnnouncement.tsx";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
 import { useTurnJump } from "@/components/thread/useTurnJump.ts";
-import { useCrewRailOpen } from "@/lib/crewRail.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { HeightStepContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
@@ -152,12 +150,10 @@ export function ThreadView({
     delegations.filter((d) => d.parentThreadId === thread.id),
   );
   const crew = useCrew(thread.id, live?.roundStartedAt);
-  const railOpen = useCrewRailOpen();
   const { liveTail, turnCrewRow } = useCrewTail({
     turns,
     rounds: crewRounds,
     crew,
-    railOpen,
   });
   const rewind = useRewindFlow({ detail, composerRef });
   const agents = useWorkspaceSelector((s) => s.agents);
@@ -248,13 +244,6 @@ export function ThreadView({
     void updateThread(thread.id, { interactionMode });
   };
 
-  const handleRuntimeModeChange = (runtimeMode: RuntimeMode) => {
-    setSubmitError(null);
-    void updateThread(thread.id, { runtimeMode }).catch((error: unknown) => {
-      setSubmitError(describeApiError(error, "Could not change approvals."));
-    });
-  };
-
   return (
     <HeightStepContext value={layoutStepped}>
       <div className="relative flex min-h-0 flex-1 flex-col">
@@ -323,7 +312,7 @@ export function ThreadView({
         />
       </div>
 
-      <ComposerDock>
+      <ComposerDock threadId={thread.id}>
         {status.location?.setupFailure != null && (
           <WorktreeSetupNotice
             setup={status.location.setupFailure}
@@ -343,7 +332,6 @@ export function ThreadView({
               ref={composerRef}
               id={threadComposerId(thread.id)}
               draftKey={threadDraftKey(thread.id)}
-              compact
               question={
                 pendingQuestion && {
                   approval: pendingQuestion,
@@ -360,8 +348,6 @@ export function ThreadView({
               onStop={isRunning ? handleStop : handleStopWorkers}
               interactionMode={thread.interactionMode}
               onInteractionModeChange={handleInteractionModeChange}
-              runtimeMode={thread.runtimeMode}
-              onRuntimeModeChange={handleRuntimeModeChange}
               onCompact={handleCompact}
               onClear={clear.onClear}
               filesRoot={thread.cwd}
@@ -396,7 +382,7 @@ export function ConnectingConversation({
 
   return (
     <>
-      <header className="desktop-drag flex h-11 shrink-0 items-center gap-2 border-b border-edge px-2">
+      <header className="desktop-drag flex h-11 shrink-0 items-center gap-2 border-b border-edge pr-[calc(0.5rem+var(--desktop-controls-inset))] pl-2">
         <ExpandSidebarButton />
         <h1 className="truncate text-body font-medium text-fg">{title}</h1>
       </header>
@@ -407,7 +393,6 @@ export function ConnectingConversation({
         <Composer
           id={threadComposerId(id)}
           draftKey={threadDraftKey(id)}
-          compact
           disabled
           providers={providers}
           modelSelection={modelSelection}

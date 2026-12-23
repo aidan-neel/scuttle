@@ -22,6 +22,19 @@ const recalledRowText = (ctx: ScenarioContext) =>
     `[...(${MEMORIES_LIST}?.querySelectorAll("li") ?? [])].find((row) => row.textContent.includes(${js(RECALLED)}))?.textContent ?? ""`,
   );
 
+const openAllMemories = async ({ page, url }: ScenarioContext) => {
+  await page.goto(url("/settings/context"));
+  await page.waitFor(`${MEMORIES_LIST}?.querySelector("li") != null`, 15_000);
+  await page.waitFor(
+    `(() => {
+      if (${MEMORIES_LIST}.querySelectorAll("li").length === ${MEMORY_COUNT}) return true;
+      [...document.querySelectorAll("button")].find((el) => /^Show \\d+ more$/.test(el.textContent.trim()))?.click();
+      return false;
+    })()`,
+    15_000,
+  );
+};
+
 const closeProfile = async (ctx: ScenarioContext) => {
   await ctx.page.click('[role="dialog"] button[aria-label="Close"]');
   await ctx.page.waitFor(`${DIALOG} === null`, 5_000);
@@ -106,30 +119,30 @@ const viewBot: Scenario = {
     await closeProfile(ctx);
     await atBottom(ctx, "Closing View agent keeps the transcript at the bottom");
 
-    await page.goto(ctx.url("/settings/context"));
-    await page.waitFor(
-      `${MEMORIES_LIST} !== null && ${MEMORIES_LIST}.querySelectorAll("li").length === ${MEMORY_COUNT}`,
-      15_000,
-    );
+    await openAllMemories(ctx);
     const contextOnByDefault = await page.eval(
       `document.querySelector('[role="switch"][aria-label=${js(`Global Scuttle Context for ${NAME}`)}]')?.getAttribute("aria-checked") === "true"`,
     );
     check("Global Scuttle Context is enabled by default in Settings", contextOnByDefault === true);
     const before = String(await recalledRowText(ctx));
-    check("The memory starts with 0 hits in Settings", before.includes("0 hits"), { row: before });
+    check(
+      "An unused memory claims no use in Settings",
+      before.includes(RECALLED) && !before.includes("Used"),
+      { row: before },
+    );
 
     await h.apiOk("GET", `/api/agents/${agentId}/memories?q=zephyr`);
     await page.goto(ctx.url(`/bots/${agentId}`));
     await page.waitForSelector(COMPOSER, 30_000);
-    await page.goto(ctx.url("/settings/context"));
+    await openAllMemories(ctx);
     const recalled = await page
       .waitFor(
-        `[...(${MEMORIES_LIST}?.querySelectorAll("li") ?? [])].some((row) => row.textContent.includes(${js(RECALLED)}) && row.textContent.includes("1 hit ·"))`,
+        `[...(${MEMORIES_LIST}?.querySelectorAll("li") ?? [])].some((row) => row.textContent.includes(${js(RECALLED)}) && row.textContent.includes("Used once"))`,
         15_000,
       )
       .then(() => true)
       .catch(() => false);
-    check("Reopening Settings shows the recalled hit count", recalled, {
+    check("Reopening Settings shows the memory was used once", recalled, {
       row: await recalledRowText(ctx),
     });
   },

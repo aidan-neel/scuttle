@@ -134,13 +134,22 @@ const openPicker = async (
 
 const options = () => [...document.querySelectorAll<HTMLElement>("[role='option']")];
 
+const modelName = (option: HTMLElement) =>
+  option.querySelector("[data-model-name]")?.textContent ?? "";
+
+const providerTab = (name: string) => {
+  const tab = document.querySelector<HTMLElement>(`button[aria-pressed][aria-label='${name}']`);
+  if (tab === null) throw new Error(`No ${name} provider tab.`);
+  return tab;
+};
+
 const activeOption = () => {
   const active = options().filter((option) => option.getAttribute("aria-selected") === "true");
   expect(active).toHaveLength(1);
   const [only] = active;
   if (only === undefined) throw new Error("No model row is highlighted.");
   expect(searchInput()?.getAttribute("aria-activedescendant")).toBe(only.id);
-  return only.textContent ?? "";
+  return modelName(only);
 };
 
 const press = async (key: string, init: KeyboardEventInit = {}) => {
@@ -162,7 +171,7 @@ const type = async (text: string) => {
 };
 
 const optionNamed = (name: string) => {
-  const match = options().find((option) => option.textContent === name);
+  const match = options().find((option) => modelName(option) === name);
   if (match === undefined) throw new Error(`No "${name}" row in the model list.`);
   return match;
 };
@@ -235,7 +244,7 @@ describe("ModelPicker keyboard navigation", () => {
 
     await type("sonnet");
 
-    expect(options().map((option) => option.textContent)).toEqual(["Sonnet 5.5"]);
+    expect(options().map(modelName)).toEqual(["Sonnet 5.5"]);
     expect(activeOption()).toBe("Sonnet 5.5");
   });
 
@@ -292,10 +301,7 @@ describe("ModelPicker keyboard navigation", () => {
 
   test("a provider tab moves the highlight to that provider's first model", async () => {
     await openPicker(selectionOf(CLAUDE, "claude-sonnet-5-5"), [CLAUDE, CODEX]);
-    const codexTab = [...document.querySelectorAll("button[aria-pressed]")].find(
-      (button) => button.textContent === "codex",
-    );
-    if (!(codexTab instanceof HTMLElement)) throw new Error("No codex provider tab.");
+    const codexTab = providerTab("codex");
 
     await act(async () => codexTab.click());
     expect(activeOption()).toBe("GPT-6");
@@ -317,12 +323,7 @@ describe("ModelPicker keyboard navigation", () => {
         ?.getAttribute("aria-label");
 
     expect(new Set(ids).size).toBe(ids.length);
-    expect(options().map((option) => option.textContent)).toEqual([
-      "Haiku 5.5",
-      "Opus 5.5",
-      "Sonnet 5.5",
-      "Haiku 5.5",
-    ]);
+    expect(options().map(modelName)).toEqual(["Haiku 5.5", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5"]);
     expect(activeOption()).toBe("Opus 5.5");
     await press("ArrowUp");
     expect(activeOption()).toBe("Haiku 5.5");
@@ -333,13 +334,43 @@ describe("ModelPicker keyboard navigation", () => {
   });
 });
 
+describe("ModelPicker rows", () => {
+  test("each row ends with its model's context window", async () => {
+    await openPicker(selectionOf(CLAUDE, "claude-sonnet-5-5"), [CLAUDE, CODEX]);
+
+    expect(optionNamed("Opus 5.5").lastElementChild?.textContent).toBe("1M");
+    expect(optionNamed("GPT-6").lastElementChild?.textContent).toBe("400K");
+  });
+
+  test("the star favorites a model without picking it, closing the picker or taking focus", async () => {
+    const { input } = await openPicker(selectionOf(CLAUDE, "claude-opus-5-5"));
+    const star = (label: string) => {
+      const button = document.querySelector<HTMLElement>(`button[aria-label='${label}']`);
+      if (button === null) throw new Error(`No "${label}" button.`);
+      return button;
+    };
+    const mousedown = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+
+    const add = star("Add Haiku 5.5 to favorites");
+    await act(async () => add.dispatchEvent(mousedown));
+    await act(async () => add.click());
+
+    expect(add.tabIndex).toBe(-1);
+    expect(mousedown.defaultPrevented).toBe(true);
+    expect(options().map(modelName)).toEqual(["Haiku 5.5", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5"]);
+
+    await act(async () => star("Remove Haiku 5.5 from favorites").click());
+
+    expect(options().map(modelName)).toEqual(["Opus 5.5", "Sonnet 5.5", "Haiku 5.5"]);
+    expect(picked).toEqual([]);
+    expect(document.activeElement).toBe(input);
+  });
+});
+
 describe("ModelPicker pointer and Escape", () => {
   test("pressing a provider tab keeps focus in the search input", async () => {
     const { input } = await openPicker(selectionOf(CLAUDE, "claude-sonnet-5-5"), [CLAUDE, CODEX]);
-    const codexTab = [...document.querySelectorAll("button[aria-pressed]")].find(
-      (button) => button.textContent === "codex",
-    );
-    if (!(codexTab instanceof HTMLElement)) throw new Error("No codex provider tab.");
+    const codexTab = providerTab("codex");
     const mousedown = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
 
     await act(async () => codexTab.dispatchEvent(mousedown));

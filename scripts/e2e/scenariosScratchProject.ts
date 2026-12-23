@@ -53,7 +53,10 @@ const noProjectThread: Scenario = {
 
     await typeInComposer(page, "Scratch thread 87");
     await page.press("Enter");
-    await page.waitFor(`location.pathname.startsWith("/threads/")`, 15_000);
+    await page.waitFor(
+      `location.pathname.startsWith("/threads/") && !location.pathname.startsWith("/threads/pending-")`,
+      15_000,
+    );
     const threadId = String(await page.eval("location.pathname")).slice("/threads/".length);
     const thread = threadOf(await waitForIdle(h, threadId));
     const scratch = asRecord(await h.apiOk("POST", "/api/projects/scratch", {}), "scratch");

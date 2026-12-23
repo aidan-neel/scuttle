@@ -57,7 +57,7 @@ export function VoiceProvider({ children }: { readonly children: ReactNode }) {
 
   useEffect(() => () => controller.cancel(), [controller]);
 
-  useVoiceShortcuts(controller, snapshot.settings, IS_MAC);
+  useVoiceShortcuts(controller, IS_MAC);
   useDesktopVoiceShortcut(controller, snapshot.settings, snapshot.status !== null);
 
   return <VoiceControllerContext value={controller}>{children}</VoiceControllerContext>;

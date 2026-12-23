@@ -81,20 +81,6 @@ if (args[0] === "login" && args[1] === "--with-api-key") {
 }
 `;
 
-const FAKE_COPILOT = `
-import * as fs from "node:fs";
-import * as path from "node:path";
-const args = process.argv.slice(2);
-if (args[0] === "--version") { console.log("copilot 1.0.0"); process.exit(0); }
-if (args[0] === "login") {
-  fs.writeFileSync(path.join(process.env.FAKE_DIR, "pid"), String(process.pid));
-  console.log("To authenticate, visit https://github.com/login/device and enter code ABCD-1234.");
-  setInterval(() => {}, 1000);
-} else {
-  process.exit(1);
-}
-`;
-
 export const pidIsAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
@@ -124,7 +110,7 @@ export interface AuthHarness {
   readonly fakePid: () => number;
   readonly dispose: () => Promise<void>;
   readonly useFake: (
-    kind: "claude" | "codex" | "copilot",
+    kind: "claude" | "codex",
     env?: Record<string, string>,
     options?: { readonly clearApiKey?: boolean },
   ) => Promise<void>;
@@ -146,7 +132,6 @@ export const makeAuthHarness = (
   const scripts = {
     claude: writeFakeScript(root, "fake-claude", FAKE_CLAUDE),
     codex: writeFakeScript(root, "fake-codex", FAKE_CODEX),
-    copilot: writeFakeScript(root, "fake-copilot", FAKE_COPILOT),
   };
   const configLayer = ServerConfig.layer({ dbPath: ":memory:", dataDir });
   const providerLayer = ProviderService.layer.pipe(

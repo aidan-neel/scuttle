@@ -221,19 +221,19 @@ const mount = async (running: boolean, starting = false) => {
 describe("thread crew parity", () => {
   test("keeps a starting worker with no turns live", async () => {
     const container = await mount(true, true);
-    expect(container.querySelector("[data-crew-header]")?.textContent).toContain("working");
+    expect(container.querySelector("[data-crew-header]")?.textContent).toContain("1 worker on it");
     expect(container.querySelector("[data-crew-row='live']")).not.toBeNull();
   });
 
-  test("shows the waiting crew receipt and worker ask in the transcript tail, with no dock above the composer", async () => {
+  test("shows the live crew row and worker ask in the transcript tail, with no dock above the composer", async () => {
     const container = await mount(false);
 
     expect(container.querySelector("[data-crew-dock]")).toBeNull();
-    expect(container.querySelector("[data-bot-tail] [data-crew-receipt]")?.textContent).toBe(
+    expect(container.querySelector("[data-bot-tail] [data-crew-header]")?.textContent).toContain(
       "1 worker needs you",
     );
     expect(container.querySelector('[data-bot-tail] [data-crew-ask="approval-1"]')).not.toBeNull();
-    const show = container.querySelector<HTMLButtonElement>('button[aria-label="Show workers"]');
+    const show = container.querySelector<HTMLButtonElement>("[data-crew-header] button");
     await act(async () => show?.click());
     expect(container.querySelector("[data-crew-worker]")).not.toBeNull();
     expect(container.querySelector(".bot-identicon")).toBeNull();

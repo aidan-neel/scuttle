@@ -3,13 +3,13 @@ import type { ModelSelection, QueuedTurn, SendTurnResult } from "@scuttle/contra
 import { ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  ComposerActionRow,
   flipDispatchMode,
   isQueueShortcut,
   queuedInsteadOfSteerNotice,
   resolveSendMode,
   toSubmitOutcome,
 } from "../../../src/components/home/ComposerBottomBar.tsx";
+import { ComposerInputRow } from "../../../src/components/home/ComposerInputRow.tsx";
 import { QueuedTurnBubbles } from "../../../src/components/thread/QueuedTurnBubbles.tsx";
 import { readPreferences } from "../../../src/components/settings/preferences.ts";
 
@@ -121,8 +121,8 @@ describe("dispatch outcome", () => {
 
   const renderRow = (state: { readonly running: boolean; readonly hasDraft: boolean }) =>
     renderToStaticMarkup(
-      <ComposerActionRow
-        compact
+      <ComposerInputRow
+        tray={{ kind: "beneath", bar: null }}
         plusMenu={{
           editorRef: { current: null },
           filesAvailable: false,
@@ -143,7 +143,7 @@ describe("dispatch outcome", () => {
   const STOP = 'aria-label="Stop running turn"';
   const SEND = 'aria-label="Send message"';
 
-  test("composer action row stays normal with no steer/queue controls", () => {
+  test("composer input row stays normal with no steer/queue controls", () => {
     for (const hasDraft of [false, true]) {
       const html = renderRow({ running: true, hasDraft });
       expect(html).not.toContain("Steer");

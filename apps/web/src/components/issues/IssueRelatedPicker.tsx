@@ -3,6 +3,8 @@ import { Check as CheckIcon, Search as SearchIcon } from "@mynaui/icons-react";
 import type { AgentIssue } from "@scuttle/contracts";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { POPUP_SURFACE_CLASS } from "@/components/ui/popupSurface.ts";
+import { cn } from "@/lib/utils.ts";
 
 interface IssueRelatedPickerProps {
   readonly issue: AgentIssue;
@@ -48,7 +50,10 @@ export function IssueRelatedPicker({
         >
           <Combobox.Popup
             aria-label="Related issue"
-            className="flex max-h-[min(20rem,var(--available-height))] w-[min(22rem,var(--available-width))] origin-(--transform-origin) flex-col rounded-card bg-menu shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:-translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0"
+            className={cn(
+              POPUP_SURFACE_CLASS,
+              "flex max-h-[min(20rem,var(--available-height))] w-[min(22rem,var(--available-width))] flex-col",
+            )}
           >
             <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-edge px-2.5 text-fg-muted">
               <Icon icon={SearchIcon} className="size-[0.9375rem]" />

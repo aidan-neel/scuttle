@@ -90,7 +90,7 @@ describe("filterTape", () => {
   const worker = ThreadId.make("worker");
   const actor = (isLead: boolean): TapeActor => ({
     name: isLead ? "Lead" : "Ada",
-    avatar: deriveBotAvatar("s"),
+    look: { kind: "bot", avatar: deriveBotAvatar("s") },
     isLead,
   });
   const actors = new Map([

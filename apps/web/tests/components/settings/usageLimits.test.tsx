@@ -7,6 +7,7 @@ import type { UsageLimitsState } from "../../../src/lib/usageLimits.ts";
 import { ComposerQuotaChipView } from "../../../src/components/home/ComposerQuotaChip.tsx";
 import { LimitsView } from "../../../src/components/settings/LimitsSection.tsx";
 import { ProviderLimitsList } from "../../../src/components/settings/limits/ProviderLimits.tsx";
+import { RefreshLimitsView } from "../../../src/components/settings/limits/RefreshLimits.tsx";
 import {
   composerQuotaWindow,
   formatResetCountdown,
@@ -157,7 +158,7 @@ describe("ProviderLimitsList", () => {
 
 describe("LimitsView", () => {
   const render = (state: UsageLimitsState) =>
-    renderToStaticMarkup(<LimitsView state={state} nowMs={NOW_MS} onRefresh={() => undefined} />);
+    renderToStaticMarkup(<LimitsView state={state} nowMs={NOW_MS} onRetry={() => undefined} />);
   const report = { providers: [snapshot([window("5h", 40)])], generatedAt: IN_2H_14M };
 
   test("shows the load error with a retry when no report has arrived", () => {
@@ -178,6 +179,12 @@ describe("LimitsView", () => {
     expect(html).toContain("Refresh failed, showing the last report: Server unreachable.");
     expect(html).toContain('aria-label="Claude 5h remaining"');
   });
+});
+
+describe("RefreshLimitsView", () => {
+  const render = (state: UsageLimitsState) =>
+    renderToStaticMarkup(<RefreshLimitsView state={state} onRefresh={() => undefined} />);
+  const report = { providers: [], generatedAt: IN_2H_14M };
 
   test("marks the refresh control busy while checking", () => {
     const html = render({ kind: "ready", report, refresh: { kind: "refreshing" } });
@@ -185,6 +192,13 @@ describe("LimitsView", () => {
     expect(html).toContain('aria-label="Refresh plan limits"');
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain("Checking providers…");
+  });
+
+  test("offers a refresh without a status once the providers have answered", () => {
+    const html = render({ kind: "ready", report, refresh: { kind: "idle" } });
+
+    expect(html).toContain('aria-busy="false"');
+    expect(html).not.toContain("Checking providers…");
   });
 });
 

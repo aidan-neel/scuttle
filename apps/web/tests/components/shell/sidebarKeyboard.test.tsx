@@ -202,20 +202,13 @@ const unsettleFromKeyboard = async (title: string) => {
 };
 
 describe("Sidebar footer from the keyboard", () => {
-  test("Automations, Issues and Settings are in the WebKit Tab order", async () => {
+  test("Automations, Issues, Pull requests, Skills and Settings are in the WebKit Tab order", async () => {
     await renderSidebar([OPEN]);
 
     expect(byLabel("Automations").getAttribute("href")).toBe("/automations");
-    for (const label of ["Automations", "Issues", "Settings"]) {
+    for (const label of ["Automations", "Issues", "Pull requests", "Skills", "Settings"]) {
       expect(byLabel(label).getAttribute("tabindex")).toBe("0");
     }
-  });
-
-  test("the hidden Pull requests and Skills pages have no footer link", async () => {
-    const host = await renderSidebar([OPEN]);
-
-    expect(host.querySelector('a[aria-label="Pull requests"]')).toBeNull();
-    expect(host.querySelector('a[aria-label="Skills"]')).toBeNull();
   });
 
   test("the Scuttle logo link is in the WebKit Tab order", async () => {
@@ -240,16 +233,15 @@ describe("Sidebar top row", () => {
     expect(topRow(host).firstElementChild?.tagName).toBe("A");
   });
 
-  test("leaves the logo slot to the macOS traffic lights and keeps the row's buttons", async () => {
+  test("leaves the logo slot to the macOS traffic lights and keeps the sidebar actions", async () => {
     const host = await renderSidebar([OPEN], false);
     const row = topRow(host);
 
     expect(row.querySelector("a")).toBeNull();
     expect(row.className).toContain("pl-[max(0.5rem,calc(var(--desktop-mac-left-inset)-0.5rem))]");
-    for (const label of ["New thread", "Collapse sidebar"]) {
-      expect(row.querySelector(`[aria-label="${label}"]`)).not.toBeNull();
-    }
-    expect(row.querySelector('[aria-label^="Search"]')).not.toBeNull();
+    expect(row.querySelector('[aria-label="Collapse sidebar"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="New thread"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label^="Search"]')).not.toBeNull();
   });
 });
 

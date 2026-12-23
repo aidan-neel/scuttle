@@ -13,6 +13,24 @@ vec4 colorField(vec2 uv, vec2 res, float t) {
 }
 `;
 
+/** An eased falloff: the glow thins out without the visible rim a straight ramp ends on. */
+const GLOW_STOPS = [
+  [15, 0],
+  [10.5, 20],
+  [5.5, 42],
+  [2, 66],
+  [0.5, 86],
+  [0, 100],
+] as const;
+
+const cornerGlow = (tint: string) =>
+  ["0% 100%", "100% 0%"]
+    .map(
+      (corner) =>
+        `radial-gradient(ellipse 72% 78% at ${corner}, ${GLOW_STOPS.map(([strength, at]) => `color-mix(in srgb, ${tint} ${strength}%, transparent) ${at}%`).join(", ")})`,
+    )
+    .join(", ");
+
 export function DitherBackdrop({ preview = false }: { readonly preview?: boolean }) {
   const { ditherPattern } = usePreferences();
   return ditherPattern === "random" ? (
@@ -48,18 +66,21 @@ function PatternBackdrop({
   const fade = ditherPattern === "fade";
 
   return (
-    <DitherShader
-      className="absolute inset-0 opacity-55"
-      data-backdrop={ditherPattern}
-      data-backdrop-mode="dither"
-      field={cornerField(ditherPattern, preview, blendFade)}
-      {...(fade
-        ? { colorField: FADE_COLOR, palette: [ditherPalette[0], tint, indigo] }
-        : { palette: [ditherPalette[0], tint] })}
-      matrix="bayer8"
-      cell={2}
-      fps={24}
-      fallback={null}
-    />
+    <>
+      <DitherShader
+        className="absolute inset-0 opacity-18"
+        data-backdrop={ditherPattern}
+        data-backdrop-mode="dither"
+        field={cornerField(ditherPattern, preview, blendFade)}
+        {...(fade
+          ? { colorField: FADE_COLOR, palette: [ditherPalette[0], tint, indigo] }
+          : { palette: [ditherPalette[0], tint] })}
+        matrix="bayer8"
+        cell={2}
+        fps={24}
+        fallback={null}
+      />
+      <div aria-hidden className="absolute inset-0" style={{ backgroundImage: cornerGlow(tint) }} />
+    </>
   );
 }

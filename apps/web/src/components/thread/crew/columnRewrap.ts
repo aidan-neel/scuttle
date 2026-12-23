@@ -5,6 +5,7 @@ import { holdReader } from "./readerHold.ts";
 
 const COLUMN_WIDTH = "--container-composer";
 const COMPOSER_DOCK = ".composer-dock";
+const HEADER = "[data-crew-rail-header]";
 const CONTROLS = 'button, input, textarea, select, [role="button"], .pointer-events-auto';
 const REWRAP_AT = 0.5;
 const REWRAP_OPACITY = 0.6;
@@ -46,11 +47,12 @@ export const releaseDock = (content: HTMLElement, state: ColumnState) => {
 
 /**
  * Holds every transcript control, and every chip floating over the transcript, where it was across
- * `rewrap`, as paused offsets to play down. A control inside another moves with it.
+ * `rewrap`, as paused offsets to play down. A control inside another moves with it, and the header
+ * does not slide with the conversation, so its controls need no holding.
  */
 const holdControls = (content: HTMLElement, dock: HTMLElement | null, rewrap: () => void) => {
   const found = [...content.querySelectorAll<HTMLElement>(CONTROLS)].filter(
-    (control) => dock?.contains(control) !== true,
+    (control) => dock?.contains(control) !== true && control.closest(HEADER) === null,
   );
   const controls = outermostOf(found);
   const before = controls.map((control) => control.getBoundingClientRect().left);

@@ -61,27 +61,18 @@ function IndicatorBody({
       <VoiceProblemNotice
         controller={controller}
         problem={{ ...phase.problem, retry: false }}
-        className="min-w-0 flex-1 py-1.5 pr-3"
+        className="min-w-0 flex-1 px-2 py-1.5"
       />
     );
   }
+  if (isActivePhase(phase)) return <VoiceInputPill controller={controller} phase={phase} />;
   return (
     <>
-      <Icon icon={MicrophoneIcon} className="size-3.5 shrink-0 text-fg-muted" />
-      {isActivePhase(phase) ? (
-        <VoiceInputPill
-          controller={controller}
-          phase={phase}
-          className="min-h-8 flex-1 pr-2 pl-2.5"
-        />
-      ) : (
-        <>
-          <span className="min-h-8 min-w-0 flex-1 py-2 pr-3 pl-2.5 text-label text-pretty text-fg-secondary">
-            {notice?.message}
-          </span>
-          {notice?.draftId != null && <DraftLink draftId={notice.draftId} />}
-        </>
-      )}
+      <Icon icon={MicrophoneIcon} className="ml-2 size-3.5 shrink-0 text-fg-muted" />
+      <span className="min-w-0 flex-1 py-1.5 pr-3 pl-2 text-label text-pretty text-fg-secondary">
+        {notice?.message}
+      </span>
+      {notice?.draftId != null && <DraftLink draftId={notice.draftId} />}
     </>
   );
 }
@@ -104,8 +95,8 @@ export function GlobalVoiceIndicator() {
         {voiceAnnouncement(snapshot, inventory)}
       </span>
       {(orphaned || notice !== null) && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-5 z-40 flex justify-center px-4">
-          <div className="pointer-events-auto flex max-w-[min(28rem,100%)] min-w-64 items-center rounded-row bg-menu py-1 pl-3 shadow-menu">
+        <div className="pointer-events-none absolute inset-x-0 top-14 z-40 flex justify-center px-4">
+          <div className="pointer-events-auto flex max-w-[min(28rem,100%)] min-w-64 items-center rounded-row bg-menu p-1 shadow-menu">
             <IndicatorBody controller={controller} snapshot={snapshot} />
           </div>
         </div>

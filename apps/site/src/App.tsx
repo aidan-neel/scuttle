@@ -1,50 +1,33 @@
-import { ArrowUpRight } from "@mynaui/icons-react";
-import { ScuttleLogo } from "@web/components/ui/ScuttleLogo";
-import { lazy, Suspense } from "react";
-import { Crest } from "@/components/page/Crest";
-import { PlatformPicker } from "@/components/page/Download";
-import { REPO_URL, RELEASES_URL, VERSION, type Platform } from "@/lib/download";
-
-const HeroDemo = lazy(() => import("@/components/demo/HeroDemo"));
+import { GetScuttle } from "@/components/GetScuttle";
+import { Stage } from "@/components/Stage";
+import { type Platform, RELEASES_URL, REPO_URL } from "@/lib/download";
 
 export function App({ platform }: { readonly platform: Platform }) {
   return (
-    <div className="landing">
-      <nav aria-label="Main">
-        <a className="brand" href="/">
-          <ScuttleLogo className="text-[1.125rem]" />
-        </a>
-        <span aria-hidden>/</span>
-        <a href={REPO_URL}>github</a>
-        <span aria-hidden>/</span>
-        <a href={`${REPO_URL}#readme`}>docs</a>
-        <span aria-hidden>/</span>
-        <a href="#download">download</a>
-        <a className="release" href={RELEASES_URL}>
-          {VERSION}
-          <ArrowUpRight size={14} />
-        </a>
-      </nav>
+    <div className="page">
+      <header className="masthead">
+        <a className="logo" href="/" aria-label="Scuttle" />
+        <nav aria-label="Main">
+          <a href={`${REPO_URL}#readme`}>Docs</a>
+          <a href={RELEASES_URL}>Releases</a>
+          <a href={REPO_URL}>GitHub</a>
+        </nav>
+      </header>
       <main>
-        <header>
-          <Crest />
-          <div className="intro">
-            <h1>
-              Bring your own harness, <span>with Bots.</span>
-            </h1>
+        <section className="hero">
+          <h1>
+            All your coding agents, <br />
+            at home on your machines
+          </h1>
+          <div className="pitch">
             <p>
-              Bots are named agents with their own model, instructions and memory. Run them on{" "}
-              <a href="https://claude.com/product/claude-code">Claude Code</a>,{" "}
-              <a href="https://openai.com/codex/">Codex</a> and{" "}
-              <a href="https://opencode.ai/">OpenCode</a>, side by side in one local-first
-              workspace.
+              Run Claude, Codex, Copilot and more in one app. <br />
+              Your server, database and checkouts stay local.
             </p>
+            <GetScuttle detected={platform} />
           </div>
-          <PlatformPicker initial={platform} />
-        </header>
-        <Suspense fallback={<div className="demo" />}>
-          <HeroDemo />
-        </Suspense>
+        </section>
+        <Stage />
       </main>
     </div>
   );

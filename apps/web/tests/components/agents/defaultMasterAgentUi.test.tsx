@@ -26,7 +26,7 @@ const master = makeAgent("master", "primary", {
 const thread = makeThread("primary");
 const updateAgent = mock(() => Promise.resolve());
 let profile: typeof import("../../../src/components/agents/AgentProfileDialog.tsx");
-let picker: typeof import("../../../src/components/home/ComposerContextBar.tsx");
+let picker: typeof import("../../../src/components/home/ProjectPicker.tsx");
 const noop = () => undefined;
 
 const state: WorkspaceState = {
@@ -59,7 +59,7 @@ beforeAll(async () => {
   client = await import("react-dom/client");
   threadFilter = await import("../../../src/components/shell/threadFilter.tsx");
   profile = await import("../../../src/components/agents/AgentProfileDialog.tsx");
-  picker = await import("../../../src/components/home/ComposerContextBar.tsx");
+  picker = await import("../../../src/components/home/ProjectPicker.tsx");
   menu = await import("../../../src/components/agents/AgentActionsMenu.tsx");
 });
 

@@ -1,24 +1,61 @@
-import { LEVEL_HISTORY } from "@/speech/voiceModel.ts";
+import { useReducedMotion } from "motion/react";
+import { useEffect, useRef } from "react";
+import { useSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
+import { LEVEL_HISTORY } from "@/speech/voiceModel.ts";
+import { createWaveformMotion, WAVEFORM_REST, waveformHeights } from "@/speech/voiceWaveform.ts";
 
+const BARS = 14;
+const STILL_HEIGHTS = waveformHeights(
+  Array.from({ length: LEVEL_HISTORY }, () => 0.5),
+  BARS,
+);
+const RESTING_HEIGHTS = Array.from({ length: BARS }, () => WAVEFORM_REST);
+
+const scale = (height: number) => `scaleY(${height.toFixed(3)})`;
+
+/** With motion off, the bars hold one shape and only their opacity follows the voice. */
 export function VoiceLevelBars({
   levels,
-  bars = 12,
   className,
 }: {
   readonly levels: ReadonlyArray<number>;
-  readonly bars?: number;
   readonly className?: string;
 }) {
-  const recent = levels.slice(-Math.min(bars, LEVEL_HISTORY));
-  const padded = [...Array.from({ length: bars - recent.length }, () => 0), ...recent];
+  const reduced = useReducedMotion() === true;
+  const still = useSoftwareRenderer() || reduced;
+  const barsRef = useRef<HTMLSpanElement>(null);
+  const motionRef = useRef<ReturnType<typeof createWaveformMotion> | null>(null);
+
+  useEffect(() => {
+    if (still) return;
+    const motion = createWaveformMotion(BARS, (heights) => {
+      for (const [index, bar] of [...(barsRef.current?.children ?? [])].entries()) {
+        if (bar instanceof HTMLElement) bar.style.transform = scale(heights[index] ?? 0);
+      }
+    });
+    motionRef.current = motion;
+    return () => {
+      motion.stop();
+      motionRef.current = null;
+    };
+  }, [still]);
+
+  useEffect(() => motionRef.current?.follow(levels), [levels]);
+
   return (
-    <span aria-hidden className={cn("flex h-4 items-center gap-[2px]", className)}>
-      {padded.map((level, index) => (
+    <span
+      ref={barsRef}
+      aria-hidden
+      data-voice-waveform=""
+      className={cn("flex h-4 shrink-0 items-center gap-[2px]", className)}
+      style={still ? { opacity: 0.4 + (levels.at(-1) ?? 0) * 0.6 } : undefined}
+    >
+      {(still ? STILL_HEIGHTS : RESTING_HEIGHTS).map((height, index) => (
         <span
           key={index}
-          className="w-[2px] rounded-full bg-current transition-[height] duration-100 ease-out"
-          style={{ height: `${Math.round(18 + level * 82)}%`, opacity: 0.35 + level * 0.65 }}
+          className="h-full w-[2px] rounded-full bg-current"
+          style={{ transform: scale(height) }}
         />
       ))}
     </span>

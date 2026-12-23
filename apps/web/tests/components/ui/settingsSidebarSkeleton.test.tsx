@@ -27,12 +27,12 @@ describe("SettingsSidebarSkeleton", () => {
   test("mirrors the live nav's search field, scroll container, icon, and row sizes", () => {
     expect(markup).toContain('class="h-8 w-full rounded-row"');
     expect(markup).toContain(
-      "scrollbar-none flex min-h-0 flex-1 flex-col gap-4 overflow-hidden pt-1 pb-4",
+      "scrollbar-none flex min-h-0 flex-1 flex-col gap-4 overflow-hidden pt-2 pb-4",
     );
-    expect(markup.match(/size-\[1\.0625rem\] shrink-0 rounded-\[4px\]/g)).toHaveLength(
+    expect(markup.match(/size-\[0\.9375rem\] shrink-0 rounded-\[4px\]/g)).toHaveLength(
       ALL_SECTIONS.length,
     );
-    expect(markup.match(/flex h-8 items-center gap-2\.5 rounded-row px-2/g)).toHaveLength(
+    expect(markup.match(/flex h-\[1\.875rem\] items-center gap-2 rounded-row px-2/g)).toHaveLength(
       ALL_SECTIONS.length,
     );
   });

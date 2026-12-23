@@ -1,6 +1,6 @@
 import { threadDestination } from "@/lib/workspaceScope.ts";
 import { Dialog } from "@base-ui/react/dialog";
-import { Search as SearchIcon } from "@mynaui/icons-react";
+import { Message as MessageIcon, Search as SearchIcon, X as XIcon } from "@mynaui/icons-react";
 import type { Agent, Project, Thread, ThreadSearchMatch } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
@@ -16,7 +16,6 @@ import { SearchInitialSkeleton, SearchMessagesSkeleton } from "@/components/ui/S
 import { useEditorReturnFocus } from "@/lib/editorReturnFocus.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
-import { threadProjectMark } from "@/lib/scratchProjects.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { agentChoices, useUnifiedAgents } from "@/lib/useFleetThreads.ts";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
@@ -268,31 +267,48 @@ function SearchDialogContent({
   return (
     <>
       <Dialog.Title className="sr-only">Search</Dialog.Title>
-      <div className="flex h-11 shrink-0 items-center gap-2.5 border-b border-dialog-line px-3.5">
-        <Icon icon={SearchIcon} className="size-[1.0625rem] shrink-0 text-fg-muted" />
-        <input
-          ref={inputRef}
-          type="text"
-          role="combobox"
-          aria-label="Search agents, threads, messages, and projects"
-          aria-expanded
-          aria-controls={`${baseId}-list`}
-          aria-activedescendant={results.length > 0 ? rowId(active) : undefined}
-          autoComplete="off"
-          spellCheck={false}
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setActiveIndex(0);
-          }}
-          onKeyDown={onKeyDown}
-          placeholder="Search threads, messages, agents, and projects…"
-          className="min-w-0 flex-1 bg-transparent text-body text-fg outline-none placeholder:text-fg-muted"
-        />
-        {searching && <DotSpinner variant="loading" label="Searching messages" />}
-        <kbd className="shrink-0 rounded-chip bg-fg/6 px-1.5 py-0.5 font-mono text-[0.6875rem] text-fg-muted">
-          ESC
-        </kbd>
+      <div className="shrink-0 p-2 pb-1">
+        <div className="flex h-11 items-center gap-2.5 rounded-[0.75rem] bg-composer px-3">
+          <Icon icon={SearchIcon} className="size-[1.0625rem] shrink-0 text-fg-muted" />
+          <input
+            ref={inputRef}
+            type="text"
+            role="combobox"
+            aria-label="Search agents, threads, messages, and projects"
+            aria-expanded
+            aria-controls={`${baseId}-list`}
+            aria-activedescendant={results.length > 0 ? rowId(active) : undefined}
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setActiveIndex(0);
+            }}
+            onKeyDown={onKeyDown}
+            placeholder="Search"
+            className="min-w-0 flex-1 bg-transparent text-[0.9375rem] text-fg outline-none placeholder:text-fg-muted"
+          />
+          {searching && <DotSpinner variant="loading" label="Searching messages" />}
+          {query.length > 0 && (
+            <button
+              type="button"
+              tabIndex={0}
+              aria-label="Clear search"
+              onClick={() => {
+                setQuery("");
+                setActiveIndex(0);
+                inputRef.current?.focus();
+              }}
+              className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-chip text-fg-muted outline-none transition-colors hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
+            >
+              <Icon icon={XIcon} className="size-3.5" />
+            </button>
+          )}
+          <kbd className="shrink-0 rounded-chip bg-fg/6 px-1.5 py-0.5 font-mono text-[0.6875rem] text-fg-muted">
+            Esc
+          </kbd>
+        </div>
       </div>
 
       <div
@@ -300,7 +316,7 @@ function SearchDialogContent({
         role="listbox"
         aria-label="Results"
         aria-busy={showInitialSkeleton || showMessageSkeleton}
-        className="max-h-[min(24rem,calc(100dvh-16rem))] overflow-y-auto overscroll-contain p-1.5"
+        className="max-h-[min(24rem,calc(100dvh-16rem))] overflow-y-auto overscroll-contain p-2 pt-1"
       >
         {showInitialSkeleton ? (
           <SearchInitialSkeleton />
@@ -351,16 +367,15 @@ function SearchDialogContent({
                     {...rowProps(threadOffset + index)}
                     onChoose={() => choose({ kind: "thread", thread })}
                   >
-                    <ProjectMark project={threadProjectMark(projects, thread)} />
+                    <Icon icon={MessageIcon} className="size-4 shrink-0 text-fg-muted" />
                     <span className="min-w-0 flex-1 truncate text-body text-fg">
                       {thread.title}
                     </span>
-                    <BrandLogo
-                      brand={thread.modelSelection.providerKind}
-                      className="size-[0.8125rem] shrink-0"
-                    />
-                    <span className="w-8 shrink-0 text-right text-meta text-fg-muted tabular-nums">
+                    <span className="shrink-0 text-meta text-fg-faint tabular-nums">
                       {formatRelativeAge(thread.updatedAt)}
+                    </span>
+                    <span className="max-w-28 shrink-0 truncate text-meta text-fg-muted">
+                      {thread.projectName}
                     </span>
                   </ResultRow>
                 ))}
@@ -426,6 +441,26 @@ function SearchDialogContent({
             )}
           </>
         )}
+      </div>
+      <div className="flex h-10 shrink-0 items-center gap-4 px-3.5 text-meta text-fg-faint select-none">
+        <span className="inline-flex items-center gap-1.5">
+          <kbd className="rounded-chip bg-fg/6 px-1 font-mono text-[0.6875rem] text-fg-muted">
+            ↑↓
+          </kbd>
+          Navigate
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <kbd className="rounded-chip bg-fg/6 px-1 font-mono text-[0.6875rem] text-fg-muted">
+            ↵
+          </kbd>
+          Open
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <kbd className="rounded-chip bg-fg/6 px-1 font-mono text-[0.6875rem] text-fg-muted">
+            Esc
+          </kbd>
+          Close
+        </span>
       </div>
     </>
   );

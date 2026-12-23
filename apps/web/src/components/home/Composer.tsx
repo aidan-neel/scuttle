@@ -6,7 +6,6 @@ import type {
   PromptChipSpan,
   ProviderSnapshot,
   RespondApprovalInput,
-  RuntimeMode,
   ThreadAttachment,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
@@ -17,10 +16,13 @@ import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import {
   type ActiveDispatchMode,
   ComposerBottomBar,
+  ComposerModelControls,
+  ComposerPlaceControls,
   type ComposerStatus,
   type ComposerSubmitOutcome,
 } from "./ComposerBottomBar.tsx";
-import type { ComposerProjectControl } from "./ComposerContextBar.tsx";
+import type { ComposerProjectControl } from "./ProjectPicker.tsx";
+import type { ComposerTray } from "./ComposerInputRow.tsx";
 import { COMPOSER_EDITOR_CONFIG } from "./ComposerLexicalPlugins.tsx";
 import { parseCompactCommandPrompt } from "./ComposerSlashMenu.tsx";
 import { type ComposerHandle, ComposerSurface } from "./ComposerSurface.tsx";
@@ -42,6 +44,8 @@ export interface ComposerQuestion {
 }
 
 interface ComposerProps {
+  /** `compact` keeps the draft on one row with its tray beneath; `tall` holds both in one surface. */
+  readonly layout?: "compact" | "tall";
   readonly ref?: Ref<ComposerHandle>;
   readonly id?: string;
   readonly draftKey?: string;
@@ -60,8 +64,6 @@ interface ComposerProps {
   readonly onStop?: () => void;
   readonly interactionMode?: InteractionMode;
   readonly onInteractionModeChange?: (mode: InteractionMode) => void;
-  readonly runtimeMode?: RuntimeMode;
-  readonly onRuntimeModeChange?: (mode: RuntimeMode) => void;
   readonly onCompact?: ((focus?: string) => ComposerSubmitOutcome) | undefined;
   readonly onClear?: (() => void) | undefined;
   readonly filesRoot?: string | undefined;
@@ -74,18 +76,16 @@ interface ComposerProps {
   readonly threadCompactAtTokens?: number | undefined;
   readonly onCompactAtChange?: ((tokens: number | null) => Promise<void> | void) | undefined;
   readonly question?: ComposerQuestion | null;
-  readonly compact?: boolean;
 }
 
 export function Composer({
+  layout = "compact",
   providers,
   modelSelection,
   onModelSelectionChange,
   onSubmit,
   interactionMode,
   onInteractionModeChange,
-  runtimeMode,
-  onRuntimeModeChange,
   onCompact,
   onClear,
   project,
@@ -102,6 +102,24 @@ export function Composer({
 }: ComposerProps) {
   const navigate = useNavigate();
   const compactBusy = !!onCompact && (running || disabled || !!compacting);
+  const place = { project, environment, status };
+  const model = {
+    contextUsage,
+    compacting,
+    threadCompactAtTokens,
+    onCompactAtChange,
+    providers,
+    modelSelection,
+    onModelSelectionChange,
+  };
+  const tray: ComposerTray =
+    layout === "tall"
+      ? {
+          kind: "inside",
+          place: <ComposerPlaceControls {...place} />,
+          model: <ComposerModelControls {...model} />,
+        }
+      : { kind: "beneath", bar: <ComposerBottomBar {...place} {...model} /> };
   return (
     <LexicalComposer initialConfig={COMPOSER_EDITOR_CONFIG}>
       <ComposerSurface
@@ -142,22 +160,7 @@ export function Composer({
             />
           )
         }
-        footer={
-          <ComposerBottomBar
-            project={project}
-            environment={environment}
-            status={status}
-            contextUsage={contextUsage}
-            compacting={compacting}
-            threadCompactAtTokens={threadCompactAtTokens}
-            onCompactAtChange={onCompactAtChange}
-            providers={providers}
-            modelSelection={modelSelection}
-            onModelSelectionChange={onModelSelectionChange}
-            runtimeMode={runtimeMode}
-            onRuntimeModeChange={onRuntimeModeChange}
-          />
-        }
+        tray={tray}
       />
     </LexicalComposer>
   );

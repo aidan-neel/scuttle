@@ -9,7 +9,8 @@ const classesAfter = (source: string, marker: string) => {
   const start = source.indexOf(marker);
   if (start === -1) throw new Error(`Missing ${marker}`);
 
-  const className = source.slice(start).match(/className="([^"]+)"/)?.[1];
+  const match = source.slice(start).match(/className=(?:"([^"]+)"|\{cn\(\s*"([^"]+)")/);
+  const className = match?.[1] ?? match?.[2];
   if (className === undefined) throw new Error(`No className after ${marker}`);
 
   return { start, classes: className.split(/\s+/) };
@@ -26,9 +27,8 @@ describe("home backdrop", () => {
     expect(homeRoute).not.toContain("LazyHomeBackdrop");
   });
 
-  test("keeps the workspace title bar above the canvas during the new thread transition", () => {
-    expect(shellLayout).toMatch(
-      /<WorkspaceTabBar[\s\S]*data-workspace-canvas[\s\S]*<NewThreadTransition/,
-    );
+  test("renders directly inside the shell canvas without a top tab strip", () => {
+    expect(shellLayout).not.toContain("<WorkspaceTabBar");
+    expect(shellLayout).toContain("{children}");
   });
 });

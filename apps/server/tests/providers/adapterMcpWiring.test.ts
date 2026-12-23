@@ -244,8 +244,8 @@ rl.on("line", (line) => {
     const dir = temp.make("scuttle-acp-stdio-");
     const capturePath = NodePath.join(dir, "acp-stdio.json");
     const script = makeFakeAcpScript(dir, "acp-stdio.ts", false, capturePath);
-    const turnPromise = createAcpAdapter("copilot").runTurn({
-      config: fakeProviderConfig("copilot", "copilot", script),
+    const turnPromise = createAcpAdapter("opencode").runTurn({
+      config: fakeProviderConfig("opencode", "opencode", script),
       cwd: dir,
       prompt: "Main task",
       model: "default",

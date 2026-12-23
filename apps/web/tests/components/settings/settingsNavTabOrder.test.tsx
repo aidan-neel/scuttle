@@ -93,7 +93,7 @@ describe("Settings section links", () => {
   test("the compact nav's back button is in the WebKit Tab order", async () => {
     const host = await render(() => <nav.SettingsNavCompact active="general" />);
     const back = [...host.querySelectorAll("button")].find(
-      (button) => button.textContent === "Settings",
+      (button) => button.textContent === "Back to workspace",
     );
 
     expect(back?.getAttribute("tabindex")).toBe("0");

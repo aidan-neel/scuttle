@@ -75,12 +75,12 @@ describe("buildCapabilitiesProviders", () => {
 
   it("marks only ready providers as delegatable", () => {
     const unauthenticated = decodeSnapshot({
-      id: "copilot",
-      kind: "copilot",
-      name: "Copilot",
+      id: "codex",
+      kind: "codex",
+      name: "Codex",
       enabled: true,
       status: "unauthenticated",
-      binaryPath: "copilot",
+      binaryPath: "codex",
       launchArgs: "",
       models: [],
       checkedAt: "2026-11-29T00:00:00.000Z",
@@ -93,14 +93,14 @@ describe("buildCapabilitiesProviders", () => {
   });
 
   it("lists only providers that can take work unless unavailable ones are asked for", () => {
-    const signedOut = decodeSnapshot({ ...opencode, id: "copilot", status: "unauthenticated" });
+    const signedOut = decodeSnapshot({ ...opencode, id: "codex", status: "unauthenticated" });
     const both = [claude, signedOut, disabled];
     expect(buildCapabilitiesProviders(both, {}).map((p) => String(p.id))).toEqual(["claude-work"]);
     expect(listHiddenProviders(both, {})).toEqual([
       { id: signedOut.id, status: "unauthenticated" },
     ]);
     expect(listHiddenProviders(both, { includeUnavailable: true })).toEqual([]);
-    expect(buildCapabilitiesProviders(both, { providerId: "copilot" })).toHaveLength(1);
+    expect(buildCapabilitiesProviders(both, { providerId: "codex" })).toHaveLength(1);
   });
 
   it("shows only the default model of a provider that cannot take work", () => {
@@ -253,7 +253,7 @@ describe("Antigravity in capabilities", () => {
   const acpWrapped = decodeSnapshot({
     ...antigravity,
     id: "acp-agy",
-    kind: "copilot",
+    kind: "opencode",
     binaryPath: "/opt/bin/agy",
   });
   const all = [claude, antigravity, acpWrapped];

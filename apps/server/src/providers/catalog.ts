@@ -152,21 +152,6 @@ const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
     ],
   },
   {
-    id: ProviderId.make("copilot"),
-    kind: "copilot",
-    name: "GitHub Copilot",
-    defaultBinary: "copilot",
-    setupHint: "Install GitHub Copilot CLI (`npm i -g @github/copilot`) and run `copilot login`.",
-    fallbackModels: [
-      {
-        slug: "default",
-        name: "Copilot Default",
-        isDefault: true,
-        efforts: [],
-      },
-    ],
-  },
-  {
     id: ProviderId.make("devin"),
     kind: "devin",
     name: "Devin",

@@ -217,9 +217,12 @@ export function buildTranscriptionOptions(input: {
   };
 }
 
-export function joinDictation(before: string, text: string): string {
+/** Spaces dictated text off from the words on either side of the caret. */
+export function joinDictation(before: string, text: string, after = ""): string {
   if (text.length === 0) return "";
-  return before.length === 0 || /\s$/.test(before) ? text : ` ${text}`;
+  const lead = before.length === 0 || /\s$/.test(before) ? "" : " ";
+  const trail = /^[\p{L}\p{N}\uFFFC]/u.test(after) ? " " : "";
+  return `${lead}${text}${trail}`;
 }
 
 export interface VoiceLive {

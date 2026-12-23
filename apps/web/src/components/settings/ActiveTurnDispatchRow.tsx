@@ -1,18 +1,18 @@
-import type { PickerOption } from "@/components/ui/Picker.tsx";
+import { SegmentedControl, type SegmentOption } from "@/components/ui/SegmentedControl.tsx";
 import { formatShortcut } from "@/lib/shortcutLabels.ts";
 import { type ActiveTurnDispatch, writePreference } from "./preferences.ts";
-import { PickerRow } from "./primitives.tsx";
+import { SettingsRow } from "./primitives.tsx";
 
-const ACTIVE_DISPATCH_OPTIONS: ReadonlyArray<PickerOption<ActiveTurnDispatch>> = [
-  { value: "steer", label: "Steer (default)" },
+const ACTIVE_DISPATCH_OPTIONS: ReadonlyArray<SegmentOption<ActiveTurnDispatch>> = [
+  { value: "steer", label: "Steer" },
   { value: "queue", label: "Queue" },
 ];
 
-export const activeDispatchDescription = (mode: ActiveTurnDispatch, isMac: boolean): string => {
+export const activeDispatchHint = (mode: ActiveTurnDispatch, isMac: boolean): string => {
   const flip = formatShortcut(isMac, ["alt"], "Enter");
   return mode === "steer"
-    ? `New messages redirect the running turn. ${flip} queues one instead.`
-    : `New messages wait until the turn ends. ${flip} steers one instead.`;
+    ? `New messages redirect the agent right away. ${flip} queues one instead.`
+    : `New messages wait until the agent finishes. ${flip} steers one instead.`;
 };
 
 export function ActiveTurnDispatchRow({
@@ -23,12 +23,18 @@ export function ActiveTurnDispatchRow({
   readonly isMac: boolean;
 }) {
   return (
-    <PickerRow
-      title="While a turn is running"
-      description={activeDispatchDescription(value, isMac)}
-      value={value}
-      options={ACTIVE_DISPATCH_OPTIONS}
-      onValueChange={(next) => writePreference("activeTurnDispatch", next)}
+    <SettingsRow
+      title="Messages while an agent works"
+      hint={activeDispatchHint(value, isMac)}
+      control={
+        <SegmentedControl
+          label="Messages while an agent works"
+          size="lg"
+          value={value}
+          options={ACTIVE_DISPATCH_OPTIONS}
+          onValueChange={(next) => writePreference("activeTurnDispatch", next)}
+        />
+      }
     />
   );
 }

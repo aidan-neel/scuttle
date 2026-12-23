@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogAlert } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { POPUP_SURFACE_CLASS } from "@/components/ui/popupSurface.ts";
 import { formatElapsedSeconds, formatRelativeAge } from "@/lib/format.ts";
 import { cn } from "@/lib/utils";
 import { formatUsd } from "./usage/usageFormat.ts";
@@ -214,7 +215,9 @@ export function PerformanceRunRow({
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
-            <Popover.Popup className="w-[min(17rem,calc(100vw-1.5rem))] origin-(--transform-origin) rounded-card bg-menu p-3 shadow-menu outline-none transition-[opacity,scale] duration-100 ease-out data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0">
+            <Popover.Popup
+              className={cn(POPUP_SURFACE_CLASS, "w-[min(17rem,calc(100vw-1.5rem))] p-3")}
+            >
               <Popover.Title className="pb-2 text-label font-medium text-fg">
                 Rate {run.model}
               </Popover.Title>

@@ -14,6 +14,7 @@ import { concatPcm } from "./pcmResampler.ts";
 import { getSpeechApi, getSpeechBaseUrl } from "./speechClient.ts";
 
 const MIN_SPEECH_SAMPLES = SPEECH_SAMPLE_RATE / 5;
+const TRANSCRIBE_GRACE_MS = 45_000;
 const MAX_SPEECH_SAMPLES = SPEECH_STREAM_MAX_QUEUED_BYTES / Float32Array.BYTES_PER_ELEMENT;
 
 export interface VoiceSessionInput {
@@ -41,27 +42,45 @@ export interface VoiceSession {
 interface VoiceSessionDeps {
   readonly startCapture: typeof startPcmCapture;
   readonly speechApi: () => Promise<Pick<ScuttleSpeechApi, "transcribe">>;
+  readonly openStream: (
+    options: SpeechTranscriptionOptions,
+    onPreview: (text: string) => void,
+  ) => Promise<SpeechStreamHandle>;
+  readonly transcribeGraceMs: number;
 }
 
-const BROWSER_DEPS: VoiceSessionDeps = { startCapture: startPcmCapture, speechApi: getSpeechApi };
+const BROWSER_DEPS: VoiceSessionDeps = {
+  startCapture: startPcmCapture,
+  speechApi: getSpeechApi,
+  openStream: async (options, onPreview) =>
+    openSpeechStream({
+      baseUrl: await getSpeechBaseUrl(),
+      options,
+      onUpdate: (text) => onPreview(text ? `${text.committed}${text.tentative}`.trim() : ""),
+    }),
+  transcribeGraceMs: TRANSCRIBE_GRACE_MS,
+};
+
+const withTimeout = async <A>(work: Promise<A>, ms: number, message: string): Promise<A> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 export async function startVoiceSession(
   input: VoiceSessionInput,
-  deps: VoiceSessionDeps = BROWSER_DEPS,
+  overrides: Partial<VoiceSessionDeps> = {},
 ): Promise<VoiceSession> {
+  const deps = { ...BROWSER_DEPS, ...overrides };
   const chunks: Float32Array<ArrayBuffer>[] = [];
   let stream: SpeechStreamHandle | null = null;
   let streamFailed = false;
-  if (input.stream) {
-    stream = openSpeechStream({
-      baseUrl: await getSpeechBaseUrl(),
-      options: input.options,
-      onUpdate: (text) => input.onPreview(text ? `${text.committed}${text.tentative}`.trim() : ""),
-    });
-    stream.ready.catch(() => {
-      streamFailed = true;
-    });
-  }
   let startedAt: number | null = null;
   const openCapture = (microphoneId: string) => {
     const offsetMs = startedAt === null ? 0 : performance.now() - startedAt;
@@ -80,6 +99,7 @@ export async function startVoiceSession(
 
   let capture: PcmCapture | null = null;
   let ended = false;
+  let canceled = false;
   let replacing = Promise.resolve();
   let retiring = Promise.resolve();
 
@@ -111,16 +131,38 @@ export async function startVoiceSession(
     const pcm = concatPcm(chunks).subarray(0, MAX_SPEECH_SAMPLES);
     if (pcm.length < MIN_SPEECH_SAMPLES) return "";
     const api = await deps.speechApi();
-    return (await api.transcribe(pcm, input.options)).text;
+    const audioMs = (pcm.length / SPEECH_SAMPLE_RATE) * 1_000;
+    const { text } = await withTimeout(
+      api.transcribe(pcm, input.options),
+      audioMs + deps.transcribeGraceMs,
+      "The speech engine took too long.",
+    );
+    return text;
   };
 
-  const opened = await openCapture(input.microphoneId).catch((error: unknown) => {
-    stream?.cancel();
-    throw error;
-  });
+  // Opened only once the microphone is live, so a permission prompt never holds the speech engine.
+  const openLiveStream = async () => {
+    try {
+      const next = await deps.openStream(input.options, input.onPreview);
+      if (ended) {
+        next.cancel();
+        return;
+      }
+      stream = next;
+      for (const chunk of chunks) next.sendPcm(chunk);
+      await next.ready;
+    } catch {
+      // The recording is also buffered here, so finish() can still send it in one piece.
+      streamFailed = true;
+    }
+  };
+
+  const opened = await openCapture(input.microphoneId);
   startedAt = performance.now();
   capture = opened;
   input.onMicrophone({ microphoneId: opened.microphoneId, lost: false });
+
+  if (input.stream) void openLiveStream();
 
   return {
     switchMicrophone: (microphoneId) => replaceCapture(microphoneId, false),
@@ -135,10 +177,11 @@ export async function startVoiceSession(
           streamFailed = true;
         }
       }
-      return transcribeBuffered();
+      return canceled ? "" : transcribeBuffered();
     },
     cancel: () => {
       ended = true;
+      canceled = true;
       capture?.cancel();
       stream?.cancel();
     },

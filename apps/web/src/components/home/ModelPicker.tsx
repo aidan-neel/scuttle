@@ -1,15 +1,16 @@
 import { Popover } from "@base-ui/react/popover";
 import { closedMenu, reduceMenu } from "@scuttle/client-runtime";
-import type { ModelSelection, ProviderSnapshot, RuntimeMode } from "@scuttle/contracts";
+import type { ModelSelection, ProviderSnapshot } from "@scuttle/contracts";
 import { useEffect, useReducer, useState } from "react";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { LazyBoundary } from "@/components/ui/LazyMount.tsx";
 import { PillChevron, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { preloadableLazy } from "@/components/ui/preloadableLazy.ts";
 import { useDisabledModels } from "@/lib/disabledModels.ts";
-import { EFFORT_LABELS, RUNTIME_MODE_LABELS } from "@/lib/format.ts";
+import { EFFORT_LABELS } from "@/lib/format.ts";
 import { modelFavoriteKey } from "@/lib/modelFavorites.ts";
 import { ALL_FILTER as ALL, displayModelName, upstreamOf } from "@/lib/modelGrouping.ts";
+import { formatModelSlug } from "@/lib/modelName.ts";
 import { cn } from "@/lib/utils";
 import { providerTitle, resolveEffort } from "./modelEntrySelection.ts";
 
@@ -19,6 +20,8 @@ const LazyModelPickerPopup = preloadableLazy(() =>
 
 const warmPopup = () => void LazyModelPickerPopup.preload();
 
+type ModelPickerVariant = "ghost" | "bare" | "tray" | "field";
+
 interface ModelPickerProps {
   readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly selection: ModelSelection | null;
@@ -26,10 +29,15 @@ interface ModelPickerProps {
   readonly align?: "start" | "end";
   readonly side?: "top" | "bottom";
   readonly placeholder?: string;
-  readonly variant?: "ghost" | "bare" | "field";
-  readonly runtimeMode?: RuntimeMode | undefined;
-  readonly onRuntimeModeChange?: ((mode: RuntimeMode) => void) | undefined;
+  readonly variant?: ModelPickerVariant;
 }
+
+const LOGO_SIZE: Record<ModelPickerVariant, string> = {
+  ghost: "size-[0.8125rem]",
+  bare: "size-[0.8125rem]",
+  tray: "size-4",
+  field: "size-[0.9375rem]",
+};
 
 export function ModelPicker({
   providers,
@@ -39,11 +47,11 @@ export function ModelPicker({
   side = "top",
   placeholder = "Session default",
   variant = "ghost",
-  runtimeMode,
-  onRuntimeModeChange,
 }: ModelPickerProps) {
   const [menu, dispatchMenu] = useReducer(reduceMenu, closedMenu);
   const open = menu.kind === "open";
+  // Outlives `open` so the popup can play its exit.
+  const [popupMounted, setPopupMounted] = useState(false);
   const [harnessFilter, setHarnessFilter] = useState<string>(ALL);
   const [upstreamFilter, setUpstreamFilter] = useState<string>(ALL);
   const { isDisabled } = useDisabledModels();
@@ -62,7 +70,9 @@ export function ModelPicker({
       : null;
   const triggerDisplayName = currentModel
     ? displayModelName(currentModel, upstreamOf(currentModel.slug))
-    : selection?.model;
+    : selection === null
+      ? undefined
+      : formatModelSlug(selection.model);
   const triggerTitle =
     triggerDisplayName !== undefined && currentProvider !== null
       ? providerTitle(triggerDisplayName, currentProvider, providers)
@@ -77,7 +87,13 @@ export function ModelPicker({
   return (
     <Popover.Root
       open={open}
-      onOpenChange={(next) => dispatchMenu({ kind: "openChange", open: next })}
+      onOpenChange={(next) => {
+        if (next) setPopupMounted(true);
+        dispatchMenu({ kind: "openChange", open: next });
+      }}
+      onOpenChangeComplete={(next) => {
+        if (!next) setPopupMounted(false);
+      }}
     >
       <Popover.Trigger
         title={triggerTitle}
@@ -90,10 +106,7 @@ export function ModelPicker({
           <>
             <BrandLogo
               brand={selection.providerKind}
-              className={cn(
-                "shrink-0",
-                variant === "field" ? "size-[0.9375rem]" : "size-[0.8125rem]",
-              )}
+              className={cn("shrink-0", LOGO_SIZE[variant])}
             />
             <span
               className={cn(
@@ -115,14 +128,11 @@ export function ModelPicker({
             {placeholder}
           </span>
         )}
-        {runtimeMode !== undefined && (
-          <span className="sr-only">, approvals {RUNTIME_MODE_LABELS[runtimeMode]}</span>
-        )}
-        <PillChevron />
+        {variant !== "bare" && variant !== "tray" && <PillChevron />}
       </Popover.Trigger>
 
-      {open && (
-        <LazyBoundary active onDismiss={() => dispatchMenu({ kind: "dismiss" })}>
+      {popupMounted && (
+        <LazyBoundary active={open} onDismiss={() => dispatchMenu({ kind: "dismiss" })}>
           <LazyModelPickerPopup
             providers={providers}
             selection={selection}
@@ -138,8 +148,6 @@ export function ModelPicker({
             onChangeEffort={onChange}
             align={align}
             side={side}
-            runtimeMode={runtimeMode}
-            onRuntimeModeChange={onRuntimeModeChange}
           />
         </LazyBoundary>
       )}

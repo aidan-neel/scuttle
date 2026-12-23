@@ -218,7 +218,7 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
   },
   antigravity: {
     capabilities: {
-      login: { kind: "cli", command: "agy login" },
+      login: { kind: "cli", command: "agy acp --login" },
       apiKey: {
         label: "Gemini API key",
         placeholder: "AIza…",
@@ -228,11 +228,11 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
       installCommand: null,
     },
     runtime: {
-      loginArgs: ["login"],
-      remoteLoginArgs: ["login", "--no-browser"],
+      loginArgs: ["acp", "--login"],
+      remoteLoginArgs: ["acp", "--login"],
       signOutArgs: ["logout"],
-      statusCheck: { args: ["login", "--status"], isSignedIn: isAntigravitySignedIn },
-      accountHint: { args: ["login", "--status"], parse: parseAntigravityAccountHint },
+      statusCheck: null,
+      accountHint: null,
       apiKey: {
         sink: { kind: "env", name: "GEMINI_API_KEY", authMethod: "gemini-api-key" },
         format: /^AIza[A-Za-z0-9_-]{20,}$/,
@@ -260,45 +260,6 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
       statusCheck: null,
       accountHint: null,
       apiKey: null,
-    },
-  },
-  copilot: {
-    capabilities: {
-      login: { kind: "cli", command: "copilot login" },
-      apiKey: {
-        label: "GitHub token (Copilot Requests)",
-        placeholder: "github_pat_…",
-        docsUrl: "https://github.com/settings/personal-access-tokens/new",
-      },
-      signOut: false,
-      installCommand: "npm i -g @github/copilot",
-    },
-    runtime: {
-      loginArgs: ["login"],
-      signOutArgs: null,
-      statusCheck: null,
-      accountHint: null,
-      apiKey: {
-        sink: { kind: "env", name: "COPILOT_GITHUB_TOKEN" },
-        format: /^(?:github_pat_[A-Za-z0-9_]{10,}|gh[ou]_[A-Za-z0-9]{16,})$/,
-        formatHint: "a fine-grained GitHub token (it starts with github_pat_)",
-        rejectPrefix: {
-          prefix: "ghp_",
-          message:
-            "Classic tokens (ghp_…) don't work with Copilot CLI. Create a fine-grained token with the Copilot Requests permission.",
-        },
-        vendor: "GitHub",
-        host: "api.github.com",
-        rejectStatuses: [401, 403],
-        verify: (apiKey) => ({
-          url: "https://api.github.com/user",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            Accept: "application/vnd.github+json",
-            "User-Agent": "scuttle",
-          },
-        }),
-      },
     },
   },
   cursor: {

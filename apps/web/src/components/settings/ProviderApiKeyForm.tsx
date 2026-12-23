@@ -115,7 +115,7 @@ export function ProviderApiKeyForm({
             data-1p-ignore
             aria-invalid={error !== null || undefined}
             aria-describedby={describedBy === "" ? undefined : describedBy}
-            className="h-8 w-full rounded-control bg-chrome pr-9 pl-2.5 font-mono text-label text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus"
+            className="h-8 w-full rounded-control bg-fg/6 pr-9 pl-2.5 font-mono text-label text-fg ring-edge-strong transition-shadow duration-(--dur-hover) outline-none ring-inset placeholder:text-fg-faint focus:ring-1 aria-invalid:ring-1 aria-invalid:ring-danger/50"
           />
           <Button
             type="button"

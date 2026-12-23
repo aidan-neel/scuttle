@@ -270,9 +270,9 @@ const ASK = "[data-bot-tail] [data-crew-ask]";
 
 const workerLink = (threadId: string) => `${ROW} [data-crew-worker=${js(threadId)}] a`;
 
-const FACE_PAINT = `[...document.querySelectorAll('[data-crew-row] .bot-identicon')].map((face) => ({
+const FACE_PAINT = `[...document.querySelectorAll('[data-crew-row] [data-crew-worker] :is(.bot-identicon, span[aria-hidden]:has(> svg))')].map((face) => ({
   filter: getComputedStyle(face).filter,
-  stroke: getComputedStyle(face.querySelector(".bi-body")).stroke,
+  border: getComputedStyle(face).borderTopWidth,
 }))`;
 
 const CLIPPED_TEXT = `[...document.querySelectorAll('${ROW} [data-crew-worker] *')]
@@ -290,8 +290,8 @@ const CLIPPED_TEXT = `[...document.querySelectorAll('${ROW} [data-crew-worker] *
     return { text: el.textContent.trim(), cut: right > clip + 0.5, ellipsis: truncates && el.scrollWidth > el.clientWidth };
   })`;
 
-const KEY_WIDTHS = `[...document.querySelectorAll('${ROW} [data-crew-worker] a .truncate')].map((label) => ({
-  key: label.textContent,
+const TITLE_WIDTHS = `[...document.querySelectorAll('${ROW} [data-crew-worker] a .truncate')].map((label) => ({
+  title: label.textContent,
   width: Math.round(label.getBoundingClientRect().width),
   full: label.scrollWidth <= label.clientWidth,
 }))`;
@@ -301,19 +301,19 @@ const NARROW_ROW_PX = 260;
 const narrowRow = (width: string) =>
   `(() => { document.querySelector(${js(ROW)}).style.width = ${js(width)}; return true; })()`;
 
-const checkNarrowKeys = async (ctx: ScenarioContext) => {
-  const wide = records(await ctx.page.eval(KEY_WIDTHS), "keys");
+const checkNarrowTitles = async (ctx: ScenarioContext) => {
+  const wide = records(await ctx.page.eval(TITLE_WIDTHS), "titles");
   ctx.check(
-    "At full width every worker key in the roster shows in full",
-    wide.length > 0 && wide.every((key) => key.full === true && Number(key.width) > 10),
+    "At full width every worker's title in the roster shows in full",
+    wide.length > 0 && wide.every((title) => title.full === true && Number(title.width) > 10),
     wide,
   );
   await ctx.page.eval(narrowRow(`${NARROW_ROW_PX}px`));
   await Bun.sleep(400);
   const texts = records(await ctx.page.eval(CLIPPED_TEXT), "texts");
-  await ctx.shot("narrow-keys");
+  await ctx.shot("narrow-titles");
   ctx.check(
-    `In a ${NARROW_ROW_PX}px crew row the task truncates with an ellipsis and no text is cut mid-glyph`,
+    `In a ${NARROW_ROW_PX}px crew row the title truncates with an ellipsis and no text is cut mid-glyph`,
     texts.length > 0 && texts.every((text) => text.cut === false) && texts.some((t) => t.ellipsis),
     texts,
   );
@@ -345,8 +345,8 @@ const focusSurvivesSummary: Scenario = {
     await Bun.sleep(400);
     const faces = records(await page.eval(FACE_PAINT), "faces");
     check(
-      "Crew faces are borderless, with no stroke and no CSS filter to repaint",
-      faces.length > 0 && faces.every((face) => face.filter === "none" && face.stroke === "none"),
+      "Crew faces are borderless, with no CSS filter to repaint",
+      faces.length > 0 && faces.every((face) => face.filter === "none" && face.border === "0px"),
       faces,
     );
 
@@ -362,14 +362,17 @@ const focusSurvivesSummary: Scenario = {
     await Bun.sleep(600);
     await ctx.shot("needs-you");
     await checkInlineMotion(ctx, "needs-you in");
-    const header = String(await page.text(`${ROW} > div > [data-crew-header]`));
+    const header = String(await page.text(`${ROW} > [data-crew-header]`));
     check(
-      "The open crew row counts only the running worker and the asking worker's phrase turns amber",
-      header.startsWith("1 worker working") &&
-        (await page.exists(`${ROW} [data-crew-worker=${js(asker.childThreadId)}] .text-attention`)),
+      "The open crew row counts the active worker and offers the asking worker's answers on its line",
+      header.startsWith("1 worker on it") &&
+        (await page.exists(workerLink(watcher.childThreadId))) &&
+        (await page.exists(
+          `${ROW} [data-crew-worker=${js(asker.childThreadId)}] button[aria-label^="Allow "]`,
+        )),
       header,
     );
-    await checkNarrowKeys(ctx);
+    await checkNarrowTitles(ctx);
 
     await page.eval(`document.querySelector(${js(workerLink(asker.childThreadId))}).focus()`);
     const focusedLink = `document.activeElement === document.querySelector(${js(workerLink(asker.childThreadId))})`;

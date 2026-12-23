@@ -1,48 +1,28 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { Check as CheckIcon, Plus as PlusIcon } from "@mynaui/icons-react";
+import { Check as CheckIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import type {
-  Agent,
-  BotAvatar,
-  EnvironmentBinding,
-  ModelSelection,
-  ThreadRuntime,
-} from "@scuttle/contracts";
-import { formatAgentName } from "@scuttle/shared/agentName";
-import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
-import type { ProjectId } from "@scuttle/shared/ids";
+import type { Agent } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { EnvironmentPicker } from "@/components/environment/EnvironmentPicker.tsx";
-import { useLinkedEnvironments } from "@/components/environment/linkedEnvironments.ts";
-import { isSelfEnvironment } from "@/lib/localMachine.ts";
-import { useLocalMachine } from "@/lib/useLocalMachine.ts";
-import {
-  NO_PROJECT_VALUE,
-  projectPickerOptions,
-  RUNTIMES,
-} from "@/components/home/ComposerContextBar.tsx";
-import { resolveNewThreadTarget } from "@/components/home/newThreadTarget.ts";
-import { ModelPicker } from "@/components/home/ModelPicker.tsx";
+import { BotIdenticonPicker, BotIdenticonPreview } from "@/components/ui/BotIdenticonPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import {
   DialogAlert,
   DialogBody,
   DialogCloseButton,
   DialogFooter,
-  DialogSettingRow,
-  DialogSettings,
   DialogShell,
 } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { BotIdenticonPicker, BotIdenticonPreview } from "@/components/ui/BotIdenticonPicker.tsx";
-import { Picker } from "@/components/ui/Picker.tsx";
 import { focusLeft, focusWhenMounted } from "@/lib/editorReturnFocus.ts";
-import { useEnvironmentProviders } from "@/lib/useEnvironmentProviders.ts";
-import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { isSelfEnvironment } from "@/lib/localMachine.ts";
+import { useLocalMachine } from "@/lib/useLocalMachine.ts";
+import { useWorkspaceActions } from "@/lib/workspace.tsx";
 import { AddProjectDialog } from "./AddProjectDialog.tsx";
 import { agentComposerId } from "./AppShell.tsx";
+import { CreateAgentSettings } from "./CreateAgentSettings.tsx";
+import { type CreateAgentDraft, useCreateAgentDraft } from "./useCreateAgentDraft.ts";
 
 type CreatePhase =
   | { readonly kind: "idle" }
@@ -50,6 +30,7 @@ type CreatePhase =
   | { readonly kind: "created"; readonly agentId: Agent["id"] };
 
 const CREATED_HOLD_MS = 750;
+const MAX_NAME_LENGTH = 24;
 
 interface CreateAgentDialogProps {
   readonly open: boolean;
@@ -62,22 +43,11 @@ export function CreateAgentDialog({
   onOpenChange,
   createdHoldMs = CREATED_HOLD_MS,
 }: CreateAgentDialogProps) {
-  const projects = useWorkspaceSelector((s) => s.projects);
-  const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
   const { createAgent, ensureScratchProject } = useWorkspaceActions();
   const navigate = useNavigate();
+  const draft = useCreateAgentDraft();
   const nameRef = useRef<HTMLInputElement>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
-  const [name, setName] = useState("");
-  const [avatarSeed, setAvatarSeed] = useState(() => crypto.randomUUID());
-  const [avatarChoice, setAvatarChoice] = useState<BotAvatar | null>(null);
-  const [projectChoice, setProjectChoice] = useState<ProjectId | typeof NO_PROJECT_VALUE | null>(
-    null,
-  );
-  const [runtimeChoice, setRuntime] = useState<ThreadRuntime>("local");
-  const [environmentChoice, setEnvironmentChoice] = useState<EnvironmentBinding | null>();
-  const [linked] = useLinkedEnvironments(open);
-  const [modelChoice, setModelChoice] = useState<ModelSelection | null>(null);
   const [addFolderOpen, setAddFolderOpen] = useState(false);
   const [phase, setPhase] = useState<CreatePhase>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
@@ -94,39 +64,13 @@ export function CreateAgentDialog({
     return () => clearTimeout(timer);
   }, [createdAgentId, createdHoldMs]);
 
-  const target = resolveNewThreadTarget({
-    projects,
-    selectedProjectId:
-      projectChoice === NO_PROJECT_VALUE ? null : (projectChoice ?? selectedProjectId),
-    scratchChosen: projectChoice === NO_PROJECT_VALUE,
-  });
-  const scratch = target.kind === "scratch";
-  const project = target.project;
-  const environment =
-    environmentChoice === undefined ? (project?.environment ?? null) : environmentChoice;
-  const { providers, defaultModelSelection } = useEnvironmentProviders(environment?.id ?? null);
-  const machine = useLocalMachine();
-  const onLocalMachine = environment === null || isSelfEnvironment(machine, environment.id);
-  const runtime = environment === null && !scratch ? runtimeChoice : "local";
-  const modelSelection = modelChoice ?? defaultModelSelection;
-  const fallbackName =
-    target.kind === "project" ? formatAgentName(target.project.name, "Agent") : "Agent";
-  const finalName = name.trim().length > 0 ? name.trim() : fallbackName;
-  const avatar = avatarChoice ?? deriveBotAvatar(avatarSeed);
-
   const reset = () => {
-    setName("");
-    setAvatarSeed(crypto.randomUUID());
-    setAvatarChoice(null);
-    setProjectChoice(null);
-    setRuntime("local");
-    setEnvironmentChoice(undefined);
-    setModelChoice(null);
+    draft.reset();
     setPhase({ kind: "idle" });
     setError(null);
   };
 
-  // A created bot's composer takes focus once its page mounts, so the close skips New bot.
+  // A created agent's composer takes focus once its page mounts, so the close skips New agent.
   const finalFocus = () => createdAgentId === null && !focusLeft(popupRef.current);
 
   const requestOpenChange = (next: boolean) => {
@@ -139,17 +83,15 @@ export function CreateAgentDialog({
     setPhase({ kind: "creating" });
     setError(null);
     try {
-      const owner =
-        target.kind === "project"
-          ? target.project
-          : await ensureScratchProject(environment?.id ?? null);
+      const environmentId = draft.environment?.id ?? null;
+      const owner = draft.project ?? (await ensureScratchProject(environmentId));
       const agent = await createAgent({
         projectId: owner.id,
-        name: finalName,
-        avatar,
-        runtime,
-        modelSelection,
-        environmentId: environment?.id ?? null,
+        name: draft.name,
+        avatar: draft.avatar,
+        runtime: draft.runtime,
+        modelSelection: draft.modelSelection,
+        environmentId,
         startOnboarding: true,
       });
       setPhase({ kind: "created", agentId: agent.id });
@@ -167,7 +109,7 @@ export function CreateAgentDialog({
       initialFocus={nameRef}
       finalFocus={finalFocus}
       popupRef={popupRef}
-      className="inset-y-0 my-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(28.25rem,calc(100vw-2rem))]"
+      className="top-[15dvh] max-h-[calc(85dvh-1rem)] w-[min(28.25rem,calc(100vw-2rem))]"
     >
       <form
         className="flex min-h-0 flex-col"
@@ -177,87 +119,45 @@ export function CreateAgentDialog({
         }}
       >
         <Dialog.Title className="sr-only">Create an agent</Dialog.Title>
-        <DialogBody>
-          <div className="relative">
-            <DialogCloseButton />
+        <DialogCloseButton />
 
-            <div className="flex flex-col items-center px-8 pt-11 pb-7">
-              <BotIdenticonPreview avatar={avatar} />
+        <DialogBody>
+          <div className="flex items-center gap-5 pt-11 pr-4 pb-6 pl-5">
+            <BotIdenticonPreview avatar={draft.avatar} />
+            <div className="min-w-0 flex-1">
               <input
                 ref={nameRef}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder={fallbackName}
+                value={draft.typedName}
+                onChange={(event) => draft.setName(event.target.value)}
+                onFocus={(event) => event.target.select()}
+                placeholder={draft.fallbackName}
                 aria-label="Agent name"
+                autoComplete="off"
                 spellCheck={false}
-                className="mt-3 w-full rounded-control bg-transparent px-2 py-0.5 text-center text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/3 focus-visible:bg-fg/4"
+                maxLength={MAX_NAME_LENGTH}
+                className="h-9 w-full rounded-control bg-fg/5 px-3 text-[1rem] font-medium tracking-[-0.01em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/7 focus-visible:bg-fg/7"
               />
-              <BotIdenticonPicker value={avatar} onChange={setAvatarChoice} className="mt-5" />
+              <BotIdenticonPicker
+                value={draft.avatar}
+                onChange={draft.setAvatar}
+                className="mt-2.5 justify-between"
+              />
             </div>
-
-            <DialogSettings className="pb-1.5">
-              <DialogSettingRow label="Project">
-                <Picker
-                  label="Project"
-                  value={target.kind === "project" ? target.project.id : NO_PROJECT_VALUE}
-                  options={projectPickerOptions(projects, "size-3.5")}
-                  onValueChange={(id) => {
-                    setProjectChoice(id);
-                    setEnvironmentChoice(undefined);
-                  }}
-                  action={{
-                    label: "Add folder…",
-                    icon: PlusIcon,
-                    onSelect: () => setAddFolderOpen(true),
-                  }}
-                  variant="field"
-                  className="max-w-60"
-                />
-              </DialogSettingRow>
-              <DialogSettingRow label="Environment">
-                <EnvironmentPicker
-                  value={environment}
-                  onValueChange={setEnvironmentChoice}
-                  linked={linked}
-                  onOpenSettings={() => onOpenChange(false)}
-                  side="top"
-                  className="max-w-60"
-                />
-              </DialogSettingRow>
-              {target.kind === "project" &&
-                target.project.folderMissing === true &&
-                onLocalMachine && (
-                  <p role="alert" className="px-1 text-meta text-pretty text-danger">
-                    {target.project.path} isn’t on {machine.label}. Pick the machine that has it.
-                  </p>
-                )}
-              <DialogSettingRow label="Runtime">
-                <Picker
-                  label="Runtime"
-                  value={runtime}
-                  options={RUNTIMES}
-                  onValueChange={setRuntime}
-                  disabled={environment !== null || scratch}
-                  variant="field"
-                />
-              </DialogSettingRow>
-              <DialogSettingRow label="Model">
-                <ModelPicker
-                  providers={providers}
-                  selection={modelSelection}
-                  onChange={setModelChoice}
-                  align="end"
-                  variant="field"
-                />
-              </DialogSettingRow>
-            </DialogSettings>
           </div>
+
+          <MissingFolderAlert draft={draft} />
+          <CreateAgentSettings
+            draft={draft}
+            onAddFolder={() => setAddFolderOpen(true)}
+            onOpenSettings={() => onOpenChange(false)}
+          />
         </DialogBody>
 
         <DialogFooter>
           <div className="min-w-0 flex-1">{error !== null && <DialogAlert message={error} />}</div>
           <Button
             type="button"
+            tabIndex={0}
             variant="ghost"
             size="dialog"
             disabled={phase.kind !== "idle"}
@@ -267,30 +167,55 @@ export function CreateAgentDialog({
           </Button>
           <Button
             type="submit"
+            tabIndex={0}
             variant="primary"
             size="dialog"
             disabled={phase.kind === "creating"}
             className="px-3.5"
           >
-            {phase.kind === "created" ? (
-              <>
-                <Icon icon={CheckIcon} className="text-on-primary motion-safe:animate-check-pop" />
-                Created
-              </>
-            ) : (
-              <>
-                {phase.kind === "creating" && <DotSpinner variant="working" label="Creating" />}
-                Create an agent
-              </>
-            )}
+            <SubmitLabel phase={phase.kind} />
           </Button>
         </DialogFooter>
       </form>
       <AddProjectDialog
         open={addFolderOpen}
         onOpenChange={setAddFolderOpen}
-        onAdded={(added) => setProjectChoice(added.id)}
+        onAdded={(added) => draft.setProject(added.id)}
       />
     </DialogShell>
+  );
+}
+
+function MissingFolderAlert({ draft }: { readonly draft: CreateAgentDraft }) {
+  const machine = useLocalMachine();
+  const onLocalMachine =
+    draft.environment === null || isSelfEnvironment(machine, draft.environment.id);
+  if (draft.project?.folderMissing !== true || !onLocalMachine) return null;
+
+  return (
+    <div className="px-5 pb-3">
+      <DialogAlert
+        wrap
+        message={`${draft.project.path} isn’t on ${machine.label}. Pick the machine that has it.`}
+      />
+    </div>
+  );
+}
+
+function SubmitLabel({ phase }: { readonly phase: CreatePhase["kind"] }) {
+  if (phase === "created") {
+    return (
+      <>
+        <Icon icon={CheckIcon} className="motion-safe:animate-check-pop" />
+        Created
+      </>
+    );
+  }
+
+  return (
+    <>
+      {phase === "creating" && <DotSpinner variant="working" label="Creating" />}
+      Create agent
+    </>
   );
 }

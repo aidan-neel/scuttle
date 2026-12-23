@@ -35,7 +35,7 @@ const pillNamed = (prefix: string) => {
 const menuIsOpen = () => document.querySelector('[role="menu"]') !== null;
 
 const menuItemNamed = (name: string) => {
-  const item = [...document.querySelectorAll('[role="menuitem"]')].find(
+  const item = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].find(
     (candidate) => candidate.textContent?.trim() === name,
   );
   if (!(item instanceof HTMLElement)) throw new Error(`No ${name} item is in the open menu.`);

@@ -2,11 +2,12 @@ import { X as XIcon } from "@mynaui/icons-react";
 import { describeApiError, type ScuttlePlatformApi } from "@scuttle/client-runtime";
 import type { ScheduledTask, ThreadRuntime } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
-import { type KeyboardEvent, type RefObject, useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import {
   DialogAlert,
+  DialogBody,
   DialogCloseButton,
   DialogFooter,
   DialogSettingRow,
@@ -17,38 +18,34 @@ import {
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
+import { SegmentedControl, type SegmentOption } from "@/components/ui/SegmentedControl.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { readSettingsReturn, returnProjectId } from "@/lib/settingsReturn.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { RepeatField } from "./RepeatField.tsx";
 import {
   buildCreateInput,
   buildUpdateInput,
-  CRON_PRESETS,
-  checkCron,
   type DraftResult,
   draftFromTask,
   emptyDraft,
   isNameMissing,
   type ScheduleDraft,
   type ScheduleKind,
-  splitCron,
 } from "./schedulesModel.ts";
 
-const FIELD =
-  "h-8 rounded-control bg-chrome px-2.5 text-label text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus";
-
-const BLOCK =
-  "relative flex flex-col gap-2 py-3 pr-1.5 before:absolute before:top-0 before:right-1.5 before:left-0 before:h-px before:bg-dialog-line";
+const TEXT_FIELD =
+  "w-full rounded-control bg-fg/5 px-3 text-body text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/7 focus-visible:bg-fg/7";
 
 const RUNTIME_OPTIONS: ReadonlyArray<PickerOption<ThreadRuntime>> = [
   { value: "local", label: "Local" },
   { value: "worktree", label: "Worktree" },
 ];
 
-const KIND_OPTIONS: ReadonlyArray<{ readonly value: ScheduleKind; readonly label: string }> = [
+const KIND_OPTIONS: ReadonlyArray<SegmentOption<ScheduleKind>> = [
   { value: "recurring", label: "Recurring" },
   { value: "once", label: "One-shot" },
 ];
@@ -56,114 +53,6 @@ const KIND_OPTIONS: ReadonlyArray<{ readonly value: ScheduleKind; readonly label
 type SaveRequest = (api: ScuttlePlatformApi) => Promise<ScheduledTask>;
 
 const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-function KindSwitch({
-  value,
-  onChange,
-}: {
-  readonly value: ScheduleKind;
-  readonly onChange: (next: ScheduleKind) => void;
-}) {
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    event.preventDefault();
-    const next = value === "recurring" ? "once" : "recurring";
-    onChange(next);
-    event.currentTarget.querySelector<HTMLButtonElement>(`[data-kind="${next}"]`)?.focus();
-  };
-  return (
-    <div
-      role="radiogroup"
-      aria-label="Schedule type"
-      onKeyDown={onKeyDown}
-      className="inline-flex h-7 items-center gap-0.5 rounded-control bg-fg/6 p-0.5"
-    >
-      {KIND_OPTIONS.map((option) => {
-        const checked = option.value === value;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={checked}
-            tabIndex={checked ? 0 : -1}
-            data-kind={option.value}
-            onClick={() => onChange(option.value)}
-            className={cn(
-              "h-6 cursor-pointer rounded-chip px-2.5 text-label outline-none transition-[background-color,color,box-shadow] duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
-              checked ? "bg-raised text-fg shadow-raised" : "text-fg-muted hover:text-fg",
-            )}
-          >
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function CronField({
-  cron,
-  onChange,
-}: {
-  readonly cron: string;
-  readonly onChange: (next: string) => void;
-}) {
-  const normalized = splitCron(cron).join(" ");
-  const hint = checkCron(cron);
-  const valid = hint.kind === "valid";
-  return (
-    <div className={BLOCK}>
-      <span className="text-label text-fg-muted">Repeat</span>
-      <div className="flex flex-wrap gap-1.5">
-        {CRON_PRESETS.map((preset) => {
-          const active = preset.cron === normalized;
-          return (
-            <button
-              key={preset.cron}
-              type="button"
-              tabIndex={0}
-              aria-pressed={active}
-              onClick={() => onChange(preset.cron)}
-              className={cn(
-                "h-6 cursor-pointer rounded-chip px-2 text-label outline-none transition-[background-color,color,box-shadow] duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
-                active
-                  ? "bg-primary/12 text-fg shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-primary)_40%,transparent)]"
-                  : "text-fg-secondary shadow-[inset_0_0_0_1px_var(--color-edge)] hover:bg-(--wash) hover:text-fg",
-              )}
-            >
-              {preset.label}
-            </button>
-          );
-        })}
-      </div>
-      <div className="flex items-start gap-2.5">
-        <input
-          type="text"
-          value={cron}
-          onChange={(event) => onChange(event.target.value)}
-          aria-label="Cron expression"
-          aria-invalid={!valid}
-          placeholder="m h dom mon dow"
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          className={cn(FIELD, "w-40 shrink-0 font-mono")}
-        />
-        <span
-          aria-live="polite"
-          className={cn(
-            "min-w-0 py-[0.4375rem] text-label text-pretty break-words",
-            valid ? "text-fg-secondary" : "text-danger",
-          )}
-        >
-          {valid ? hint.summary : hint.message}
-        </span>
-      </div>
-    </div>
-  );
-}
 
 function ScheduleForm({
   task,
@@ -245,27 +134,61 @@ function ScheduleForm({
         void submit();
       }}
     >
-      <div className="px-5 pt-5 pb-3">
+      <div className="flex h-11 shrink-0 items-center pt-1 pl-5">
         <DialogTitle>{editing ? "Edit schedule" : "New schedule"}</DialogTitle>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <DialogBody>
+        <div className="flex flex-col gap-2 pt-1.5 pr-4 pb-4 pl-5">
+          <input
+            type="text"
+            value={draft.name}
+            onChange={(event) => patch({ name: event.target.value })}
+            placeholder="Schedule name"
+            aria-label="Name"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            ref={nameRef}
+            className={cn(TEXT_FIELD, "h-9 shrink-0 font-medium")}
+          />
+          <textarea
+            value={draft.prompt}
+            onChange={(event) => patch({ prompt: event.target.value })}
+            placeholder="Prompt to run each time"
+            aria-label="Prompt"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            className={cn(TEXT_FIELD, "field-sizing-content max-h-48 min-h-23 resize-none py-2")}
+          />
+        </div>
+
         <DialogSettings>
-          <DialogSettingRow label="Name">
-            <input
-              type="text"
-              value={draft.name}
-              onChange={(event) => patch({ name: event.target.value })}
-              placeholder="Nightly dependency check"
-              aria-label="Name"
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              ref={nameRef}
-              className={cn(FIELD, "w-60")}
+          <DialogSettingRow label="Schedule">
+            <SegmentedControl
+              label="Schedule type"
+              size="lg"
+              value={draft.kind}
+              options={KIND_OPTIONS}
+              onValueChange={(kind) => patch({ kind })}
             />
           </DialogSettingRow>
+          {draft.kind === "recurring" ? (
+            <RepeatField cron={draft.cron} onChange={(cron) => patch({ cron })} />
+          ) : (
+            <DialogSettingRow label="Run at">
+              <input
+                type="datetime-local"
+                value={draft.runAtLocal}
+                onChange={(event) => patch({ runAtLocal: event.target.value })}
+                aria-label="Run at"
+                className="h-8 rounded-control bg-fg/7 pr-2.5 pl-3 text-body text-fg tabular-nums outline-none transition-colors duration-(--dur-hover) hover:bg-fg/10 focus-visible:shadow-focus"
+              />
+            </DialogSettingRow>
+          )}
           <DialogSettingRow label="Project">
             {draft.projectId === null ? (
               <span className="text-label text-fg-faint">Add a project first</span>
@@ -280,37 +203,6 @@ function ScheduleForm({
               />
             )}
           </DialogSettingRow>
-          <DialogSettingRow label="Schedule">
-            <KindSwitch value={draft.kind} onChange={(kind) => patch({ kind })} />
-          </DialogSettingRow>
-          {draft.kind === "recurring" ? (
-            <CronField cron={draft.cron} onChange={(cron) => patch({ cron })} />
-          ) : (
-            <DialogSettingRow label="Run at">
-              <input
-                type="datetime-local"
-                value={draft.runAtLocal}
-                onChange={(event) => patch({ runAtLocal: event.target.value })}
-                aria-label="Run at"
-                className={cn(FIELD, "w-60 font-mono [color-scheme:inherit]")}
-              />
-            </DialogSettingRow>
-          )}
-          <div className={BLOCK}>
-            <span className="text-label text-fg-muted">Prompt</span>
-            <textarea
-              rows={4}
-              value={draft.prompt}
-              onChange={(event) => patch({ prompt: event.target.value })}
-              placeholder="Check for outdated dependencies and open a PR with safe upgrades."
-              aria-label="Prompt"
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              className="w-full resize-none rounded-control bg-chrome p-2.5 text-label leading-5 text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus"
-            />
-          </div>
           <DialogSettingRow label="Runtime">
             <Picker
               label="Runtime"
@@ -334,6 +226,7 @@ function ScheduleForm({
               {draft.modelSelection !== null && (
                 <Button
                   type="button"
+                  tabIndex={0}
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Use the default model"
@@ -352,10 +245,10 @@ function ScheduleForm({
             />
           </DialogSettingRow>
         </DialogSettings>
-      </div>
+      </DialogBody>
 
       {error !== null && (
-        <div className="px-5 pb-3">
+        <div className="px-5 py-2.5">
           <DialogAlert message={error} wrap />
         </div>
       )}
@@ -363,6 +256,7 @@ function ScheduleForm({
         <div className="flex-1" />
         <Button
           type="button"
+          tabIndex={0}
           variant="ghost"
           size="dialog"
           disabled={saving}
@@ -372,10 +266,11 @@ function ScheduleForm({
         </Button>
         <Button
           type="submit"
+          tabIndex={0}
           variant="primary"
           size="dialog"
           disabled={saving}
-          className="font-medium"
+          className="px-3.5"
         >
           {saving && <DotSpinner variant="working" label="Saving" />}
           {editing ? "Save changes" : "Create schedule"}
@@ -410,7 +305,7 @@ export function CreateScheduleDialog({
       {...(returnFocus
         ? { popupRef: returnFocus.popupRef, finalFocus: returnFocus.finalFocus }
         : {})}
-      className="top-[8vh] max-h-[84vh] w-[min(32rem,calc(100vw-2rem))]"
+      className="top-[8vh] max-h-[84vh] w-[min(30rem,calc(100vw-2rem))]"
     >
       <DialogCloseButton />
       <ScheduleForm

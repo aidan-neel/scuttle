@@ -56,8 +56,11 @@ export const elapsedSince = (since: string, nowMs: number): number =>
 
 export const joinNames = (names: ReadonlyArray<string>): string => {
   if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} & ${names.at(-1)}`;
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 };
+
+/** The server joins an ask to its subject with a middle dot; a colon reads as a sentence. */
+export const plainPhrase = (phrase: string): string => phrase.replace(" · ", ": ");
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
@@ -91,7 +94,7 @@ export const activityPresence = (live: ThreadLive): Presence => {
     case "blocked":
       return {
         kind: "blocked",
-        phrase: activity.phrase,
+        phrase: plainPhrase(activity.phrase),
         since: activity.since,
         tone: "input",
         watchQuiet: false,
@@ -163,7 +166,7 @@ export const resolveLeadPresence = (
   const finished = crew.filter((member) => member.status === "completed").length;
   if (finished === 0) return settled;
   const workers = finished === 1 ? "1 worker finished" : `${finished} workers finished`;
-  return { ...settled, phrase: `${settled.phrase} · ${workers}` };
+  return { ...settled, phrase: `${settled.phrase}, ${workers}` };
 };
 
 const firstLine = (text: string | undefined) =>
@@ -197,7 +200,7 @@ export const resolveWorkerPresence = (
   if (member.ask !== undefined) {
     return {
       kind: "blocked",
-      phrase: `Needs your OK · ${member.ask.title}`,
+      phrase: `Needs your OK: ${member.ask.title}`,
       since: member.ask.createdAt,
       tone: "input",
       watchQuiet: false,
@@ -260,7 +263,7 @@ export const crewSummary = ({
     done > 0 ? `${done} done` : null,
   ]
     .filter((part) => part !== null)
-    .join(" · ");
+    .join(", ");
 
 export const quietForMs = (
   presence: Pick<Presence, "watchQuiet">,

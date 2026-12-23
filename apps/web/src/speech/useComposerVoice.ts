@@ -2,9 +2,13 @@ import type { ScuttleSkill } from "@scuttle/contracts";
 import {
   $getRoot,
   $getSelection,
+  $isElementNode,
+  $isLineBreakNode,
   $isRangeSelection,
   $isTextNode,
   type LexicalEditor,
+  type LexicalNode,
+  type PointType,
 } from "lexical";
 import { type RefObject, useEffect, useEffectEvent } from "react";
 import {
@@ -28,10 +32,31 @@ function $insertDictation(text: string, skill: ScuttleSkill | null): void {
     selection = $getSelection();
   }
   if (!$isRangeSelection(selection)) return;
-  const node = selection.anchor.getNode();
-  const before = $isTextNode(node) ? node.getTextContent().slice(0, selection.anchor.offset) : "";
-  selection.insertText(joinDictation(before, text));
+  const [start, end] = selection.isBackward()
+    ? [selection.focus, selection.anchor]
+    : [selection.anchor, selection.focus];
+  selection.insertText(joinDictation($textBefore(start), text, $textAfter(end)));
 }
+
+/** Stands in for a file or skill chip, which is not text but still needs a space beside it. */
+const EMBED_CHARACTER = "\uFFFC";
+
+const $siblingText = (node: LexicalNode | null): string => {
+  if (node === null || $isLineBreakNode(node) || $isElementNode(node)) return "";
+  return $isTextNode(node) ? node.getTextContent() : EMBED_CHARACTER;
+};
+
+const $textBefore = (point: PointType): string => {
+  const node = point.getNode();
+  if ($isElementNode(node)) return $siblingText(node.getChildAtIndex(point.offset - 1));
+  return node.getTextContent().slice(0, point.offset) || $siblingText(node.getPreviousSibling());
+};
+
+const $textAfter = (point: PointType): string => {
+  const node = point.getNode();
+  if ($isElementNode(node)) return $siblingText(node.getChildAtIndex(point.offset));
+  return node.getTextContent().slice(point.offset) || $siblingText(node.getNextSibling());
+};
 
 export function insertDictation(
   editor: LexicalEditor,
@@ -91,6 +116,8 @@ export function useComposerVoice(input: {
     focusEditor,
     mine,
     dictating: mine && phase !== null && isActivePhase(phase),
+    /** Whether there is speech to send: the microphone is live, or its words are being written. */
+    listening: mine && (phase?.kind === "recording" || phase?.kind === "transcribing"),
     interceptSubmit: () => controller?.requestSubmit(targetId) ?? false,
   };
 }

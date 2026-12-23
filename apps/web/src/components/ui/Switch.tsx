@@ -24,7 +24,7 @@ export function Switch({
       aria-label={ariaLabel}
       className={cn(
         "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 outline-none transition-colors duration-150 ease-out",
-        "bg-fg/14 shadow-[inset_0_0_0_1px_var(--color-edge)] data-checked:bg-primary data-checked:shadow-none",
+        "bg-fg/14 data-checked:bg-primary",
         "focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-40",
         className,
       )}

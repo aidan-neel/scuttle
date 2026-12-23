@@ -158,7 +158,7 @@ test("a thread PR opens details in place and Escape closes them", async () => {
     await act(async () => link.click());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     const panel = container.querySelector(
-      "[data-crew-rail-area] > section + [data-crew-rail-slot] aside",
+      "[data-crew-rail-area] > div + [data-crew-rail-slot] aside",
     );
     expect(container.querySelector("section [data-composer-input]")).not.toBeNull();
     panel?.querySelector("button")?.focus();

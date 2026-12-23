@@ -1,6 +1,13 @@
-import type { ActivityItem, Agent, AgentDelegation, Thread } from "@scuttle/contracts";
-import { type BotAvatar, botAvatarFor } from "@scuttle/shared/botAvatar";
+import type {
+  ActivityItem,
+  Agent,
+  AgentDelegation,
+  DelegationLink,
+  Thread,
+} from "@scuttle/contracts";
 import { parseParentSteer } from "@scuttle/shared/crewSteer";
+import { findParentAgent } from "@/components/agents/crewModel.ts";
+import { type WorkerLook, workerLook } from "@/components/agents/workerLook.ts";
 
 export type InboundAgentKind = "peer" | "agent" | "steer";
 
@@ -29,12 +36,15 @@ export interface AgentDirectory {
   readonly agentWork: Readonly<
     Record<string, { readonly delegations: ReadonlyArray<AgentDelegation> }>
   >;
+  /** Every worker in the workspace, known before any agent's own work has loaded. */
+  readonly delegationLinks: ReadonlyArray<DelegationLink>;
 }
 
-export interface ResolvedCounterparty {
-  readonly label: string;
-  readonly avatar?: BotAvatar | undefined;
-  readonly subtitle?: string | undefined;
+export interface Counterparty {
+  readonly name: string;
+  readonly look: WorkerLook;
+  /** The thread it works in, when this workspace knows it. */
+  readonly threadId?: string | undefined;
 }
 
 const PEER_ENVELOPE = /^\[Peer message from ([^\]\n]+)\]:\s*\r?\n?([\s\S]*)$/;
@@ -139,95 +149,115 @@ export const extractSentAgentMessages = (
   return result;
 };
 
-export const resolveAgentCounterparty = (
-  raw: string,
-  directory: AgentDirectory,
-): ResolvedCounterparty => {
+type KnownWorker = Pick<
+  AgentDelegation,
+  "id" | "key" | "title" | "childThreadId" | "parentThreadId"
+>;
+
+const knownWorkers = (directory: AgentDirectory): ReadonlyArray<KnownWorker> => [
+  ...Object.values(directory.agentWork).flatMap((work) => work.delegations),
+  ...directory.delegationLinks.map((link) => ({ ...link, id: link.delegationId })),
+];
+
+const agentParty = (agent: Agent): Counterparty => ({
+  name: agent.name,
+  look: workerLook({ childThreadId: agent.primaryThreadId }, agent, undefined),
+  threadId: agent.primaryThreadId,
+});
+
+const workerParty = (worker: KnownWorker, directory: AgentDirectory): Counterparty => ({
+  name: worker.key?.trim() || worker.title.trim() || "A worker",
+  look: workerLook(worker, undefined, findParentAgent(directory.agents, worker)),
+  threadId: worker.childThreadId,
+});
+
+const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+export const resolveAgentCounterparty = (raw: string, directory: AgentDirectory): Counterparty => {
   const trimmed = raw.trim();
   const normalized = trimmed.toLowerCase();
 
-  for (const agent of directory.agents) {
-    if (
-      agent.id === trimmed ||
-      agent.primaryThreadId === trimmed ||
-      agent.name.trim().toLowerCase() === normalized
-    ) {
-      return {
-        label: agent.name,
-        avatar: botAvatarFor(agent),
-      };
-    }
-  }
+  const agent = directory.agents.find(
+    (candidate) =>
+      candidate.id === trimmed ||
+      candidate.primaryThreadId === trimmed ||
+      candidate.name.trim().toLowerCase() === normalized,
+  );
+  if (agent !== undefined) return agentParty(agent);
 
-  for (const work of Object.values(directory.agentWork)) {
-    for (const delegation of work.delegations) {
-      if (
-        delegation.id === trimmed ||
-        delegation.childThreadId === trimmed ||
-        delegation.key?.toLowerCase() === normalized
-      ) {
-        const title = delegation.title.trim();
-        const key = delegation.key?.trim();
-        if (title.length > 0) {
-          return {
-            label: title,
-            subtitle: key && key !== title ? key : undefined,
-          };
-        }
-        return { label: key ?? trimmed };
-      }
-    }
-  }
+  const worker = knownWorkers(directory).find(
+    (candidate) =>
+      candidate.id === trimmed ||
+      candidate.childThreadId === trimmed ||
+      candidate.key?.toLowerCase() === normalized,
+  );
+  if (worker !== undefined) return workerParty(worker, directory);
 
-  for (const thread of directory.threads) {
-    if (thread.id === trimmed && thread.title.trim().length > 0) {
-      return { label: thread.title.trim() };
-    }
-  }
-
-  return { label: trimmed };
+  const thread = directory.threads.find((candidate) => candidate.id === trimmed);
+  const name = thread?.title.trim() || trimmed;
+  return {
+    name: upperFirst(name),
+    look: workerLook({ childThreadId: trimmed }, undefined, undefined),
+    ...(thread === undefined ? {} : { threadId: thread.id }),
+  };
 };
 
-export const outboundActionCopy = (
-  verb: OutboundAgentVerb,
-  status: OutboundAgentStatus,
-): string => {
-  if (status === "failed") {
-    switch (verb) {
-      case "message":
-        return "Failed to message";
-      case "answer":
-        return "Failed to answer";
-      case "steer":
-        return "Failed to steer";
-    }
-  }
-  if (status === "sending") {
-    switch (verb) {
-      case "message":
-        return "Sending message to";
-      case "answer":
-        return "Sending answer to";
-      case "steer":
-        return "Steering";
-    }
-  }
-  switch (verb) {
-    case "message":
-      return "Sent message to";
-    case "answer":
-      return "Sent answer to";
-    case "steer":
-      return "Steered";
-  }
+/** The bot or worker a thread belongs to; a thread the user started is nobody's. */
+export const resolveThreadSelf = (
+  threadId: string,
+  directory: AgentDirectory,
+): Counterparty | undefined => {
+  const agent = directory.agents.find((candidate) => candidate.primaryThreadId === threadId);
+  if (agent !== undefined) return agentParty(agent);
+
+  const worker = knownWorkers(directory).find((candidate) => candidate.childThreadId === threadId);
+  return worker === undefined ? undefined : workerParty(worker, directory);
 };
 
-export const messagePreviewLine = (body: string, max = 96): string => {
-  const flat = body
-    .replace(/^#{1,6}\s+/gm, "")
-    .replace(/[`*_~>]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (flat.length <= max) return flat;
-  return `${flat.slice(0, max - 1)}…`;
+interface HandoffWords {
+  /** Joins sender and recipient: `Moss to Harbor`. */
+  readonly between: string;
+  /** Opens a label whose recipient has no name of its own. */
+  readonly fromNobody: string;
+  /** Opens a label whose sender has no name of its own. */
+  readonly toNobody: string;
+}
+
+const HANDOFF_WORDS: Record<OutboundAgentVerb, HandoffWords> = {
+  message: { between: "to", fromNobody: "From", toNobody: "To" },
+  answer: { between: "answered", fromNobody: "Answer from", toNobody: "Answered" },
+  steer: { between: "steered", fromNobody: "Steered by", toNobody: "Steered" },
 };
+
+export const handoffWords = (verb: OutboundAgentVerb): HandoffWords => HANDOFF_WORDS[verb];
+
+export interface SentCluster {
+  readonly id: string;
+  readonly verb: OutboundAgentVerb;
+  readonly rawTarget: string;
+  readonly messages: ReadonlyArray<SentAgentMessage>;
+}
+
+/** Messages in a row to the same agent share one label and one face. */
+export const clusterSentMessages = (
+  messages: ReadonlyArray<SentAgentMessage>,
+): ReadonlyArray<SentCluster> => {
+  const clusters: Array<SentCluster> = [];
+  for (const message of messages) {
+    const last = clusters.at(-1);
+    if (last?.rawTarget === message.rawTarget && last.verb === message.verb) {
+      clusters[clusters.length - 1] = { ...last, messages: [...last.messages, message] };
+      continue;
+    }
+    const { id, verb, rawTarget } = message;
+    clusters.push({ id, verb, rawTarget, messages: [message] });
+  }
+
+  return clusters;
+};
+
+const LONG_MESSAGE_CHARS = 700;
+const LONG_MESSAGE_LINES = 12;
+
+export const isLongMessage = (body: string): boolean =>
+  body.length > LONG_MESSAGE_CHARS || body.split("\n").length > LONG_MESSAGE_LINES;

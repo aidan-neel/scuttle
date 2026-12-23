@@ -31,6 +31,9 @@ const UNLOAD_MILLISECONDS: Record<Exclude<SpeechModelUnloadTimeout, "never">, nu
   hour_1: 60 * 60_000,
 };
 
+/** Matches how long a model may take to load, which is what dictation usually waits for. */
+const DICTATION_WAIT = "2 minutes";
+
 interface SpeechRuntimeConfig {
   readonly store: SpeechModelStore.SpeechModelStore["Service"];
   readonly loadNativeModel: typeof loadNativeSpeechModel;
@@ -241,6 +244,26 @@ export const createSpeechRuntime = (config: SpeechRuntimeConfig) =>
       }
     };
 
+    const nextFreeMoment = (operation: string): Effect.Effect<void, SpeechBusyError> =>
+      Effect.suspend(() => {
+        if (closing || downloading) return Effect.fail(new SpeechBusyError({ operation }));
+        const running = activeOperation;
+        if (running === undefined) return Effect.void;
+        return Effect.promise(() => running).pipe(Effect.andThen(nextFreeMoment(operation)));
+      });
+
+    /**
+     * Dictation starts while the model is still being prepared, or while the previous run winds
+     * down, so it queues behind that work instead of failing as busy.
+     */
+    const waitUntilFree = (operation: string): Effect.Effect<void, SpeechBusyError> =>
+      nextFreeMoment(operation).pipe(
+        Effect.timeoutOrElse({
+          duration: DICTATION_WAIT,
+          orElse: () => Effect.fail(new SpeechBusyError({ operation })),
+        }),
+      );
+
     const exclusive = <A, E, R>(operation: string, effect: Effect.Effect<A, E, R>) =>
       Effect.uninterruptibleMask((restore) =>
         Effect.suspend<A, E | SpeechBusyError, R>(() => {
@@ -262,6 +285,12 @@ export const createSpeechRuntime = (config: SpeechRuntimeConfig) =>
       );
 
     const acquireSlot = (
+      operation: string,
+      released: ReturnType<typeof Promise.withResolvers<void>>,
+    ): Effect.Effect<void, SpeechError, Scope.Scope> =>
+      waitUntilFree(operation).pipe(Effect.andThen(takeSlot(operation, released)));
+
+    const takeSlot = (
       operation: string,
       released: ReturnType<typeof Promise.withResolvers<void>>,
     ): Effect.Effect<void, SpeechError, Scope.Scope> =>
@@ -330,5 +359,6 @@ export const createSpeechRuntime = (config: SpeechRuntimeConfig) =>
       cancelDownload,
       exclusive,
       acquireSlot,
+      waitUntilFree,
     };
   });

@@ -29,9 +29,9 @@ export function useCoveredInert(
   useEffect(() => {
     const overlay = cover.current;
     const scope = content.current;
-    const root = scope?.parentElement;
+    const root = overlay?.offsetParent;
     if (!active || overlay === null || scope === null || !(root instanceof HTMLElement)) return;
-    if (overlay.offsetParent !== root) return;
+    if (!root.contains(scope)) return;
 
     const marked = new Set<Element>();
     const settle = (entries: ReadonlyArray<IntersectionObserverEntry>) => {

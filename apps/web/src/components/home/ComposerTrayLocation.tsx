@@ -1,5 +1,6 @@
 import { GitBranch as GitBranchIcon, Monitor as MonitorIcon } from "@mynaui/icons-react";
 import { formatLocation } from "@/components/agents/crewModel.ts";
+import { COMPOSER_CONTROL } from "@/components/ui/composerControl.ts";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils";
 import type { ComposerStatus } from "./ComposerBottomBar.tsx";
@@ -28,11 +29,12 @@ function TrayLabel({
     <span
       title={title}
       className={cn(
-        "inline-flex h-6 items-center gap-1 px-1.5 text-label text-fg-muted",
+        COMPOSER_CONTROL,
+        "inline-flex items-center gap-1.5 text-label text-fg-muted",
         className,
       )}
     >
-      <Icon icon={icon} className="size-[0.8125rem] shrink-0" />
+      <Icon icon={icon} className="size-4 shrink-0" />
       <span className={cn("min-w-0 truncate", labelClassName)}>{label}</span>
     </span>
   );

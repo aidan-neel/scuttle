@@ -54,18 +54,18 @@ export function ProviderLimitsList({
   );
 
   return (
-    <>
+    <div className="flex flex-col gap-3">
       {metered.map((snapshot) => (
         <ProviderLimitsCard key={snapshot.providerId} snapshot={snapshot} nowMs={nowMs} />
       ))}
       {unmetered.length > 0 && (
-        <SettingsGroup title={metered.length > 0 ? "Other providers" : "Providers"}>
+        <SettingsGroup>
           {unmetered.map((snapshot) => (
             <UnmeteredProviderRow key={snapshot.providerId} snapshot={snapshot} />
           ))}
         </SettingsGroup>
       )}
-    </>
+    </div>
   );
 }
 
@@ -81,18 +81,11 @@ function ProviderLimitsCard({
 
   return (
     <SettingsGroup>
-      <div className="flex items-center gap-3 px-4 py-3">
+      <div className="flex h-11 items-center gap-2.5 px-4">
         <span skullet-block="" className="inline-flex size-5 shrink-0 rounded-[5px]">
           <BrandLogo brand={snapshot.providerKind} className="size-5" />
         </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-body font-medium text-fg">{snapshot.providerName}</h2>
-          {age !== "" && (
-            <p className="text-meta text-fg-muted tabular-nums">
-              {age === "now" ? "Updated just now" : `Updated ${age} ago`}
-            </p>
-          )}
-        </div>
+        <h2 className="min-w-0 truncate text-body font-medium text-fg">{snapshot.providerName}</h2>
         {badge !== null && (
           <span
             className={cn(
@@ -102,6 +95,11 @@ function ProviderLimitsCard({
           >
             {badge.label}
           </span>
+        )}
+        {age !== "" && (
+          <p className="ml-auto shrink-0 text-meta text-fg-muted tabular-nums">
+            {age === "now" ? "Updated just now" : `Updated ${age} ago`}
+          </p>
         )}
       </div>
       {snapshot.windows.map((window) => (
@@ -114,7 +112,7 @@ function ProviderLimitsCard({
         />
       ))}
       {snapshot.message !== undefined && (
-        <p className="px-4 py-3 text-meta text-fg-muted">{snapshot.message}</p>
+        <p className="px-4 pt-1 pb-3 text-label text-pretty text-fg-muted">{snapshot.message}</p>
       )}
     </SettingsGroup>
   );
@@ -139,14 +137,12 @@ function LimitWindowRow({
     window.remainingPercent > 0 ? Math.max(window.remainingPercent, MIN_VISIBLE_FILL_PERCENT) : 0;
 
   return (
-    <div className="px-4 py-3.5 tabular-nums">
+    <div className="px-4 py-3 tabular-nums">
       <div className="flex items-baseline justify-between gap-3">
         <div className="flex min-w-0 items-baseline gap-2">
           <span className="shrink-0 text-body text-fg">{title}</span>
           {title !== window.label && (
-            <span className="truncate rounded-chip bg-fg/[0.06] px-1.5 py-px text-meta text-fg-muted">
-              {window.label}
-            </span>
+            <span className="truncate text-meta text-fg-muted">{window.label}</span>
           )}
         </div>
         <span className={cn("shrink-0 text-body font-medium", TEXT_TONE[tone])}>
@@ -164,7 +160,7 @@ function LimitWindowRow({
         aria-valuetext={`${formatQuotaPercent(window.remainingPercent)} left`}
         data-tone={tone}
         skullet-block=""
-        className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-fg/10"
+        className="mt-2 h-1.5 overflow-hidden rounded-full bg-fg/10"
       >
         <div
           className={cn(
@@ -180,9 +176,9 @@ function LimitWindowRow({
       <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-meta text-fg-muted">
         <span>{formatQuotaPercent(window.usedPercent)} used</span>
         {countdown !== null && window.resetsAt !== undefined && (
-          <time dateTime={window.resetsAt}>
-            {countdown}
-            {resetTime !== null && <span className="text-fg-faint"> · {resetTime}</span>}
+          <time dateTime={window.resetsAt} className="flex gap-2">
+            <span>{countdown}</span>
+            {resetTime !== null && <span className="text-fg-faint">{resetTime}</span>}
           </time>
         )}
       </div>
@@ -192,13 +188,15 @@ function LimitWindowRow({
 
 function UnmeteredProviderRow({ snapshot }: { readonly snapshot: ProviderUsageLimitSnapshot }) {
   return (
-    <div className="flex items-start gap-3 px-4 py-3">
-      <span skullet-block="" className="mt-0.5 inline-flex size-4 shrink-0 rounded-[4px]">
-        <BrandLogo brand={snapshot.providerKind} className="size-4" />
+    <div className="flex items-start gap-2.5 px-4 py-3">
+      <span skullet-block="" className="inline-flex size-5 shrink-0 rounded-[5px]">
+        <BrandLogo brand={snapshot.providerKind} className="size-5" />
       </span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-body text-fg">{snapshot.providerName}</div>
-        <p className="mt-0.5 text-label text-fg-muted">{snapshot.message ?? NOT_REPORTED}</p>
+        <div className="truncate text-body font-medium text-fg">{snapshot.providerName}</div>
+        <p className="mt-0.5 text-label text-pretty text-fg-muted">
+          {snapshot.message ?? NOT_REPORTED}
+        </p>
       </div>
     </div>
   );

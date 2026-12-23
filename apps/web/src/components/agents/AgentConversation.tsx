@@ -1,12 +1,6 @@
 import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { describeApiError } from "@scuttle/client-runtime";
-import type {
-  Agent,
-  InteractionMode,
-  ModelSelection,
-  RuntimeMode,
-  ThreadDetail,
-} from "@scuttle/contracts";
+import type { Agent, InteractionMode, ModelSelection, ThreadDetail } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { useRef, useState } from "react";
@@ -24,8 +18,6 @@ import {
   queuedInsteadOfSteerNotice,
   toSubmitOutcome,
 } from "@/components/home/ComposerBottomBar.tsx";
-import { HALO_ACCENT } from "@/components/backdrop/accents.ts";
-import { DitherAccent } from "@/components/backdrop/DitherAccent.tsx";
 import { agentDraftKey, threadDraftKey } from "@/components/home/composerDrafts.ts";
 import { ThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
 import { estimateContextUsage } from "@/components/home/contextUsage.ts";
@@ -55,16 +47,16 @@ import { useServerOnline } from "@/lib/serverLink.ts";
 import { countCrew } from "@/lib/livePresence.ts";
 import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { botMoodFor } from "@/lib/botMood.ts";
-import { useCrewRailOpen } from "@/lib/crewRail.ts";
 import { HeightStepContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { AgentIntroActions, type IntroduceAction } from "./AgentIntroActions.tsx";
+import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import { type IntroduceAction } from "./AgentIntroActions.tsx";
+import { InlineShow } from "./InlineMotion.tsx";
 import { BotLiveTail } from "./BotLiveTail.tsx";
 import { groupCrewRounds } from "./crewRounds.ts";
 import { useCrewTail, usePlacedTurns } from "./useCrewTail.tsx";
 import { useTask } from "./useTask.ts";
-import { showsWelcomeHalo } from "./welcomeHalo.ts";
 
 interface AgentConversationProps {
   readonly agent: Agent;
@@ -129,12 +121,10 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     (work?.delegations ?? []).filter((d) => d.parentThreadId === thread.id),
   );
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
-  const railOpen = useCrewRailOpen();
   const { liveTail, turnCrewRow } = useCrewTail({
     turns,
     rounds: crewRounds,
     crew,
-    railOpen,
   });
   const avatar = botAvatarFor(agent);
   const composerId = agentComposerId(agent.id);
@@ -221,13 +211,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     void updateThread(thread.id, { interactionMode });
   };
 
-  const handleRuntimeModeChange = (runtimeMode: RuntimeMode) => {
-    setSubmitError(null);
-    void updateThread(thread.id, { runtimeMode }).catch((error: unknown) => {
-      setSubmitError(describeApiError(error, "Could not change approvals."));
-    });
-  };
-
   const handleStop = () => {
     void interruptTurn(thread.id);
   };
@@ -261,18 +244,42 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
               data-reading-column=""
               className="relative mx-auto flex w-full max-w-composer flex-col transition-none"
             >
-              <header className="relative isolate flex flex-col items-center pt-2 pb-7 text-center">
-                {showsWelcomeHalo(turns) && (
-                  <DitherAccent
-                    accent={HALO_ACCENT}
-                    className="absolute -top-6 left-1/2 -z-10 h-36 w-80 max-w-full -translate-x-1/2 opacity-80 [mask-image:radial-gradient(closest-side,#000_35%,transparent)]"
-                  />
+              <header className="relative isolate flex flex-col items-center pt-1 pb-6 text-center">
+                <button
+                  type="button"
+                  tabIndex={0}
+                  aria-label={`View ${agent.name} profile`}
+                  onClick={(event) => onViewAgent(event.currentTarget)}
+                  className="group/hero flex cursor-pointer flex-col items-center rounded-control px-3 py-1 outline-none transition-opacity duration-(--dur-hover) hover:opacity-90 focus-visible:shadow-focus"
+                >
+                  <BotIdenticon avatar={avatar} size="xl" mood={botMood} watching />
+                  <h2 className="mt-2 text-[0.9375rem] leading-tight font-medium tracking-[-0.01em] text-fg">
+                    {agent.name}
+                  </h2>
+                </button>
+                {detail.turns.length === 0 && agent.purpose.trim().length > 0 && (
+                  <p className="mt-1 max-w-[23.75rem] text-label text-balance text-fg-secondary">
+                    {agent.purpose.trim()}
+                  </p>
                 )}
-                <BotIdenticon avatar={avatar} size="xl" mood={botMood} />
-                <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
-                  {agent.name}
-                </h2>
-                <AgentIntroActions onViewAgent={onViewAgent} introduce={introduce} />
+                <InlineShow when={introduce.kind === "ready"}>
+                  {introduce.kind === "ready" && (
+                    <div className="mt-1.5 flex items-center justify-center text-label">
+                      <button
+                        type="button"
+                        tabIndex={0}
+                        disabled={introduce.busy}
+                        onClick={introduce.onIntroduce}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm text-fg-muted outline-none transition-colors hover:text-fg focus-visible:shadow-focus disabled:opacity-50"
+                      >
+                        {introduce.busy && (
+                          <DotSpinner variant="working" label="Starting introduction" />
+                        )}
+                        Introduce
+                      </button>
+                    </div>
+                  )}
+                </InlineShow>
                 {introTask.error !== null && (
                   <p role="alert" className="mt-2 text-label text-danger">
                     {introTask.error}
@@ -347,7 +354,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             id={composerId}
             draftKey={agentDraftKey(agent.id)}
             adoptDraftKey={threadDraftKey(agent.primaryThreadId)}
-            compact
             question={
               pendingQuestion && {
                 approval: pendingQuestion,
@@ -360,9 +366,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             onModelSelectionChange={handleModelSelectionChange}
             interactionMode={thread.interactionMode}
             onInteractionModeChange={handleInteractionModeChange}
-            runtimeMode={thread.runtimeMode}
-            onRuntimeModeChange={handleRuntimeModeChange}
-            onCompact={handleCompact}
+            onCompact={compacting ? undefined : handleCompact}
             onClear={clear.onClear}
             filesRoot={thread.cwd}
             environment={

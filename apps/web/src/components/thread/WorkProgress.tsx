@@ -128,21 +128,26 @@ function CompactingClock({ step }: { readonly step: ActivityItem }) {
   );
 }
 
-function StatusClock({ turn }: { readonly turn: ThreadTurn }) {
+function StatusClock({ turn, spinner }: { readonly turn: ThreadTurn; readonly spinner: boolean }) {
   const live = turn.status === "running";
   const now = useLiveNow(live);
   const ms = live ? elapsedSince(turn.startedAt, now) : Math.max(settledMs(turn), MIN_RECEIPT_MS);
   const compactedNote = hasCompletedCompaction(turn) ? " · compacted" : "";
 
   return (
-    <Shimmer active={live}>
-      <span data-work-live={live ? "" : undefined}>
-        {`${STATUS_LEAD[turn.status]} `}
-        <RollingText text={formatLiveElapsed(ms)} live={live} />
-        {compactedNote}
-        {failedNote(turn)}
-      </span>
-    </Shimmer>
+    <>
+      {live && spinner && (
+        <DotSpinner variant="working" label="" className="mr-1 size-3.5 text-fg-secondary" />
+      )}
+      <Shimmer active={live}>
+        <span data-work-live={live ? "" : undefined}>
+          {`${STATUS_LEAD[turn.status]} `}
+          <RollingText text={formatLiveElapsed(ms)} live={live} />
+          {compactedNote}
+          {failedNote(turn)}
+        </span>
+      </Shimmer>
+    </>
   );
 }
 
@@ -267,7 +272,7 @@ export function WorkProgress({
       className={cn(
         REVEAL_CLASS[reveal],
         failure && FAILURE_CARD,
-        failure && (sender ? "ml-8 max-w-[min(calc(100%-2rem),38rem)]" : "max-w-full"),
+        failure && (sender ? "ml-9 max-w-[min(calc(100%-2.25rem),38rem)]" : "max-w-full"),
         !failure && sender && "ml-11",
       )}
     >
@@ -294,7 +299,7 @@ export function WorkProgress({
             ) : receipt ? (
               <span className="truncate">{compacted ? "Activity · compacted" : "Activity"}</span>
             ) : (
-              <StatusClock turn={turn} />
+              <StatusClock turn={turn} spinner={sender === undefined} />
             )}
             {hasTrace && (
               <Icon

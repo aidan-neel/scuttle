@@ -1,0 +1,127 @@
+/* One design pixel of the stage. Everything on it is sized in --u, so it scales as one picture. */
+@property --u {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 1px;
+}
+
+.stage {
+  --scene-width: 1600;
+  --scene-height: 622;
+  --fit: calc(var(--frame) / var(--scene-width));
+
+  position: relative;
+  flex: 1 1 calc(var(--fit) * var(--scene-height));
+  min-height: 20rem;
+  overflow: clip;
+  container-type: size;
+}
+
+.ground,
+.scene {
+  --u: min(var(--fit), 100cqh / var(--scene-height));
+
+  position: absolute;
+  left: 50%;
+  translate: -50%;
+}
+.ground {
+  bottom: 0;
+  width: max(3200 * var(--u), 100cqw);
+  max-width: none;
+}
+.ground path:nth-child(1) {
+  fill: var(--ground-1);
+}
+.ground path:nth-child(2) {
+  fill: var(--ground-2);
+}
+.ground path:nth-child(3) {
+  fill: var(--ground-3);
+}
+.scene {
+  width: calc(var(--scene-width) * var(--u));
+  height: calc(var(--scene-height) * var(--u));
+}
+
+.bot {
+  position: absolute;
+  aspect-ratio: 1;
+}
+.ada {
+  top: calc(204 * var(--u));
+  left: calc(42 * var(--u));
+  width: calc(384 * var(--u));
+}
+.otis {
+  top: calc(296 * var(--u));
+  left: calc(1188 * var(--u));
+  width: calc(288 * var(--u));
+}
+.juno {
+  top: 0;
+  left: calc(992 * var(--u));
+  width: calc(128 * var(--u));
+}
+.pip {
+  top: calc(451 * var(--u));
+  left: calc(1421 * var(--u));
+  width: calc(128 * var(--u));
+}
+
+.pixelated {
+  image-rendering: pixelated;
+}
+
+@media (max-width: 43.74rem), (orientation: portrait) {
+  .stage {
+    --scene-width: 390;
+    --scene-height: 580;
+
+    min-height: 17rem;
+  }
+  .ada {
+    top: calc(2 * var(--u));
+    left: calc(24 * var(--u));
+    width: calc(176 * var(--u));
+  }
+  .juno {
+    top: calc(38 * var(--u));
+    left: calc(252 * var(--u));
+    width: calc(112 * var(--u));
+  }
+  .otis,
+  .pip {
+    display: none;
+  }
+
+  @container (max-height: 27rem) {
+    .ground,
+    .scene {
+      --scene-height: 488;
+    }
+  }
+}
+
+@media (min-width: 43.75rem) and (orientation: portrait) {
+  .stage {
+    --fit: calc(0.8 * var(--frame) / var(--scene-height));
+  }
+  .ada {
+    top: calc(374 * var(--u));
+    left: calc(-118 * var(--u));
+    width: calc(184 * var(--u));
+  }
+  .otis {
+    top: calc(388 * var(--u));
+    left: calc(326 * var(--u));
+    display: block;
+    width: calc(170 * var(--u));
+  }
+  .pip {
+    top: calc(482 * var(--u));
+    left: calc(444 * var(--u));
+    display: block;
+    width: calc(76 * var(--u));
+  }
+}

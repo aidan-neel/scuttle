@@ -119,10 +119,17 @@ describe("redactSecrets", () => {
     expect(redacted).not.toMatch(/xai-|sk-|AIza|github_pat_|ghp_|abc\.def|ab12ab12|QUJDQUJD/);
   });
 
-  it("leaves ordinary sentences alone", () => {
-    const text = "Login failed: the browser was closed.";
+  it("leaves ordinary sentences and documentation URLs alone", () => {
+    const text =
+      "GitHub Copilot CLI was not found. See https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli";
 
     expect(redactSecrets(text)).toBe(text);
+  });
+
+  it("still redacts explicit keys inside URLs", () => {
+    expect(redactSecrets("https://example.com/?key=AIzaSyA1234567890abcdefghijklmn")).toBe(
+      "https://example.com/?key=[redacted]",
+    );
   });
 });
 

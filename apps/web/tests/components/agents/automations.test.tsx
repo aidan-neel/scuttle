@@ -160,7 +160,7 @@ function Page() {
 test("empty state starts setup for an agent with no automations", async () => {
   schedules = [{ ...task, automation: { ...config, agentId: AgentId.make("outside") } }];
   await render(<Page />);
-  expect(document.body.textContent).toContain("No automations yet.");
+  expect(document.body.textContent).toContain("No automations yet");
   await click("New automation");
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Create automation");
 });

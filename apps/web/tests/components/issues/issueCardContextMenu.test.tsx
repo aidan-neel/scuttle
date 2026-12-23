@@ -319,9 +319,7 @@ const dragCard = async (destination: string) => {
     root = client.createRoot(container);
     await act(async () => root?.render(<Page />));
     const card = container.querySelector<HTMLElement>("[data-issue-card]");
-    const target = container.querySelector<HTMLElement>(
-      `[aria-label="New issue in ${destination}"]`,
-    );
+    const target = container.querySelector<HTMLElement>(`[data-issue-column="${destination}"]`);
     if (!card || !target) throw new Error("Missing board");
     const hit = spyOn(document, "elementFromPoint").mockReturnValue(target);
     try {
@@ -348,19 +346,19 @@ const dragCard = async (destination: string) => {
 };
 
 test("dragging a card to another column saves the new state without opening it", async () => {
-  await dragCard("In progress");
+  await dragCard("in_progress");
   expect(calls).toEqual([
     ["updateIssue", BOT.id, ISSUE.id, { state: "in_progress", actor: "user" }],
   ]);
 });
 
 test("dropping back in the original column does nothing", async () => {
-  await dragCard("Todo");
+  await dragCard("todo");
   expect(calls).toEqual([]);
 });
 
 test("a rejected drop shows the board error", async () => {
   failure = new Error("offline");
-  await dragCard("In progress");
+  await dragCard("in_progress");
   expect(document.querySelector('[role="alert"]')?.textContent).toContain("offline");
 });

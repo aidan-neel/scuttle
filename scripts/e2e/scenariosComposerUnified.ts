@@ -18,6 +18,7 @@ import {
   startQuestionFrames,
   stopQuestionFrames,
 } from "./questionMotionProbe.ts";
+import { checkHomeBox, checkThreadBox } from "./composerBox.ts";
 import { STOP } from "./panelLayoutKit.ts";
 import { checkLandingTurn, checkLeadPermission } from "./turnMotion.ts";
 import {
@@ -31,7 +32,6 @@ import {
   typeInComposer,
   within,
 } from "./scenarioKit.ts";
-import { MIC, PICKER } from "./voiceKit.ts";
 import { stubVoice } from "./voiceStubs.ts";
 
 const PREFERENCES = "scuttle.preferences.v1";
@@ -41,8 +41,6 @@ const QUEUE = '[data-reading-column] [aria-label="Queued messages"]';
 const DRAWER = "[data-composer-tray]";
 const QUESTION = '[aria-label="Question from the agent"]';
 const RECEIPT = '[aria-label="Answered question"]';
-const HERO_HEIGHT_PX = 107;
-const COMPACT_HEIGHT_PX = 44;
 /** The shortest thread a stacked panel leaves, from STACKED_HALF_REM in panelLayout.ts. */
 const STACKED_THREAD_PX = 480;
 const OPTION_ROW_PX = 56;
@@ -84,58 +82,6 @@ const useTheme = async (page: Page, theme: string) => {
   await page.eval(
     `localStorage.setItem(${js(PREFERENCES)}, JSON.stringify({ theme: ${js(theme)} }))`,
   );
-};
-
-const checkComposerBox = async (
-  ctx: ScenarioContext,
-  where: string,
-  layout: "hero" | "compact",
-) => {
-  const { page, check } = ctx;
-  const form = await page.rect(FORM);
-  const [input, send] = await Promise.all([page.rect(COMPOSER), page.rect(SEND)]);
-  if (layout === "hero") {
-    check(
-      `${where}: the composer is ${HERO_HEIGHT_PX}px tall with the draft above the action row`,
-      form !== null && within(form.height, HERO_HEIGHT_PX, 1),
-      form,
-    );
-    check(
-      `${where}: Send sits on its own row under the draft`,
-      input !== null && send !== null && send.y >= input.y + input.height - 1,
-      { input, send },
-    );
-  } else {
-    check(
-      `${where}: the composer is one ${COMPACT_HEIGHT_PX}px row`,
-      form !== null && within(form.height, COMPACT_HEIGHT_PX, 1),
-      form,
-    );
-    check(
-      `${where}: Send sits beside the draft, centred on its line`,
-      input !== null &&
-        send !== null &&
-        send.x >= input.x + input.width - 1 &&
-        within(send.y + send.height / 2, input.y + input.height / 2, 1),
-      { input, send },
-    );
-  }
-  check(
-    `${where}: Send is a 30px tile`,
-    send !== null && within(send.width, 30, 0.5) && within(send.height, 30, 0.5),
-    send,
-  );
-  check(`${where}: the dictation button is there`, await page.exists(MIC));
-  check(`${where}: no microphone chevron beside it`, !(await page.exists(`${FORM} ${PICKER}`)));
-  const edge = await page.style(FORM, ["border-top-width", "padding-top", "box-shadow"]);
-  check(
-    `${where}: the raised button edge and no bezel`,
-    edge["border-top-width"] === "0px" &&
-      edge["padding-top"] === "0px" &&
-      edge["box-shadow"]?.includes("0px 0px 0px 1px inset") === true,
-    edge,
-  );
-  return form;
 };
 
 const checkStreamAndDrawer = async (ctx: ScenarioContext) => {
@@ -409,7 +355,7 @@ const squeezing = async (ctx: ScenarioContext) => {
 
 const unifiedComposer: Scenario = {
   id: 61,
-  name: "Unified composer: hero and compact rows, send and stop, shared inset, question takeover",
+  name: "Unified composer: one low row everywhere, send and stop, shared inset, question takeover",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     await stubVoice(page);
@@ -422,7 +368,7 @@ const unifiedComposer: Scenario = {
     await page.waitFor(`location.pathname === "/"`, 10_000);
     await page.waitForSelector(COMPOSER, 20_000);
     await Bun.sleep(600);
-    const hero = await checkComposerBox(ctx, "New thread", "hero");
+    await checkHomeBox(ctx);
     check(
       "The send arrow is one stroked path, not dots",
       (await page.eval(
@@ -434,12 +380,7 @@ const unifiedComposer: Scenario = {
     const idle = await createThread(h, fx, "Tidy the composer footer");
     await waitForIdle(h, idle);
     await openThread(ctx, idle);
-    const thread = await checkComposerBox(ctx, "In a thread", "compact");
-    check(
-      "The thread composer is shorter than the new-thread one",
-      hero !== null && thread !== null && thread.height < hero.height,
-      { hero, thread },
-    );
+    await checkThreadBox(ctx, "In a thread");
     await typeInComposer(page, "Also keep the send button reachable");
     await ctx.shot("thread");
 

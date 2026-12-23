@@ -22,9 +22,11 @@ const STUBBED = {
   voiceSetup: resolve("../../../src/components/speech/VoiceQuickSetup.tsx"),
   environmentPrompt: resolve("../../../src/components/shell/WindowsEnvironmentPrompt.tsx"),
   cloudSync: resolve("../../../src/components/settings/useCloudAutoSync.ts"),
+  renderMode: resolve("../../../src/lib/renderMode.ts"),
 } as const;
 
 const providerRenders = { count: 0 };
+const renderer = { software: false };
 const originals = new Map<string, object>();
 let client: typeof import("react-dom/client");
 let shell: typeof import("../../../src/components/shell/AppShell.tsx");
@@ -91,12 +93,14 @@ beforeAll(async () => {
   await replaceModule(STUBBED.voiceSetup, { VoiceQuickSetup: renderNothing });
   await replaceModule(STUBBED.environmentPrompt, { WindowsEnvironmentPrompt: renderNothing });
   await replaceModule(STUBBED.cloudSync, { useCloudAutoSync: () => undefined });
+  await replaceModule(STUBBED.renderMode, { isSoftwareRenderer: () => renderer.software });
   client = await import("react-dom/client");
   shell = await import("../../../src/components/shell/AppShell.tsx");
 });
 
 beforeEach(() => {
   MotionGlobalConfig.useManualTiming = true;
+  renderer.software = false;
 });
 
 afterEach(async () => {
@@ -192,6 +196,15 @@ describe("Sidebar toggle", () => {
     expect(expand.widths.at(-1)).toBe(openWidth);
     expect(expand.transforms.every((t) => t === "" || t === "none")).toBe(true);
     expect(canvas.style.transform).toBe("");
+  });
+
+  test("jumps straight to the collapsed width on a software renderer", async () => {
+    renderer.software = true;
+    const { rail, canvas } = await renderShell();
+
+    const collapse = await toggleAndWatch("Collapse sidebar", rail, canvas);
+
+    expect(new Set(collapse.widths)).toEqual(new Set(["calc(0px + 0.5rem)"]));
   });
 
   test("hands keyboard focus across and keeps the hidden toggle inert", async () => {

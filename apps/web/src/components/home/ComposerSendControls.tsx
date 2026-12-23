@@ -3,21 +3,20 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { COMPOSER_ICON_CONTROL } from "@/components/ui/composerControl.ts";
 import { SendArrowIcon } from "./SendArrowIcon.tsx";
 
-export const COMPOSER_ACTION_SIZE = "size-[1.875rem]";
-
 const TILE = cn(
-  COMPOSER_ACTION_SIZE,
-  "rounded-control pointer-coarse:after:absolute pointer-coarse:after:-inset-2",
+  COMPOSER_ICON_CONTROL,
+  "pointer-coarse:after:absolute pointer-coarse:after:-inset-2",
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-input focus-visible:outline-solid focus-visible:[--shadow-focus:0_0_transparent]",
 );
 
-const GLASS = "bg-(--wash) [--button-shadow:inset_0_0_0_1px_var(--color-edge)]";
+const GLASS = "bg-(--wash) [--button-shadow:0_0_transparent]";
 
 const STOP_TONE = cn(
   GLASS,
-  "text-danger hover:bg-danger/14 hover:[--button-shadow:inset_0_0_0_1px_color-mix(in_oklch,var(--color-danger)_36%,transparent)] active:scale-[0.97] active:bg-danger/20",
+  "text-danger hover:bg-danger/14 active:scale-[0.97] active:bg-danger/20",
 );
 
 export const STOP_SLOT_HOLD_MS = 400;
@@ -157,9 +156,9 @@ export function ComposerStopSlot({ onStop }: { readonly onStop: (() => void) | u
       aria-hidden
       data-stop-slot-hold=""
       className={cn(
-        COMPOSER_ACTION_SIZE,
+        COMPOSER_ICON_CONTROL,
         GLASS,
-        "pointer-events-none flex shrink-0 items-center justify-center rounded-control text-danger shadow-(--button-shadow) motion-safe:animate-stop-release motion-reduce:invisible",
+        "pointer-events-none flex shrink-0 items-center justify-center text-danger shadow-(--button-shadow) motion-safe:animate-stop-release motion-reduce:invisible",
       )}
     >
       <StopGlyph />

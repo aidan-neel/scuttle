@@ -44,7 +44,6 @@ export const PROVIDER_KINDS = {
   codex: "codex",
   antigravity: "antigravity",
   opencode: "opencode",
-  copilot: "copilot",
   muse: "muse",
   devin: "devin",
   "mistral-vibe": "mistral-vibe",

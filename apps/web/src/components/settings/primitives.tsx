@@ -1,20 +1,33 @@
-import { Search as SearchIcon } from "@mynaui/icons-react";
+import {
+  InfoCircle as InfoCircleIcon,
+  Search as SearchIcon,
+  X as XIcon,
+} from "@mynaui/icons-react";
 import type { ProviderSnapshot } from "@scuttle/contracts";
-import type { ReactNode } from "react";
-import { Icon } from "@/components/ui/Icon.tsx";
+import { type ReactNode, useRef } from "react";
+import { Button } from "@/components/ui/Button.tsx";
+import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerProps } from "@/components/ui/Picker.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
+import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { cn } from "@/lib/utils";
 import { AnchoredGroup } from "./AnchoredGroup.tsx";
 
-export const SETTINGS_STACK = "flex flex-col gap-8";
+export const SETTINGS_STACK = "flex flex-col gap-9";
 
-export function SettingsHeader({ title }: { readonly title: string }) {
+export function SettingsHeader({
+  title,
+  action,
+}: {
+  readonly title: string;
+  readonly action?: ReactNode;
+}) {
   return (
-    <header className="flex min-h-7 items-center">
+    <header className="flex min-h-7 items-center justify-between gap-3">
       <h1 className="font-display text-[1.375rem] leading-7 font-medium tracking-tight text-fg">
         {title}
       </h1>
+      {action}
     </header>
   );
 }
@@ -29,11 +42,9 @@ export function SettingsGroupHeading({
   readonly action?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-6 items-end justify-between gap-3 px-0.5">
+    <div className="flex min-h-6 items-end justify-between gap-3">
       <div className="min-w-0">
-        {title !== undefined && (
-          <h2 className="text-label font-medium text-fg-secondary">{title}</h2>
-        )}
+        {title !== undefined && <h2 className="text-body font-medium text-fg">{title}</h2>}
         {description !== undefined && (
           <p className="mt-0.5 text-label text-pretty text-fg-muted">{description}</p>
         )}
@@ -63,14 +74,7 @@ export function SettingsGroup({
       {(title !== undefined || action !== undefined) && (
         <SettingsGroupHeading title={title} description={description} action={action} />
       )}
-      <div
-        className={cn(
-          "divide-y divide-line overflow-hidden rounded-card bg-panel shadow-raised",
-          className,
-        )}
-      >
-        {children}
-      </div>
+      <div className={cn("overflow-hidden rounded-card bg-panel py-1", className)}>{children}</div>
     </>
   );
 
@@ -83,25 +87,81 @@ export function SettingsGroup({
   );
 }
 
-export function SettingsRow({
+export function SettingsEmpty({
+  icon,
   title,
   description,
-  control,
+  action,
 }: {
-  readonly title: ReactNode;
-  readonly description?: ReactNode;
-  readonly control?: ReactNode;
+  readonly icon: UiIcon;
+  readonly title: string;
+  readonly description?: string;
+  readonly action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
-      <div className="min-w-0 flex-1 basis-56">
-        <div className="text-body text-fg">{title}</div>
+    <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+      <span className="grid size-9 place-items-center rounded-full bg-fg/6 text-fg-muted">
+        <Icon icon={icon} className="size-[1.1875rem]" />
+      </span>
+      <div>
+        <p className="text-body font-medium text-fg">{title}</p>
+        {description !== undefined && (
+          <p className="mt-0.5 max-w-sm text-label text-balance text-fg-muted">{description}</p>
+        )}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+export function SettingsRow({
+  title,
+  hint,
+  description,
+  control,
+  disabled = false,
+}: {
+  readonly title: ReactNode;
+  /** Explains the setting from a tooltip on an info icon beside the title. */
+  readonly hint?: string | undefined;
+  readonly description?: ReactNode;
+  readonly control?: ReactNode;
+  /** Dims the text to match a control that is disabled. */
+  readonly disabled?: boolean;
+}) {
+  return (
+    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2">
+      <div
+        className={cn(
+          "min-w-0 flex-1 basis-56 transition-opacity duration-(--dur-hover)",
+          disabled && "opacity-50",
+        )}
+      >
+        <div className="flex items-center gap-1.5 text-body text-fg">
+          {title}
+          {hint !== undefined && <SettingHint hint={hint} />}
+        </div>
         {description !== undefined && (
           <div className="mt-0.5 text-label text-fg-muted">{description}</div>
         )}
       </div>
       {control !== undefined && <div className="shrink-0">{control}</div>}
     </div>
+  );
+}
+
+function SettingHint({ hint }: { readonly hint: string }) {
+  return (
+    <Tooltip content={hint} delay={0}>
+      <button
+        type="button"
+        tabIndex={0}
+        aria-label={hint}
+        className="inline-flex size-5 shrink-0 cursor-default items-center justify-center rounded-chip text-fg-faint outline-none transition-colors duration-(--dur-hover) hover:text-fg-secondary focus-visible:shadow-focus"
+      >
+        <Icon icon={InfoCircleIcon} className="size-[0.9375rem]" />
+      </button>
+    </Tooltip>
   );
 }
 
@@ -136,17 +196,21 @@ export function SwitchRow({
 
 export function PickerRow<Value extends string>({
   title,
+  hint,
   description,
   ...picker
 }: Omit<PickerProps<Value>, "label"> & {
   readonly title: string;
+  readonly hint?: string;
   readonly description?: ReactNode;
 }) {
   return (
     <SettingsRow
       title={title}
+      hint={hint}
       description={description}
-      control={<Picker label={title} {...picker} />}
+      disabled={picker.disabled ?? false}
+      control={<Picker label={title} variant="field" {...picker} />}
     />
   );
 }
@@ -183,7 +247,7 @@ export function TextField({
       spellCheck={false}
       autoComplete="off"
       className={cn(
-        "h-8 w-full rounded-control bg-chrome px-2.5 text-label text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus sm:w-60",
+        "h-8 w-full rounded-control bg-fg/7 px-2.5 text-label text-fg outline-none placeholder:text-fg-faint focus:shadow-focus sm:w-60",
         mono && "font-mono",
         className,
       )}
@@ -204,15 +268,18 @@ export function SearchField({
   readonly onEnter?: () => void;
   readonly className?: string;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
   return (
     <label
       className={cn(
-        "flex h-8.5 items-center gap-2 rounded-row bg-fg/[0.05] px-2.5 shadow-[inset_0_0_0_1px_var(--color-edge)] transition-shadow duration-(--dur-hover) focus-within:shadow-[inset_0_0_0_1px_var(--color-edge-strong)]",
+        "flex h-8.5 items-center gap-2 rounded-row bg-fg/6 px-2.5 transition-colors duration-(--dur-hover) focus-within:bg-fg/9",
         className,
       )}
     >
       <Icon icon={SearchIcon} className="size-[0.9375rem] shrink-0 text-fg-faint" />
       <input
+        ref={inputRef}
         type="search"
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -231,32 +298,28 @@ export function SearchField({
         autoComplete="off"
         className="min-w-0 flex-1 bg-transparent text-label text-fg outline-none placeholder:text-fg-faint [&::-webkit-search-cancel-button]:hidden"
       />
+      {value !== "" && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Clear search"
+          onClick={() => {
+            onChange("");
+            inputRef.current?.focus();
+          }}
+        >
+          <Icon icon={XIcon} />
+        </Button>
+      )}
     </label>
   );
 }
 
-export function StatusDot({
-  status,
-  className,
-}: {
-  readonly status: ProviderSnapshot["status"];
-  readonly className?: string;
-}) {
-  return <span className={cn("shrink-0 rounded-full", STATUS_DOT[status], className)} />;
-}
-
-const STATUS_DOT: Record<ProviderSnapshot["status"], string> = {
-  ready: "bg-success",
-  unauthenticated: "bg-warning",
-  unavailable: "bg-danger",
-  probing: "bg-input",
-  disabled: "bg-fg-faint",
-};
-
 export function providerSummary(provider: ProviderSnapshot): string {
   switch (provider.status) {
     case "ready":
-      return `Ready · ${provider.models.length} model${provider.models.length === 1 ? "" : "s"}`;
+      return `Ready with ${provider.models.length} model${provider.models.length === 1 ? "" : "s"}`;
     case "probing":
       return "Checking availability…";
     case "unauthenticated":
@@ -305,7 +368,7 @@ export function StatusPill({
 
 export function Kbd({ children }: { readonly children: ReactNode }) {
   return (
-    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-chip bg-fg/6 px-1.5 font-mono text-meta text-fg-secondary shadow-[inset_0_0_0_1px_var(--color-edge)]">
+    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-chip bg-fg/6 px-1.5 font-mono text-meta text-fg-secondary">
       {children}
     </kbd>
   );

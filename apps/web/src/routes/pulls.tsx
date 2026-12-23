@@ -1,5 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import { ChevronDown as ChevronDownIcon, Refresh as RefreshIcon } from "@mynaui/icons-react";
+import { Filter as FilterIcon, Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
 import { AnimatePresence } from "motion/react";
 import { useRef, useState } from "react";
@@ -13,7 +13,6 @@ import {
   PullRequestsLoadError,
   PullRequestsNotice,
 } from "@/components/pulls/PullRequestStates.tsx";
-import { PullRequestSearchField } from "@/components/pulls/PullRequestSearchField.tsx";
 import { PullRequestsSignIn } from "@/components/pulls/PullRequestsSignIn.tsx";
 import { type PullTab, PullTabs } from "@/components/pulls/PullTabs.tsx";
 import {
@@ -34,9 +33,10 @@ import { useDetailPaneFocus } from "@/components/pulls/useDetailPaneFocus.ts";
 import { usePrWatches, usePullRequestList } from "@/components/pulls/usePullRequests.ts";
 import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
 import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
-import { Button } from "@/components/ui/Button.tsx";
+import { Button, buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { MenuPopup, MenuRadioItem } from "@/components/ui/Menu.tsx";
+import { ToolbarSearch } from "@/components/ui/ToolbarSearch.tsx";
 import { useMediaQuery } from "@/lib/sidebarDrawer.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -98,6 +98,74 @@ function PullRequestsPage() {
     void navigate({ to: "/pulls", search: {}, replace: true });
   };
 
+  const listHeader = (
+    <header
+      onDoubleClick={handleDesktopDragDoubleClick}
+      className={cn(
+        "desktop-drag flex h-12 shrink-0 items-center gap-2 pr-3 pl-4",
+        selected === undefined && "md:pr-[calc(0.75rem+var(--desktop-controls-inset))]",
+      )}
+    >
+      <ExpandSidebarButton
+        className="-mr-1"
+        contentClassName="pr-1"
+        buttonClassName="-mr-0.5 ml-[max(-0.375rem,calc(var(--desktop-mac-canvas-inset)-1rem))]"
+      />
+      <h1 className="mr-1 shrink-0 whitespace-nowrap text-[0.9375rem] font-medium tracking-[-0.01em] text-fg">
+        Pull requests
+      </h1>
+      <div className="desktop-no-drag flex items-center">
+        <PullTabs
+          tab={tab}
+          onTabChange={setTab}
+          filtered={filtered}
+          counts={{
+            open: { shown: openMatches.length, total: entries.length },
+            watching: { shown: watchedMatches.length, total: watchedEntries.length },
+          }}
+        />
+      </div>
+      <div className="flex-1" />
+      <ToolbarSearch label="Search pull requests" value={query} onChange={setQuery} />
+      <Menu.Root modal={false}>
+        <Menu.Trigger
+          aria-label="Filter by project"
+          title={projects.find((project) => project.id === projectFilter)?.name ?? "All projects"}
+          className={buttonClass(
+            "ghost",
+            "icon",
+            cn(
+              "desktop-no-drag data-popup-open:bg-(--wash)",
+              projectFilter !== ALL_PROJECTS && "bg-fg/6 text-fg",
+            ),
+          )}
+        >
+          <Icon icon={FilterIcon} />
+        </Menu.Trigger>
+        <MenuPopup label="Filter by project" align="end" className="min-w-48">
+          <Menu.RadioGroup value={projectFilter} onValueChange={setProjectFilter}>
+            <MenuRadioItem value={ALL_PROJECTS}>All projects</MenuRadioItem>
+            {projectsWithPulls.map((project) => (
+              <MenuRadioItem key={project.id} value={project.id}>
+                <span className="truncate">{project.name}</span>
+              </MenuRadioItem>
+            ))}
+          </Menu.RadioGroup>
+        </MenuPopup>
+      </Menu.Root>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Refresh pull requests"
+        disabled={refreshing}
+        onClick={refresh}
+        className="desktop-no-drag"
+      >
+        <Icon icon={RefreshIcon} className={cn(refreshing && "opacity-50")} />
+      </Button>
+    </header>
+  );
+
   const body = selected !== undefined && (
     <PullRequestDetail
       entry={selected}
@@ -109,67 +177,10 @@ function PullRequestsPage() {
   );
   return (
     <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-      <header
-        onDoubleClick={handleDesktopDragDoubleClick}
-        className="desktop-drag flex h-11 shrink-0 items-center gap-2 border-b border-line pr-[calc(1rem+var(--desktop-controls-inset))] pl-4"
-      >
-        <ExpandSidebarButton
-          className="-mr-2"
-          contentClassName="pr-2"
-          buttonClassName="-mr-0.5 ml-[max(-0.375rem,calc(var(--desktop-mac-canvas-inset)-1rem))]"
-        />
-        <h1 className="shrink-0 whitespace-nowrap font-display text-title font-medium tracking-tight text-fg">
-          Pull requests
-        </h1>
-        <div className="flex-1" />
-        <PullRequestSearchField value={query} onChange={setQuery} className="w-60" />
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Refresh pull requests"
-          disabled={refreshing}
-          onClick={refresh}
-          className="desktop-no-drag"
-        >
-          <Icon icon={RefreshIcon} className={cn(refreshing && "opacity-50")} />
-        </Button>
-      </header>
-
       <div ref={panesRef} className="flex min-h-0 flex-1">
         {showList && (
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4">
-              <PullTabs
-                tab={tab}
-                onTabChange={setTab}
-                filtered={filtered}
-                counts={{
-                  open: { shown: openMatches.length, total: entries.length },
-                  watching: { shown: watchedMatches.length, total: watchedEntries.length },
-                }}
-              />
-              <div className="flex-1" />
-              <Menu.Root modal={false}>
-                <Menu.Trigger className="inline-flex h-7 max-w-48 cursor-pointer items-center gap-1.5 rounded-control border border-edge bg-panel px-2.5 text-label text-fg-secondary outline-none hover:border-edge-strong hover:text-fg focus-visible:shadow-focus">
-                  <span className="truncate">
-                    {projects.find((project) => project.id === projectFilter)?.name ??
-                      "All projects"}
-                  </span>
-                  <Icon icon={ChevronDownIcon} className="size-3 shrink-0 text-fg-muted" />
-                </Menu.Trigger>
-                <MenuPopup label="Filter by project" align="end" className="min-w-48">
-                  <Menu.RadioGroup value={projectFilter} onValueChange={setProjectFilter}>
-                    <MenuRadioItem value={ALL_PROJECTS}>All projects</MenuRadioItem>
-                    {projectsWithPulls.map((project) => (
-                      <MenuRadioItem key={project.id} value={project.id}>
-                        <span className="truncate">{project.name}</span>
-                      </MenuRadioItem>
-                    ))}
-                  </Menu.RadioGroup>
-                </MenuPopup>
-              </Menu.Root>
-            </div>
-
+            {listHeader}
             <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
               {github !== null && !github.connected && (
                 <PullRequestsSignIn

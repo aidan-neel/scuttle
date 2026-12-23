@@ -66,7 +66,7 @@ const probe: ProbeableAdapter["probe"] = (config, options) =>
 
       return { ...snapshot, status: "ready" };
     } catch (error) {
-      const message = safeErrorLine(errorMessage(error));
+      const message = formatMuseProbeError(error);
       if (authError.test(message))
         return { ...base, resolvedPath, status: "unauthenticated", message: spec.setupHint };
       return unavailable(message, resolvedPath);
@@ -74,6 +74,16 @@ const probe: ProbeableAdapter["probe"] = (config, options) =>
       await rpc?.close();
     }
   });
+
+const formatMuseProbeError = (error: unknown): string => {
+  const raw = errorMessage(error)
+    .replace(/^Process\s+"[^"]+"\s+exited with code \d+:\s*/i, "")
+    .replace(/^muse serve:\s*exit reason recorded:\s*error\s*\(/i, "");
+  const clean = raw.replace(/\)\s*$/, "").trim();
+  const recoveryIndex = clean.indexOf("Recovery:");
+  const primary = recoveryIndex > 0 ? clean.slice(0, recoveryIndex).trim() : clean;
+  return safeErrorLine(primary || raw, 480);
+};
 
 const decodeTurn = Schema.decodeUnknownSync(Schema.Struct({ turnId: Schema.NonEmptyString }));
 

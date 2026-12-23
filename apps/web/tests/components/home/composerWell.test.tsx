@@ -4,15 +4,18 @@ import type { GitBranchInfo, ModelSelection, Project } from "@scuttle/contracts"
 import { ProjectId, ProviderId } from "@scuttle/shared/ids";
 import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
-import {
-  ComposerActionRow,
-  ComposerBottomBar,
-} from "../../../src/components/home/ComposerBottomBar.tsx";
+import { ComposerBottomBar } from "../../../src/components/home/ComposerBottomBar.tsx";
 import {
   TRAY_YIELDS_FIRST,
   TRAY_YIELDS_NEXT,
 } from "../../../src/components/home/ComposerContextBar.tsx";
+import {
+  ComposerInputRow,
+  type ComposerTray,
+} from "../../../src/components/home/ComposerInputRow.tsx";
 import { NewThreadCheckoutPicker } from "../../../src/components/home/NewThreadCheckoutPicker.tsx";
+import { ComposerVoiceButton } from "../../../src/components/speech/ComposerVoiceButton.tsx";
+import { composerVoiceFixture } from "../../support/composerVoiceFixture.ts";
 import { checkoutState } from "../../support/checkoutFixtures.ts";
 
 type ClientModule = typeof import("react-dom/client");
@@ -86,11 +89,13 @@ const find = (container: Element, selector: string) => {
 const mountActions = (state: {
   readonly running: boolean;
   readonly hasDraft: boolean;
-  readonly compact?: boolean;
+  readonly dictation?: ReactNode;
+  readonly tray?: ComposerTray;
 }) =>
   mount(
-    <ComposerActionRow
-      compact={state.compact ?? false}
+    <ComposerInputRow
+      dictation={state.dictation ?? null}
+      tray={state.tray ?? { kind: "beneath", bar: null }}
       plusMenu={{
         editorRef: { current: null },
         filesAvailable: true,
@@ -106,7 +111,10 @@ const mountActions = (state: {
       canSend={state.hasDraft}
       hasDraft={state.hasDraft}
       onStop={noop}
-    />,
+      voice={<ComposerVoiceButton composerVoice={composerVoiceFixture()} />}
+    >
+      <p data-draft="" />
+    </ComposerInputRow>,
   );
 
 const SEND = '[aria-label="Send message"]';
@@ -124,7 +132,7 @@ describe("composer send controls", () => {
     expect(classesOf(arrow)).toContain("size-[1.125rem]");
   });
 
-  test("Send and Stop are 30px tiles with a 6px radius and an offset focus ring", async () => {
+  test("Send and Stop are 30px tiles with an 8px radius and an offset focus ring", async () => {
     const tiles = [
       find(await mountActions({ running: true, hasDraft: true }), SEND),
       find(await mountActions({ running: true, hasDraft: false }), STOP),
@@ -133,7 +141,7 @@ describe("composer send controls", () => {
       expect(classesOf(tile)).toEqual(
         expect.arrayContaining([
           "size-[1.875rem]",
-          "rounded-control",
+          "rounded-[0.5rem]",
           "focus-visible:outline-2",
           "focus-visible:outline-offset-2",
           "focus-visible:outline-input",
@@ -188,16 +196,75 @@ describe("composer send controls", () => {
     expect(send.hasAttribute("disabled")).toBe(false);
   });
 
-  test("only a compact composer moves its actions onto the draft's line", async () => {
-    const compact = await mountActions({ running: false, hasDraft: true, compact: true });
-    const trailing = find(compact, SEND).closest("div.ml-auto");
-    expect(classesOf(trailing)).toContain("@lg/composer:order-2");
-    await act(async () => root?.unmount());
+  test("every control on the input row is one 30px square with one radius", async () => {
+    const container = await mountActions({ running: false, hasDraft: true });
+    const controls = [...container.querySelectorAll("[data-composer-row] button")];
+    expect(controls.map((control) => control.getAttribute("aria-label"))).toEqual([
+      "Add context",
+      "Dictate",
+      "Send message",
+    ]);
+    for (const control of controls) {
+      expect(classesOf(control)).toEqual(
+        expect.arrayContaining(["size-[1.875rem]", "rounded-[0.5rem]"]),
+      );
+    }
+  });
 
-    const roomy = await mountActions({ running: false, hasDraft: true });
-    expect(classesOf(find(roomy, SEND).closest("div.ml-auto"))).not.toContain(
-      "@lg/composer:order-2",
+  test("the draft sits between the plus button and the send controls on one row", async () => {
+    const container = await mountActions({ running: false, hasDraft: true });
+    const plus = find(container, '[aria-label="Add context"]');
+    const draft = find(container, "[data-draft]");
+    const send = find(container, SEND);
+    const row = draft.parentElement?.parentElement;
+    expect(row?.contains(plus)).toBe(true);
+    expect(row?.contains(send)).toBe(true);
+    expect(plus.compareDocumentPosition(draft)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(draft.compareDocumentPosition(send)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  test("an inside tray puts the draft on its own row above every control", async () => {
+    const container = await mountActions({
+      running: false,
+      hasDraft: true,
+      tray: {
+        kind: "inside",
+        place: <button aria-label="Machine" />,
+        model: <button aria-label="Model" />,
+      },
+    });
+    const row = find(container, SEND).closest("[data-composer-actions]")?.parentElement;
+
+    expect(row?.querySelector("[data-draft]")).toBeNull();
+    expect(find(container, "[data-draft]").compareDocumentPosition(find(container, SEND))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
     );
+    expect(
+      [...(row?.querySelectorAll("button") ?? [])].map((control) =>
+        control.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Add context", "Machine", "Model", "Dictate", "Send message"]);
+  });
+
+  test("dictation covers every control but Send, which stays where it was", async () => {
+    for (const tray of [
+      { kind: "beneath", bar: null },
+      { kind: "inside", place: <button aria-label="Machine" />, model: null },
+    ] as const) {
+      const container = await mountActions({
+        running: false,
+        hasDraft: true,
+        dictation: <span data-dictation="" />,
+        tray,
+      });
+
+      expect(find(container, '[aria-label="Add context"]').closest(".invisible")).not.toBeNull();
+      expect(find(container, '[aria-label="Dictate"]').closest(".invisible")).not.toBeNull();
+      expect(find(container, SEND).closest(".invisible")).toBeNull();
+      expect(find(container, "[data-draft]").closest(".invisible")).toBeNull();
+      expect(find(container, "[data-dictation]").closest(".invisible")).toBeNull();
+      await act(async () => root?.unmount());
+    }
   });
 });
 
@@ -228,8 +295,6 @@ const mountTray = () =>
       providers={[]}
       modelSelection={SELECTION}
       onModelSelectionChange={noop}
-      runtimeMode="auto"
-      onRuntimeModeChange={noop}
     />,
   );
 
@@ -276,7 +341,7 @@ describe("composer tray", () => {
     expect(names).toEqual([
       `Project: ${PROJECT.name}`,
       `Checkout: New worktree from ${LONG_BRANCH}`,
-      expect.stringContaining(SELECTION.model),
+      expect.stringContaining("Claude Opus 5.5"),
     ]);
   });
 
@@ -303,7 +368,7 @@ describe("composer tray", () => {
     expect(find(checkout, "span").getAttribute("title")).toBe(`New worktree from ${LONG_BRANCH}`);
     expect(classesOf(find(tray, '[aria-label^="Project:"]'))).toEqual(expect.arrayContaining(next));
     const model = [...tray.querySelectorAll("button")].find((button) =>
-      button.textContent.includes(SELECTION.model),
+      button.textContent.includes("Claude Opus 5.5"),
     );
     expect(classesOf(model?.parentElement)).toEqual(
       expect.arrayContaining(["min-w-24", "shrink-[1e6]"]),
@@ -312,19 +377,19 @@ describe("composer tray", () => {
 });
 
 describe("new-thread hero", () => {
-  test("renders the Scuttle logo above the composer", () => {
+  test("renders the HomeHero above the composer", () => {
     expect(homeRoute).toContain("<Composer\n");
-    expect(homeRoute).toContain("<ScuttleLogo");
-    expect(homeRoute.indexOf("<ScuttleLogo")).toBeLessThan(homeRoute.indexOf("<Composer\n"));
+    expect(homeRoute).toContain("<HomeHero");
+    expect(homeRoute.indexOf("<HomeHero")).toBeLessThan(homeRoute.indexOf("<Composer\n"));
   });
 });
 
 describe("composer card", () => {
-  test("wears the raised button edge with no padded frame or nested well inside it", () => {
+  test("lies flat with no drop shadow, padded frame, or nested well", () => {
     const form = composerSurface.match(/<form[\s\S]*?"(relative [^"]+)"/)?.[1]?.split(" ") ?? [];
-    expect(form).toEqual(expect.arrayContaining(["rounded-composer", "shadow-raised"]));
+    expect(form).toEqual(["relative", "bg-composer"]);
     expect(form).not.toContain("border");
-    expect(form.filter((name) => /^p-|shadow-composer/.test(name))).toEqual([]);
+    expect(form.filter((name) => /^p-|shadow-raised/.test(name))).toEqual([]);
     expect(composerSurface).not.toContain("data-composer-well");
     expect(composerSurface).not.toMatch(/rounded-control bg-canvas/);
   });

@@ -10,6 +10,7 @@ import {
 } from "./scenarioKit.ts";
 import {
   CREW_HEADER,
+  crewHeadline,
   type CrewSeed,
   delegateFromCaptain,
   LIVE_CREW_ROW,
@@ -35,18 +36,10 @@ const readConversation = async (ctx: ScenarioContext) =>
     "conversation",
   );
 
-/** Up to three workers are named in the header; four or more are counted. */
-const headlineFor = (seeds: ReadonlyArray<CrewSeed>) => {
-  if (seeds.length > 3) return `${seeds.length} workers working`;
-  const keys = seeds.map((seed) => seed.key);
-  const last = keys.pop();
-  return `${keys.length === 0 ? last : `${keys.join(", ")} & ${last}`} working`;
-};
-
 const lineCounts = (ctx: ScenarioContext, seeds: ReadonlyArray<CrewSeed>) =>
   succeeds(
     ctx.page.waitFor(
-      `document.querySelector(${js(CREW_HEADER)})?.textContent.startsWith(${js(headlineFor(seeds))})`,
+      `document.querySelector(${js(CREW_HEADER)})?.textContent.startsWith(${js(crewHeadline(seeds.length))})`,
       10_000,
     ),
   );
@@ -54,8 +47,12 @@ const lineCounts = (ctx: ScenarioContext, seeds: ReadonlyArray<CrewSeed>) =>
 const checkOneLine = async (ctx: ScenarioContext, when: string, seeds: ReadonlyArray<CrewSeed>) => {
   const counted = await lineCounts(ctx, seeds);
   const view = await readConversation(ctx);
-  ctx.check(`[${when}] The crew row reads "${headlineFor(seeds)}"`, counted, view.header);
-  ctx.check(`[${when}] The crew row carries no clock`, view.clock === false, view);
+  ctx.check(`[${when}] The crew row reads "${crewHeadline(seeds.length)}"`, counted, view.header);
+  ctx.check(
+    `[${when}] The crew row times the wait while the Lead is idle`,
+    view.clock === true,
+    view,
+  );
   ctx.check(
     `[${when}] There is one live crew row, at the end of the transcript below every message`,
     view.lineCount === 1 && view.docked === true,
@@ -90,12 +87,7 @@ const watchConversation = (ctx: ScenarioContext) =>
 const watched = async (ctx: ScenarioContext) =>
   asRecord(await ctx.page.eval("window.__waitingWatch"), "waitingWatch");
 
-const answerWorker = async (
-  ctx: ScenarioContext,
-  captainThreadId: string,
-  asker: CrewSeed,
-  others: ReadonlyArray<CrewSeed>,
-) => {
+const answerWorker = async (ctx: ScenarioContext, captainThreadId: string, asker: CrewSeed) => {
   const { h, page, check } = ctx;
   await watchConversation(ctx);
   const turnsBefore = await page.count("article[data-turn-id]");
@@ -107,11 +99,11 @@ const answerWorker = async (
   );
   const asking = await succeeds(
     page.waitFor(
-      `document.querySelector(${js(CREW_HEADER)})?.textContent === ${js(headlineFor(others))}`,
+      `document.querySelector(${js(CREW_HEADER)})?.textContent.includes("on it")`,
       4_000,
     ),
   );
-  check("The crew row names only the other workers while the Lead answers one", asking);
+  check("The crew row keeps counting its workers while the Lead answers one", asking);
   await Bun.sleep(1_500);
   check(
     "The hidden turn adds no message to the conversation",
@@ -182,7 +174,7 @@ const oneLineAcrossTurns: Scenario = {
 
     const [asker] = rest;
     if (asker === undefined) return;
-    await answerWorker(ctx, captain.primaryThreadId, asker, rest.slice(1));
+    await answerWorker(ctx, captain.primaryThreadId, asker);
     await checkOneLine(ctx, "after the answer", rest);
 
     await watchConversation(ctx);
@@ -192,11 +184,11 @@ const oneLineAcrossTurns: Scenario = {
     await waitForRunning(h, captain.primaryThreadId);
     const handed = await succeeds(
       page.waitFor(
-        `document.querySelector(${js(CREW_HEADER)})?.textContent.endsWith("working") && !document.querySelector(${js(CREW_HEADER)}).textContent.includes("Waiting on") && !document.querySelector(${js(`${LIVE_CREW_ROW} [data-crew-clock]`)})`,
+        `document.querySelector(${js(CREW_HEADER)})?.textContent.includes("on it") && !document.querySelector(${js(CREW_HEADER)}).textContent.includes("Waiting on") && !document.querySelector(${js(`${LIVE_CREW_ROW} [data-crew-clock]:not([data-leaving] *)`)})`,
         4_000,
       ),
     );
-    check("During the agent's own turn the crew row still names its workers", handed);
+    check("During the agent's own turn the crew row still counts its workers", handed);
     const during = await readConversation(ctx);
     check(`Nothing says "Waiting on" during the turn`, during.waitingOnCount === 0, during);
     await ctx.shot("own-turn");

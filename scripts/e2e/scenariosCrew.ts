@@ -4,7 +4,10 @@ import { checkHandoffMotion, SAMPLE_HANDOFF } from "./handoffMotion.ts";
 import { js, type Scenario, type ScenarioContext, succeeds, within } from "./scenarioKit.ts";
 
 export const LIVE_CREW_ROW = '[data-crew-row="live"]';
-export const CREW_HEADER = `${LIVE_CREW_ROW} > div > :is([data-crew-header], p)`;
+export const CREW_HEADER = `${LIVE_CREW_ROW} > [data-crew-header]`;
+/** The row's words, such as "2 workers on it". The lead's own clock may follow them. */
+export const crewHeadline = (workers: number) =>
+  workers === 1 ? "1 worker on it" : `${workers} workers on it`;
 const CREW_TOGGLE = `${CREW_HEADER} button[aria-expanded]`;
 const BRIEF_CARD = 'section[aria-label="Brief"]';
 const CREW_KEY = /^[A-Z][A-Z0-9]*-\d+$/;
@@ -120,7 +123,6 @@ const rgbOf = (value: unknown): Rgb => {
 };
 
 const sameColor = (a: Rgb, b: Rgb) => a.every((channel, i) => within(channel, b[i] ?? 0, 3));
-const isBlueish = ([r, g, b]: Rgb) => b > r + 40 && b > g + 20;
 
 const replyLink = (seed: CrewSeed) =>
   `article[data-turn-id] .response-prose a[href=${js(`/threads/${seed.childThreadId}`)}]`;
@@ -149,34 +151,25 @@ const inlineLinkAndHoverCard: Scenario = {
       await page.eval(`(() => {
         ${COLOR_KIT}
         const link = document.querySelector(${js(link)});
-        const face = link.querySelector(".bot-identicon");
-        const line = link.closest(".response-prose");
+        const face = link.querySelector("svg, img");
         return {
           text: link.textContent.trim(),
           link: colorOf(link),
           face: face ? face.getBoundingClientRect().height : 0,
-          line: colorOf(line),
           fg: tokenColor("--color-fg"),
-          token: tokenColor("--color-input"),
+          fill: getComputedStyle(link).backgroundColor,
         };
       })()`),
       "linkProbe",
     );
-    const linkColor = rgbOf(probe.link);
     check("Inline crew link shows the delegation key", probe.text === seed.key, {
       text: probe.text,
       key: seed.key,
     });
-    check("Crew link is a plain link with no face", Number(probe.face) === 0, probe.face);
+    check("Crew link carries no icon or face", Number(probe.face) === 0, probe.face);
     check(
-      "Crew key uses the link accent token (--color-input)",
-      sameColor(linkColor, rgbOf(probe.token)),
-      probe,
-    );
-    check("Crew key is blue", isBlueish(linkColor), linkColor);
-    check(
-      "Crew key color differs from surrounding text",
-      !sameColor(linkColor, rgbOf(probe.line)) && !sameColor(linkColor, rgbOf(probe.fg)),
+      "Crew link is a quiet chip: the foreground colour on a faint fill",
+      sameColor(rgbOf(probe.link), rgbOf(probe.fg)) && probe.fill !== "rgba(0, 0, 0, 0)",
       probe,
     );
     await ctx.shot("inline-link");
@@ -209,11 +202,11 @@ const inlineLinkAndHoverCard: Scenario = {
           rowCount: rows.length,
           rows: rows.map((el) => ({ ...box(el), tag: el.tagName, text: el.textContent.trim() })),
           headerHasKey: Boolean(keySpan),
-          avatarBeforeKey: Boolean(avatar && keySpan && avatar !== keySpan && (avatar.tagName === "svg" || avatar.tagName === "IMG" || avatar.classList.contains("bot-identicon")) && (avatar.compareDocumentPosition(keySpan) & Node.DOCUMENT_POSITION_FOLLOWING)),
+          faceBeforeKey: Boolean(avatar && keySpan && avatar !== keySpan && avatar.querySelector("svg") && (avatar.compareDocumentPosition(keySpan) & Node.DOCUMENT_POSITION_FOLLOWING)),
           headerText: header?.textContent ?? "",
           titleWeight: title ? Number(getComputedStyle(title).fontWeight) : 0,
           metaWeight: meta ? Number(getComputedStyle(meta).fontWeight) : 0,
-          semibold: Number(getComputedStyle(document.documentElement).getPropertyValue("--font-weight-semibold")),
+          medium: Number(getComputedStyle(document.documentElement).getPropertyValue("--font-weight-medium")),
           titleText: title?.textContent.trim() ?? "",
           metaText: meta?.textContent ?? "",
           popupBorder: getComputedStyle(popup).borderTopWidth,
@@ -227,27 +220,20 @@ const inlineLinkAndHoverCard: Scenario = {
     check("Hover card has only header, title and meta rows", card.rowCount === 3, rows);
     check("Hover card draws one edge, with no CSS border", card.popupBorder === "0px", card);
     check("Header row shows the key", card.headerHasKey === true, card.headerText);
-    check(
-      "Header row leads with the parent avatar",
-      card.avatarBeforeKey === true,
-      card.headerText,
-    );
-    check(
-      "Header row shows the status",
-      String(card.headerText).includes("Finished"),
-      card.headerText,
-    );
+    check("Header row leads with the worker's face", card.faceBeforeKey === true, card.headerText);
+    check("Header row shows the status", String(card.headerText).includes("Done"), card.headerText);
     check("Title row shows the delegation title", card.titleText === seed.title, card.titleText);
     check(
-      "Title uses the theme semibold weight and outweighs the meta row",
-      Number(card.titleWeight) === Number(card.semibold) &&
+      "Title uses the theme medium weight and outweighs the meta row",
+      Number(card.titleWeight) === Number(card.medium) &&
         Number(card.titleWeight) > Number(card.metaWeight),
-      { title: card.titleWeight, meta: card.metaWeight, semibold: card.semibold },
+      { title: card.titleWeight, meta: card.metaWeight, medium: card.medium },
     );
     const metaText = String(card.metaText);
     check(
-      "Meta row shows the model and elapsed time, with no project or worktree",
-      metaText.includes(ctx.fx.model.model) &&
+      "Meta row shows the model's name and elapsed time, with no slug, project or worktree",
+      metaText.startsWith("Fake") &&
+        !metaText.includes(ctx.fx.model.model) &&
         /\d+s$/.test(metaText.trim()) &&
         !metaText.includes("Local") &&
         !metaText.includes("repo"),
@@ -283,15 +269,15 @@ const lifecycleAndBriefCard: Scenario = {
     const header = CREW_HEADER;
     const docked = await succeeds(
       page.waitFor(
-        `document.querySelector(${js(row)})?.textContent.includes(${js(seed.key)})`,
+        `document.querySelector(${js(row)})?.textContent.includes(${js(crewHeadline(1))})`,
         10_000,
       ),
     );
-    check("The crew row follows the turn that delegated and names the worker", docked);
+    check("The crew row follows the turn that delegated and counts the worker", docked);
     const headline = String(await page.text(header).catch(() => ""));
     check(
-      "The crew row names the working worker, once",
-      headline.startsWith(`${seed.key} working`) && headline.split(seed.key).length === 2,
+      "Closed, the crew row only counts its worker",
+      headline.startsWith(crewHeadline(1)) && !headline.includes(seed.key),
       headline,
     );
     check(
@@ -324,11 +310,11 @@ const lifecycleAndBriefCard: Scenario = {
     await settleCrew(ctx, seed);
     const roundDone = await succeeds(page.waitForGone(row, 10_000));
     check("The crew row stops ticking once the workers finish", roundDone);
+    const receipt = String(await page.text("[data-crew-row] [data-crew-receipt]").catch(() => ""));
     check(
-      "The crew row freezes into a receipt that names the worker",
-      String(await page.text("[data-crew-row] [data-crew-receipt]").catch(() => "")).includes(
-        seed.key,
-      ),
+      "The crew row freezes into a receipt with how long the round took",
+      /finished in \d/.test(receipt),
+      receipt,
     );
     await ctx.shot("handoff-finished");
 

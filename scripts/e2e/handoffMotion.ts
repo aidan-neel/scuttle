@@ -27,7 +27,7 @@ export const SAMPLE_HANDOFF = `(() => {
   window.__handoffSample = { stop: () => { state.running = false; return state; } };
 })()`;
 
-const ROW_STROKES = `[...document.querySelectorAll('[data-crew-row] [aria-label="Workers"] .bi-body')].map((body) => getComputedStyle(body).stroke)`;
+const FACE_BORDERS = `[...document.querySelectorAll('[data-crew-row] [data-crew-worker] :is(.bot-identicon, span[aria-hidden]:has(> svg))')].map((face) => getComputedStyle(face).borderTopWidth)`;
 
 const numbers = (value: unknown) => (Array.isArray(value) ? value.map(Number) : []);
 
@@ -52,10 +52,10 @@ export const checkHandoffMotion = async (ctx: ScenarioContext, joinedHref: strin
     heights.length > 0 && heights.every((height) => within(height, rowHeight, 0.5)),
     { heights: [...new Set(heights)], rowHeight },
   );
-  const strokes = await ctx.page.eval(ROW_STROKES);
+  const borders = await ctx.page.eval(FACE_BORDERS);
   ctx.check(
     "Roster faces are borderless",
-    Array.isArray(strokes) && strokes.length > 0 && strokes.every((stroke) => stroke === "none"),
-    strokes,
+    Array.isArray(borders) && borders.length > 0 && borders.every((width) => width === "0px"),
+    borders,
   );
 };

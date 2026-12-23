@@ -102,7 +102,7 @@ export function VoiceModelsCard({
             label="Loading voice models"
           >
             {models.state.kind === "loading" ? (
-              <div aria-hidden className="divide-y divide-line">
+              <div aria-hidden>
                 {[
                   { name: "Whisper Small", size: "244 MB", desc: "Balanced speed and accuracy" },
                   {
@@ -129,7 +129,7 @@ export function VoiceModelsCard({
             ) : visible.length === 0 ? (
               <p className="px-4 py-3 text-label text-fg-muted">No models match.</p>
             ) : (
-              <ScrollFadeArea maxHeightClassName="max-h-[24rem]" className="divide-y divide-line">
+              <ScrollFadeArea maxHeightClassName="max-h-[24rem]">
                 {visible.map((model) => (
                   <VoiceModelRow
                     key={model.id}

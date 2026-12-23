@@ -52,7 +52,7 @@ test("PR links share the crew slot beside the agent conversation", async ({
   await page.goto("/bots/" + id);
   const link = (number: number) => page.locator('a[href="' + base + number + '"]').first();
   const slot = page.locator(
-    "[data-crew-rail-area] > section:has(" + COMPOSER + ") + [data-crew-rail-slot]",
+    "[data-crew-rail-area] > :has(" + COMPOSER + ") + [data-crew-rail-slot]",
   );
   const crew = slot.getByRole("complementary", { name: "Live crew" });
   const panel = slot.getByRole("complementary", { name: "Pull request" });

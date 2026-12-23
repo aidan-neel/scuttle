@@ -47,7 +47,7 @@ export function PullTabs({
     <div
       role="tablist"
       aria-label="Pull request filters"
-      className="relative flex items-center gap-5 self-stretch"
+      className="relative flex items-center gap-1"
     >
       {TABS.map((item, index) => {
         const active = item.id === tab;
@@ -64,14 +64,12 @@ export function PullTabs({
             onClick={() => onTabChange(item.id)}
             onKeyDown={(event) => handleKeyDown(event, index)}
             className={cn(
-              "relative flex h-full cursor-pointer items-center gap-1.5 text-body outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
-              active
-                ? "text-fg after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-fg"
-                : "text-fg-muted hover:text-fg-secondary",
+              "relative flex h-7 cursor-pointer items-center gap-1.5 rounded-control px-2.5 text-label font-medium outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
+              active ? "bg-fg/6 text-fg" : "text-fg-muted hover:bg-fg/4 hover:text-fg-secondary",
             )}
           >
             {item.label}{" "}
-            <span className="font-mono text-meta text-fg-muted">
+            <span className="text-meta text-fg-muted tabular-nums">
               {filtered ? `${count.shown} of ${count.total}` : count.total}
             </span>
           </button>

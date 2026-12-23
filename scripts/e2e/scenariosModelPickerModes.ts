@@ -2,22 +2,34 @@ import { GPU_PROBE_STUB } from "./gpuProbeStub.ts";
 import { COMPOSER, js, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
 
 const PREFERENCES = "scuttle.preferences.v1";
-const BAR = "[data-composer-tray]";
-const MODEL = `${BAR} button:not([aria-label])`;
-const APPROVALS = '[role="radiogroup"][aria-label="Approvals"]';
+const MODEL = '[data-composer-tray] button[aria-haspopup="dialog"]:not([aria-label])';
 const SLIDER = '[role="slider"][aria-label="Reasoning effort"]';
 const OPTION = '[role="option"]';
+const SEARCH = 'input[role="combobox"][aria-label="Search models"]';
 
-/** The fake ACP agent advertises no reasoning efforts; give its models some, in this page only. */
+const MIXED_MODEL_COUNT = 16;
+
+/**
+ * The fake ACP agent advertises no reasoning efforts; give its models some, in this page only, and
+ * follow them with enough models to scroll, every other one without efforts.
+ */
 const EFFORTFUL_FAKE_MODELS = `(() => {
   const real = window.fetch.bind(window);
+  const mixed = Array.from({ length: ${MIXED_MODEL_COUNT} }, (_, index) => ({
+    slug: "mixed-" + index,
+    name: "Mixed " + index,
+    efforts: index % 2 === 0 ? [] : ["low", "medium", "high"],
+  }));
   const withEfforts = (provider) => ({
     ...provider,
-    models: provider.models.map((model) => ({
-      ...model,
-      efforts: model.slug === "fake-slow" ? ["medium", "high"] : ["low", "medium", "high"],
-      defaultEffort: "high",
-    })),
+    models: [
+      ...provider.models.map((model) => ({
+        ...model,
+        efforts: model.slug === "fake-slow" ? ["medium", "high"] : ["low", "medium", "high"],
+        defaultEffort: "high",
+      })),
+      ...mixed,
+    ],
   });
   window.fetch = async (input, init) => {
     const response = await real(input, init);
@@ -36,7 +48,7 @@ const shownEffort = (ctx: ScenarioContext) =>
   ctx.page.eval(`document.querySelector(${js(SLIDER)})?.getAttribute("aria-valuetext") ?? null`);
 
 const hoverRow = async (ctx: ScenarioContext, name: string) => {
-  const row = await ctx.page.pick(OPTION, { text: name, exact: true });
+  const row = await ctx.page.pick(`${OPTION} [data-model-name]`, { text: name, exact: true });
   if (row === null) throw new Error(`No "${name}" row in the model picker.`);
   await ctx.page.hover(row);
   await Bun.sleep(250);
@@ -45,7 +57,7 @@ const hoverRow = async (ctx: ScenarioContext, name: string) => {
 
 const openPicker = async (ctx: ScenarioContext) => {
   await ctx.page.click(MODEL);
-  await ctx.page.waitForSelector(APPROVALS, 5_000);
+  await ctx.page.waitForSelector(OPTION, 5_000);
   await Bun.sleep(350);
 };
 
@@ -72,78 +84,102 @@ const homeIn = async (ctx: ScenarioContext, theme: string, width: number) => {
   await Bun.sleep(600);
 };
 
-const checkFullAndEffort = async (ctx: ScenarioContext, theme: string, width: number) => {
+const effortSearchState = (ctx: ScenarioContext) =>
+  ctx.page.eval(`({
+    effort: document.querySelector(${js(SLIDER)})?.getAttribute("aria-valuetext") ?? null,
+    searchFocused: document.activeElement === document.querySelector(${js(SEARCH)}),
+  })`);
+
+/** Drags the thumb from one end of the slider to the other, then steps back with the keyboard. */
+const checkLiveEffort = async (ctx: ScenarioContext, where: string) => {
+  const { page, check } = ctx;
+  const slider = await page.rect(SLIDER);
+  if (slider === null) throw new Error("The effort slider is missing.");
+  const y = slider.y + slider.height / 2;
+  await page.drag({ x: slider.x + 6, y }, { x: slider.x + slider.width - 6, y });
+  const dragged = await effortSearchState(ctx);
+  await page.press("ArrowLeft");
+  const stepped = await effortSearchState(ctx);
+
+  check(
+    `${where}: dragging the slider and pressing Left change the effort live and keep the search focused`,
+    js(dragged) === js({ effort: "High", searchFocused: true }) &&
+      js(stepped) === js({ effort: "Medium", searchFocused: true }),
+    { dragged, stepped },
+  );
+};
+
+const checkEffort = async (ctx: ScenarioContext, theme: string, width: number) => {
   const { page, check } = ctx;
   const where = `${theme} ${width}px`;
   await homeIn(ctx, theme, width);
   await openPicker(ctx);
-  const full = await page.pick(`${APPROVALS} [role="radio"]`, { text: "Full", exact: true });
-  if (full !== null) await page.click(full);
-  await page.waitFor(
-    `[...document.querySelectorAll(${js(`${APPROVALS} [role="radio"]`)})].some((el) => el.textContent?.trim() === "Full" && el.getAttribute("aria-checked") === "true")`,
-    5_000,
-  );
-  const hint = await page.text("[data-approvals-hint]");
+  await hoverRow(ctx, "Fake Fast");
+  const hovered = await shownEffort(ctx);
+  await ctx.shot(`picker-hover-${theme}-${width}`);
+
+  await page.click(await hoverRow(ctx, "Fake Fast"));
+  await page.waitForGone(OPTION, 5_000);
+  const trigger = await page.text(MODEL);
   check(
-    `${where}: Full is selectable and the picker says it runs everything without asking`,
-    hint === "Runs everything without asking.",
-    hint,
+    `${where}: hovering Fake Fast shows the Medium effort that clicking it carries over, not its High default`,
+    hovered === "Medium" && trigger?.includes("Medium") === true,
+    { hovered, trigger },
   );
 
-  if (width >= 640) {
-    await hoverRow(ctx, "Fake Fast");
-    const hovered = await shownEffort(ctx);
-    await ctx.shot(`picker-full-hover-${theme}-${width}`);
-    await page.click(await hoverRow(ctx, "Fake Fast"));
-    await page.waitForGone(APPROVALS, 5_000);
-    const trigger = await page.text(MODEL);
-    check(
-      `${where}: hovering Fake Fast shows the Medium effort that clicking it carries over, not its High default`,
-      hovered === "Medium" && trigger?.includes("Medium") === true,
-      { hovered, trigger },
-    );
-    await openPicker(ctx);
-    const reopened = await shownEffort(ctx);
-    check(
-      `${where}: reopened, the card still shows the applied effort`,
-      reopened === "Medium",
-      reopened,
-    );
-    await page.press("Escape");
-    await page.waitForGone(APPROVALS, 5_000);
-  } else {
-    await ctx.shot(`picker-full-${theme}-${width}`);
-    await page.press("Escape");
-    await page.waitForGone(APPROVALS, 5_000);
+  await openPicker(ctx);
+  const reopened = await shownEffort(ctx);
+  check(
+    `${where}: reopened, the effort bar still shows the applied effort`,
+    reopened === "Medium",
+    reopened,
+  );
+
+  await checkLiveEffort(ctx, where);
+  await page.press("Escape");
+  await page.waitForGone(OPTION, 5_000);
+};
+
+const coveredActiveRow = (ctx: ScenarioContext) =>
+  ctx.page.eval(`(() => {
+    const row = document.querySelector('[role="option"][aria-selected="true"]');
+    const list = row.closest('[role="listbox"]').parentElement.getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    const visible = box.top >= list.top && box.bottom <= list.bottom;
+    return visible ? null : row.querySelector("[data-model-name]").textContent;
+  })()`);
+
+/** The effort bar opens and closes as the highlight alternates, resizing the list under it. */
+const checkKeyboardRowStaysVisible = async (ctx: ScenarioContext) => {
+  await homeIn(ctx, "obsidian", 1440);
+  await openPicker(ctx);
+
+  const covered: unknown[] = [];
+  for (let step = 0; step < MIXED_MODEL_COUNT; step++) {
+    await ctx.page.press("ArrowDown");
+    await Bun.sleep(350);
+    const name = await coveredActiveRow(ctx);
+    if (name !== null) covered.push(name);
   }
 
-  const triggerText = await page.text(MODEL);
-  check(
-    `${where}: Full is active without a warning badge on the model pill`,
-    triggerText?.includes("approvals Full") === true &&
-      (await page.count(`${BAR} [data-full-access]`)) === 0,
-    triggerText,
-  );
-  await ctx.shot(`pill-full-${theme}-${width}`);
-  await page.goto(ctx.url("/"));
-  await page.waitForSelector(MODEL, 20_000);
-  await Bun.sleep(400);
-  check(
-    `${where}: Full is remembered for the next new thread after a reload`,
-    (await page.text(MODEL))?.includes("approvals Full") === true,
+  ctx.check(
+    "the effort bar never covers the row the arrow keys reach",
+    covered.length === 0,
+    covered,
   );
 };
 
 const modelPickerModes: Scenario = {
   id: 86,
-  name: "Model picker: Full approvals mode and hover effort matching the clicked effort",
+  name: "Model picker: hover effort matching the clicked effort",
   run: async (ctx) => {
     await ctx.page.addInitScript(GPU_PROBE_STUB);
     await ctx.page.addInitScript(EFFORTFUL_FAKE_MODELS);
     for (const theme of ["obsidian", "daylight"]) {
-      await checkFullAndEffort(ctx, theme, 1440);
-      await checkFullAndEffort(ctx, theme, 390);
+      await checkEffort(ctx, theme, 1440);
+      await checkEffort(ctx, theme, 390);
     }
+    await checkKeyboardRowStaysVisible(ctx);
     await ctx.page.resize(1440, 900);
   },
 };

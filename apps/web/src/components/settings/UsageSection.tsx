@@ -1,5 +1,4 @@
 import { Refresh as RefreshIcon } from "@mynaui/icons-react";
-import { createScuttleApiClient, describeApiError } from "@scuttle/client-runtime";
 import type {
   ProviderKind,
   UsageProviderFilter,
@@ -7,189 +6,93 @@ import type {
   UsageReport,
 } from "@scuttle/contracts";
 import { motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
+import { SegmentedControl, type SegmentOption } from "@/components/ui/SegmentedControl.tsx";
 import { easeOut } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
-import { SettingsGroup } from "./primitives.tsx";
+import { SETTINGS_STACK, SettingsGroup } from "./primitives.tsx";
 import { SAMPLE_USAGE_REPORT } from "./usage/sampleUsage.ts";
-import { UsageBreakdownCard, UsageProvidersCard } from "./usage/UsageBreakdown.tsx";
-import { TokenTypeBreakdown } from "./usage/TokenTypeBreakdown.tsx";
 import { UsageChart } from "./usage/UsageChart.tsx";
-import {
-  formatSessions,
-  formatTokens,
-  formatUsd,
-  PROVIDER_META,
-  RANGE_OPTIONS,
-} from "./usage/usageFormat.ts";
+import { formatSessions, PROVIDER_META, PROVIDER_ORDER } from "./usage/usageFormat.ts";
+import { METRIC_VIEW, type UsageMetric } from "./usage/usageMetric.ts";
+import { UsageBreakdown, UsageProviders } from "./usage/UsageRows.tsx";
+import { UsageTokenTypes } from "./usage/UsageTokenTypes.tsx";
+import { useUsageReport } from "./usage/useUsageReport.ts";
 
-const apiClient = createScuttleApiClient();
-const reportCache = new Map<string, UsageReport>();
-const cacheKey = (range: UsageRange, provider: UsageProviderFilter) => `${range}:${provider}`;
+const SPIN_MS = 550;
 
-const PROVIDER_ORDER: ReadonlyArray<ProviderKind> = [
-  "claude",
-  "antigravity",
-  "codex",
-  "opencode",
-  "copilot",
-  "muse",
-  "devin",
-  "mistral-vibe",
-  "cursor",
+type SectionRange = Exclude<UsageRange, "24h">;
+
+const RANGES: ReadonlyArray<SegmentOption<SectionRange>> = [
+  { value: "7d", label: "7d", hint: "Last 7 days" },
+  { value: "30d", label: "30d", hint: "Last 30 days" },
+  { value: "90d", label: "90d", hint: "Last 90 days" },
 ];
 
-const PROVIDER_PICKER_OPTIONS: ReadonlyArray<PickerOption<UsageProviderFilter>> = [
+const RANGE_DAYS: Record<SectionRange, number> = { "7d": 7, "30d": 30, "90d": 90 };
+
+const METRICS: ReadonlyArray<SegmentOption<UsageMetric>> = [
+  { value: "cost", label: "Cost" },
+  { value: "tokens", label: "Tokens" },
+];
+
+const PROVIDERS: ReadonlyArray<PickerOption<UsageProviderFilter>> = [
   { value: "all", label: "All providers" },
   ...PROVIDER_ORDER.map((kind) => ({
     value: kind,
     label: PROVIDER_META[kind].label,
-    icon: <BrandLogo brand={kind} className="size-[0.9375rem] shrink-0" />,
+    icon: <BrandLogo brand={kind} className="size-4 shrink-0" />,
   })),
 ];
 
-const RANGE_LABELS: Record<UsageRange, string> = {
-  "24h": "Last 24h",
-  "7d": "Last 7d",
-  "30d": "Last 30d",
-  "90d": "Last 90d",
-};
-
 export function UsageSection() {
-  const [range, setRange] = useState<UsageRange>("7d");
+  const [range, setRange] = useState<SectionRange>("7d");
+  const [metric, setMetric] = useState<UsageMetric>("cost");
   const [provider, setProvider] = useState<UsageProviderFilter>("all");
-  const [report, setReport] = useState<UsageReport | null>(
-    () => reportCache.get(cacheKey("7d", "all")) ?? null,
-  );
-  const [fetching, setFetching] = useState(() => !reportCache.has(cacheKey("7d", "all")));
-  const [refreshing, setRefreshing] = useState(false);
-  const [spinCount, setSpinCount] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
-  const [refreshNonce, setRefreshNonce] = useState(0);
-  const forceRefreshRef = useRef(false);
-
-  useEffect(() => {
-    const key = cacheKey(range, provider);
-    const cached = reportCache.get(key);
-    if (cached) {
-      setReport(cached);
-    }
-    setHoveredIndex(null);
-    setError(null);
-
-    let active = true;
-    const force = forceRefreshRef.current;
-    forceRefreshRef.current = false;
-    setFetching(true);
-    if (force) setRefreshing(true);
-
-    void apiClient
-      .getUsage({ range, provider, ...(force ? { refresh: true } : {}) })
-      .then((next) => {
-        if (!active) return;
-        reportCache.set(key, next);
-        setReport(next);
-      })
-      .catch((err: unknown) => {
-        if (active) setError(describeApiError(err, "Could not load token usage."));
-      })
-      .finally(() => {
-        if (!active) return;
-        setFetching(false);
-        setRefreshing(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [range, provider, refreshNonce]);
-
-  useEffect(() => {
-    if (!report?.indexing) return;
-    const timer = window.setTimeout(() => {
-      setRefreshNonce((n) => n + 1);
-    }, 2_000);
-    return () => window.clearTimeout(timer);
-  }, [report?.indexing]);
-
-  useEffect(() => {
-    if (!refreshing) return;
-    const timer = window.setInterval(() => {
-      setSpinCount((n) => n + 1);
-    }, 500);
-    return () => window.clearInterval(timer);
-  }, [refreshing]);
-
-  const handleRefresh = () => {
-    if (refreshing) return;
-    setSpinCount((n) => n + 1);
-    forceRefreshRef.current = true;
-    setRefreshNonce((n) => n + 1);
-  };
-
-  const isInitialLoading = report === null && error === null;
-  const isStaleSwitch = fetching && !refreshing && report !== null;
+  const { report, error, switching, refreshing, refresh } = useUsageReport(range, provider);
+  const loading = report === null && error === null;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div
-          role="group"
-          aria-label="Time range"
-          className="relative inline-flex rounded-control bg-panel p-0.5 shadow-raised"
-        >
-          {RANGE_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              tabIndex={0}
-              aria-pressed={range === option.value}
-              onClick={() => setRange(option.value)}
-              className="relative h-7 cursor-pointer rounded-[5px] px-2.5 text-label font-medium text-fg-muted outline-none transition-colors duration-(--dur-hover) ease-hover hover:text-fg active:scale-[0.98] focus-visible:shadow-focus aria-pressed:bg-selected aria-pressed:text-fg aria-pressed:not-focus-visible:shadow-raised"
-            >
-              <span className="relative z-10">{option.label}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Refresh usage"
-            aria-busy={refreshing}
-            onClick={handleRefresh}
-            className="size-8 active:scale-[0.94]"
-          >
-            <motion.span
-              animate={{ rotate: spinCount * 360 }}
-              transition={{ duration: 0.55, ease: easeOut }}
-              className="inline-flex items-center justify-center"
-            >
-              <Icon icon={RefreshIcon} />
-            </motion.span>
-          </Button>
+    <div className={SETTINGS_STACK}>
+      <div className="flex flex-wrap items-center gap-2">
+        <SegmentedControl
+          label="Time range"
+          size="lg"
+          value={range}
+          options={RANGES}
+          onValueChange={setRange}
+        />
+        <SegmentedControl
+          label="Measure"
+          size="lg"
+          value={metric}
+          options={METRICS}
+          onValueChange={setMetric}
+        />
+        <div className="ml-auto flex items-center gap-1">
+          <RefreshButton refreshing={refreshing} onRefresh={refresh} />
           <Picker
             label="Provider"
+            variant="field"
             value={provider}
-            options={PROVIDER_PICKER_OPTIONS}
+            options={PROVIDERS}
             onValueChange={setProvider}
-            variant="pill"
-            className="h-8 pr-2 pl-2.5"
           />
         </div>
       </div>
 
       {error !== null && (
-        <div className="flex items-center justify-between gap-3 rounded-card bg-danger/10 px-4 py-3 text-label text-danger shadow-[inset_0_0_0_1px_rgb(240_100_92/25%)]">
-          <span>{error}</span>
-          <Button variant="ghost" size="sm" onClick={handleRefresh}>
+        <div
+          role="alert"
+          className="flex min-h-11 items-center justify-between gap-3 rounded-card bg-danger/10 py-2 pr-2 pl-4 text-body text-danger"
+        >
+          {error}
+          <Button variant="ghost" onClick={refresh}>
             Retry
           </Button>
         </div>
@@ -198,213 +101,177 @@ export function UsageSection() {
       <Skeleton
         data={report}
         sample={SAMPLE_USAGE_REPORT}
-        loading={isInitialLoading}
+        loading={loading}
         id="settings-usage"
-        label="Loading token usage"
+        label="Loading usage"
         error={error !== null && report === null ? <div /> : undefined}
       >
-        {(activeReport) => (
-          <UsageReportContent
-            report={activeReport}
-            isSample={isInitialLoading}
-            isStaleSwitch={isStaleSwitch}
-            range={range}
-            provider={provider}
-            hoveredIndex={hoveredIndex}
-            onHoverIndex={setHoveredIndex}
-            onSelectProvider={setProvider}
-            onSelectRange={setRange}
-          />
-        )}
+        {(shown) =>
+          shown.totals.processedTokens === 0 ? (
+            <NoUsage
+              days={RANGE_DAYS[range]}
+              provider={provider}
+              onShowAll={() => setProvider("all")}
+              onWiden={() => setRange("90d")}
+            />
+          ) : (
+            <UsageReportView
+              report={shown}
+              metric={metric}
+              stale={switching}
+              onSelectProvider={setProvider}
+            />
+          )
+        }
       </Skeleton>
     </div>
   );
 }
 
-function UsageReportContent({
-  report,
-  isSample,
-  isStaleSwitch,
-  range,
-  provider,
-  hoveredIndex,
-  onHoverIndex,
-  onSelectProvider,
-  onSelectRange,
+function RefreshButton({
+  refreshing,
+  onRefresh,
 }: {
-  readonly report: UsageReport;
-  readonly isSample: boolean;
-  readonly isStaleSwitch: boolean;
-  readonly range: UsageRange;
-  readonly provider: UsageProviderFilter;
-  readonly hoveredIndex: number | null;
-  readonly onHoverIndex: (index: number | null) => void;
-  readonly onSelectProvider: (provider: UsageProviderFilter) => void;
-  readonly onSelectRange: (range: UsageRange) => void;
+  readonly refreshing: boolean;
+  readonly onRefresh: () => void;
 }) {
-  const { totals } = report;
-  const totalProcessed = totals.processedTokens;
+  const [turns, setTurns] = useState(0);
 
-  if (totalProcessed === 0) {
-    return (
-      <SettingsGroup>
-        <div className="flex flex-col items-start gap-2 px-4 py-6">
-          <p className="text-body font-medium text-fg">
-            No token usage in the last {RANGE_OPTIONS.find((r) => r.value === range)?.label}
-          </p>
-          {provider !== "all" && (
-            <p className="text-label text-fg-muted">
-              No activity for {PROVIDER_META[provider].label}.
-            </p>
-          )}
-          <div className="mt-1 flex items-center gap-2">
-            {provider !== "all" && (
-              <Button variant="secondary" size="sm" onClick={() => onSelectProvider("all")}>
-                Show all providers
-              </Button>
-            )}
-            {range !== "90d" && (
-              <Button variant="ghost" size="sm" onClick={() => onSelectRange("90d")}>
-                Try 90 days
-              </Button>
-            )}
-          </div>
-        </div>
-      </SettingsGroup>
-    );
-  }
-
-  const chartProviders: ReadonlyArray<ProviderKind> =
-    report.provider === "all" ? report.providers.map((p) => p.providerKind) : [report.provider];
-
-  const hoveredPoint = hoveredIndex !== null ? (report.series[hoveredIndex] ?? null) : null;
-
-  const providerTotals = new Map(
-    report.providers.map((entry) => [entry.providerKind, entry.processedTokens]),
-  );
+  useEffect(() => {
+    if (!refreshing) return;
+    setTurns((count) => count + 1);
+    const timer = window.setInterval(() => setTurns((count) => count + 1), SPIN_MS);
+    return () => window.clearInterval(timer);
+  }, [refreshing]);
 
   return (
-    <div className={cn("space-y-6 transition-opacity duration-150", isStaleSwitch && "opacity-65")}>
-      <SettingsGroup>
-        <div className="px-4 pt-4 pb-1">
-          <div className="flex h-8 items-baseline justify-between gap-3">
-            <div className="flex min-w-0 items-baseline gap-2">
-              <span className="text-[1.75rem] leading-none font-semibold tracking-tight text-fg tabular-nums">
-                {formatTokens(
-                  hoveredPoint !== null ? hoveredPoint.processedTokens : totalProcessed,
-                )}
-              </span>
-              <span className="text-label text-fg-muted">tokens</span>
-            </div>
-            <span
-              className={cn(
-                "shrink-0 rounded-chip px-2 py-0.5 text-meta font-medium tabular-nums whitespace-nowrap transition-colors duration-100",
-                hoveredPoint !== null ? "bg-white/[0.07] text-fg" : "text-fg-faint",
-              )}
-            >
-              {hoveredPoint !== null ? hoveredPoint.label : RANGE_LABELS[report.range]}
-            </span>
-          </div>
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label="Refresh usage"
+      aria-busy={refreshing}
+      onClick={onRefresh}
+      className="size-8"
+    >
+      <motion.span
+        animate={{ rotate: turns * 360 }}
+        transition={{ duration: SPIN_MS / 1000, ease: easeOut }}
+        className="inline-flex"
+      >
+        <Icon icon={RefreshIcon} />
+      </motion.span>
+    </Button>
+  );
+}
 
-          <p className="mt-1 h-5 truncate text-meta text-fg-muted tabular-nums">
-            {hoveredPoint !== null
-              ? `${formatSessions(hoveredPoint.sessions)} · est. ${formatUsd(hoveredPoint.costUsd)}`
-              : `${formatSessions(report.sessions)} · est. ${formatUsd(totals.costUsd)}`}
-          </p>
+function UsageReportView({
+  report,
+  metric,
+  stale,
+  onSelectProvider,
+}: {
+  readonly report: UsageReport;
+  readonly metric: UsageMetric;
+  readonly stale: boolean;
+  readonly onSelectProvider: (provider: ProviderKind) => void;
+}) {
+  const only = report.provider === "all" ? null : report.provider;
 
-          {chartProviders.length > 0 && (
-            <div className="scrollbar-none mt-2 flex h-5 items-center gap-x-3.5 overflow-x-auto whitespace-nowrap">
-              {chartProviders.slice(0, 5).map((kind) => {
-                const meta = PROVIDER_META[kind];
-                const value =
-                  hoveredPoint !== null
-                    ? (hoveredPoint.byProvider.find((p) => p.providerKind === kind)
-                        ?.processedTokens ?? 0)
-                    : (providerTotals.get(kind) ?? 0);
-                const canToggle = report.providers.length > 1 || provider !== "all";
-                return (
-                  <button
-                    key={kind}
-                    type="button"
-                    tabIndex={0}
-                    disabled={!canToggle}
-                    onClick={() => onSelectProvider(provider === kind ? "all" : kind)}
-                    className={cn(
-                      "inline-flex shrink-0 items-center gap-1.5 rounded-chip text-meta tabular-nums outline-none transition-colors duration-100 focus-visible:shadow-focus",
-                      canToggle && "cursor-pointer hover:text-fg",
-                    )}
-                  >
-                    <span
-                      aria-hidden
-                      style={{ backgroundColor: meta.color }}
-                      className="size-1.5 rounded-full"
-                    />
-                    <span className="text-fg-muted">{meta.label}</span>
-                    <span
-                      className={cn(
-                        "inline-block min-w-[2.75rem] text-left font-medium transition-colors duration-100",
-                        value > 0 ? "text-fg-secondary" : "text-fg-faint",
-                      )}
-                    >
-                      {formatTokens(value)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {isSample ? (
-          <div className="w-full px-3 pt-1 pb-2">
-            <div skullet-block="" className="aspect-[560/160] w-full rounded-control" />
-          </div>
-        ) : (
-          <UsageChart
-            series={report.series}
-            providers={chartProviders}
-            hoveredIndex={hoveredIndex}
-            onHoverIndex={onHoverIndex}
-          />
-        )}
-
-        <div className="grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-3 sm:grid-cols-4">
-          {[
-            { label: "Cached input", value: formatTokens(totals.cacheReadTokens) },
-            { label: "Uncached input", value: formatTokens(totals.inputTokens) },
-            { label: "Output", value: formatTokens(totals.outputTokens) },
-            { label: "Cache savings", value: formatUsd(totals.cacheSavingsUsd) },
-          ].map((stat) => (
-            <div key={stat.label}>
-              <div className="text-meta text-fg-muted">{stat.label}</div>
-              <div className="mt-0.5 text-[0.9375rem] font-semibold text-fg tabular-nums">
-                {stat.value}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <TokenTypeBreakdown totals={totals} />
-      </SettingsGroup>
-
-      {provider === "all" && (
-        <UsageProvidersCard providers={report.providers} onSelectProvider={onSelectProvider} />
+  return (
+    <div
+      aria-busy={stale}
+      className={cn(
+        SETTINGS_STACK,
+        "transition-opacity duration-150 motion-reduce:transition-none",
+        stale && "opacity-60",
       )}
+    >
+      <section className="rounded-card bg-panel px-5 pt-5 pb-4">
+        <UsageTotal report={report} metric={metric} />
+        <div skullet-block="" className="mt-6">
+          <UsageChart
+            label={metric === "cost" ? "Cost over time" : "Tokens over time"}
+            series={report.series}
+            metric={metric}
+            only={only}
+          />
+        </div>
+      </section>
 
-      <UsageBreakdownCard
+      {only === null && (
+        <UsageProviders providers={report.providers} metric={metric} onSelect={onSelectProvider} />
+      )}
+      <UsageBreakdown
         models={report.models}
         series={report.series}
         granularity={report.granularity}
+        metric={metric}
       />
+      <UsageTokenTypes totals={report.totals} />
 
-      <div className="flex items-center justify-between px-0.5 text-meta text-fg-faint tabular-nums">
-        <span>
-          {report.indexing
-            ? "Indexing older local history in background…"
-            : `${report.indexedFiles.toLocaleString()} local logs indexed`}
-        </span>
-        <span>{report.scanMs < 1 ? "<1ms" : `${report.scanMs}ms`}</span>
-      </div>
+      {report.indexing && (
+        <p role="status" className="text-label text-fg-muted">
+          Still reading older history. Totals may go up.
+        </p>
+      )}
     </div>
+  );
+}
+
+function UsageTotal({
+  report,
+  metric,
+}: {
+  readonly report: UsageReport;
+  readonly metric: UsageMetric;
+}) {
+  const { amountOf, format } = METRIC_VIEW[metric];
+  const sessions = formatSessions(report.sessions);
+
+  return (
+    <div>
+      <p className="font-display text-[2rem] leading-9 font-medium tracking-tight text-fg">
+        {format(amountOf(report.totals))}
+      </p>
+      <p className="mt-1 text-body text-fg-muted">
+        {metric === "cost" ? `Estimated cost of ${sessions}` : `Tokens across ${sessions}`}
+      </p>
+    </div>
+  );
+}
+
+function NoUsage({
+  days,
+  provider,
+  onShowAll,
+  onWiden,
+}: {
+  readonly days: number;
+  readonly provider: UsageProviderFilter;
+  readonly onShowAll: () => void;
+  readonly onWiden: () => void;
+}) {
+  const who = provider === "all" ? "" : `${PROVIDER_META[provider].label} `;
+
+  return (
+    <SettingsGroup>
+      <div className="flex flex-col items-center gap-4 px-4 py-14">
+        <p className="text-body text-fg-secondary">
+          No {who}usage in the last {days} days
+        </p>
+        <div className="flex gap-2">
+          {provider !== "all" && (
+            <Button variant="secondary" onClick={onShowAll}>
+              Show all providers
+            </Button>
+          )}
+          {days < RANGE_DAYS["90d"] && (
+            <Button variant="secondary" onClick={onWiden}>
+              Show 90 days
+            </Button>
+          )}
+        </div>
+      </div>
+    </SettingsGroup>
   );
 }

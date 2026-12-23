@@ -96,7 +96,7 @@ describe("collectAgentWorkers", () => {
     ]);
   });
 
-  test("adds loaded bot work without duplicating linked workers and keeps unknown model slugs", () => {
+  test("adds loaded bot work without duplicating linked workers and spells out unknown model slugs", () => {
     const linked = makeDelegation("d1", {
       parentThreadId: SIVI.primaryThreadId,
       childThreadId: ThreadId.make("worker-1"),
@@ -114,7 +114,7 @@ describe("collectAgentWorkers", () => {
     });
     expect(workers.map((w) => [w.threadId, w.modelLabel])).toEqual([
       ["worker-1", "Opus 5.5"],
-      ["worker-4", "gpt-9"],
+      ["worker-4", "GPT-9"],
     ]);
   });
 

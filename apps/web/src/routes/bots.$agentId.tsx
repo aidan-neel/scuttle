@@ -22,6 +22,7 @@ import {
   ConversationPageSkeleton,
   RoutePendingSkeleton,
 } from "@/components/ui/SkeletonSamples.tsx";
+import { formatModelSlug } from "@/lib/modelName.ts";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import {
   WorkspaceBoundary,
@@ -180,7 +181,10 @@ function AgentView({ agentId }: { readonly agentId: string }) {
           }
           footer={
             agent !== undefined
-              ? { runtime: agent.runtime, modelLabel: agent.modelSelection.model }
+              ? {
+                  runtime: agent.runtime,
+                  modelLabel: formatModelSlug(agent.modelSelection.model),
+                }
               : undefined
           }
         />

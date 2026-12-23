@@ -41,24 +41,20 @@ const renderCard = () => {
   return new DOMParser().parseFromString(html, "text/html");
 };
 
-const classesOf = (doc: Document, text: string) => {
-  const span = [...doc.querySelectorAll("span")].find((el) => el.textContent?.includes(text));
-  if (!span) throw new Error(`No span containing "${text}" in the rendered card`);
-
-  return span.className.split(/\s+/);
-};
-
 describe("IssueCard header", () => {
-  test("keeps the issue key on one line beside a long bot name", () => {
-    expect(classesOf(renderCard(), "SCUT-1")).toEqual(
-      expect.arrayContaining(["shrink-0", "whitespace-nowrap"]),
+  test("renders the issue title prominently with two-line clamping", () => {
+    const doc = renderCard();
+    const title = [...doc.querySelectorAll("p")].find((el) =>
+      el.textContent?.includes(ISSUE.title),
     );
+    expect(title).toBeDefined();
+    expect(title?.className.split(/\s+/)).toEqual(expect.arrayContaining(["line-clamp-2"]));
   });
 
-  test("truncates a long bot name instead of squeezing the key", () => {
-    expect(classesOf(renderCard(), LONG_NAME)).toEqual(
-      expect.arrayContaining(["min-w-0", "truncate"]),
-    );
+  test("shows the agent avatar with the full bot name as tooltip", () => {
+    const doc = renderCard();
+    const avatarWrap = doc.querySelector(`[title="Assigned to ${LONG_NAME}"]`);
+    expect(avatarWrap).not.toBeNull();
   });
 
   test("stretches the header row to the padded card width so WebKit 18 draws the ellipsis", () => {

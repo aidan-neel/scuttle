@@ -161,7 +161,7 @@ export function CreateSkillDialog({ open, onOpenChange, onCreate }: CreateSkillD
           >
             Create &amp; draft with agent
           </Button>
-          <Button type="submit" variant="primary" size="dialog" disabled={!canSubmit}>
+          <Button type="submit" variant="keycap" size="dialog" disabled={!canSubmit}>
             Create skill
           </Button>
         </div>

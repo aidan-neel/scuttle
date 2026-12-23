@@ -10,7 +10,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { formatCalendarDate } from "@/lib/calendarDate.ts";
 import { dueDatePresets } from "@/lib/dueDatePresets.ts";
 import { cn } from "@/lib/utils.ts";
-import { POPOVER_CLASS } from "./IssuePropertyPickers.tsx";
+import { POPOVER_CLASS, PROPERTY_PILL_CLASS } from "./issuePickerStyles.ts";
 
 const ROW_CLASS =
   "group flex h-7 w-full cursor-pointer items-center gap-2 rounded-chip px-2 text-label outline-none transition-[background-color] duration-(--dur-hover) ease-hover hover:bg-(--wash) active:bg-(--wash-strong) focus-visible:shadow-focus";
@@ -58,10 +58,9 @@ function PresetRow({
 interface IssueDueDatePickerProps {
   readonly value: string | null;
   readonly onChange: (dueDate: string | null) => void;
-  readonly className: string;
 }
 
-export function IssueDueDatePicker({ value, onChange, className }: IssueDueDatePickerProps) {
+export function IssueDueDatePicker({ value, onChange }: IssueDueDatePickerProps) {
   const [open, setOpen] = useState(false);
   const popupRef = useRef<HTMLDivElement | null>(null);
   const pick = (next: string | null) => {
@@ -76,9 +75,9 @@ export function IssueDueDatePicker({ value, onChange, className }: IssueDueDateP
           value === null ? "Due date" : `Due date, ${formatCalendarDate(value, { weekday: true })}`
         }
         className={cn(
-          className,
+          PROPERTY_PILL_CLASS,
           value === null ? "text-fg-muted" : "text-fg",
-          "data-popup-open:border-edge-strong data-popup-open:bg-raised data-popup-open:text-fg",
+          "data-popup-open:text-fg",
         )}
       >
         <Icon icon={CalendarIcon} className="size-[0.9375rem] text-fg-muted" />

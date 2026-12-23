@@ -231,7 +231,10 @@ const composerImages: Scenario = {
     await pasteImage(ctx);
     await page.type("new thread with this");
     await page.press("Enter");
-    await page.waitFor(`location.pathname.startsWith("/threads/")`, 20_000);
+    await page.waitFor(
+      `location.pathname.startsWith("/threads/") && !location.pathname.startsWith("/threads/pending-")`,
+      20_000,
+    );
     const newId = String(await page.eval(`location.pathname.split("/")[2]`));
     await checkSent(ctx, "Home", await waitForIdle(h, newId), "new thread with this");
     await ctx.shot("home");

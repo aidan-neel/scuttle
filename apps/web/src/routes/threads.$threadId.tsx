@@ -1,4 +1,9 @@
 import { OfflineConversation } from "@/components/environment/OfflineConversation.tsx";
+import {
+  hasPendingComposerHandoff,
+  isNewThreadArrival,
+} from "@/components/thread/composerHandoff.ts";
+import { usePendingThread } from "@/components/thread/pendingThread.ts";
 import { ConnectingConversation } from "@/components/thread/ThreadView.tsx";
 import { useFleet } from "@/lib/fleet.tsx";
 import { useResolvedThread } from "@/lib/useFleetThreads.ts";
@@ -8,10 +13,14 @@ import { ThreadPage } from "@/components/thread/ThreadPage.tsx";
 import { parseTurnSearch } from "@/components/thread/turnSearch.ts";
 import { RoutePendingSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 
+function ThreadRoutePending() {
+  return hasPendingComposerHandoff() ? null : <RoutePendingSkeleton />;
+}
+
 export const Route = createFileRoute("/threads/$threadId")({
   pendingMs: 0,
   pendingMinMs: 0,
-  pendingComponent: RoutePendingSkeleton,
+  pendingComponent: ThreadRoutePending,
   validateSearch: parseTurnSearch,
   component: ThreadRoute,
 });
@@ -19,10 +28,15 @@ export const Route = createFileRoute("/threads/$threadId")({
 function ThreadRoute() {
   const { threadId } = Route.useParams();
   const search = Route.useSearch();
+  const pending = usePendingThread(threadId);
   const resolved = useResolvedThread(threadId);
   const { loading } = useFleet();
 
-  if (resolved.kind === "loading") return <RoutePendingSkeleton />;
+  if (pending !== null) return <ThreadPage threadId={threadId} search={search} />;
+
+  if (resolved.kind === "loading") {
+    return isNewThreadArrival(threadId) ? null : <RoutePendingSkeleton />;
+  }
   if (resolved.kind === "connecting" || (resolved.kind === "offline" && loading)) {
     return (
       <ConnectingConversation

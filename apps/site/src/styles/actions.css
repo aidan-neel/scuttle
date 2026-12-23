@@ -1,0 +1,177 @@
+.actions {
+  position: relative;
+  display: flex;
+  gap: 0.5rem;
+}
+.actions a,
+.actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    scale 0.15s;
+}
+
+.swap {
+  display: grid;
+}
+.swap > span {
+  display: flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  transition: 0.24s 0.07s cubic-bezier(0.2, 0, 0, 1);
+  transition-property: opacity, scale, filter;
+}
+.swap > [aria-hidden="true"] {
+  opacity: 0;
+  scale: 0.94;
+  filter: blur(3px);
+  transition-duration: 0.1s;
+  transition-delay: 0s;
+}
+
+.download {
+  display: flex;
+  height: 2.75rem;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background:
+    var(--key-face) padding-box,
+    var(--key-edge) border-box;
+  box-shadow: var(--key-shadow);
+  color: var(--key-ink);
+}
+.download a {
+  flex: 1;
+  padding-inline: 1rem;
+  border-radius: 11px 0 0 11px;
+}
+.download .swap > span {
+  gap: 0.625rem;
+}
+.download button {
+  width: 2.625rem;
+  border-left: 1px solid var(--key-groove);
+  border-radius: 0 11px 11px 0;
+  box-shadow: inset 1px 0 0 var(--key-groove-lit);
+}
+.download :is(a, button):hover,
+.download button[data-popup-open] {
+  background-color: var(--key-hover);
+}
+.download :is(a, button):focus-visible {
+  outline-color: var(--key-ink);
+  outline-offset: -4px;
+}
+.download :is(a, button):active {
+  background-color: var(--key-press);
+}
+
+.copy {
+  height: 2.75rem;
+  padding-inline: 0.875rem;
+  border-radius: 12px;
+  background: var(--quiet);
+}
+.copy:hover {
+  background: var(--quiet-hover);
+}
+.copy:active {
+  scale: 0.98;
+}
+.actions .copy {
+  font-weight: 550;
+}
+
+.blocked {
+  position: absolute;
+  top: calc(100% + 0.625rem);
+  right: 0;
+  z-index: 1;
+  padding: 0.75rem 1rem;
+  border-radius: 12px;
+  background: var(--float);
+  box-shadow: var(--float-shadow);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.blocked code {
+  display: block;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.floating {
+  z-index: 10;
+}
+.platforms,
+.command {
+  border-radius: 14px;
+  background: var(--float);
+  box-shadow: var(--float-shadow);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 0.12s,
+    scale 0.12s;
+}
+:is(.platforms, .command):is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  scale: 0.97;
+}
+
+.platforms {
+  width: 16.75rem;
+  padding: 0.375rem;
+  outline: none;
+}
+.platforms [role="menuitemradio"] {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  height: 2.5rem;
+  padding-inline: 0.625rem;
+  border-radius: 8px;
+  font-weight: 500;
+  outline: none;
+  cursor: pointer;
+}
+.platforms [data-highlighted] {
+  background: var(--float-hover);
+}
+.platforms [role="menuitemradio"] > span:first-of-type {
+  flex: 1;
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+.platforms [data-unchecked] > span:last-child {
+  visibility: hidden;
+}
+
+.command {
+  max-width: calc(100vw - 2rem);
+  padding: 0.625rem 0.875rem;
+}
+.actions code,
+.command code {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 43.74rem) {
+  .actions {
+    flex-direction: column;
+  }
+  .blocked {
+    left: 0;
+  }
+}

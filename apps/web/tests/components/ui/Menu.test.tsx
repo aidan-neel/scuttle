@@ -42,8 +42,9 @@ describe("menu styling", () => {
     expect(html).toContain("text-meta font-medium text-fg-faint");
   });
 
-  test("fills checked items with the wash token and softens separators", () => {
-    expect(MENU_ITEM_CLASS).toContain("data-checked:bg-(--wash)");
+  test("marks checked items with a check alone, filling a row only while highlighted", () => {
+    expect(MENU_ITEM_CLASS).toContain("data-highlighted:bg-(--wash)");
+    expect(MENU_ITEM_CLASS).not.toMatch(/data-checked:\S*bg-/);
 
     const html = renderToStaticMarkup(
       <Menu.Root open>
@@ -54,7 +55,7 @@ describe("menu styling", () => {
       </Menu.Root>,
     );
 
-    expect(html).toContain("data-checked:bg-(--wash)");
+    expect(html).not.toMatch(/data-checked:\S*bg-/);
     expect(html).toContain("bg-line");
     expect(html).not.toContain("bg-edge");
   });

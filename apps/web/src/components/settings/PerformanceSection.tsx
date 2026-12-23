@@ -364,7 +364,7 @@ export function PerformanceSection() {
           error={error !== null && summary === null ? <div /> : undefined}
         >
           <div className={SETTINGS_STACK}>
-            <SettingsGroup className="grid grid-cols-2 divide-y-0 sm:grid-cols-4">
+            <SettingsGroup className="grid grid-cols-2 sm:grid-cols-4">
               <Kpi label="Measured runs" value={String(kpis.measuredRuns)} />
               <Kpi label="Rated runs" value={String(kpis.ratedRuns)} />
               <Kpi
@@ -421,7 +421,7 @@ export function PerformanceSection() {
 
             {runs.length > 0 && (
               <SettingsGroup title="Recent runs">
-                <ScrollFadeArea maxHeightClassName="max-h-[22rem]" className="divide-y divide-line">
+                <ScrollFadeArea maxHeightClassName="max-h-[22rem]">
                   {runs.map((run) => (
                     <PerformanceRunRow
                       key={run.id}

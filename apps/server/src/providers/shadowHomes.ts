@@ -321,6 +321,27 @@ const resolveCodexRuntime = (
   };
 };
 
+const ensureAntigravitySettings = (acpDir: string, authMethod: AntigravityAuthMethod): void => {
+  const settingsPath = NodePath.join(acpDir, "settings.json");
+  let parsed: Record<string, unknown> = {};
+  try {
+    const raw = NodeFS.readFileSync(settingsPath, "utf8");
+    const existing: unknown = JSON.parse(raw);
+    if (typeof existing === "object" && existing !== null && !Array.isArray(existing)) {
+      parsed = { ...(existing as Record<string, unknown>) };
+    }
+  } catch {
+    // Write a clean settings.json when absent or malformed.
+  }
+  const existingAuth =
+    typeof parsed.auth === "object" && parsed.auth !== null && !Array.isArray(parsed.auth)
+      ? (parsed.auth as Record<string, unknown>)
+      : {};
+  if (existingAuth.type === authMethod && NodeFS.existsSync(settingsPath)) return;
+  const next = { ...parsed, auth: { ...existingAuth, type: authMethod } };
+  NodeFS.writeFileSync(settingsPath, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+};
+
 const resolveAntigravityRuntime = (
   config: ProviderIsolationConfig,
   baseEnv: Readonly<Record<string, string | undefined>>,
@@ -329,17 +350,6 @@ const resolveAntigravityRuntime = (
 ): ResolvedProviderRuntime => {
   const explicitShadow = config.shadowHomePath?.trim() ?? "";
   const explicitHome = config.homePath?.trim() ?? "";
-  if (config.instanceId === "antigravity" && !explicitShadow && !explicitHome) {
-    const env = buildMergedEnv(
-      baseEnv,
-      antigravityAuthStripKeys(config.authMethod),
-      config.env,
-      userHome,
-      platform,
-    );
-    const defaultGemini = NodePath.resolve(NodePath.join(userHome, ".gemini"));
-    return { env, extraLaunchArgs: [], effectiveHomePath: defaultGemini, authDir: defaultGemini };
-  }
   const idHash = NodeCrypto.createHash("sha256").update(config.instanceId).digest("hex");
   const resolvedDataDir = NodePath.resolve(config.dataDir);
   const profileDir = explicitShadow
@@ -351,6 +361,9 @@ const resolveAntigravityRuntime = (
   const acpDir = NodePath.join(profileDir, "antigravity-acp");
   for (const dir of [profileDir, acpDir, runtimeTemp])
     NodeFS.mkdirSync(dir, { recursive: true, mode: 0o700 });
+
+  const authMethod = config.authMethod ?? "oauth-personal";
+  ensureAntigravitySettings(acpDir, authMethod);
 
   const userGemini = NodePath.join(userHome, ".gemini");
   for (const [segments, isDir] of [
@@ -376,7 +389,11 @@ const resolveAntigravityRuntime = (
   env.GEMINI_HOME = profileDir;
   env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = "1";
   env.AGY_ACP_FORCE_FILE_STORAGE = "1";
-  env.AGY_CLI_DISABLE_AUTO_UPDATE = "1";
+  env.AGY_CLI_DISABLE_AUTO_UPDATE = "true";
+  env.PYTHONUNBUFFERED = "1";
+  if (authMethod === "oauth-personal" && !env.SSH_CONNECTION?.trim()) {
+    env.SSH_CONNECTION = "127.0.0.1 0 127.0.0.1 0";
+  }
   env.TMPDIR = runtimeTemp;
   if (platform === "win32") {
     env.TEMP = runtimeTemp;

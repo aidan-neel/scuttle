@@ -3,15 +3,13 @@ import {
   Check as CheckIcon,
   Copy as CopyIcon,
   Dots as DotsIcon,
-  EditOne as EditOneIcon,
   Folder as FolderIcon,
   Trash as TrashIcon,
 } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import type { ScuttleSkill, ScuttleSkillDetail } from "@scuttle/contracts";
+import type { HarnessSyncState, ScuttleSkill, SkillsInvocationReport } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
-import { SearchField } from "@/components/settings/primitives.tsx";
-import { MarkdownView } from "@/components/thread/MarkdownView.tsx";
+import { type Brand, BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import {
@@ -20,76 +18,39 @@ import {
   MenuPopup,
   MenuSeparator,
 } from "@/components/ui/Menu.tsx";
+import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { cn } from "@/lib/utils.ts";
-import { useWorkspaceActions } from "@/lib/workspace.tsx";
+import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { SkillEditFooter } from "./SkillEditFooter.tsx";
+import { type SkillDetailState, SkillFileView } from "./SkillFileView.tsx";
+import { SkillsCatalogList } from "./SkillsCatalogList.tsx";
+import { SkillSparkline } from "./SkillsUsageChart.tsx";
 
-type SkillCategory = "all" | "workflows" | "verification" | "principles" | "overrides";
-
-const WORKFLOW_IDS = new Set([
-  "go",
-  "full-send",
-  "full-stop",
-  "council",
-  "hill",
-  "babysit-pr",
-  "modernize",
-  "swarm",
-  "arena",
-  "interrogate",
-  "research",
-  "design",
-  "architect",
-]);
-
-const VERIFICATION_IDS = new Set([
-  "control-ui",
-  "control-cli",
-  "tdd",
-  "deslop",
-  "codehygiene",
-  "no-comments",
-  "blast-radius",
-  "benchmark-checklist",
-  "testing-best-practices",
-]);
-
-const matchesCategory = (skill: ScuttleSkill, category: SkillCategory): boolean => {
-  switch (category) {
-    case "all":
-      return true;
-    case "workflows":
-      return WORKFLOW_IDS.has(skill.id);
-    case "verification":
-      return VERIFICATION_IDS.has(skill.id) || skill.id.includes("verification");
-    case "principles":
-      return skill.id.startsWith("principle-");
-    case "overrides":
-      return skill.source === "personal";
-  }
+const HARNESS_BRAND: Readonly<Record<string, Brand>> = {
+  claude: "claude",
+  "claude-code": "claude",
+  codex: "codex",
+  antigravity: "antigravity",
+  opencode: "opencode",
+  cursor: "cursor",
+  devin: "devin",
+  "mistral-vibe": "mistral-vibe",
+  muse: "muse",
 };
-
-const CATEGORIES: ReadonlyArray<{ readonly id: SkillCategory; readonly label: string }> = [
-  { id: "all", label: "All" },
-  { id: "workflows", label: "Workflows" },
-  { id: "verification", label: "Verification" },
-  { id: "principles", label: "Principles" },
-  { id: "overrides", label: "Personal" },
-];
-
-type DetailState =
-  | { readonly kind: "idle" }
-  | { readonly kind: "loading" }
-  | { readonly kind: "ready"; readonly detail: ScuttleSkillDetail }
-  | { readonly kind: "error"; readonly message: string };
 
 interface SkillsCatalogPaneProps {
   readonly skills: ReadonlyArray<ScuttleSkill>;
+  readonly harnesses: ReadonlyArray<HarnessSyncState>;
   readonly localEdits: ReadonlyArray<string>;
+  readonly revision: string | null;
+  readonly invocations: SkillsInvocationReport | null;
   readonly refreshToken: number;
   readonly selectedSkillId: string | null;
+  readonly syncBusy: boolean;
   readonly onSelectSkillId: (id: string) => void;
-  readonly onAskAgentToEdit: (skill: ScuttleSkill) => void;
+  readonly onSyncHarnesses: () => Promise<boolean>;
+  readonly onAskAgentToEdit: (skill: ScuttleSkill, instruction: string) => void;
   readonly onLoadRawFile: (
     id: string,
     file?: string,
@@ -100,20 +61,25 @@ interface SkillsCatalogPaneProps {
 
 export function SkillsCatalogPane({
   skills,
+  harnesses,
   localEdits,
+  revision,
+  invocations,
   refreshToken,
   selectedSkillId,
+  syncBusy,
   onSelectSkillId,
+  onSyncHarnesses,
   onAskAgentToEdit,
   onLoadRawFile,
   onSaveSkillFile,
   onDeleteSkill,
 }: SkillsCatalogPaneProps) {
   const { getSkillDetail } = useWorkspaceActions();
+  const leadAgent = useWorkspaceSelector((s) => s.agents[0] ?? null);
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<SkillCategory>("all");
   const [activeFile, setActiveFile] = useState("SKILL.md");
-  const [detailState, setDetailState] = useState<DetailState>({ kind: "idle" });
+  const [detailState, setDetailState] = useState<SkillDetailState>({ kind: "idle" });
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -126,7 +92,6 @@ export function SkillsCatalogPane({
     .toLowerCase()
     .replace(/^\/?(?:scuttle|skuttle):/, "");
   const visible = skills.filter((skill) => {
-    if (!matchesCategory(skill, category)) return false;
     if (normalized.length === 0) return true;
     return (
       skill.id.toLowerCase().includes(normalized) ||
@@ -196,6 +161,11 @@ export function SkillsCatalogPane({
     }
   };
 
+  const cancelEditing = () => {
+    setEditing(false);
+    setEditError(null);
+  };
+
   const removePersonalSkill = async (skill: ScuttleSkill) => {
     setEditError(null);
     setSaving(true);
@@ -207,256 +177,229 @@ export function SkillsCatalogPane({
     }
   };
 
-  const copyCommand = (command: string) => {
-    void navigator.clipboard.writeText(command).then(() => {
+  const copyText = (text: string) => {
+    void navigator.clipboard.writeText(text).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     });
   };
 
   const editedSet = new Set(localEdits);
+  const installedHarnesses = harnesses.filter((h) => h.status !== "not-installed");
   const files = detailState.kind === "ready" ? detailState.detail.files : ["SKILL.md"];
+  const activeDir = activeSkill === null ? "" : activeSkill.path.replace(/[/\\][^/\\]+$/, "");
+  const activeStat =
+    activeSkill !== null && invocations !== null
+      ? (invocations.skills.find((entry) => entry.skillId === activeSkill.id) ?? null)
+      : null;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 space-y-2 border-b border-line px-3.5 py-2.5">
-        <SearchField
-          value={query}
-          onChange={setQuery}
-          placeholder={`Filter ${skills.length} skills…`}
-        />
-        <div className="flex flex-wrap items-center gap-1">
-          {CATEGORIES.map((entry) => {
-            const active = entry.id === category;
-            return (
-              <button
-                key={entry.id}
-                type="button"
-                tabIndex={0}
-                onClick={() => setCategory(entry.id)}
-                className={cn(
-                  "cursor-pointer rounded-chip px-2 py-1 text-meta transition-colors duration-(--dur-hover)",
-                  active
-                    ? "bg-fg/10 font-medium text-fg"
-                    : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
-                )}
-              >
-                {entry.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+    <div className="flex min-h-0 flex-1 overflow-hidden">
+      <SkillsCatalogList
+        query={query}
+        onQueryChange={setQuery}
+        visible={visible}
+        activeSkillId={activeSkill?.id ?? null}
+        harnesses={harnesses}
+        editedSet={editedSet}
+        onSelectSkill={selectSkill}
+      />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <div className="scrollbar-none w-48 shrink-0 overflow-y-auto border-r border-line p-2">
-          {visible.length === 0 ? (
-            <p className="px-2 py-4 text-meta text-fg-muted">No matching skills.</p>
-          ) : (
-            <div className="space-y-0.5">
-              {visible.map((skill) => {
-                const selected = activeSkill?.id === skill.id;
-                const isEdited = editedSet.has(skill.id);
-                return (
-                  <button
-                    key={skill.id}
-                    type="button"
-                    tabIndex={0}
-                    onClick={() => selectSkill(skill)}
-                    className={cn(
-                      "flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-control px-2 py-1.5 text-left text-label transition-colors duration-(--dur-hover)",
-                      selected
-                        ? "bg-selected font-medium text-fg"
-                        : "text-fg-secondary hover:bg-(--wash) hover:text-fg",
-                    )}
-                  >
-                    <span className="truncate font-mono text-[0.78rem]">{skill.id}</span>
-                    {(isEdited || skill.source === "personal") && (
-                      <span
-                        title={isEdited ? "Modified locally" : "Personal skill"}
-                        className={cn(
-                          "size-1.5 shrink-0 rounded-full",
-                          isEdited ? "bg-primary" : "bg-success",
-                        )}
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="scrollbar-none flex min-w-0 flex-1 flex-col overflow-y-auto px-5 py-4">
+      <aside className="flex w-[min(28.5rem,44%)] shrink-0 flex-col p-2 pl-0">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-canvas bg-panel p-5">
           {activeSkill === null ? (
             <p className="text-label text-fg-muted">Select a skill to inspect its instructions.</p>
           ) : (
             <>
-              <div className="mb-4 flex items-center justify-between gap-3 border-b border-line pb-3">
-                <div className="flex min-w-0 items-center gap-2">
-                  <h2 className="truncate text-title font-semibold text-fg">{activeSkill.id}</h2>
-                  {activeSkill.source === "personal" && (
-                    <span className="rounded-chip bg-fg/6 px-1.5 py-0.5 text-meta text-fg-muted">
-                      {activeSkill.overridesBuiltIn ? "Override" : "Personal"}
-                    </span>
-                  )}
-                  {editedSet.has(activeSkill.id) && (
-                    <span className="rounded-chip bg-primary/15 px-1.5 py-0.5 text-meta text-input">
-                      Local edit
-                    </span>
+              <div className="flex shrink-0 items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="truncate font-mono text-title font-medium text-fg">
+                    /{activeSkill.id}
+                  </h2>
+                  {activeSkill.description.length > 0 && (
+                    <p className="mt-1 text-label text-fg-muted">{activeSkill.description}</p>
                   )}
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {editing ? (
-                    <>
+                <Menu.Root>
+                  <Menu.Trigger
+                    render={
                       <Button
                         variant="ghost"
-                        size="md"
-                        disabled={saving}
-                        onClick={() => {
-                          setEditing(false);
-                          setEditError(null);
-                        }}
+                        size="icon"
+                        aria-label="More skill actions"
+                        className="shrink-0"
+                      />
+                    }
+                  >
+                    <Icon icon={DotsIcon} />
+                  </Menu.Trigger>
+                  <MenuPopup align="end" label="Skill actions">
+                    <Menu.Item
+                      className={MENU_ITEM_CLASS}
+                      onClick={() => copyText(activeSkill.command)}
+                    >
+                      <Icon icon={copied ? CheckIcon : CopyIcon} />
+                      <span>{copied ? "Copied command" : "Copy command"}</span>
+                    </Menu.Item>
+                    {openFolder !== undefined && (
+                      <Menu.Item
+                        className={MENU_ITEM_CLASS}
+                        onClick={() => void openFolder(activeDir)}
                       >
-                        Cancel
-                      </Button>
-                      <Button
-                        variant="primary"
-                        size="md"
-                        disabled={saving}
-                        onClick={() => void saveEdit(activeSkill)}
-                      >
-                        {saving ? "Saving…" : "Save"}
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <Button
-                        variant="secondary"
-                        size="md"
-                        disabled={saving}
-                        onClick={() => void startEditing(activeSkill)}
-                      >
-                        <Icon icon={EditOneIcon} />
-                        Edit
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="md"
-                        onClick={() => onAskAgentToEdit(activeSkill)}
-                      >
-                        Edit with agent
-                      </Button>
-                      <Menu.Root>
-                        <Menu.Trigger
-                          render={
-                            <Button variant="ghost" size="icon" aria-label="More skill actions" />
-                          }
+                        <Icon icon={FolderIcon} />
+                        <span>Open folder</span>
+                      </Menu.Item>
+                    )}
+                    {activeSkill.source === "personal" && (
+                      <>
+                        <MenuSeparator />
+                        <Menu.Item
+                          className={MENU_ITEM_DANGER_CLASS}
+                          disabled={saving}
+                          onClick={() => void removePersonalSkill(activeSkill)}
                         >
-                          <Icon icon={DotsIcon} />
-                        </Menu.Trigger>
-                        <MenuPopup align="end" label="Skill actions">
-                          <Menu.Item
-                            className={MENU_ITEM_CLASS}
-                            onClick={() => copyCommand(activeSkill.command)}
-                          >
-                            <Icon icon={copied ? CheckIcon : CopyIcon} />
-                            <span>{copied ? "Copied command" : "Copy command"}</span>
-                          </Menu.Item>
-                          {openFolder !== undefined && (
-                            <Menu.Item
-                              className={MENU_ITEM_CLASS}
-                              onClick={() => {
-                                const dir = activeSkill.path.replace(/\/[^/]+$/, "");
-                                void openFolder(dir);
-                              }}
-                            >
-                              <Icon icon={FolderIcon} />
-                              <span>Open folder</span>
-                            </Menu.Item>
-                          )}
-                          {activeSkill.source === "personal" && (
-                            <>
-                              <MenuSeparator />
-                              <Menu.Item
-                                className={MENU_ITEM_DANGER_CLASS}
-                                disabled={saving}
-                                onClick={() => void removePersonalSkill(activeSkill)}
-                              >
-                                <Icon icon={TrashIcon} />
-                                <span>
-                                  {activeSkill.overridesBuiltIn
-                                    ? "Revert override"
-                                    : "Delete skill"}
-                                </span>
-                              </Menu.Item>
-                            </>
-                          )}
-                        </MenuPopup>
-                      </Menu.Root>
-                    </>
-                  )}
-                </div>
+                          <Icon icon={TrashIcon} />
+                          <span>
+                            {activeSkill.overridesBuiltIn ? "Revert override" : "Delete skill"}
+                          </span>
+                        </Menu.Item>
+                      </>
+                    )}
+                  </MenuPopup>
+                </Menu.Root>
               </div>
 
-              {files.length > 1 && (
-                <div className="mb-3 flex flex-wrap items-center gap-1">
-                  {files.map((file) => (
+              {installedHarnesses.length > 0 && (
+                <div className="mt-4 shrink-0 space-y-2 text-label">
+                  {installedHarnesses.map((harness) => {
+                    const brand = HARNESS_BRAND[harness.id];
+                    const needsUpdate =
+                      harness.status === "behind" || harness.status === "conflict";
+                    return (
+                      <div key={harness.id} className="flex h-7 items-center justify-between gap-3">
+                        <span className="flex min-w-0 items-center gap-2 text-fg">
+                          {brand !== undefined ? (
+                            <BrandLogo brand={brand} className="size-4" />
+                          ) : harness.id === "scuttle" ? (
+                            <ScuttleLogo wordmark={false} className="size-4 shrink-0 text-fg" />
+                          ) : null}
+                          <span className="truncate">{harness.name}</span>
+                        </span>
+                        {needsUpdate ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={syncBusy}
+                            className="bg-raised px-2.5 hover:bg-hover"
+                            onClick={() => void onSyncHarnesses()}
+                          >
+                            <span
+                              aria-hidden
+                              className="size-1.5 shrink-0 rotate-45 rounded-[1px] bg-warning"
+                            />
+                            Update
+                          </Button>
+                        ) : (
+                          <span className="text-meta text-fg-muted">Up to date</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <dl className="mt-4 shrink-0 space-y-2 text-meta">
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-fg-muted">Folder</dt>
+                  <dd className="flex min-w-0 items-center gap-1.5 font-mono text-fg-secondary">
+                    <span className="truncate" title={activeDir}>
+                      {activeDir}
+                    </span>
                     <button
-                      key={file}
                       type="button"
                       tabIndex={0}
-                      onClick={() => setActiveFile(file)}
-                      className={cn(
-                        "cursor-pointer rounded-chip px-2 py-0.5 font-mono text-meta transition-colors",
-                        file === activeFile
-                          ? "bg-fg/10 text-fg"
-                          : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
-                      )}
+                      onClick={() => copyText(activeDir)}
+                      aria-label="Copy skill folder path"
+                      className="cursor-pointer rounded-chip p-0.5 text-fg-muted hover:text-fg"
                     >
-                      {file}
+                      <Icon icon={copied ? CheckIcon : CopyIcon} className="size-3.5" />
                     </button>
-                  ))}
+                  </dd>
                 </div>
+                {revision !== null && (
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-fg-muted">Revision</dt>
+                    <dd className="font-mono text-fg-secondary">{revision}</dd>
+                  </div>
+                )}
+                {activeStat !== null && (
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-fg-muted">Last {invocations?.windowDays ?? 30} days</dt>
+                    <dd className="flex items-center gap-2 text-fg-secondary">
+                      <SkillSparkline uses={activeStat.dailyCounts} />
+                      <span className="tabular-nums">{activeStat.count} uses</span>
+                    </dd>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-fg-muted">Source</dt>
+                  <dd className="text-fg-secondary">
+                    {activeSkill.source === "personal"
+                      ? activeSkill.overridesBuiltIn
+                        ? "Personal override"
+                        : "Personal"
+                      : "Built-in"}
+                    {editedSet.has(activeSkill.id) ? ", edited locally" : ""}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="mt-4 flex shrink-0 flex-wrap items-center gap-3">
+                {files.map((file) => (
+                  <button
+                    key={file}
+                    type="button"
+                    tabIndex={0}
+                    onClick={() => setActiveFile(file)}
+                    className={cn(
+                      "cursor-pointer font-mono text-meta transition-colors",
+                      file === activeFile
+                        ? "font-medium text-fg"
+                        : "text-fg-muted hover:text-fg-secondary",
+                    )}
+                  >
+                    {file}
+                  </button>
+                ))}
+              </div>
+
+              {editError !== null && (
+                <p className="mt-2 shrink-0 text-label text-danger">{editError}</p>
               )}
 
-              {editError !== null && <p className="mb-3 text-label text-danger">{editError}</p>}
+              <SkillFileView
+                skill={activeSkill}
+                detailState={detailState}
+                editing={editing}
+                draft={draft}
+                saving={saving}
+                onDraftChange={setDraft}
+              />
 
-              {editing ? (
-                <div className="flex min-h-0 flex-1 flex-col gap-2">
-                  {activeSkill.source !== "personal" && (
-                    <p className="text-meta text-fg-muted">
-                      Saving creates a personal override in your Skills Hub that syncs across your
-                      fleet.
-                    </p>
-                  )}
-                  <textarea
-                    value={draft}
-                    disabled={saving}
-                    onChange={(event) => setDraft(event.target.value)}
-                    aria-label={`Edit ${activeSkill.id}`}
-                    className="min-h-[24rem] w-full flex-1 resize-none rounded-card border border-line bg-panel p-4 font-mono text-label leading-relaxed text-fg outline-none focus:border-edge-strong"
-                  />
-                </div>
-              ) : (
-                <>
-                  {detailState.kind === "loading" && (
-                    <p className="text-label text-fg-muted">Loading skill…</p>
-                  )}
-                  {detailState.kind === "error" && (
-                    <p className="text-label text-danger">{detailState.message}</p>
-                  )}
-                  {detailState.kind === "ready" && (
-                    <div className="response-prose text-body text-fg-secondary">
-                      <MarkdownView content={detailState.detail.content} />
-                    </div>
-                  )}
-                </>
-              )}
+              <SkillEditFooter
+                key={activeSkill.id}
+                leadAgent={leadAgent}
+                editing={editing}
+                saving={saving}
+                onEdit={() => void startEditing(activeSkill)}
+                onAsk={(instruction) => onAskAgentToEdit(activeSkill, instruction)}
+                onCancel={cancelEditing}
+                onSave={() => void saveEdit(activeSkill)}
+              />
             </>
           )}
         </div>
-      </div>
+      </aside>
     </div>
   );
 }

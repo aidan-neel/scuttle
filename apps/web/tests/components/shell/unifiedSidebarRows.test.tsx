@@ -273,10 +273,8 @@ describe("unified sidebar rows", () => {
     expect(onlineLabel?.textContent).toBe("Build Box");
     expect(onlineLabel?.querySelector("svg")).toBeNull();
     const cueIcon = remote.querySelector('[aria-label="Running"]');
-    const age = remote.querySelector("span.tabular-nums");
-    if (onlineLabel === null || cueIcon === null || age === null) throw new Error("Missing cue");
+    if (onlineLabel === null || cueIcon === null) throw new Error("Missing cue");
     expect(onlineLabel.compareDocumentPosition(cueIcon) & 4).toBe(4);
-    expect(cueIcon.compareDocumentPosition(age) & 4).toBe(4);
     const offlineLabel = offline.querySelector('[data-host-label="offline"]');
     expect(offlineLabel?.textContent).toBe("Studio Mac");
     expect(offlineLabel?.querySelector("svg")).not.toBeNull();

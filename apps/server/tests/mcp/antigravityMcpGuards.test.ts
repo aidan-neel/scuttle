@@ -34,7 +34,6 @@ describe("Antigravity MCP guards", () => {
     ["Claude", MODELS.claude],
     ["Codex", MODELS.codex],
     ["OpenCode", MODELS.opencode],
-    ["Copilot", MODELS.copilot],
     ["an ACP-wrapped Antigravity", MODELS.acpWrappedAgy],
   ] as const) {
     describe(`called by ${name}`, () => {

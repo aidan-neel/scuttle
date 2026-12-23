@@ -7,8 +7,6 @@ import {
   $getRoot,
   createEditor,
 } from "lexical";
-import { renderToStaticMarkup } from "react-dom/server";
-import { ComposerActionRow } from "../../../src/components/home/ComposerBottomBar.tsx";
 import { ComposerEmbedNode } from "../../../src/components/home/ComposerEmbedNode.tsx";
 import {
   $isSelectionOnFirstLine,
@@ -92,39 +90,5 @@ describe("$setComposerPlainText", () => {
     const editor = makeEditor();
     editor.update(() => $setComposerPlainText("one\ntwo", true), { discrete: true });
     expect(lines(editor)).toEqual({ first: true, last: false });
-  });
-});
-
-describe("ComposerActionRow voice pill slot", () => {
-  test("renders the voice pill directly left of the voice button", () => {
-    const noop = () => {};
-    const html = renderToStaticMarkup(
-      <ComposerActionRow
-        compact={false}
-        plusMenu={{
-          editorRef: { current: null },
-          filesAvailable: false,
-          onUpload: noop,
-          onMention: noop,
-          onSkills: noop,
-        }}
-        onPlanOff={null}
-        uploadingCount={0}
-        uploadError={null}
-        onDismissUploadError={noop}
-        running={false}
-        canSend={false}
-        hasDraft={false}
-        onStop={undefined}
-        voice={<span data-testid="voice-button" />}
-        voicePill={<span data-testid="voice-pill" />}
-      />,
-    );
-    const pill = html.indexOf("voice-pill");
-    const button = html.indexOf("voice-button");
-    const send = html.indexOf("Send message");
-    expect(pill).toBeGreaterThan(-1);
-    expect(pill).toBeLessThan(button);
-    expect(button).toBeLessThan(send);
   });
 });

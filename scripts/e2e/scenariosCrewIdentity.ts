@@ -14,7 +14,6 @@ const workerPage = async (ctx: ScenarioContext, seed: CrewSeed) => {
 const probeWorker = async (ctx: ScenarioContext) =>
   asRecord(
     await ctx.page.eval(`(() => ({
-      parentTab: Boolean(document.querySelector('[role="tab"] [title$=${js(`Subagent of ${NAME}`)}]')),
       scrollToEnd: [...document.querySelectorAll("button")].some((b) => b.textContent.includes("Scroll to end")),
       briefTimestamps: document.querySelectorAll("article[data-turn-id]").item(0).querySelectorAll(":scope > p").length,
       text: document.querySelector('section[aria-label="Brief"]').parentElement.innerText,
@@ -56,7 +55,6 @@ const crewIdentity: Scenario = {
 
     await workerPage(ctx, seed);
     const running = await probeWorker(ctx);
-    check("Directly loaded worker tab shows its parent agent", running.parentTab === true, running);
     check(
       "Running first turn adds no empty scroll below the brief",
       running.scrollToEnd === false,
@@ -78,7 +76,7 @@ const crewIdentity: Scenario = {
     const followUp = await probeWorker(ctx);
     check(
       "Parent follow-up is attributed to the agent, not shown as the user's own message",
-      String(followUp.text).includes(`Received message from ${NAME}`),
+      String(followUp.text).includes(`${NAME} to `),
       followUp.text,
     );
     await ctx.shot("worker-follow-up");
@@ -103,15 +101,9 @@ const crewIdentity: Scenario = {
     await Bun.sleep(1_200);
     const captain = asRecord(
       await page.eval(`(() => ({
-        agentTabs: [...document.querySelectorAll('[role="tab"]')].filter((t) => t.textContent.trim().startsWith(${js(NAME)})).length,
         sidebar: document.querySelector("aside")?.innerText ?? "",
       }))()`),
       "captainProbe",
-    );
-    check(
-      "The captain has one tab, not a second plain-thread tab",
-      captain.agentTabs === 1,
-      captain,
     );
     const sidebar = String(captain.sidebar);
     check(

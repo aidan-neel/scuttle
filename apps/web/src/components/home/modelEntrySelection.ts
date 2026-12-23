@@ -38,3 +38,10 @@ export const providerTitle = (
 
   return ambiguous ? `${modelName} · ${provider.name}` : undefined;
 };
+
+/** The effort `step` places from the current one, or undefined past either end. */
+export const steppedEffort = (
+  efforts: ReadonlyArray<EffortLevel>,
+  current: EffortLevel,
+  step: 1 | -1,
+): EffortLevel | undefined => efforts[efforts.indexOf(current) + step];

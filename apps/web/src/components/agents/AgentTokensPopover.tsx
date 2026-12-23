@@ -10,8 +10,8 @@ import { type RefObject, useState } from "react";
 import { TokenTypeBreakdown } from "@/components/settings/usage/TokenTypeBreakdown.tsx";
 import { formatTokens, formatUsd } from "@/components/settings/usage/usageFormat.ts";
 import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
+import { modelLabel } from "@/lib/modelName.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { modelLabel } from "./agentWorkers.ts";
 import { type AgentTokens, tokenLabel } from "./useAgentTokens.ts";
 
 const POPUP_CLASS =

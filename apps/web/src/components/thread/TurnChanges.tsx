@@ -7,7 +7,7 @@ export function TurnChanges({ checkpoint }: { readonly checkpoint: ThreadCheckpo
   const label = filesChanged === 1 ? "1 file changed" : `${filesChanged} files changed`;
 
   if (!files?.length) {
-    return <p className="mt-2 text-meta text-fg-muted">{label}</p>;
+    return <p className="mt-2 px-2 text-meta text-fg-muted">{label}</p>;
   }
 
   return (

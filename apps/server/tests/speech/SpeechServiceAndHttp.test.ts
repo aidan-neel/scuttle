@@ -11,6 +11,7 @@ import {
 } from "@scuttle/contracts";
 import { encodeSpeechPcmRequest } from "@scuttle/shared/speech";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as ServerConfig from "../../src/config.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
@@ -251,6 +252,55 @@ describe("SpeechService and speechRoutes", () => {
       tentative: " now",
     });
     expect(result.streamed.final).toBe("open T3 Code, please.");
+  });
+
+  test("dictation started while the model is still loading waits for it instead of failing as busy", async () => {
+    const loaded = Promise.withResolvers<void>();
+    let loads = 0;
+    const layer = fakeSpeechLayer(async () => {
+      loads += 1;
+      await loaded.promise;
+      return {
+        backend: "cpu",
+        languages: ["en"],
+        supportsStreaming: true,
+        supportsLongForm: true,
+        supportsTranslation: false,
+        supportsVocabulary: false,
+        begin: async () => undefined,
+        feed: async () => ({ revision: 1, text: { committed: "", tentative: "" } }),
+        finish: async () => "streamed",
+        reset: async () => undefined,
+        transcribe: async () => ({ text: "batched" }),
+        dispose: async () => undefined,
+      };
+    });
+    const pcm = new Uint8Array(new Float32Array(1600).buffer);
+
+    const heard = await Effect.runPromise(
+      Effect.gen(function* () {
+        const speech = yield* SpeechService.SpeechService;
+        const preparing = yield* Effect.forkChild(speech.prepareModel);
+        yield* Effect.yieldNow;
+        const batch = yield* Effect.forkChild(
+          speech.transcribe(pcm, DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS),
+        );
+        const stream = yield* Effect.forkChild(
+          Effect.scoped(
+            speech
+              .startStream(DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS)
+              .pipe(Effect.flatMap((session) => session.finish)),
+          ),
+        );
+        yield* Effect.yieldNow;
+        loaded.resolve();
+        yield* Fiber.join(preparing);
+        return [yield* Fiber.join(batch), yield* Fiber.join(stream)];
+      }).pipe(Effect.provide(layer)),
+    );
+
+    expect(heard).toEqual(["batched", "streamed"]);
+    expect(loads).toBe(1);
   });
 
   test("retries a failed GPU batch transcription on the CPU with the vocabulary and language hint", async () => {

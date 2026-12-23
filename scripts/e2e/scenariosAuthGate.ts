@@ -6,7 +6,6 @@ import { js, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit
 const GATE_HEADING = "Sign in to Scuttle";
 const EMAIL = 'input[type="email"]';
 const PASSWORD = 'input[type="password"]';
-const GUEST_CTA = 'button[aria-label="Sync your environments: sign in"]';
 const SIGN_IN_DIALOG = '[role="dialog"]';
 const ACCOUNT_TRIGGER = 'button[aria-label="Account: guest"]';
 const APP_READY = "[data-sidebar-rail], [data-composer-input]";
@@ -215,42 +214,43 @@ const checkGuestEntry = async (ctx: ScenarioContext) => {
 
 const checkGuestCta = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
-  await page.waitForSelector(GUEST_CTA, 10_000);
-  const cta = await page.rect(GUEST_CTA);
+  await page.waitForSelector(ACCOUNT_TRIGGER, 10_000);
+  const triggerBox = await page.rect(ACCOUNT_TRIGGER);
   const viewportHeight = Number(await page.eval("window.innerHeight"));
   check(
-    "Guest sync prompt sits at the bottom left",
-    cta !== null && cta.x < 120 && cta.y + cta.height > viewportHeight - 120,
-    cta,
+    "Guest account row sits at the bottom left",
+    triggerBox !== null &&
+      triggerBox.x < 120 &&
+      triggerBox.y + triggerBox.height > viewportHeight - 80,
+    triggerBox,
   );
   const account = await page.eval(`(() => {
     const trigger = document.querySelector(${js(ACCOUNT_TRIGGER)});
-    const box = trigger?.getBoundingClientRect();
-    const avatar = trigger?.querySelector("span[aria-hidden]")?.getBoundingClientRect();
     return {
       text: trigger?.textContent?.trim() ?? null,
       status: trigger?.querySelector('[role="status"]') !== null,
-      width: box?.width ?? null,
-      avatar: avatar?.width ?? null,
     };
   })()`);
   const footer = asRecord(account, "account");
   check(
-    "The account footer is an avatar-only button with no name or server status",
-    footer.text === "" &&
-      footer.status === false &&
-      typeof footer.width === "number" &&
-      typeof footer.avatar === "number" &&
-      footer.width - footer.avatar <= 8,
+    "The account footer is one Guest row with no server status dot",
+    footer.text === "Guest" && footer.status === false,
     footer,
   );
   await ctx.shot("guest-cta");
 
-  await page.click(GUEST_CTA);
+  await page.click(ACCOUNT_TRIGGER);
+  await page.waitFor(
+    `[...document.querySelectorAll('[role="menuitem"]')].some((el) => el.textContent?.trim() === "Sign in…")`,
+    5_000,
+  );
+  const signInItem = await page.pick('[role="menuitem"]', { text: "Sign in…", exact: true });
+  if (signInItem === null) throw new Error("Account menu has no Sign in… item");
+  await page.click(signInItem);
   await page.waitForSelector(SIGN_IN_DIALOG, 5_000);
   await page.waitFor(`document.activeElement?.closest(${js(SIGN_IN_DIALOG)}) != null`, 3_000);
   check(
-    "Prompt opens the sign-in dialog with email focused",
+    "Account menu Sign in… opens the sign-in dialog with email focused",
     (await page.eval(`document.activeElement?.type === "email"`)) === true,
   );
   check(

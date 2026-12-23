@@ -5,7 +5,7 @@ const ANSI_PATTERN = new RegExp(
   "g",
 );
 
-const SECRET_PATTERNS: ReadonlyArray<RegExp> = [
+const EXPLICIT_SECRET_PATTERNS: ReadonlyArray<RegExp> = [
   /\bxai-[A-Za-z0-9_-]{10,}/g,
   /\bcog_[A-Za-z0-9_-]+/g,
   /\bsk-ant-[A-Za-z0-9_-]{6,}/g,
@@ -14,11 +14,15 @@ const SECRET_PATTERNS: ReadonlyArray<RegExp> = [
   /\bgithub_pat_[A-Za-z0-9_]{10,}/g,
   /\bgh[pousr]_[A-Za-z0-9]{16,}/g,
   /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi,
+];
+
+const GENERIC_SECRET_PATTERNS: ReadonlyArray<RegExp> = [
   /\b[A-Za-z0-9+/_-]{40,}={0,2}/g,
   /\b[0-9a-fA-F]{32,}\b/g,
   /\b[A-Za-z0-9]{32}\b/g,
 ];
 
+const ANY_URL_PATTERN = /https?:\/\/[^\s"'<>]+/g;
 const URL_PATTERN = /https:\/\/[^\s"'<>]+/;
 const URL_CONTINUATION = /^[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+$/;
 const WRAPPED_LINE_MIN = 60;
@@ -36,8 +40,22 @@ export interface ParsedLoginOutput {
 
 export const stripAnsi = (text: string): string => text.replace(ANSI_PATTERN, "");
 
-export const redactSecrets = (text: string): string =>
-  SECRET_PATTERNS.reduce((out, pattern) => out.replace(pattern, "[redacted]"), text);
+const applyPatterns = (text: string, patterns: ReadonlyArray<RegExp>): string =>
+  patterns.reduce((out, pattern) => out.replace(pattern, "[redacted]"), text);
+
+export const redactSecrets = (text: string): string => {
+  const afterExplicit = applyPatterns(text, EXPLICIT_SECRET_PATTERNS);
+  let result = "";
+  let lastIndex = 0;
+  for (const match of afterExplicit.matchAll(ANY_URL_PATTERN)) {
+    const start = match.index ?? 0;
+    result += applyPatterns(afterExplicit.slice(lastIndex, start), GENERIC_SECRET_PATTERNS);
+    result += match[0];
+    lastIndex = start + match[0].length;
+  }
+  result += applyPatterns(afterExplicit.slice(lastIndex), GENERIC_SECRET_PATTERNS);
+  return result;
+};
 
 export const truncate = (text: string, max = 200): string =>
   text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
@@ -114,11 +132,24 @@ export const loginMessage = (
   return fallback;
 };
 
+const isAntigravityCodeCallbackUrl = (candidate: string | null): boolean => {
+  if (candidate === null) return false;
+  try {
+    const parsed = new URL(candidate);
+    return (
+      parsed.hostname === "accounts.google.com" &&
+      parsed.searchParams.get("redirect_uri") === "https://antigravity.google/oauth-callback"
+    );
+  } catch {
+    return false;
+  }
+};
+
 export const parseLoginOutput = (raw: string): ParsedLoginOutput => {
   const lines = joinWrappedUrls(cleanLines(raw));
   const url = findUrl(lines);
   const code = findCode(lines);
-  const acceptsCode = PASTE_PATTERN.test(lines.join("\n"));
+  const acceptsCode = PASTE_PATTERN.test(lines.join("\n")) || isAntigravityCodeCallbackUrl(url);
   const fallback = lastMeaningfulLine(raw) ?? "Waiting for the sign-in to finish.";
 
   return { url, code, acceptsCode, message: loginMessage({ url, code, acceptsCode }, fallback) };

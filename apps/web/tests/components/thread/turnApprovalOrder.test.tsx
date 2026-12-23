@@ -111,7 +111,7 @@ describe("turn approval order", () => {
       expect(html.indexOf("Fly.io")).toBeGreaterThan(html.indexOf("I can use Fly."));
       expect(html.indexOf("Deployed.")).toBeGreaterThan(html.indexOf("Fly.io"));
       expect(html).not.toContain('data-card-surface="" class="pb-3"');
-      expect(html.slice(column).match(/ml-8/g) ?? []).toHaveLength(lead ? 1 : 0);
+      expect(html.slice(column).match(/ml-9/g) ?? []).toHaveLength(lead ? 1 : 0);
     },
   );
 

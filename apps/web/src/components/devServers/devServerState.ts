@@ -1,5 +1,5 @@
 import type { DevServerSnapshot, ServerPushEvent, TunnelSnapshot } from "@scuttle/contracts";
-import type { ProjectId } from "@scuttle/shared/ids";
+import type { ProjectId, ThreadId } from "@scuttle/shared/ids";
 
 export type DevServerPushEvent = Extract<
   ServerPushEvent,
@@ -15,6 +15,13 @@ export type DevServersState =
   | { readonly kind: "loading" }
   | { readonly kind: "error"; readonly message: string }
   | ({ readonly kind: "ready" } & DevServerRegistry);
+
+/** The project, thread and folder new dev servers start in. */
+export interface DevServerScope {
+  readonly projectId: ProjectId;
+  readonly threadId?: ThreadId | undefined;
+  readonly cwd: string;
+}
 
 const DEV_SERVER_EVENTS: ReadonlySet<string> = new Set([
   "devServer.updated",

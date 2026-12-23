@@ -20,7 +20,7 @@ export const startThreadFromHome = async (page: Page, prompt: string): Promise<s
   await headerNewThread(page).click();
   await typeInComposer(page, prompt);
   await page.keyboard.press("Enter");
-  await page.waitForURL(/\/threads\/[^/]+$/, { timeout: 15_000 });
+  await page.waitForURL(/\/threads\/(?!pending-)[^/]+$/, { timeout: 15_000 });
 
   return new URL(page.url()).pathname.slice("/threads/".length);
 };

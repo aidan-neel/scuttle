@@ -9,6 +9,7 @@ import type { DesignArtboardId, DesignCommentId } from "@scuttle/shared/ids";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { POPUP_SURFACE_CLASS } from "@/components/ui/popupSurface.ts";
 import { cn } from "@/lib/utils.ts";
 import {
   type CommentMark,
@@ -42,8 +43,7 @@ interface DesignCommentOverlayProps {
   readonly onSend: (comment: DesignComment) => Promise<void>;
 }
 
-const POPUP =
-  "w-72 origin-(--transform-origin) rounded-card bg-menu p-2.5 shadow-menu outline-none transition-[opacity,scale] duration-120 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:scale-95 data-starting-style:opacity-0";
+const POPUP = cn(POPUP_SURFACE_CLASS, "w-72 p-2.5");
 
 const PIN =
   "absolute z-10 grid size-6 -translate-y-full cursor-pointer place-items-center rounded-full rounded-bl-none text-[0.6875rem] font-semibold tabular-nums shadow-[0_0_0_1.5px_white,0_4px_10px_-2px_rgb(0_0_0/40%)] outline-none transition-transform duration-(--dur-hover) hover:scale-110 focus-visible:shadow-[0_0_0_1.5px_white,var(--shadow-focus)]";

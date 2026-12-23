@@ -1,20 +1,14 @@
-import { Menu } from "@base-ui/react/menu";
-import {
-  Plus as PlusIcon,
-  X as XIcon,
-  Filter as FilterIcon,
-  Search as SearchIcon,
-  Config as ConfigIcon,
-} from "@mynaui/icons-react";
+import { Config as ConfigIcon, Plus as PlusIcon } from "@mynaui/icons-react";
 import type { Agent, AgentIssue, AgentIssuePriority, AgentIssueState } from "@scuttle/contracts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { type ReactNode, useState } from "react";
-import { botAvatarFor } from "@scuttle/shared/botAvatar";
+import { useState } from "react";
 import { IssueCardMenuProvider } from "@/components/issues/IssueCardMenuProvider.tsx";
 import { IssueBoard } from "@/components/issues/IssueBoard.tsx";
 import { IssueColumn } from "@/components/issues/IssueColumn.tsx";
-import { IssueSearchField } from "@/components/issues/IssueSearchField.tsx";
+import { IssueFilterChips } from "@/components/issues/IssueFilterChips.tsx";
+import { IssueFilterMenu } from "@/components/issues/IssueFilterMenu.tsx";
+import { scopeOfPreset } from "@/components/issues/issueFilters.ts";
 import { IssueSheet } from "@/components/issues/IssueSheet.tsx";
 import { issueSearchParam, resolveIssueSelection } from "@/components/issues/issueSheetModel.ts";
 import { useIssueSheetMotion } from "@/components/issues/useIssueSheetMotion.ts";
@@ -23,8 +17,6 @@ import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.
 import {
   filterIssues,
   groupIssuesByState,
-  ISSUE_PRIORITY_META,
-  ISSUE_PRIORITY_ORDER,
   ISSUE_STATE_META,
   ISSUE_STATE_ORDER,
   type IssuePresetFilter,
@@ -32,9 +24,13 @@ import {
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
+import {
+  PIXEL_OPEN_SYMBOL,
+  PixelArtBoard,
+  PixelArtEmptyState,
+} from "@/components/ui/PixelArtEmpty.tsx";
 import { preloadableLazy } from "@/components/ui/preloadableLazy.ts";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
-import { MENU_ITEM_CLASS, MenuGroup, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
+import { ToolbarSearch } from "@/components/ui/ToolbarSearch.tsx";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -58,9 +54,7 @@ export const Route = createFileRoute("/issues")({
 
 const PRESET_TABS: ReadonlyArray<{ readonly id: IssuePresetFilter; readonly label: string }> = [
   { id: "for_you", label: "For you" },
-  { id: "assigned_to_me", label: "Assigned to me" },
-  { id: "created_by_me", label: "Created by me" },
-  { id: "agents", label: "Assigned to Heads" },
+  { id: "agents", label: "Agents" },
   { id: "all", label: "All" },
 ];
 
@@ -72,7 +66,6 @@ function IssuesPage() {
   const navigate = useNavigate();
 
   const [preset, setPreset] = useState<IssuePresetFilter>("all");
-  const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [filterAgentId, setFilterAgentId] = useState<string | null>(null);
   const [filterPriority, setFilterPriority] = useState<AgentIssuePriority | null>(null);
@@ -125,20 +118,13 @@ function IssuesPage() {
     });
   };
 
-  const hasActiveFilters =
-    filterAgentId !== null || filterPriority !== null || query.trim().length > 0;
-
   const openCreateInColumn = (state: AgentIssueState, opener: HTMLElement) => {
     rememberOpener(opener);
     setCreateInitialState(state);
     setCreateOpen(true);
   };
 
-  const closeSearch = () => {
-    setQuery("");
-    setSearchOpen(false);
-  };
-
+  const scope = scopeOfPreset(preset);
   const filterAgent = filterAgentId ? agentMap.get(filterAgentId) : undefined;
 
   return (
@@ -149,28 +135,62 @@ function IssuesPage() {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <header
           onDoubleClick={handleDesktopDragDoubleClick}
-          className="desktop-drag flex h-11 shrink-0 items-center gap-2 border-b border-line pr-[calc(1rem+var(--desktop-controls-inset))] pl-4 @min-[46rem]/board:pr-[calc(1rem+var(--desktop-controls-inset)*(1-var(--issue-sheet-open)))]"
+          className="desktop-drag flex h-12 shrink-0 items-center gap-2 pr-[calc(1rem+var(--desktop-controls-inset))] pl-4 @min-[46rem]/board:pr-[calc(1rem+var(--desktop-controls-inset)*(1-var(--issue-sheet-open)))]"
         >
           <ExpandSidebarButton
-            className="-mr-2"
-            contentClassName="pr-2"
+            className="-mr-1"
+            contentClassName="pr-1"
             buttonClassName="-mr-0.5 ml-[max(-0.375rem,calc(var(--desktop-mac-canvas-inset)-1rem))]"
           />
-          <h1 className="font-display text-title font-medium tracking-tight text-fg">Issues</h1>
+          <h1 className="mr-1 shrink-0 text-[0.9375rem] font-medium tracking-[-0.01em] text-fg">
+            Issues
+          </h1>
+          <div
+            role="tablist"
+            aria-label="Issue filters"
+            className="desktop-no-drag flex items-center gap-0.5"
+          >
+            {PRESET_TABS.map((tab) => {
+              const active = preset === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  tabIndex={0}
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setPreset(tab.id)}
+                  className={cn(
+                    "cursor-pointer rounded-control px-2.5 py-1 text-label font-medium outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
+                    active
+                      ? "bg-fg/6 text-fg"
+                      : "text-fg-muted hover:bg-fg/4 hover:text-fg-secondary",
+                  )}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
           <div className="flex-1" />
-          {searchOpen ? (
-            <IssueSearchField value={query} onChange={setQuery} onClose={closeSearch} />
-          ) : (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Search issues"
-              onClick={() => setSearchOpen(true)}
-              className="desktop-no-drag"
-            >
-              <Icon icon={SearchIcon} />
-            </Button>
-          )}
+          <ToolbarSearch label="Search issues" value={query} onChange={setQuery} />
+          <IssueFilterMenu
+            filters={{ scope, agentId: filterAgentId, priority: filterPriority }}
+            agents={agents}
+            onScopeChange={setPreset}
+            onAgentChange={setFilterAgentId}
+            onPriorityChange={setFilterPriority}
+          />
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Toggle Backlog, Done, and Canceled columns"
+            tooltip={showSecondaryColumns ? "Showing all columns" : "Show Backlog & Done"}
+            onClick={() => setShowSecondaryColumns((prev) => !prev)}
+            className={cn("desktop-no-drag", showSecondaryColumns && "bg-fg/6 text-fg")}
+          >
+            <Icon icon={ConfigIcon} />
+          </Button>
           <Button
             variant="ghost"
             size="icon"
@@ -182,161 +202,51 @@ function IssuesPage() {
           </Button>
         </header>
 
-        <div className="shrink-0 space-y-2 border-b border-line px-4 py-2.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <div
-              role="tablist"
-              aria-label="Issue filters"
-              className="relative flex items-center gap-0.5 rounded-control border border-edge bg-panel p-0.5"
-            >
-              {PRESET_TABS.map((tab) => {
-                const active = preset === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    tabIndex={0}
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setPreset(tab.id)}
-                    className={cn(
-                      "relative cursor-pointer rounded-chip px-2.5 py-1 text-label font-medium outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
-                      active
-                        ? "bg-selected text-fg not-focus-visible:shadow-[inset_0_0_0_1px_var(--color-edge)]"
-                        : "text-fg-muted hover:text-fg-secondary",
-                    )}
-                  >
-                    <span className="relative z-10">{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex-1" />
-
-            <Menu.Root modal={false}>
-              <Menu.Trigger
-                className={cn(
-                  "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-control border border-edge bg-panel px-2.5 text-label text-fg-secondary outline-none hover:border-edge-strong hover:text-fg",
-                  (filterAgentId !== null || filterPriority !== null) &&
-                    "border-primary/40 text-fg",
-                )}
-              >
-                <Icon icon={FilterIcon} className="size-[0.9375rem]" />
-                <span>Filter</span>
-              </Menu.Trigger>
-              <MenuPopup label="Filter issues" align="end" className="min-w-52">
-                <MenuGroup label="Head">
-                  <FilterMenuItem
-                    selected={filterAgentId === null}
-                    onClick={() => setFilterAgentId(null)}
-                  >
-                    All Heads
-                  </FilterMenuItem>
-                  {agents.map((agent) => (
-                    <FilterMenuItem
-                      key={agent.id}
-                      selected={filterAgentId === agent.id}
-                      onClick={() => setFilterAgentId(agent.id)}
-                    >
-                      <BotIdenticon avatar={botAvatarFor(agent)} size="sm" />
-                      <span className="truncate">{agent.name}</span>
-                    </FilterMenuItem>
-                  ))}
-                </MenuGroup>
-                <MenuSeparator />
-                <MenuGroup label="Priority">
-                  <FilterMenuItem
-                    selected={filterPriority === null}
-                    onClick={() => setFilterPriority(null)}
-                  >
-                    Any priority
-                  </FilterMenuItem>
-                  {ISSUE_PRIORITY_ORDER.map((p) => {
-                    const meta = ISSUE_PRIORITY_META[p];
-                    return (
-                      <FilterMenuItem
-                        key={p}
-                        selected={filterPriority === p}
-                        onClick={() => setFilterPriority(p)}
-                      >
-                        <Icon icon={meta.icon} className={cn("size-[0.9375rem]", meta.iconClass)} />
-                        <span>{meta.label}</span>
-                      </FilterMenuItem>
-                    );
-                  })}
-                </MenuGroup>
-              </MenuPopup>
-            </Menu.Root>
-
-            <Button
-              variant="outline"
-              size="md"
-              aria-label="Toggle Backlog, Done, and Canceled columns"
-              onClick={() => setShowSecondaryColumns((prev) => !prev)}
-              className={cn(
-                "h-7 border-edge bg-panel px-2.5 text-label text-fg-secondary",
-                showSecondaryColumns && "bg-selected text-fg",
-              )}
-            >
-              <Icon icon={ConfigIcon} className="size-[0.9375rem]" />
-              <span>{showSecondaryColumns ? "All columns" : "Active columns"}</span>
-            </Button>
-          </div>
-
-          {hasActiveFilters && (
-            <div className="flex flex-wrap items-center gap-1.5 text-meta">
-              {filterAgent && (
-                <FilterChip label="Head" onClear={() => setFilterAgentId(null)}>
-                  <BotIdenticon avatar={botAvatarFor(filterAgent)} size="sm" />
-                  <span className="text-fg">{filterAgent.name}</span>
-                </FilterChip>
-              )}
-              {filterPriority && (
-                <FilterChip label="Priority" onClear={() => setFilterPriority(null)}>
-                  <span className="text-fg">{ISSUE_PRIORITY_META[filterPriority].label}</span>
-                </FilterChip>
-              )}
-              {query.trim().length > 0 && (
-                <FilterChip label="Search" onClear={() => setQuery("")}>
-                  <span className="text-fg">{query.trim()}</span>
-                </FilterChip>
-              )}
-              <button
-                type="button"
-                tabIndex={0}
-                onClick={() => {
-                  setFilterAgentId(null);
-                  setFilterPriority(null);
-                  setQuery("");
-                }}
-                className="ml-auto cursor-pointer rounded-chip text-label text-fg-muted outline-none hover:text-fg focus-visible:shadow-focus"
-              >
-                Clear
-              </button>
-            </div>
-          )}
-        </div>
+        <IssueFilterChips
+          scope={scope}
+          agent={filterAgent}
+          priority={filterPriority}
+          onClearScope={() => setPreset("all")}
+          onClearAgent={() => setFilterAgentId(null)}
+          onClearPriority={() => setFilterPriority(null)}
+        />
 
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          <IssueCardMenuProvider
-            onDeleted={(deleted) => deleted.id === selectedIssue?.id && selectIssue(null)}
-          >
-            <IssueBoard issues={filtered}>
-              {visibleColumns.map((state) => (
-                <IssueColumn
-                  key={state}
-                  state={state}
-                  items={grouped[state]}
-                  loading={workspaceLoading && issues.length === 0}
-                  agentMap={agentMap}
-                  selectedIssueId={selectedIssue?.state === state ? selectedIssue.id : null}
-                  onCreateInColumn={openCreateInColumn}
-                  onSelectIssue={selectIssue}
-                />
-              ))}
-            </IssueBoard>
-          </IssueCardMenuProvider>
+          {issues.length === 0 && !workspaceLoading ? (
+            <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-6 pb-20">
+              <PixelArtEmptyState
+                art={<PixelArtBoard symbol={PIXEL_OPEN_SYMBOL} tone="blue" />}
+                title="No issues yet"
+              >
+                <Button
+                  type="button"
+                  variant="keycap"
+                  size="lg"
+                  onClick={(event) => openCreateInColumn("todo", event.currentTarget)}
+                >
+                  New issue
+                </Button>
+              </PixelArtEmptyState>
+            </div>
+          ) : (
+            <IssueCardMenuProvider
+              onDeleted={(deleted) => deleted.id === selectedIssue?.id && selectIssue(null)}
+            >
+              <IssueBoard issues={filtered}>
+                {visibleColumns.map((state) => (
+                  <IssueColumn
+                    key={state}
+                    state={state}
+                    items={grouped[state]}
+                    loading={workspaceLoading && issues.length === 0}
+                    agentMap={agentMap}
+                    selectedIssueId={selectedIssue?.state === state ? selectedIssue.id : null}
+                    onSelectIssue={selectIssue}
+                  />
+                ))}
+              </IssueBoard>
+            </IssueCardMenuProvider>
+          )}
         </div>
       </div>
 
@@ -377,46 +287,5 @@ function IssuesPage() {
         />
       </LazyMount>
     </motion.section>
-  );
-}
-
-function FilterChip({
-  label,
-  onClear,
-  children,
-}: {
-  readonly label: string;
-  readonly onClear: () => void;
-  readonly children: ReactNode;
-}) {
-  return (
-    <span className="inline-flex h-6 items-center gap-1.5 rounded-chip border border-edge bg-panel pr-1 pl-2 text-fg-secondary">
-      <span className="text-fg-muted">{label}</span>
-      {children}
-      <button
-        type="button"
-        tabIndex={0}
-        onClick={onClear}
-        className="grid size-4 cursor-pointer place-items-center rounded-chip text-fg-muted outline-none hover:text-fg focus-visible:shadow-focus"
-      >
-        <Icon icon={XIcon} className="size-[0.6875rem]" />
-      </button>
-    </span>
-  );
-}
-
-function FilterMenuItem({
-  selected,
-  onClick,
-  children,
-}: {
-  readonly selected: boolean;
-  readonly onClick: () => void;
-  readonly children: ReactNode;
-}) {
-  return (
-    <Menu.Item onClick={onClick} className={cn(MENU_ITEM_CLASS, selected && "bg-selected text-fg")}>
-      {children}
-    </Menu.Item>
   );
 }

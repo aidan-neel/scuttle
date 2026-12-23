@@ -134,7 +134,7 @@ export function PreviewToolbar({
             client.resizePreviewTab(tab.id, VIEWPORT_SIZE[next]),
           )
         }
-        className="shrink-0 font-mono tabular-nums"
+        className="shrink-0 tabular-nums"
       />
       <Button
         variant="ghost"

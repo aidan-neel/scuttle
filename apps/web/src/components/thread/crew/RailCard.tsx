@@ -25,10 +25,10 @@ export function RailCard({
     <aside
       aria-label={label}
       data-crew-rail=""
-      className={cn("flex min-h-0 w-[22rem] max-w-full shrink-0 flex-col bg-canvas", className)}
+      className={cn("flex min-h-0 w-[23.5rem] max-w-full shrink-0 flex-col bg-canvas", className)}
     >
-      <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-4">
-        <h2 className="min-w-0 text-body font-semibold text-fg">{title}</h2>
+      <div className="desktop-drag flex h-12 shrink-0 items-center gap-3 pr-2 pl-4 md:pr-[max(0.5rem,var(--desktop-controls-inset))]">
+        <h2 className="min-w-0 text-body font-medium text-fg">{title}</h2>
         {summary}
         <Button
           type="button"
@@ -36,7 +36,7 @@ export function RailCard({
           size="icon-sm"
           aria-label={closeLabel}
           onClick={close}
-          className="text-fg-muted hover:text-fg"
+          className="desktop-no-drag text-fg-muted hover:text-fg"
         >
           <Icon icon={XIcon} />
         </Button>

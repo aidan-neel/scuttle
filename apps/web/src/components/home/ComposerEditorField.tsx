@@ -3,7 +3,6 @@ import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { PlainTextPlugin } from "@lexical/react/LexicalPlainTextPlugin";
 import type { RefObject } from "react";
 import { cn } from "@/lib/utils";
-import { COMPOSER_INLINE_EDITOR } from "./ComposerBottomBar.tsx";
 import { EmbedTokenContext, numberImageEmbeds } from "./ComposerEmbedNode.tsx";
 import type { EditorContent } from "./ComposerLexicalPlugins.tsx";
 
@@ -16,12 +15,25 @@ export const COMPOSER_TYPING_PROPS = {
   writingsuggestions: "false",
 } as const;
 
+/** The draft beside its controls, or on a taller row of its own above them. */
+export type EditorRoom = "inline" | "tall";
+
+/** The type and padding of the draft in each room. */
+export const EDITOR_ROOM: Readonly<Record<EditorRoom, string>> = {
+  inline: "min-h-11 px-2 py-[0.6875rem] text-prompt",
+  tall: "min-h-16 px-4 pt-3.5 pb-2 text-[0.9375rem] leading-[1.375rem]",
+};
+const PLACEHOLDER: Readonly<Record<EditorRoom, string>> = {
+  inline: "inset-x-2 top-[0.6875rem] text-prompt",
+  tall: "inset-x-4 top-3.5 text-[0.9375rem] leading-[1.375rem]",
+};
+
 interface ComposerEditorFieldProps {
   readonly inputRef: RefObject<HTMLDivElement | null>;
   readonly id: string;
   readonly ariaLabel: string;
   readonly placeholder: string;
-  readonly compact: boolean;
+  readonly room: EditorRoom;
   /** The open palette's listbox and its active option, or null while it is closed. */
   readonly palette: { readonly listboxId: string; readonly activeOptionId: string } | null;
   readonly onFocusChange: (focused: boolean) => void;
@@ -35,7 +47,7 @@ export function ComposerEditorField({
   id,
   ariaLabel,
   placeholder,
-  compact,
+  room,
   palette,
   onFocusChange,
   onPreviewEmbed,
@@ -45,7 +57,7 @@ export function ComposerEditorField({
     <EmbedTokenContext
       value={{ onPreview: onPreviewEmbed, imageNumbers: numberImageEmbeds(embeds) }}
     >
-      <div className={cn("relative min-w-0 basis-full", compact && COMPOSER_INLINE_EDITOR)}>
+      <div className="relative min-w-0">
         <PlainTextPlugin
           contentEditable={
             <ContentEditable
@@ -65,20 +77,16 @@ export function ComposerEditorField({
               // Never promote this editable to its own compositing layer: WebKit stops painting
               // the caret of an editable that sits on one.
               className={cn(
-                "block w-full overflow-x-hidden overflow-y-auto px-3.5 text-prompt break-words whitespace-pre-wrap text-fg caret-fg outline-none",
-                compact
-                  ? "max-h-[12.5rem] min-h-11 pt-2.5 pb-1 @lg/composer:px-1.5 @lg/composer:py-[0.6875rem]"
-                  : "max-h-[13.75rem] min-h-[4.3125rem] pt-[0.9375rem] pb-1.5",
+                "block max-h-[12.5rem] w-full overflow-x-hidden overflow-y-auto break-words whitespace-pre-wrap text-fg caret-fg outline-none",
+                EDITOR_ROOM[room],
               )}
             />
           }
           placeholder={
             <div
               className={cn(
-                "pointer-events-none absolute right-3.5 left-3.5 truncate text-prompt text-fg-muted select-none",
-                compact
-                  ? "top-2.5 @lg/composer:inset-x-1.5 @lg/composer:top-[0.6875rem]"
-                  : "top-[0.9375rem]",
+                "pointer-events-none absolute truncate text-fg-muted select-none",
+                PLACEHOLDER[room],
               )}
             >
               {placeholder}

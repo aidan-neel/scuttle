@@ -292,7 +292,9 @@ describe("shadowHomes Antigravity and XDG isolation", () => {
     expect(runtime.env.GEMINI_HOME).toBe(expectedProfile);
     expect(runtime.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
     expect(runtime.env.AGY_ACP_FORCE_FILE_STORAGE).toBe("1");
-    expect(runtime.env.AGY_CLI_DISABLE_AUTO_UPDATE).toBe("1");
+    expect(runtime.env.AGY_CLI_DISABLE_AUTO_UPDATE).toBe("true");
+    expect(runtime.env.PYTHONUNBUFFERED).toBe("1");
+    expect(runtime.env.SSH_CONNECTION).toBe("127.0.0.1 0 127.0.0.1 0");
     expect(runtime.env.TMPDIR).toBe(expectedTemp);
     expect(runtime.env.GEMINI_API_KEY).toBeUndefined();
     expect(runtime.env.GOOGLE_API_KEY).toBeUndefined();

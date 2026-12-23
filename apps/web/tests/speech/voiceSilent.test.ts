@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { DEFAULT_SPEECH_SETTINGS, type SpeechStatus } from "@scuttle/contracts";
 import { startMicMonitor } from "@/speech/browserPcmCapture.ts";
-import { createVoiceController, type VoiceSpeechApi } from "@/speech/voiceController.ts";
+import { createVoiceController } from "@/speech/voiceController.ts";
+import type { VoiceSpeechApi } from "@/speech/voicePreferences.ts";
 import type { VoiceSession } from "@/speech/voiceSession.ts";
 
 const AUDIO_APIS = ["AudioContext", "webkitAudioContext", "Audio", "HTMLAudioElement"] as const;

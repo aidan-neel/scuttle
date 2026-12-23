@@ -1,6 +1,7 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import { ProjectId } from "@scuttle/shared/ids";
+import { MotionGlobalConfig } from "motion/react";
 import { act, useLayoutEffect, useRef } from "react";
 import type { Root } from "react-dom/client";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
@@ -66,6 +67,7 @@ beforeAll(async () => {
   }));
   GlobalRegistrator.register();
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  MotionGlobalConfig.skipAnimations = true;
   client = await import("react-dom/client");
   threadList = await import("../../../src/components/shell/ThreadList.tsx");
 });
@@ -74,6 +76,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
   document.body.innerHTML = "";
+  localStorage.clear();
 });
 
 afterAll(async () => {
@@ -82,6 +85,7 @@ afterAll(async () => {
   await mock.module(FLEET_THREADS, () => originals.fleetThreads);
   await mock.module(ISO_LAYOUT_EFFECT, () => originals.isoLayoutEffect);
   resetRenderModeCache();
+  MotionGlobalConfig.skipAnimations = false;
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
 });
@@ -102,60 +106,91 @@ function Harness({ filterProjectId = null }: { readonly filterProjectId?: Projec
   );
 }
 
-const openMenu = async (workspace: Partial<WorkspaceState>) => {
+const renderThreads = async (workspace: Partial<WorkspaceState>) => {
   state = { ...createInitialWorkspaceState(), loading: false, ...workspace };
   const host = document.createElement("div");
   document.body.append(host);
   root = client.createRoot(host);
   await act(async () => root?.render(<Harness />));
-  const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Threads options"]');
-  if (trigger === null) throw new Error("No Threads options trigger is on screen.");
-  await act(async () => trigger.click());
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-  const popup = document.querySelector<HTMLElement>('[role="menu"][aria-label="Threads options"]');
-  if (popup === null) throw new Error("The Threads menu did not open.");
-  return popup;
+  return host;
 };
 
-const separators = (popup: HTMLElement) => [
-  ...popup.querySelectorAll<HTMLElement>('[role="separator"]'),
-];
-
-const menuText = (popup: HTMLElement) => popup.textContent ?? "";
-
-describe("Threads section menu", () => {
-  test("omits Only selected project when no project is selected", async () => {
-    const popup = await openMenu({ selectedProjectId: null, threads: [makeThread("idle")] });
-
-    expect(menuText(popup)).not.toContain("Only selected project");
-    expect(menuText(popup)).toContain("Settle all idle threads");
-  });
-
-  test("omits Settle all idle threads and its separator when no idle threads exist", async () => {
-    const popup = await openMenu({
-      selectedProjectId: PROJECT,
-      threads: [makeThread("waiting", { status: { kind: "error", message: "failed" } })],
+describe("Threads project groups", () => {
+  test("renders threads inside their project group folder when projects exist", async () => {
+    const host = await renderThreads({
+      projects: [
+        {
+          id: PROJECT,
+          name: "tidewater",
+          path: "/repo/tidewater",
+          defaultBranch: "main",
+          isGitRepo: true,
+          isScratch: false,
+          createdAt: "2026-12-04T10:00:00.000Z",
+          updatedAt: "2026-12-04T10:00:00.000Z",
+        },
+      ],
+      threads: [makeThread("idle", { projectId: PROJECT, title: "Stop double charges" })],
     });
 
-    expect(menuText(popup)).toContain("Only selected project");
-    expect(menuText(popup)).not.toContain("Settle all idle threads");
-    expect(separators(popup)).toHaveLength(1);
-    expect(popup.lastElementChild?.getAttribute("role")).not.toBe("separator");
-    expect(popup.lastElementChild?.textContent).toContain("Oldest");
+    expect(host.textContent).toContain("tidewater");
+    expect(host.textContent).toContain("Stop double charges");
   });
 
-  test("shows only enabled items with clean separators when everything is available", async () => {
-    const popup = await openMenu({
-      selectedProjectId: PROJECT,
-      threads: [makeThread("idle")],
+  test("collapses and expands a project group when clicked", async () => {
+    const host = await renderThreads({
+      projects: [
+        {
+          id: PROJECT,
+          name: "tidewater",
+          path: "/repo/tidewater",
+          defaultBranch: "main",
+          isGitRepo: true,
+          isScratch: false,
+          createdAt: "2026-12-04T10:00:00.000Z",
+          updatedAt: "2026-12-04T10:00:00.000Z",
+        },
+      ],
+      threads: [makeThread("idle", { projectId: PROJECT, title: "Stop double charges" })],
     });
 
-    expect(menuText(popup)).toContain("Only selected project");
-    expect(menuText(popup)).toContain("Settle all idle threads");
-    expect(separators(popup)).toHaveLength(2);
-    expect(separators(popup).at(-1)?.nextElementSibling?.textContent).toBe(
-      "Settle all idle threads",
+    const toggle = [...host.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("tidewater"),
     );
-    expect(popup.querySelector('[aria-disabled="true"]')).toBeNull();
+    expect(toggle).toBeDefined();
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(host.querySelectorAll("[data-thread-row]")).toHaveLength(1);
+
+    await act(async () => {
+      toggle?.click();
+    });
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelectorAll("[data-thread-row]")).toHaveLength(0);
+
+    await act(async () => {
+      toggle?.click();
+    });
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(host.querySelectorAll("[data-thread-row]")).toHaveLength(1);
+  });
+
+  test("hides empty project folders when a project filter excludes them", async () => {
+    const host = await renderThreads({
+      projects: [
+        {
+          id: PROJECT,
+          name: "tidewater",
+          path: "/repo/tidewater",
+          defaultBranch: "main",
+          isGitRepo: true,
+          isScratch: false,
+          createdAt: "2026-12-04T10:00:00.000Z",
+          updatedAt: "2026-12-04T10:00:00.000Z",
+        },
+      ],
+      threads: [],
+    });
+
+    expect(host.querySelectorAll("[data-thread-row]")).toHaveLength(0);
   });
 });

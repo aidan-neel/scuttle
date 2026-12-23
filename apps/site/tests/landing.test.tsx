@@ -1,41 +1,47 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { App } from "../src/App.tsx";
-import HeroDemo from "../src/components/demo/HeroDemo.tsx";
-import { downloadUrl, INSTALLERS, PLATFORMS, RELEASES_URL, VERSION } from "../src/lib/download.ts";
 
-for (const platform of PLATFORMS) {
-  test(`platform picker and installer target ${platform}`, () => {
-    const html = renderToStaticMarkup(<App platform={platform} />);
-    expect(html.split(`href="${downloadUrl(platform)}"`)).toHaveLength(2);
-    expect(html).toContain(INSTALLERS[platform].label);
-    expect(html).toContain(`href="${RELEASES_URL}"`);
-    expect(html).toContain('id="download"');
-    expect(html).toContain('role="combobox"');
-    expect(html).not.toContain("Install from terminal");
-    expect(html).toContain(VERSION);
+import { App } from "../src/App";
+import { ProductWindow } from "../src/components/ProductWindow";
+import { type Answer, pipAfter } from "../src/lib/crew";
+import { downloadUrl } from "../src/lib/download";
+
+const renderWindow = (answer: Answer) =>
+  renderToStaticMarkup(
+    <ProductWindow pip={pipAfter(answer)} answer={answer} onAnswer={() => undefined} />,
+  );
+
+describe("landing page", () => {
+  test.each([
+    ["windows", "Download for Windows"],
+    ["macos", "Download for macOS"],
+    ["linux", "Download for Linux"],
+  ] as const)("offers the %s installer to a visitor on that platform", (platform, label) => {
+    const page = renderToStaticMarkup(<App platform={platform} />);
+
+    const shownLabels = [...page.matchAll(/<span aria-hidden="false">.*?(Download for \w+)</g)];
+    expect(shownLabels.map(([, text]) => text)).toEqual([label]);
+    expect(page).toContain(`href="${downloadUrl(platform)}"`);
   });
-}
-
-test("the still demo shows the finished pull request without autoplay controls", () => {
-  const html = renderToStaticMarkup(<HeroDemo />);
-  expect(html).toContain('data-mark="pull-request"');
-  expect(html).not.toContain("Pause demo");
-  expect(html).not.toContain('role="tablist"');
-  for (const stage of [
-    "Export orders as CSV",
-    "SCUT-12 and SCUT-13 finished",
-    "Worked for",
-    "<b>#48</b>",
-  ]) {
-    expect(html).toContain(stage);
-  }
 });
 
-test("the hero leads with Bots and ends at the demo with no numbers strip", () => {
-  const html = renderToStaticMarkup(<App platform="linux" />);
-  expect(html).toContain('class="landing"');
-  expect(html).toContain("Bring your own harness");
-  expect(html).toContain("with Bots.");
-  expect(html).not.toContain("<footer");
+describe("product window", () => {
+  test("asks for an answer while Pip is waiting", () => {
+    const window = renderWindow("waiting");
+
+    expect(window).toContain("Needs your OK");
+    expect(window).toContain("Skip</button>");
+    expect(window).toContain("Allow</button>");
+  });
+
+  test.each([
+    ["allowed", "Running 500 reconnects"],
+    ["skipped", "Standing by"],
+  ] as const)("shows what Pip does once the run is %s", (answer, doing) => {
+    const window = renderWindow(answer);
+
+    expect(window).toContain(doing);
+    expect(window).not.toContain("</button>");
+    expect(window).not.toContain("data-attention");
+  });
 });

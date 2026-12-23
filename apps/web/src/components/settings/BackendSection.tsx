@@ -102,7 +102,7 @@ function ServerStatus() {
           control={<Indicator tone="bad" label="Unreachable" />}
         />
       ) : (
-        <div className="divide-y divide-line">
+        <div>
           <SettingsRow title="Connection" control={<Indicator tone="ok" label="Connected" />} />
           {serverEnv !== null && <SettingsRow title="Host" control={<Value>{serverEnv}</Value>} />}
           <SettingsRow

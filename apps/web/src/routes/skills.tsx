@@ -53,19 +53,21 @@ function SkillsWorkspacePage() {
     }
   };
 
-  const handleAskAgentToEdit = (skill: ScuttleSkill) => {
-    void openSkillThread(
-      `Read ${skill.path} (${skill.command}) and tell me what it currently does so we can edit it together.`,
-    );
+  const handleAskAgentToEdit = (skill: ScuttleSkill, instruction: string) => {
+    const prompt =
+      instruction.trim().length > 0
+        ? `Edit ${skill.command} (${skill.path}). ${instruction.trim()}`
+        : `Read ${skill.path} (${skill.command}) and tell me what it currently does so we can edit it together.`;
+    void openSkillThread(prompt);
   };
 
   return (
     <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <header
         onDoubleClick={handleDesktopDragDoubleClick}
-        className="desktop-drag flex h-11 shrink-0 items-center justify-between gap-2 border-b border-line pr-[calc(1rem+var(--desktop-controls-inset))] pl-4"
+        className="desktop-drag grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 pr-[calc(1rem+var(--desktop-controls-inset))] pl-4"
       >
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <ExpandSidebarButton
             className="-mr-2"
             contentClassName="pr-2"
@@ -79,70 +81,72 @@ function SkillsWorkspacePage() {
           )}
         </div>
 
-        <div className="desktop-no-drag flex items-center gap-1.5">
-          <div
-            role="tablist"
-            aria-label="Skills views"
-            className="flex h-7 items-center gap-0.5 rounded-control bg-panel p-0.5"
+        <div
+          role="tablist"
+          aria-label="Skills views"
+          className="desktop-no-drag flex h-7 items-center gap-1"
+        >
+          <button
+            type="button"
+            tabIndex={0}
+            role="tab"
+            aria-selected={activeTab === "skills"}
+            onClick={() => setActiveTab("skills")}
+            className={cn(
+              "inline-flex h-7 cursor-pointer items-center rounded-control px-2.5 text-label transition-colors",
+              activeTab === "skills"
+                ? "bg-raised font-medium text-fg"
+                : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
+            )}
           >
-            <button
-              type="button"
-              tabIndex={0}
-              role="tab"
-              aria-selected={activeTab === "skills"}
-              onClick={() => setActiveTab("skills")}
-              className={cn(
-                "inline-flex h-full cursor-pointer items-center rounded-chip px-2.5 text-meta transition-colors",
-                activeTab === "skills"
-                  ? "bg-selected font-medium text-fg"
-                  : "text-fg-muted hover:text-fg-secondary",
-              )}
-            >
-              Skills
-            </button>
-            <button
-              type="button"
-              tabIndex={0}
-              role="tab"
-              aria-selected={activeTab === "invocations"}
-              onClick={() => setActiveTab("invocations")}
-              className={cn(
-                "inline-flex h-full cursor-pointer items-center rounded-chip px-2.5 text-meta transition-colors",
-                activeTab === "invocations"
-                  ? "bg-selected font-medium text-fg"
-                  : "text-fg-muted hover:text-fg-secondary",
-              )}
-            >
-              Invocations
-            </button>
-            <button
-              type="button"
-              tabIndex={0}
-              role="tab"
-              aria-selected={activeTab === "fleet"}
-              onClick={() => setActiveTab("fleet")}
-              className={cn(
-                "inline-flex h-full cursor-pointer items-center gap-1.5 rounded-chip px-2.5 text-meta transition-colors",
-                activeTab === "fleet"
-                  ? "bg-selected font-medium text-fg"
-                  : "text-fg-muted hover:text-fg-secondary",
-              )}
-            >
-              <span>Fleet sync</span>
-              {attentionCount > 0 && (
-                <span className="rounded-full bg-fg/10 px-1.5 font-mono text-[0.6875rem] text-fg-secondary">
-                  {attentionCount}
-                </span>
-              )}
-            </button>
-          </div>
-          <Button variant="primary" size="md" onClick={() => setCreateOpen(true)}>
-            <Icon icon={PlusIcon} />
-            New skill
-          </Button>
+            Skills
+          </button>
+          <button
+            type="button"
+            tabIndex={0}
+            role="tab"
+            aria-selected={activeTab === "invocations"}
+            onClick={() => setActiveTab("invocations")}
+            className={cn(
+              "inline-flex h-7 cursor-pointer items-center rounded-control px-2.5 text-label transition-colors",
+              activeTab === "invocations"
+                ? "bg-raised font-medium text-fg"
+                : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
+            )}
+          >
+            Invocations
+          </button>
+          <button
+            type="button"
+            tabIndex={0}
+            role="tab"
+            aria-selected={activeTab === "fleet"}
+            onClick={() => setActiveTab("fleet")}
+            className={cn(
+              "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-control px-2.5 text-label transition-colors",
+              activeTab === "fleet"
+                ? "bg-raised font-medium text-fg"
+                : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
+            )}
+          >
+            <span>Fleet sync</span>
+            {attentionCount > 0 && (
+              <span
+                aria-label={`${attentionCount} need attention`}
+                className="size-1.5 shrink-0 rotate-45 rounded-[1px] bg-warning"
+              />
+            )}
+          </button>
+        </div>
+
+        <div className="desktop-no-drag flex items-center justify-end gap-1.5">
           <Button variant="ghost" size="md" disabled={hub.busy} onClick={handleRescan}>
             <Icon icon={RefreshIcon} />
             Rescan
+          </Button>
+          <Button variant="keycap" size="md" onClick={() => setCreateOpen(true)}>
+            <Icon icon={PlusIcon} />
+            New skill
           </Button>
         </div>
       </header>
@@ -151,10 +155,15 @@ function SkillsWorkspacePage() {
         {activeTab === "skills" ? (
           <SkillsCatalogPane
             skills={skills}
+            harnesses={status?.harnesses ?? []}
             localEdits={status?.localEdits ?? []}
+            revision={status?.revision ?? null}
+            invocations={hub.invocations}
             refreshToken={refreshToken}
             selectedSkillId={selectedSkillId}
+            syncBusy={hub.busy}
             onSelectSkillId={setSelectedSkillId}
+            onSyncHarnesses={hub.syncHarnesses}
             onAskAgentToEdit={handleAskAgentToEdit}
             onLoadRawFile={hub.getRawSkillFile}
             onSaveSkillFile={async (id, content, file) => {

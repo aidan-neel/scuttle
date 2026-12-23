@@ -223,7 +223,7 @@ export function ProviderUpdatesGroup({
       ) : providers !== null && providers.length === 0 ? (
         <div className="px-4 py-5 text-label text-fg-muted">No providers configured.</div>
       ) : (
-        <div className="divide-y divide-line">
+        <div>
           {providers?.map((entry) => {
             const isChecking = loading || checkingIds.has(entry.providerId);
             const isUpdating = updatingIds.has(entry.providerId) || entry.status === "updating";

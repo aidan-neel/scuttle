@@ -116,7 +116,7 @@ describe("PresenceLine clock", () => {
   };
 
   test("shows the elapsed time by default", async () => {
-    expect(await renderLine(true)).toMatch(/Thinking · \ds/);
+    expect(await renderLine(true)).toMatch(/Thinking, \ds/);
   });
 
   test("drops the elapsed time where another clock already counts the wait", async () => {

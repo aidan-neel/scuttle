@@ -1,4 +1,4 @@
-import type { ProviderKind, UsageRange } from "@scuttle/contracts";
+import type { ProviderKind } from "@scuttle/contracts";
 
 export const PROVIDER_META: Record<
   ProviderKind,
@@ -8,20 +8,23 @@ export const PROVIDER_META: Record<
   antigravity: { label: "Antigravity", color: "var(--usage-antigravity)" },
   codex: { label: "Codex", color: "var(--usage-codex)" },
   opencode: { label: "OpenCode", color: "var(--usage-opencode)" },
-  copilot: { label: "GitHub Copilot", color: "var(--usage-copilot)" },
   muse: { label: "Muse Code", color: "var(--usage-muse)" },
   cursor: { label: "Grok Build", color: "var(--usage-cursor)" },
   devin: { label: "Devin", color: "var(--usage-devin)" },
   "mistral-vibe": { label: "Mistral Vibe", color: "var(--usage-mistral-vibe)" },
 };
 
-export const RANGE_OPTIONS: ReadonlyArray<{ readonly value: UsageRange; readonly label: string }> =
-  [
-    { value: "24h", label: "24h" },
-    { value: "7d", label: "7d" },
-    { value: "30d", label: "30d" },
-    { value: "90d", label: "90d" },
-  ];
+/** Fixed, so a provider keeps its place in every chart and list however much it was used. */
+export const PROVIDER_ORDER: ReadonlyArray<ProviderKind> = [
+  "claude",
+  "antigravity",
+  "codex",
+  "opencode",
+  "muse",
+  "devin",
+  "mistral-vibe",
+  "cursor",
+];
 
 export const formatTokens = (count: number): string => {
   if (!Number.isFinite(count) || count <= 0) return "0";
@@ -64,6 +67,12 @@ export const formatAxisTokens = (count: number): string => {
     return `${Number.isInteger(val) ? val : val.toFixed(1).replace(/\.0$/, "")}k`;
   }
   return String(Math.round(count));
+};
+
+export const formatAxisUsd = (amount: number): string => {
+  if (amount <= 0) return "$0";
+  if (amount >= 1_000) return `$${formatAxisTokens(amount)}`;
+  return Number.isInteger(amount) ? `$${amount}` : `$${amount.toFixed(2)}`;
 };
 
 export const formatUsd = (amount: number): string => {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import type { ProviderKind, ProviderSnapshot } from "@scuttle/contracts";
-import { apiKeyFormatError } from "../../src/providers/providerApiKeyCheck.ts";
 import {
   deriveAuthStatus,
   getAuthCapabilities,
@@ -17,7 +16,6 @@ const KINDS: ReadonlyArray<ProviderKind> = [
   "codex",
   "antigravity",
   "opencode",
-  "copilot",
   "muse",
   "devin",
   "mistral-vibe",
@@ -88,22 +86,22 @@ describe("auth catalog", () => {
     for (const kind of KINDS) expect(getAuthCapabilities(kind)).toBeDefined();
   });
 
-  it("describes the CLI login for claude, codex, antigravity and copilot", () => {
+  it("describes the CLI login for claude, codex and antigravity", () => {
     expect(getAuthCapabilities("claude").login).toEqual({
       kind: "cli",
       command: "claude auth login",
     });
     expect(getAuthCapabilities("antigravity").login).toEqual({
       kind: "cli",
-      command: "agy login",
+      command: "agy acp --login",
     });
     expect(getAuthRuntimeSpec("claude").loginArgs).toEqual(["auth", "login"]);
     expect(getAuthRuntimeSpec("codex").loginArgs).toEqual(["login"]);
     expect(getAuthRuntimeSpec("codex").remoteLoginArgs).toEqual(["login", "--device-auth"]);
-    expect(getAuthRuntimeSpec("antigravity").loginArgs).toEqual(["login"]);
-    expect(getAuthRuntimeSpec("antigravity").remoteLoginArgs).toEqual(["login", "--no-browser"]);
+    expect(getAuthRuntimeSpec("antigravity").loginArgs).toEqual(["acp", "--login"]);
+    expect(getAuthRuntimeSpec("antigravity").remoteLoginArgs).toEqual(["acp", "--login"]);
+    expect(getAuthRuntimeSpec("antigravity").statusCheck).toBeNull();
     expect(getAuthRuntimeSpec("antigravity").signOutArgs).toEqual(["logout"]);
-    expect(getAuthRuntimeSpec("copilot").loginArgs).toEqual(["login"]);
   });
 
   it("sends opencode to a terminal", () => {
@@ -175,7 +173,7 @@ describe("auth catalog", () => {
     expect(getAuthRuntimeSpec("antigravity").signOutArgs).toEqual(["logout"]);
   });
 
-  it("stores claude, antigravity and copilot keys in env and codex keys through the CLI", () => {
+  it("stores claude and antigravity keys in env and codex keys through the CLI", () => {
     expect(getAuthRuntimeSpec("claude").apiKey?.sink).toEqual({
       kind: "env",
       name: "ANTHROPIC_API_KEY",
@@ -184,10 +182,6 @@ describe("auth catalog", () => {
       kind: "env",
       name: "GEMINI_API_KEY",
       authMethod: "gemini-api-key",
-    });
-    expect(getAuthRuntimeSpec("copilot").apiKey?.sink).toEqual({
-      kind: "env",
-      name: "COPILOT_GITHUB_TOKEN",
     });
     expect(getAuthRuntimeSpec("codex").apiKey?.sink).toEqual({
       kind: "cli",
@@ -212,22 +206,6 @@ describe("auth catalog", () => {
     expect(formats("claude")?.test("sk-abcdefghijkl")).toBe(false);
     expect(formats("codex")?.test("sk-proj-abcdefghij")).toBe(true);
     expect(formats("antigravity")?.test(`AIza${"a".repeat(30)}`)).toBe(true);
-    expect(formats("copilot")?.test("github_pat_abcdefghij12")).toBe(true);
-    expect(formats("copilot")?.test("not-a-token")).toBe(false);
-    expect(formats("copilot")?.test(`gho_${"a".repeat(30)}`)).toBe(true);
-    expect(formats("copilot")?.test(`ghp_${"a".repeat(30)}`)).toBe(false);
-  });
-
-  it("explains that classic GitHub tokens don't work with Copilot CLI", () => {
-    const spec = getAuthRuntimeSpec("copilot").apiKey;
-
-    expect(spec && apiKeyFormatError(spec, `ghp_${"a".repeat(30)}`)).toBe(
-      "Classic tokens (ghp_…) don't work with Copilot CLI. Create a fine-grained token with the Copilot Requests permission.",
-    );
-    expect(getAuthCapabilities("copilot").apiKey).toMatchObject({
-      label: "GitHub token (Copilot Requests)",
-      placeholder: "github_pat_…",
-    });
   });
 
   it("treats claude status JSON with loggedIn false as signed out", () => {

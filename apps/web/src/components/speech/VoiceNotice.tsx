@@ -59,15 +59,18 @@ export function VoiceNotice({
           tone === "danger" ? "text-danger" : "text-fg-muted",
         )}
       />
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1 basis-44 wrap-anywhere">
           <p className="font-medium text-fg">{title}</p>
           {detail !== null && <p className="text-pretty text-fg-muted">{detail}</p>}
         </div>
-        {children !== undefined && <div className="flex items-center gap-1">{children}</div>}
+        {children !== undefined && (
+          <div className="-mt-0.5 flex items-center gap-1">{children}</div>
+        )}
       </div>
       <Button
         type="button"
+        tabIndex={0}
         variant="ghost"
         size="icon-sm"
         aria-label="Dismiss"
@@ -97,6 +100,7 @@ export function VoiceProblemNotice({
       {problem.retry && (
         <Button
           type="button"
+          tabIndex={0}
           variant="secondary"
           size="sm"
           onMouseDown={keepFocus}

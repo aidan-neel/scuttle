@@ -51,7 +51,6 @@ import { SWARM_SCENARIOS } from "./scenariosSwarm.ts";
 import { BOT_POLISH_SCENARIOS } from "./scenariosBotPolish.ts";
 import { BOT_QUEUE_SCENARIOS } from "./scenariosBotQueue.ts";
 import { TAIL_STREAM_SCENARIOS } from "./scenariosTailStream.ts";
-import { TAB_SCENARIOS } from "./scenariosTabs.ts";
 import { THEME_SCENARIOS } from "./scenariosThemes.ts";
 import { THREAD_WORKER_SCENARIOS } from "./scenariosThreadWorkers.ts";
 import { TURN_FILL_SCENARIOS } from "./scenariosTurnFill.ts";
@@ -74,7 +73,6 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...ISSUE_IMAGE_PASTE_SCENARIOS,
   ...PR_WATCH_SCENARIOS,
   ...COMPOSER_SCENARIOS,
-  ...TAB_SCENARIOS,
   ...AGENT_REMOVAL_SCENARIOS,
   ...THEME_SCENARIOS,
   ...EDGE_WORKTREE_SCENARIOS,

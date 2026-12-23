@@ -1,6 +1,5 @@
 import { X as XIcon } from "@mynaui/icons-react";
 import type { TunnelSnapshot } from "@scuttle/contracts";
-import { openExternalLinkClick } from "@/components/git/gitApi.ts";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { getDevServerApi } from "./devServerClient.ts";
 import { displayUrl, tunnelHref } from "./devServerState.ts";
@@ -8,22 +7,22 @@ import { dispatchDevServerEvent } from "./devServerStore.ts";
 import {
   CopyAction,
   RowAction,
-  StatusDot,
-  type StatusTone,
-  usePendingAction,
-} from "./RowParts.tsx";
+  ServiceLink,
+  ServiceRow,
+  type ServiceStatus,
+} from "./ServiceRow.tsx";
+import { usePendingAction } from "./usePendingAction.ts";
 
-const TONE: Record<TunnelSnapshot["status"], StatusTone> = {
-  connecting: "pending",
-  open: "live",
-  error: "failed",
+const STATUS: Record<TunnelSnapshot["status"], ServiceStatus> = {
+  connecting: { tone: "pending", label: "Connecting" },
+  open: { tone: "live", label: "Open" },
+  error: { tone: "failed", label: "Failed" },
 };
 
-const STATUS_LABEL: Record<TunnelSnapshot["status"], string> = {
-  connecting: "Connecting",
-  open: "Open",
-  error: "Failed",
-};
+const targetText = (tunnel: TunnelSnapshot) =>
+  tunnel.environmentId === null
+    ? `to port ${tunnel.remotePort}`
+    : `to ${tunnel.environmentName}:${tunnel.remotePort}`;
 
 const pageLocation = () => ({
   hostname: window.location.hostname,
@@ -43,33 +42,23 @@ export function TunnelRow({ tunnel }: { readonly tunnel: TunnelSnapshot }) {
     });
 
   return (
-    <li className="rounded-row px-1.5 py-1">
-      <div className="flex min-h-7 items-center gap-2">
-        <StatusDot tone={TONE[tunnel.status]} label={STATUS_LABEL[tunnel.status]} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-baseline gap-1.5">
-            <span className="truncate text-label text-fg">{tunnel.label}</span>
-            <span className="shrink-0 truncate text-meta text-fg-faint">
-              {tunnel.environmentName} :{tunnel.remotePort}
-            </span>
-          </span>
+    <ServiceRow
+      status={STATUS[tunnel.status]}
+      name={tunnel.label}
+      detail={
+        <>
           {tunnel.status === "open" ? (
-            <a
-              href={href}
-              tabIndex={0}
-              title={href}
-              target="_blank"
-              rel="noreferrer"
-              onClick={openExternalLinkClick}
-              className="w-fit max-w-full truncate rounded-chip font-mono text-meta text-fg-muted outline-none hover:text-fg hover:underline focus-visible:shadow-focus"
-            >
-              {displayUrl(href)}
-            </a>
+            <ServiceLink url={href} />
           ) : (
-            <span className="truncate font-mono text-meta text-fg-faint">{displayUrl(href)}</span>
+            <span className="min-w-0 truncate font-mono">{displayUrl(href)}</span>
           )}
-        </span>
-        <span className="flex shrink-0 items-center">
+          <span className="max-w-[60%] shrink-0 truncate text-fg-faint tabular-nums">
+            {targetText(tunnel)}
+          </span>
+        </>
+      }
+      actions={
+        <>
           <CopyAction text={href} label={`Copy ${tunnel.label} tunnel URL`} />
           <RowAction
             icon={XIcon}
@@ -77,16 +66,10 @@ export function TunnelRow({ tunnel }: { readonly tunnel: TunnelSnapshot }) {
             disabled={busy}
             onClick={() => void close()}
           />
-        </span>
-      </div>
-      {tunnel.status === "error" && (
-        <p className="mt-0.5 pl-5 text-meta break-words text-danger">{tunnel.error}</p>
-      )}
-      {error !== null && (
-        <p role="alert" className="mt-0.5 pl-5 text-meta text-danger">
-          {error}
-        </p>
-      )}
-    </li>
+        </>
+      }
+      failure={tunnel.status === "error" ? tunnel.error : null}
+      actionError={error}
+    />
   );
 }

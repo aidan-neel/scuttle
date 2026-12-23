@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import type { LiveOutput } from "@scuttle/contracts";
 import { act } from "react";
 import type { Root } from "react-dom/client";
-import { OutputPeek } from "../../../../src/components/thread/crew/CrewWorkerRow.tsx";
+import { OutputPeek } from "../../../../src/components/thread/crew/OutputPeek.tsx";
 
 type ClientModule = typeof import("react-dom/client");
 

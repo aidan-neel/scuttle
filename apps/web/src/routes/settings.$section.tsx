@@ -1,6 +1,6 @@
 import type { ScuttleSkill } from "@scuttle/contracts";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { SkeletonSuspense } from "skullet/react";
 import {
   LazyAppearanceSection,
@@ -25,6 +25,7 @@ import {
   LazyUsageSection,
   LazyVoiceSection,
 } from "@/components/settings/lazySections.ts";
+import { RefreshLimits } from "@/components/settings/limits/RefreshLimits.tsx";
 import { SETTINGS_STACK, SettingsHeader } from "@/components/settings/primitives.tsx";
 import {
   DEFAULT_SECTION,
@@ -56,7 +57,7 @@ function SectionBody({
   selectedSkillId,
   onSelectSkill,
 }: {
-  readonly id: SectionId;
+  readonly id: Exclude<SectionId, "providers">;
   readonly selectedSkillId: string | null;
   readonly onSelectSkill: (skill: ScuttleSkill) => void;
 }) {
@@ -75,8 +76,6 @@ function SectionBody({
       return <LazyShortcutsSection />;
     case "voice":
       return <LazyVoiceSection />;
-    case "providers":
-      return <LazyProvidersSection />;
     case "mcp":
       return <LazyMcpServersSection />;
     case "secrets":
@@ -135,13 +134,29 @@ function SettingsPage() {
     setSelectedSkillId((prev) => (prev === skill.id ? null : skill.id));
   };
 
+  if (section === "providers") {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <SettingsNavCompact active={section} />
+        <div className="relative min-h-0 flex-1">
+          <Suspense>
+            <LazyProvidersSection />
+          </Suspense>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <SettingsNavCompact active={section} />
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div key={section} className="scrollbar-none min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-[40rem] flex-col gap-7 px-4 pt-8 pb-16 md:pt-10">
-            <SettingsHeader title={entry.label} />
+          <div className="mx-auto flex w-full max-w-[47rem] flex-col gap-7 px-4 pt-8 pb-16 md:pt-10">
+            <SettingsHeader
+              title={entry.label}
+              action={section === "limits" ? <RefreshLimits /> : undefined}
+            />
             <SkeletonSuspense
               id="settings-section"
               label={`Loading ${entry.label.toLowerCase()} settings`}

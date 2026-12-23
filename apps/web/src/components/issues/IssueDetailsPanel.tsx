@@ -12,7 +12,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { IssueLabelsPicker } from "./IssuePropertyPickers.tsx";
+import { IssueLabelsPicker } from "./IssueLabelsPicker.tsx";
 import { IssueRelatedPicker } from "./IssueRelatedPicker.tsx";
 
 const LINK_CLASS =

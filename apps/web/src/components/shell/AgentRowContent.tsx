@@ -9,7 +9,6 @@ import {
 import type { Agent, Thread } from "@scuttle/contracts";
 import { botAvatarFor, resolveBotAvatar } from "@scuttle/shared/botAvatar";
 import type { ReactNode } from "react";
-import { BotCueDot } from "@/components/ui/BotCueDot.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -18,7 +17,7 @@ import {
   formatAgentNeedsYouLabel,
   formatAgentWorkingLabel,
 } from "@/lib/agentStatus.ts";
-import { type BotMood, type BotCue, botCueFor } from "@/lib/botMood.ts";
+import { type BotMood } from "@/lib/botMood.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { useAgentMood, useCelebratedMood } from "@/lib/useBotMood.ts";
 import type { UnifiedAgentRow } from "@/lib/useFleetThreads.ts";
@@ -125,14 +124,88 @@ const hostInfoOf = (row: UnifiedAgentRow, showHost: boolean): HostInfo | null =>
   };
 };
 
+function AgentRowMark({
+  mood,
+  status,
+}: {
+  readonly mood: BotMood;
+  readonly status: AgentActivityStatus;
+}) {
+  switch (mood) {
+    case "thinking":
+    case "working":
+    case "streaming":
+    case "compacting": {
+      const label =
+        mood === "compacting" ? "Compacting" : formatAgentWorkingLabel(activeDelegations(status));
+      return (
+        <span
+          data-row-status="busy"
+          className="grid size-4 shrink-0 place-items-center text-fg-muted"
+        >
+          <DotSpinner
+            variant={mood === "thinking" ? "thinking" : "working"}
+            label={label}
+            className="size-3.5"
+          />
+        </span>
+      );
+    }
+    case "waiting":
+      return (
+        <span
+          data-row-status="attention"
+          className="grid size-4 shrink-0 place-items-center"
+          title={formatAgentNeedsYouLabel(needsYouCount(status))}
+        >
+          <span
+            role="img"
+            aria-label={formatAgentNeedsYouLabel(needsYouCount(status))}
+            className="size-1.5 rotate-45 rounded-[1px] bg-attention"
+          />
+        </span>
+      );
+    case "error":
+      return (
+        <span
+          data-row-status="danger"
+          className="grid size-4 shrink-0 place-items-center"
+          title="Error"
+        >
+          <span role="img" aria-label="Error" className="size-1.5 rounded-full bg-danger" />
+        </span>
+      );
+    case "happy":
+      return (
+        <span
+          data-row-status="done"
+          className="grid size-4 shrink-0 place-items-center"
+          title="Done"
+        >
+          <span role="img" aria-label="Done" className="size-1.5 rounded-full bg-input" />
+        </span>
+      );
+    case "offline":
+      return (
+        <span
+          data-row-status="offline"
+          className="grid size-4 shrink-0 place-items-center text-fg-faint"
+        >
+          <Icon icon={CloudOffIcon} label="Offline" className="size-3.5" />
+        </span>
+      );
+    case "idle":
+    case "sleeping":
+      return null;
+  }
+}
+
 interface AgentRowLayoutProps {
   readonly avatar: ReturnType<typeof resolveBotAvatar>;
   readonly mood: BotMood;
-  readonly cue: BotCue | null;
   readonly name: string;
   readonly pinned: boolean;
   readonly status: AgentActivityStatus;
-  readonly updatedAt: string;
   readonly subtitle: ReactNode;
   readonly host: HostInfo | null;
 }
@@ -140,43 +213,38 @@ interface AgentRowLayoutProps {
 function AgentRowLayout({
   avatar,
   mood,
-  cue,
   name,
   pinned,
   status,
-  updatedAt,
   subtitle,
   host,
 }: AgentRowLayoutProps) {
   return (
     <>
       <span className="relative inline-flex shrink-0">
-        <BotIdenticon avatar={avatar} size="lg" mood={mood} />
-        {cue !== null && <BotCueDot key={cue} cue={cue} size="lg" />}
+        <BotIdenticon avatar={avatar} size="md" mood={mood} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex items-center gap-2">
-          <span
-            className={cn(
-              "min-w-0 flex-1 truncate text-body font-semibold",
-              mood === "offline" ? "text-fg-secondary" : "text-fg",
+        <span className="flex items-center gap-1.5">
+          <span className="flex min-w-0 flex-1 items-center gap-1">
+            <span
+              className={cn(
+                "truncate text-[0.84375rem] leading-snug font-medium",
+                mood === "offline" ? "text-fg-secondary" : "text-fg",
+              )}
+            >
+              {name}
+            </span>
+            {pinned && (
+              <Icon icon={PinIcon} label="Pinned" className="size-3 shrink-0 text-fg-faint" />
             )}
-          >
-            {name}
           </span>
-          <AgentRowStatus mood={mood} status={status} updatedAt={updatedAt} />
+          <AgentRowMark mood={mood} status={status} />
         </span>
-        <span className="flex items-center gap-1.5 text-label">
+        <span className="flex items-center gap-1.5 text-[0.75rem] leading-snug text-fg-muted">
           {subtitle}
           {host !== null && (
-            <HostLabel name={host.name} offline={host.offline} maxWidthClass="max-w-[6rem]" />
-          )}
-          {pinned && (
-            <Icon
-              icon={PinIcon}
-              label="Pinned"
-              className="size-[0.8125rem] shrink-0 text-fg-muted"
-            />
+            <HostLabel name={host.name} offline={host.offline} maxWidthClass="max-w-[5.5rem]" />
           )}
         </span>
       </span>
@@ -231,11 +299,9 @@ function LiveAgentRowContent({
     <AgentRowLayout
       avatar={botAvatarFor(agent)}
       mood={mood}
-      cue={botCueFor(mood)}
       name={agent.name}
       pinned={agent.pinned}
       status={status}
-      updatedAt={agent.updatedAt}
       host={host}
       subtitle={
         <AgentLiveSubtitle
@@ -262,11 +328,9 @@ function CloudAgentRowContent({
     <AgentRowLayout
       avatar={resolveBotAvatar(row.agent.identiconStyle, row.agent.id)}
       mood="offline"
-      cue={botCueFor("offline")}
       name={row.agent.name}
       pinned={row.agent.pinned}
       status={status}
-      updatedAt={row.agent.updatedAt}
       host={hostInfoOf(row, showHost)}
       subtitle={<span className="min-w-0 flex-1 truncate text-fg-faint">{subtitle}</span>}
     />

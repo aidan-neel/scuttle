@@ -30,10 +30,9 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { IssueDescriptionComposer, IssueDescriptionField } from "./IssueDescriptionEditor.tsx";
 import { IssueDueDatePicker } from "./IssueDueDatePicker.tsx";
+import { IssueLabelsPicker } from "./IssueLabelsPicker.tsx";
 import {
-  COMPOSER_PILL_CLASS,
   IssueAssigneePicker,
-  IssueLabelsPicker,
   IssuePriorityPicker,
   IssueStatePicker,
 } from "./IssuePropertyPickers.tsx";
@@ -323,11 +322,7 @@ export function CreateIssueDialog({
                   setAssigneeOverride(next);
                 }}
               />
-              <IssueDueDatePicker
-                value={dueDate}
-                onChange={setDueDate}
-                className={COMPOSER_PILL_CLASS}
-              />
+              <IssueDueDatePicker value={dueDate} onChange={setDueDate} />
               <IssueLabelsPicker labels={labels} onChange={setLabels} />
             </div>
           </div>
@@ -376,7 +371,7 @@ export function CreateIssueDialog({
             </label>
             <Button
               type="submit"
-              variant="primary"
+              variant="keycap"
               size="dialog"
               disabled={submitting || uploading || !projectAgent || title.trim().length === 0}
             >

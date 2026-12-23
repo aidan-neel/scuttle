@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import type { ActivityItem, ModelSelection, ThreadTurn } from "@scuttle/contracts";
+import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { ActivityId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
-import { LeadIdentityContext } from "../../../src/components/agents/leadIdentity.ts";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ThreadTurnView } from "@/components/thread/ThreadTurnView.tsx";
+import {
+  type LeadIdentity,
+  LeadIdentityContext,
+} from "../../../src/components/agents/leadIdentity.ts";
+import { ThreadTurnView } from "../../../src/components/thread/ThreadTurnView.tsx";
 
-const LEAD = { name: "Crab", avatar: { shape: "orb", color: "pink" }, face: null } as const;
+const HARBOR: LeadIdentity = { name: "Harbor", avatar: deriveBotAvatar("harbor"), face: null };
 
 const NOW = "2026-12-17T10:15:00.000Z";
 const THREAD_ID = ThreadId.make("thread_1");
@@ -51,9 +55,9 @@ const makeTurn = (
   ...(fields.origin === undefined ? {} : { origin: fields.origin }),
 });
 
-const render = (turn: ThreadTurn, agent: boolean) =>
+const render = (turn: ThreadTurn, lead: LeadIdentity | null = HARBOR) =>
   renderToStaticMarkup(
-    <LeadIdentityContext value={agent ? LEAD : null}>
+    <LeadIdentityContext value={lead}>
       <ThreadTurnView
         turn={turn}
         returnFocusId="composer"
@@ -63,25 +67,25 @@ const render = (turn: ThreadTurn, agent: boolean) =>
   );
 
 describe("ThreadTurnView inter-agent messages", () => {
-  test("renders inbound MCP and peer messages as Received message cards without transport chrome", () => {
+  test("renders inbound MCP and peer messages as a labelled bubble without transport chrome", () => {
     const turn = makeTurn({
       origin: "agent",
       userMessage:
         "[Message from Crab via the Scuttle MCP server]:\nPlease verify **cross-machine** sync.",
       assistantMessage: "Starting verification now.",
     });
-    const html = render(turn, true);
-
-    const plain = render(turn, false);
-    expect(plain).toMatch(/Received message from <span[^>]*>Crab<\/span>/);
-    expect(plain).toContain("cross-machine");
-    expect(plain).not.toMatch(/data-agent-message|bot-identicon|via the Scuttle MCP server/);
+    const html = render(turn, HARBOR);
 
     expect(html).toContain('data-agent-message="received"');
-    expect(html).toContain("Received message from");
-    expect(html).toContain(">Crab<");
+    expect(html).toMatch(/<p[^>]*>Crab to Harbor<\/p>/);
     expect(html).not.toContain("via the Scuttle MCP server");
     expect(html).toMatch(/<strong[^>]*>cross-machine<\/strong>/);
+
+    const plain = render(turn, null);
+    expect(plain).toContain('data-agent-message="received"');
+    expect(plain).toMatch(/<p[^>]*>From Crab<\/p>/);
+    expect(plain).not.toContain("via the Scuttle MCP server");
+    expect(plain).not.toContain("bot-identicon");
   });
 
   test("renders outbound sent and live sending agent messages inline in the turn", () => {
@@ -104,19 +108,31 @@ describe("ThreadTurnView inter-agent messages", () => {
         }),
       ],
     });
-    const html = render(turn, true);
+    const html = render(turn, HARBOR);
 
-    const plain = render(turn, false);
+    const plain = render(turn, null);
     expect(plain).toContain('aria-expanded="false"');
     expect(plain).not.toContain("data-agent-message");
 
     expect(html).toContain('data-agent-message="sent"');
     expect(html).toContain('data-agent-message-status="sent"');
     expect(html).toContain('data-agent-message-status="sending"');
-    expect(html).toContain("Sent message to");
-    expect(html).toContain(">Crab<");
+    expect(html).toMatch(/<p[^>]*>Harbor to Crab<\/p>/);
     expect(html).toContain("Check the macOS installer signing.");
-    expect(html).toContain("Sending message to");
-    expect(html).toContain(">Scout<");
+    expect(html).toMatch(/<p[^>]*>Harbor to Scout<\/p>/);
+    expect(html).toContain("Sending");
+  });
+
+  test("names both ends of a handoff in a bot's conversation", () => {
+    const html = render(
+      makeTurn({
+        origin: "agent",
+        userMessage: "[Peer message from Moss]:\nRefunds have the same gap.",
+        assistantMessage: "On it.",
+      }),
+      HARBOR,
+    );
+
+    expect(html).toMatch(/<p[^>]*>Moss to Harbor<\/p>/);
   });
 });

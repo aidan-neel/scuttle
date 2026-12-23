@@ -43,11 +43,10 @@ import {
 } from "./types.ts";
 import { parseAcpCostUsd, parseAcpUsage } from "./usageParsing.ts";
 
-type AcpProviderKind = Extract<ProviderKind, "antigravity" | "opencode" | "copilot">;
+type AcpProviderKind = Extract<ProviderKind, "antigravity" | "opencode">;
 const ACP_BASE_ARGS: Record<AcpProviderKind, ReadonlyArray<string>> = {
   antigravity: ["acp"],
   opencode: ["acp"],
-  copilot: ["--acp"],
 };
 
 const buildAcpArgs = (

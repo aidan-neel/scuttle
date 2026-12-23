@@ -85,6 +85,15 @@ const field = (label: string) => {
   return element;
 };
 
+const segment = (label: string) => {
+  const element = [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+    (candidate) => candidate.textContent === label,
+  );
+  if (element === undefined) throw new Error(`The ${label} option is not on screen.`);
+
+  return element;
+};
+
 const type = (element: HTMLInputElement | HTMLTextAreaElement, text: string) =>
   act(async () => {
     const prototype = Object.getPrototypeOf(element);
@@ -136,5 +145,54 @@ describe("CreateScheduleDialog", () => {
 
     expect(document.body.textContent).toContain("Write the prompt to run.");
     expect(document.activeElement).toBe(button);
+  });
+
+  test("fills the cron expression from the picked preset", async () => {
+    await openDialog();
+
+    await act(async () => segment("Weekdays at 9:00").click());
+
+    expect(field("Cron expression").value).toBe("0 9 * * 1-5");
+    expect(segment("Weekdays at 9:00").getAttribute("aria-checked")).toBe("true");
+  });
+
+  test("selects Custom when the typed cron expression matches no preset", async () => {
+    await openDialog();
+
+    await type(field("Cron expression"), "30 7 * * *");
+
+    expect(segment("Custom").getAttribute("aria-checked")).toBe("true");
+    expect(document.body.textContent).toContain("Daily at 7:30");
+  });
+
+  test("keeps the cron expression when Custom is picked", async () => {
+    await openDialog();
+    const cron = field("Cron expression").value;
+
+    await act(async () => segment("Custom").click());
+
+    expect(segment("Custom").getAttribute("aria-checked")).toBe("true");
+    expect(field("Cron expression").value).toBe(cron);
+  });
+
+  test("explains an invalid cron expression next to the field", async () => {
+    await openDialog();
+
+    await type(field("Cron expression"), "0 9 *");
+
+    const message = document.getElementById(
+      field("Cron expression").getAttribute("aria-describedby") ?? "",
+    );
+    expect(field("Cron expression").getAttribute("aria-invalid")).toBe("true");
+    expect(message?.textContent).toContain("Expected 5 cron fields");
+  });
+
+  test("swaps the repeat controls for a run time when the schedule is one-shot", async () => {
+    await openDialog();
+
+    await act(async () => segment("One-shot").click());
+
+    expect(field("Run at").getAttribute("type")).toBe("datetime-local");
+    expect(document.querySelector('[aria-label="Cron expression"]')).toBeNull();
   });
 });

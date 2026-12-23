@@ -5,6 +5,11 @@ import {
 import { Skeleton } from "skullet/react";
 import { InlineCodeText } from "@/components/ui/CodePill.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import {
+  PIXEL_MERGE_SYMBOL,
+  PixelArtBoard,
+  PixelArtEmptyState,
+} from "@/components/ui/PixelArtEmpty.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { type ProjectFailure, PULL_REQUEST_PAGE_SIZE } from "./pullRequestLoad.ts";
 
@@ -37,30 +42,11 @@ export function PullRequestListSkeleton() {
   );
 }
 
-const emptyCopy = (
-  tab: "open" | "watching",
-  filtered: boolean,
-  hasProjects: boolean,
-): { readonly title: string; readonly body: string } => {
-  if (!hasProjects) {
-    return {
-      title: "No connected repositories",
-      body: "Add a project with a GitHub or GitLab remote to see its pull requests here.",
-    };
-  }
-
-  if (filtered) {
-    return { title: "No matches", body: "No pull requests match this search or project." };
-  }
-
-  if (tab === "watching") {
-    return {
-      title: "Nothing watched",
-      body: "Ask a thread to watch a pull request and it shows up here until it settles.",
-    };
-  }
-
-  return { title: "No open pull requests", body: "Every repository is clear." };
+const emptyTitle = (tab: "open" | "watching", filtered: boolean, hasProjects: boolean): string => {
+  if (!hasProjects) return "No repository connected";
+  if (filtered) return "No matches";
+  if (tab === "watching") return "Nothing watched";
+  return "No open pull requests";
 };
 
 function EmptyFrame({
@@ -88,12 +74,13 @@ export function PullRequestsEmpty({
   readonly filtered: boolean;
   readonly hasProjects: boolean;
 }) {
-  const copy = emptyCopy(tab, filtered, hasProjects);
-
   return (
-    <EmptyFrame title={copy.title}>
-      <p className="max-w-80 text-meta text-pretty text-fg-muted">{copy.body}</p>
-    </EmptyFrame>
+    <div className="grid min-h-full place-items-center pb-16">
+      <PixelArtEmptyState
+        art={<PixelArtBoard symbol={PIXEL_MERGE_SYMBOL} tone={hasProjects ? "stone" : "blue"} />}
+        title={emptyTitle(tab, filtered, hasProjects)}
+      />
+    </div>
   );
 }
 

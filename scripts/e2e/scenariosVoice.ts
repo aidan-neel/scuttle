@@ -25,6 +25,7 @@ import {
 } from "./scenarioKit.ts";
 import {
   dictate,
+  FINISH,
   MENU,
   MIC,
   NOTICE,
@@ -49,9 +50,6 @@ const focusedLabel = async (page: Page) =>
       `document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.innerText ?? ""`,
     ),
   );
-
-const micGlyph = (page: Page) =>
-  page.eval(`document.querySelector(${js(MIC)})?.querySelector("svg")?.innerHTML ?? ""`);
 
 const tabTo = async (page: Page, selector: string, modifiers: ReadonlyArray<Modifier> = []) => {
   for (let i = 0; i < 8; i++) {
@@ -203,7 +201,6 @@ const voiceStates: Scenario = {
     await setVoice(page, "voice.transcript = { text: '' };");
     await page.click(COMPOSER);
     check("Keyboard reaches the dictate button", await tabTo(page, MIC));
-    const idleGlyph = await micGlyph(page);
     await page.press("Enter");
     await waitForText(page, "[data-voice-status]", "Listening on Yeti Nano");
     check(
@@ -212,12 +209,12 @@ const voiceStates: Scenario = {
       await announced(page),
     );
     await Bun.sleep(700);
-    check("Focus stays on the dictate button", (await focusedLabel(page)) === "Stop dictation");
-    const recordingGlyph = await micGlyph(page);
+    check("Focus moves to Done", (await focusedLabel(page)) === "Finish dictation");
     check(
-      "Recording keeps the microphone icon, so it can't be mistaken for stopping the run",
-      idleGlyph !== "" && recordingGlyph === idleGlyph,
-      { idleGlyph, recordingGlyph },
+      "The dictation bar takes the microphone button's place",
+      (await page.eval(
+        `document.querySelector(${js(MIC)}).checkVisibility({ visibilityProperty: true })`,
+      )) === false,
     );
     await page.press("Enter");
     await waitForText(page, NOTICE, "No speech detected");
@@ -260,17 +257,17 @@ const voiceStates: Scenario = {
       await problemsAt(ctx, threadId, String(width));
       await openThread(ctx, threadId);
       await record(page);
-      const [pill, stop] = await Promise.all([
+      const [cancel, finish] = await Promise.all([
         page.rect('[aria-label="Cancel dictation"]'),
-        page.rect('[aria-label="Stop dictation"]'),
+        page.rect(FINISH),
       ]);
       check(
         `${width}: listening controls do not overlap and the page does not scroll sideways`,
-        pill !== null &&
-          stop !== null &&
-          pill.x + pill.width <= stop.x &&
+        cancel !== null &&
+          finish !== null &&
+          cancel.x + cancel.width <= finish.x &&
           (await page.eval("document.documentElement.scrollWidth <= innerWidth")) === true,
-        { pill, stop },
+        { cancel, finish },
       );
       await ctx.shot(`${width}-listening`);
       await page.press("Escape");
@@ -338,7 +335,7 @@ const microphoneChoice: Scenario = {
     );
     check("Recording continues on the default", (await opened(page)) === "headset,default");
     await ctx.shot("unplugged");
-    await page.click(MIC);
+    await page.click(FINISH);
     check("What was said reaches the composer", await waitForText(page, COMPOSER, "release notes"));
 
     await record(page);

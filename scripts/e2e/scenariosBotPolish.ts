@@ -3,7 +3,6 @@ import {
   centreOffset,
   FACE_MOTION,
   LIVE_CLOCKS,
-  namesInInputBlue,
   WORK_ROW_FACES,
   WORK_ROW_STYLE,
   workerAligns,
@@ -19,6 +18,7 @@ const CREW_ROW = "[data-crew-row]";
 const CREW_HEADER = `${CREW_ROW} :is([data-crew-header], p)`;
 const SHOW_RAIL = 'button[aria-label="Show live crew rail"]';
 const HIDE_RAIL = 'button[aria-label="Close live crew rail"]';
+const RAIL = "[data-crew-rail]";
 const HEADER_FACE = `document.querySelector("main header:has(h2) .bot-identicon")`;
 /** The face's painted centre may sit this far from the capitals' midline. */
 const ALIGN_TOLERANCE_PX = 1;
@@ -177,24 +177,17 @@ const crewCollapsed = async (ctx: ScenarioContext, crew: ReadonlyArray<CrewSeed>
   const { page, check } = ctx;
   await page.waitForSelector(`${CREW_ROW}[data-crew-row="live"]`, 20_000);
   await page.waitFor(
-    `document.querySelector(${js(CREW_HEADER)})?.innerText.trim().endsWith("working")`,
+    `document.querySelector(${js(CREW_HEADER)})?.innerText.includes("on it")`,
     10_000,
   );
   await Bun.sleep(1200);
   const header = String(await page.text(CREW_HEADER));
-  const names = crew.map((seed) => seed.key);
   check(
-    "Collapsed, the one crew row names every worker as working, with no Waiting on or clock",
-    !header.includes("Waiting on") &&
-      names.every((name) => header.includes(name)) &&
-      header.trim().endsWith("working"),
+    "Collapsed, the one crew row counts its workers and times the wait, naming none of them",
+    /^3 workers on it for \d/.test(header.trim()) &&
+      crew.every((seed) => !header.includes(seed.key)) &&
+      !(await page.exists(`${CREW_ROW} [data-crew-worker]`)),
     header,
-  );
-  const blue = asRecord(await page.eval(namesInInputBlue(`${CREW_ROW} [data-crew-name]`)), "names");
-  check(
-    "The worker IDs are the highlighted input blue, with no faces beside them",
-    blue.count === 3 && blue.blue === true && !(await page.exists(`${CREW_HEADER} .bot-identicon`)),
-    blue,
   );
   check(
     "The handoff line, the Lead's crew line and the workers line are one row",
@@ -207,45 +200,22 @@ const crewCollapsed = async (ctx: ScenarioContext, crew: ReadonlyArray<CrewSeed>
   await zoomCentred(ctx, CREW_HEADER, "alignment-crop-working");
 };
 
-const crewExpanded = async (
-  ctx: ScenarioContext,
-  crew: ReadonlyArray<CrewSeed>,
-  shot: string,
-  withPeek: boolean,
-) => {
+const crewExpanded = async (ctx: ScenarioContext, shot: string) => {
   const { page, check } = ctx;
   await page.click(`${CREW_ROW} button[aria-expanded="false"]`);
   await page.waitForSelector(`${CREW_ROW} [data-crew-worker]`, 5_000);
   await page.waitFor(`document.querySelector('${CREW_HEADER} [data-leaving]') === null`, 5_000);
   const header = String(await page.text(CREW_HEADER));
-  check("Open, the header counts the workers", header.startsWith("3 workers working"), header);
+  check("Open, the header counts the workers", header.startsWith("3 workers on it"), header);
   const rows = await page.eval(
-    `[...document.querySelectorAll("[data-crew-worker]")].map((row) => [row.getBoundingClientRect().height, row.querySelector(".bot-identicon").getBoundingClientRect().height])`,
+    `[...document.querySelectorAll("[data-crew-worker]")].map((row) => [row.getBoundingClientRect().height, row.querySelector("span[aria-hidden]:has(> svg)").getBoundingClientRect().height])`,
   );
   check(
-    "Worker rows are 30px with 20px faces",
-    JSON.stringify(rows) === "[[30,20],[30,20],[30,20]]",
+    "Worker rows are 32px with 20px faces",
+    JSON.stringify(rows) === "[[32,20],[32,20],[32,20]]",
     rows,
   );
-  await checkWorkerAligns(ctx, "[data-crew-worker]", "a", "Open roster");
-  const shell = crew[1];
-  if (!withPeek || shell === undefined) {
-    await Bun.sleep(600);
-    return ctx.shot(shot);
-  }
-  const peek = `[data-crew-worker=${js(shell.childThreadId)}] button[aria-expanded]`;
-  const opened = await succeeds(page.waitForSelector(peek, 15_000));
-  if (opened) await page.click(peek);
-  const shown = await succeeds(
-    page.waitFor(`document.querySelector('${CREW_ROW} [role="log"]')?.innerText.length > 0`, 8_000),
-  );
-  check("Peek opens the worker's live output under its row", opened && shown);
-  const indent = await page.eval(`(() => {
-    const log = document.querySelector('${CREW_ROW} [role="log"]');
-    const name = document.querySelector('[data-crew-worker=${js(shell.childThreadId)}] a');
-    return log && name ? Math.round(log.getBoundingClientRect().left - name.getBoundingClientRect().left) : null;
-  })()`);
-  check("Peek is indented to the name lane", indent === 0, indent);
+  await checkWorkerAligns(ctx, "[data-crew-worker]", "a .truncate", "Open roster");
   await Bun.sleep(600);
   await ctx.shot(shot);
 };
@@ -253,21 +223,17 @@ const crewExpanded = async (
 const railOpen = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
   await page.click(SHOW_RAIL);
-  await page.waitFor(
-    `document.querySelector(${js(`${CREW_ROW} button[aria-expanded]`)}) === null`,
-    5_000,
-  );
+  await page.waitForSelector(RAIL, 5_000);
   await Bun.sleep(900);
   const text = String(await page.text(CREW_HEADER));
   check(
-    "With the Crew Rail open the stream row only counts, with no chevron",
-    text.startsWith("3 workers working") &&
-      !(await page.exists(`${CREW_ROW} button[aria-expanded]`)),
+    "With the Crew Rail open the stream row keeps its count and its roster toggle",
+    text.startsWith("3 workers on it") && (await page.exists(`${CREW_ROW} button[aria-expanded]`)),
     text,
   );
   await ctx.shot("rail-open");
   await page.click(HIDE_RAIL);
-  await page.waitForSelector(`${CREW_ROW} button[aria-expanded]`, 5_000);
+  await page.waitForGone(RAIL, 5_000);
 };
 
 const narrow = async (ctx: ScenarioContext) => {
@@ -280,7 +246,7 @@ const narrow = async (ctx: ScenarioContext) => {
   await Bun.sleep(500);
 };
 
-const daylight = async (ctx: ScenarioContext, lead: Lead, crew: ReadonlyArray<CrewSeed>) => {
+const daylight = async (ctx: ScenarioContext, lead: Lead) => {
   const { page, check } = ctx;
   await page.eval(`localStorage.setItem(${js(THEME_KEY)}, JSON.stringify({ theme: "daylight" }))`);
   await page.goto(ctx.url(`/bots/${lead.agentId}`));
@@ -290,7 +256,7 @@ const daylight = async (ctx: ScenarioContext, lead: Lead, crew: ReadonlyArray<Cr
     (await page.eval("document.documentElement.dataset.appearance")) === "light",
   );
   await checkFaces(ctx, "Daylight");
-  await crewExpanded(ctx, crew, "daylight-crew", false);
+  await crewExpanded(ctx, "daylight-crew");
   await page.eval(`localStorage.setItem(${js(THEME_KEY)}, JSON.stringify({ theme: "obsidian" }))`);
 };
 
@@ -304,7 +270,7 @@ const finished = async (ctx: ScenarioContext, lead: Lead, crew: ReadonlyArray<Cr
   const receipt = String(await page.text(CREW_HEADER));
   check(
     "Finished, the row freezes into one faceless receipt line with how long the round took",
-    /finished, worked for \d+s/.test(receipt) && !(await page.exists(`${CREW_ROW} .bot-identicon`)),
+    /finished in \d/.test(receipt) && !(await page.exists(`${CREW_ROW} .bot-identicon`)),
     receipt,
   );
   await checkCentred(ctx, CREW_HEADER, "The crew receipt");
@@ -348,10 +314,10 @@ const botPolish: Scenario = {
     const crew = await startCrew(ctx, lead);
     await ctx.page.goto(ctx.url(`/bots/${lead.agentId}`));
     await crewCollapsed(ctx, crew);
-    await crewExpanded(ctx, crew, "crew-expanded-peek", true);
+    await crewExpanded(ctx, "crew-expanded");
     await railOpen(ctx);
     await narrow(ctx);
-    await daylight(ctx, lead, crew);
+    await daylight(ctx, lead);
     await finished(ctx, lead, crew);
   },
 };

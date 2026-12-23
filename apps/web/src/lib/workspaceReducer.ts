@@ -108,6 +108,7 @@ export type Action =
       readonly kind: "threadDetailLoaded";
       readonly detail: ThreadDetail;
       readonly syncEpoch?: number;
+      readonly markLoaded?: boolean;
     }
   | {
       readonly kind: "agentDetailLoaded";
@@ -347,6 +348,7 @@ const withLoadedThreadDetail = (
   state: WorkspaceState,
   incoming: ThreadDetail,
   extra?: Partial<WorkspaceState>,
+  markLoaded = true,
 ): WorkspaceState => {
   const merged = mergeThreadDetailSnapshot(state.threadDetails[incoming.thread.id], incoming);
   const threadDetails = touchThreadDetail(
@@ -355,7 +357,9 @@ const withLoadedThreadDetail = (
     merged,
     state.activeThreadId,
   );
-  const threadDetailEpochs = { ...state.threadDetailEpochs, [merged.thread.id]: state.syncEpoch };
+  const threadDetailEpochs = markLoaded
+    ? { ...state.threadDetailEpochs, [merged.thread.id]: state.syncEpoch }
+    : { ...state.threadDetailEpochs };
   for (const id of Object.keys(threadDetailEpochs))
     if (!Object.hasOwn(threadDetails, id)) delete threadDetailEpochs[id];
   return {
@@ -463,7 +467,7 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
       ) {
         return state;
       }
-      return withLoadedThreadDetail(state, action.detail);
+      return withLoadedThreadDetail(state, action.detail, undefined, action.markLoaded);
     case "agentDetailLoaded": {
       if (isStaleEpoch(state, action.syncEpoch)) return state;
       const agentSlice = agentDetailLoaded(state, action.detail, state.syncEpoch);

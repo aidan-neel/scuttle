@@ -71,7 +71,7 @@ export function DevicePicker({ devices, selected, onSelect }: DevicePickerProps)
                 return (
                   <Menu.Item
                     key={device.id}
-                    className={cn(MENU_ITEM_CLASS, "h-8")}
+                    className={MENU_ITEM_CLASS}
                     onClick={() => onSelect(device)}
                   >
                     <span

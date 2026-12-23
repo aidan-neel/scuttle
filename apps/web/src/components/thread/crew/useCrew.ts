@@ -5,10 +5,11 @@ import type {
   RespondApprovalInput,
   Thread,
 } from "@scuttle/contracts";
-import { type BotAvatar, botAvatarFor, deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { useEffect } from "react";
-import { crewKeyLabel } from "@/components/agents/crewModel.ts";
+import { crewKeyLabel, findParentAgent } from "@/components/agents/crewModel.ts";
+import { type WorkerLook, workerLook } from "@/components/agents/workerLook.ts";
 import { type CrewMemberStatus, isMemberActive } from "@/lib/livePresence.ts";
+import { modelLabel } from "@/lib/modelName.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useCrewApprovals } from "../useCrewApprovals.ts";
 
@@ -18,7 +19,9 @@ export interface CrewMember extends CrewMemberStatus {
   readonly delegationId: string;
   readonly remote?: AgentDelegation["remote"];
   readonly childThreadId: string;
-  readonly avatar: BotAvatar;
+  readonly look: WorkerLook;
+  /** The model's display name, never its slug. */
+  readonly model: string;
   readonly isBot: boolean;
   readonly branch?: string | undefined;
   readonly runtime?: Thread["runtime"] | undefined;
@@ -89,47 +92,42 @@ export const sortCrew = <Member extends CrewMemberStatus>(
   members: ReadonlyArray<Member>,
 ): ReadonlyArray<Member> => members.toSorted((a, b) => crewRank(a) - crewRank(b));
 
-export const delegationFace = (
-  delegation: { readonly key?: string | undefined; readonly childThreadId: string },
-  bot: Agent | undefined,
-): { readonly avatar: BotAvatar } => ({
-  avatar:
-    bot === undefined
-      ? deriveBotAvatar(delegation.key ?? delegation.childThreadId)
-      : botAvatarFor(bot),
-});
+/** Who a worker is, who it works for, and the model it runs, looked up from the workspace. */
+interface MemberCast {
+  readonly bot: Agent | undefined;
+  readonly lead: Agent | undefined;
+  readonly model: string;
+}
 
 export const toCrewMember = (
   delegation: AgentDelegation,
-  bot: Agent | undefined,
+  cast: MemberCast,
   child: Thread | undefined,
   approval: CrewApproval | undefined,
-): CrewMember => {
-  const { avatar } = delegationFace(delegation, bot);
-  return {
-    delegationId: delegation.id,
-    remote: delegation.remote,
-    childThreadId: delegation.childThreadId,
-    name: workerName(delegation, bot),
-    status: delegation.status,
-    queuePosition: delegation.queue?.position,
-    starting: delegation.starting,
-    childStatus: child?.status.kind,
-    createdAt: delegation.createdAt,
-    completedAt: delegation.completedAt,
-    resultSummary: delegation.resultSummary,
-    avatar,
-    isBot: bot !== undefined,
-    branch: child?.branch,
-    runtime: child?.runtime,
-    brief: delegation.title,
-    approval,
-    ask:
-      approval === undefined
-        ? undefined
-        : { title: approval.approval.title, createdAt: approval.approval.createdAt },
-  };
-};
+): CrewMember => ({
+  delegationId: delegation.id,
+  remote: delegation.remote,
+  childThreadId: delegation.childThreadId,
+  name: workerName(delegation, cast.bot),
+  status: delegation.status,
+  queuePosition: delegation.queue?.position,
+  starting: delegation.starting,
+  childStatus: child?.status.kind,
+  createdAt: delegation.createdAt,
+  completedAt: delegation.completedAt,
+  resultSummary: delegation.resultSummary,
+  look: workerLook(delegation, cast.bot, cast.lead),
+  model: cast.model,
+  isBot: cast.bot !== undefined,
+  branch: child?.branch,
+  runtime: child?.runtime,
+  brief: delegation.title,
+  approval,
+  ask:
+    approval === undefined
+      ? undefined
+      : { title: approval.approval.title, createdAt: approval.approval.createdAt },
+});
 
 export interface Crew {
   readonly scope: CrewScope;
@@ -155,6 +153,7 @@ export function useCrew(
 ): Crew {
   const delegations = useWorkspaceSelector((s) => s.threadDelegations[threadId] ?? EMPTY);
   const agents = useWorkspaceSelector((s) => s.agents);
+  const providers = useWorkspaceSelector((s) => s.providers);
   const threads = useWorkspaceSelector((s) => s.threads);
   const syncEpoch = useWorkspaceSelector((s) => s.syncEpoch);
   const { loadThreadDelegations, respondApproval } = useWorkspaceActions();
@@ -174,7 +173,11 @@ export function useCrew(
     shownRound.delegations.map((delegation) =>
       toCrewMember(
         delegation,
-        botsByThread.get(delegation.childThreadId),
+        {
+          bot: botsByThread.get(delegation.childThreadId),
+          lead: findParentAgent(agents, delegation),
+          model: modelLabel(providers, delegation.modelSelection.model),
+        },
         threadsById.get(delegation.childThreadId),
         approvals.find((item) => item.delegationId === delegation.id),
       ),

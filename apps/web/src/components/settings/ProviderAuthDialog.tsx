@@ -1,33 +1,32 @@
 import {
-  CheckCircle as CheckCircleIcon,
-  ExternalLink as ExternalLinkIcon,
-} from "@mynaui/icons-react";
-import {
   describeApiError,
   type ScuttleProviderAuthApi,
   ServerFetchError,
 } from "@scuttle/client-runtime";
-import type {
-  ProviderLoginSession,
-  ProviderLoginState,
-  ProviderSnapshot,
-} from "@scuttle/contracts";
-import { AnimatePresence, motion } from "motion/react";
+import type { ProviderLoginSession, ProviderSnapshot } from "@scuttle/contracts";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { externalHref, openExternalUrl } from "@/components/git/gitApi.ts";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
-import { DialogAlert, DialogShell, DialogTitle } from "@/components/ui/DialogShell.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
+import {
+  DialogCloseButton,
+  DialogFooter,
+  DialogShell,
+  DialogTitle,
+} from "@/components/ui/DialogShell.tsx";
 import { MorphHeight } from "@/components/ui/MorphHeight.tsx";
 import { crossfade, easeOut } from "@/lib/motion.ts";
+import { useSoftwareRenderer } from "@/lib/renderMode.ts";
+import { ProviderAuthStep } from "./ProviderAuthSteps.tsx";
 import {
   isLoginCancellable,
+  isLoginRetryable,
   isLoginSettled,
-  loginFailureCopy,
-  urlHost,
+  type LoginView,
+  loginAnnouncement,
+  loginProgress,
 } from "./providerAuthModel.ts";
-import { AwaitingUser, type SubmitCode, Waiting } from "./ProviderLoginPrompt.tsx";
 import { providerAuthApi } from "./useProviderAuth.ts";
 
 const POLL_MS = 1000;
@@ -38,84 +37,10 @@ const STEP = {
   animate: { opacity: 1, y: 0, transition: { ...crossfade, duration: 0.2 } },
   exit: { opacity: 0, transition: { duration: 0.1, ease: easeOut } },
 } as const;
-
-type FlowView =
-  | ProviderLoginState
-  | { readonly kind: "request_failed"; readonly message: string }
-  | { readonly kind: "replaced" };
+const STILL_STEP = { ...STEP, initial: { opacity: 0 }, animate: { opacity: 1 } } as const;
 
 const isReplaced = (cause: unknown): boolean =>
   cause instanceof ServerFetchError && cause.status === 409;
-
-const announcement = (view: FlowView, name: string): string => {
-  switch (view.kind) {
-    case "starting":
-      return `Starting ${name} sign-in`;
-    case "awaiting_user":
-      return "Waiting for you to finish in the browser";
-    case "verifying":
-      return "Checking your sign-in";
-    case "connected":
-      return `Connected to ${name}`;
-    case "failed":
-      return `Sign-in failed. ${loginFailureCopy(view, name).title}`;
-    case "cancelled":
-      return "Sign-in cancelled";
-    case "request_failed":
-      return `Sign-in failed. ${view.message}`;
-    case "replaced":
-      return "A newer sign-in replaced this one";
-  }
-};
-
-function FlowBody({
-  view,
-  provider,
-  onSubmitCode,
-}: {
-  readonly view: FlowView;
-  readonly provider: ProviderSnapshot;
-  readonly onSubmitCode: SubmitCode;
-}) {
-  switch (view.kind) {
-    case "starting":
-      return <Waiting label={`Starting ${provider.name} sign-in…`} />;
-    case "verifying":
-      return <Waiting label="Checking your sign-in…" />;
-    case "awaiting_user":
-      return <AwaitingUser state={view} provider={provider} onSubmitCode={onSubmitCode} />;
-    case "connected":
-      return (
-        <div className="flex items-center gap-2.5 text-body text-fg">
-          <Icon icon={CheckCircleIcon} className="size-5 text-success" />
-          Connected to {provider.name}
-        </div>
-      );
-    case "failed": {
-      const copy = loginFailureCopy(view, provider.name);
-      return (
-        <div className="space-y-1.5">
-          <DialogAlert message={copy.title} wrap />
-          {copy.detail !== null && (
-            <p className="font-mono text-meta leading-5 break-words whitespace-pre-wrap text-fg-muted">
-              {copy.detail}
-            </p>
-          )}
-        </div>
-      );
-    }
-    case "cancelled":
-      return <p className="text-label text-fg-muted">Sign-in was cancelled.</p>;
-    case "request_failed":
-      return <DialogAlert message={view.message} wrap />;
-    case "replaced":
-      return (
-        <p className="text-label leading-5 text-pretty text-fg-muted">
-          A newer {provider.name} sign-in replaced this one. Try again to start over here.
-        </p>
-      );
-  }
-}
 
 function LoginFlow({
   provider,
@@ -138,7 +63,7 @@ function LoginFlow({
   readonly pollMs: number;
   readonly closeAfterConnectedMs: number;
 }) {
-  const [view, setView] = useState<FlowView>({ kind: "starting" });
+  const [view, setView] = useState<LoginView>({ kind: "starting" });
   const latest = useRef<ProviderLoginSession | null>(null);
   const openedUrl = useRef(false);
 
@@ -150,7 +75,7 @@ function LoginFlow({
     if (
       state.kind === "awaiting_user" &&
       !openedUrl.current &&
-      (provider.kind !== "antigravity" || (remote && state.acceptsCode))
+      (provider.kind !== "antigravity" || state.acceptsCode)
     ) {
       const href = externalHref(state.url);
       if (href !== null) {
@@ -227,34 +152,35 @@ function LoginFlow({
     return () => clearTimeout(timer);
   }, [view.kind, closeAfterConnectedMs]);
 
-  const url =
-    view.kind === "awaiting_user" && provider.kind !== "antigravity"
-      ? externalHref(view.url)
-      : null;
-  const host = urlHost(url);
-  const retryable =
-    view.kind === "failed" ||
-    view.kind === "cancelled" ||
-    view.kind === "request_failed" ||
-    view.kind === "replaced";
+  const software = useSoftwareRenderer();
+  const still = useReducedMotion() === true || software;
+  const retryable = isLoginRetryable(view);
 
   return (
     <>
-      <div className="flex items-center gap-2.5 px-5 pt-5">
-        <BrandLogo brand={provider.kind} className="size-5 shrink-0" />
-        <DialogTitle className="min-w-0 truncate">Sign in to {provider.name}</DialogTitle>
+      <div className="flex items-center gap-3 pt-5 pr-12 pl-5">
+        <span className="grid size-9 shrink-0 place-items-center rounded-[0.625rem] bg-fg/6">
+          <BrandLogo brand={provider.kind} className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <DialogTitle className="truncate leading-5">Sign in to {provider.name}</DialogTitle>
+          <p className="text-label leading-[1.125rem] text-fg-muted tabular-nums">
+            {loginProgress(view)}
+          </p>
+        </div>
       </div>
-      <MorphHeight innerClassName="px-5 pt-3.5 pb-5">
+      <DialogCloseButton />
+      <MorphHeight innerClassName="px-5 pt-4 pb-5">
         <AnimatePresence mode="popLayout" initial={false}>
-          <motion.div key={view.kind} {...STEP}>
-            <FlowBody view={view} provider={provider} onSubmitCode={submitCode} />
+          <motion.div key={view.kind} {...(still ? STILL_STEP : STEP)}>
+            <ProviderAuthStep view={view} provider={provider} onSubmitCode={submitCode} />
           </motion.div>
         </AnimatePresence>
       </MorphHeight>
       <p role="status" className="sr-only">
-        {announcement(view, provider.name)}
+        {loginAnnouncement(view, provider.name)}
       </p>
-      <footer className="flex min-h-14 flex-wrap items-center justify-end gap-2 border-t border-dialog-line py-3 pr-4 pl-5">
+      <DialogFooter>
         {provider.kind === "antigravity" &&
           !remote &&
           view.kind === "awaiting_user" &&
@@ -263,11 +189,9 @@ function LoginFlow({
               Use a code instead
             </Button>
           )}
-        {host !== null && (
-          <span className="mr-auto min-w-0 truncate text-meta text-fg-muted">Opens {host}</span>
-        )}
+        <span className="flex-1" />
         {view.kind === "connected" ? (
-          <Button variant="primary" size="dialog" className="font-medium" onClick={onClose}>
+          <Button variant="primary" size="dialog" onClick={onClose}>
             Done
           </Button>
         ) : (
@@ -276,29 +200,13 @@ function LoginFlow({
               {retryable ? "Close" : "Cancel"}
             </Button>
             {retryable && (
-              <Button
-                variant="primary"
-                size="dialog"
-                className="font-medium"
-                onClick={() => onRetry(remote)}
-              >
+              <Button variant="primary" size="dialog" onClick={() => onRetry(remote)}>
                 Try again
-              </Button>
-            )}
-            {url !== null && (
-              <Button
-                variant="primary"
-                size="dialog"
-                className="font-medium"
-                onClick={() => openExternalUrl(url)}
-              >
-                <Icon icon={ExternalLinkIcon} />
-                Open browser
               </Button>
             )}
           </>
         )}
-      </footer>
+      </DialogFooter>
     </>
   );
 }

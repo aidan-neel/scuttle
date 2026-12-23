@@ -1,4 +1,3 @@
-import { Plus as PlusIcon } from "@mynaui/icons-react";
 import type { Agent, AgentIssue, AgentIssueState } from "@scuttle/contracts";
 import { memo, use, useEffect, useRef } from "react";
 import { Skeleton } from "skullet/react";
@@ -32,7 +31,6 @@ interface IssueColumnProps {
   readonly loading?: boolean;
   readonly agentMap: ReadonlyMap<string, Agent>;
   readonly selectedIssueId: string | null;
-  readonly onCreateInColumn: (state: AgentIssueState, opener: HTMLElement) => void;
   readonly onSelectIssue: (issue: AgentIssue) => void;
 }
 
@@ -42,7 +40,6 @@ export const IssueColumn = memo(function IssueColumn({
   loading = false,
   agentMap,
   selectedIssueId,
-  onCreateInColumn,
   onSelectIssue,
 }: IssueColumnProps) {
   const isDropTarget = use(IssueDropTarget) === state;
@@ -122,20 +119,10 @@ export const IssueColumn = memo(function IssueColumn({
         isDropTarget && "bg-primary/[0.06] ring-1 ring-primary/40",
       )}
     >
-      <div className="mb-2 flex h-8 shrink-0 items-center gap-2 rounded-row bg-panel/70 px-2.5">
+      <div className="mb-2 flex h-8 shrink-0 items-center gap-2 px-2">
         <Icon icon={meta.icon} className={cn("size-[0.9375rem] shrink-0", meta.iconClass)} />
-        <span className="text-label font-medium text-fg">{meta.label}</span>
-        <span className="font-mono text-meta text-fg-muted">{items.length}</span>
-        <div className="flex-1" />
-        <button
-          type="button"
-          tabIndex={0}
-          aria-label={`New issue in ${meta.label}`}
-          onClick={(event) => onCreateInColumn(state, event.currentTarget)}
-          className="grid size-6 cursor-pointer place-items-center rounded-chip text-fg-muted outline-none transition-colors hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
-        >
-          <Icon icon={PlusIcon} className="size-[0.9375rem]" />
-        </button>
+        <span className="text-label font-medium text-fg-secondary">{meta.label}</span>
+        <span className="text-meta text-fg-muted tabular-nums">{items.length}</span>
       </div>
 
       <div
@@ -177,16 +164,6 @@ export const IssueColumn = memo(function IssueColumn({
             </div>
           )}
         </Skeleton>
-
-        <button
-          type="button"
-          tabIndex={0}
-          onClick={(event) => onCreateInColumn(state, event.currentTarget)}
-          className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-row px-2.5 text-label text-fg-faint outline-none transition-colors hover:bg-(--wash) hover:text-fg-secondary focus-visible:shadow-focus"
-        >
-          <Icon icon={PlusIcon} className="size-[0.9375rem]" />
-          <span>New issue</span>
-        </button>
       </div>
     </div>
   );
