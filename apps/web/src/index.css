@@ -9,6 +9,10 @@
 @import "./components/ui/botIdenticon.css";
 @import "./components/thread/messages.css";
 
+.pixelated {
+  image-rendering: pixelated;
+}
+
 @property --button-top {
   syntax: "<color>";
   inherits: false;
@@ -50,8 +54,8 @@
   --color-fg-secondary: #b8b8b8;
   --color-fg-muted: #9e9e9e;
   --color-fg-faint: #8e8e8e;
-  --color-primary: #2563eb;
-  --color-primary-top: #2563eb;
+  --color-primary: oklch(58% 0.213 267.8);
+  --color-primary-top: oklch(58% 0.213 267.8);
   --color-on-primary: #ffffff;
   --color-success: oklch(68% 0.14 148);
   --color-warning: oklch(78% 0.14 82);
@@ -280,10 +284,10 @@
   --fill-raised-press-bottom: rgb(255 255 255 / 5%);
   --fill-primary-top: var(--color-primary-top);
   --fill-primary-bottom: var(--color-primary);
-  --fill-primary-hover-top: #3b74f2;
-  --fill-primary-hover-bottom: #3b74f2;
-  --fill-primary-press-top: #1d4ed8;
-  --fill-primary-press-bottom: #1d4ed8;
+  --fill-primary-hover-top: oklch(62% 0.213 267.8);
+  --fill-primary-hover-bottom: oklch(62% 0.213 267.8);
+  --fill-primary-press-top: oklch(53% 0.213 267.8);
+  --fill-primary-press-bottom: oklch(53% 0.213 267.8);
   --brand-mark-eye: var(--color-chrome);
   --dither-paper: var(--color-canvas);
   --dither-ink: #313131;

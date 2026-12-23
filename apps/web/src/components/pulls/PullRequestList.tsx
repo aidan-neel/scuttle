@@ -179,8 +179,8 @@ export function PullRequestList({
                   !open && "-rotate-90",
                 )}
               />
-              <span className="text-label font-medium text-fg">{group.label}</span>
-              <span className="font-mono text-meta text-fg-muted">{group.entries.length}</span>
+              <span className="text-label font-medium text-fg-secondary">{group.label}</span>
+              <span className="text-meta text-fg-muted tabular-nums">{group.entries.length}</span>
             </button>
             {open && (
               <ul id={listId} className="flex flex-col gap-px">

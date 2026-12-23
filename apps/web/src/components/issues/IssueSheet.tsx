@@ -25,7 +25,6 @@ import {
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { containSelectAll } from "@/lib/globalShortcuts.ts";
 import { IssueDeleteDialog } from "./IssueDeleteDialog.tsx";
-import { ISSUE_STATE_META } from "./issueMeta.ts";
 import { IssueSheetBody } from "./IssueSheetBody.tsx";
 import { columnPosition, type IssueSelection, stepDirection } from "./issueSheetModel.ts";
 import { useIssueSheetPresence } from "./useIssueSheetMotion.ts";
@@ -136,23 +135,12 @@ export function IssueSheet({
         className="pointer-events-auto flex h-full flex-col bg-canvas @min-[46rem]/board:border-l @min-[46rem]/board:border-line"
       >
         <motion.div style={{ opacity: contentOpacity }} className="flex min-h-0 flex-1 flex-col">
-          <header className="desktop-drag flex h-12 shrink-0 items-center gap-1 border-b border-line pr-[calc(0.75rem+var(--desktop-controls-inset))] pl-6">
+          <header className="desktop-drag flex h-12 shrink-0 items-center gap-1 pr-[calc(0.75rem+var(--desktop-controls-inset))] pl-6">
             {issue ? (
               <>
-                <span className="shrink-0 font-mono text-label font-medium text-fg-muted">
+                <span className="mr-1 shrink-0 text-label font-medium text-fg-muted">
                   {issue.key}
                 </span>
-                {position && (
-                  <span className="ml-2 min-w-0 truncate text-label text-fg-muted">
-                    {position.index + 1} of {position.total} in{" "}
-                    {ISSUE_STATE_META[issue.state].label}
-                  </span>
-                )}
-              </>
-            ) : null}
-            <span className="flex-1" />
-            {issue && (
-              <>
                 <HeaderButton
                   label="Previous issue"
                   disabled={!position?.previous}
@@ -167,14 +155,11 @@ export function IssueSheet({
                 >
                   <Icon icon={ChevronDownIcon} />
                 </HeaderButton>
-                <span className="hidden @min-[46rem]/board:contents">
-                  <HeaderButton
-                    label={expanded ? "Restore size" : "Expand"}
-                    onClick={() => onExpandedChange(!expanded)}
-                  >
-                    <Icon icon={expanded ? MinimizeOneIcon : MaximizeIcon} />
-                  </HeaderButton>
-                </span>
+              </>
+            ) : null}
+            <span className="flex-1" />
+            {issue && (
+              <>
                 <Menu.Root modal={false}>
                   <Tooltip content="More actions">
                     <Menu.Trigger
@@ -215,6 +200,14 @@ export function IssueSheet({
                     </Menu.Item>
                   </MenuPopup>
                 </Menu.Root>
+                <span className="hidden @min-[46rem]/board:contents">
+                  <HeaderButton
+                    label={expanded ? "Restore size" : "Expand"}
+                    onClick={() => onExpandedChange(!expanded)}
+                  >
+                    <Icon icon={expanded ? MinimizeOneIcon : MaximizeIcon} />
+                  </HeaderButton>
+                </span>
               </>
             )}
             <HeaderButton label="Close issue" onClick={onClose}>

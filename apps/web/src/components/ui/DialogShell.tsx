@@ -58,7 +58,7 @@ function DialogLayers({
           />
         }
         style={{ pointerEvents }}
-        className="scrim-backdrop fixed inset-0 z-50"
+        className="scrim-backdrop fixed inset-0 z-50 backdrop-blur-xs"
       />
       <Dialog.Popup
         ref={popupRef}

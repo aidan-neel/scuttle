@@ -4,13 +4,13 @@ import {
   Cog as CogIcon,
   Login as LoginIcon,
   Logout as LogoutIcon,
-  User as UserIcon,
 } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { CloudUser } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { LazySignInDialog } from "@/components/shell/lazyDialogs.ts";
+import { personDitherUri } from "@/components/ui/ditherPixels.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { MENU_ITEM_CLASS, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
@@ -31,12 +31,13 @@ function PlaceholderAvatar({ loading }: { readonly loading: boolean }) {
   }
 
   return (
-    <span
+    <img
+      src={personDitherUri()}
+      alt=""
       aria-hidden
-      className="grid size-6 shrink-0 place-items-center rounded-full bg-fg/8 text-fg-muted"
-    >
-      <Icon icon={UserIcon} className="size-3.5" />
-    </span>
+      draggable={false}
+      className="pixelated size-6 shrink-0 rounded-full"
+    />
   );
 }
 

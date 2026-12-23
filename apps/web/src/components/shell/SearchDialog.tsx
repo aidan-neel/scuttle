@@ -1,6 +1,6 @@
 import { threadDestination } from "@/lib/workspaceScope.ts";
 import { Dialog } from "@base-ui/react/dialog";
-import { Search as SearchIcon, X as XIcon } from "@mynaui/icons-react";
+import { Message as MessageIcon, Search as SearchIcon, X as XIcon } from "@mynaui/icons-react";
 import type { Agent, Project, Thread, ThreadSearchMatch } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
@@ -16,7 +16,6 @@ import { SearchInitialSkeleton, SearchMessagesSkeleton } from "@/components/ui/S
 import { useEditorReturnFocus } from "@/lib/editorReturnFocus.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
-import { threadProjectMark } from "@/lib/scratchProjects.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import { focusComposerWhenNavigated } from "./composerIds.ts";
@@ -267,7 +266,7 @@ function SearchDialogContent({
     <>
       <Dialog.Title className="sr-only">Search</Dialog.Title>
       <div className="shrink-0 p-2 pb-1">
-        <div className="flex h-10 items-center gap-2.5 rounded-card bg-composer px-3">
+        <div className="flex h-11 items-center gap-2.5 rounded-[0.75rem] bg-composer px-3">
           <Icon icon={SearchIcon} className="size-[1.0625rem] shrink-0 text-fg-muted" />
           <input
             ref={inputRef}
@@ -285,8 +284,8 @@ function SearchDialogContent({
               setActiveIndex(0);
             }}
             onKeyDown={onKeyDown}
-            placeholder="Search threads, messages, agents, and projects…"
-            className="min-w-0 flex-1 bg-transparent text-body text-fg outline-none placeholder:text-fg-muted"
+            placeholder="Search"
+            className="min-w-0 flex-1 bg-transparent text-[0.9375rem] text-fg outline-none placeholder:text-fg-muted"
           />
           {searching && <DotSpinner variant="loading" label="Searching messages" />}
           {query.length > 0 && (
@@ -366,16 +365,15 @@ function SearchDialogContent({
                     {...rowProps(threadOffset + index)}
                     onChoose={() => choose({ kind: "thread", thread })}
                   >
-                    <ProjectMark project={threadProjectMark(projects, thread)} />
+                    <Icon icon={MessageIcon} className="size-4 shrink-0 text-fg-muted" />
                     <span className="min-w-0 flex-1 truncate text-body text-fg">
                       {thread.title}
                     </span>
-                    <BrandLogo
-                      brand={thread.modelSelection.providerKind}
-                      className="size-[0.8125rem] shrink-0"
-                    />
-                    <span className="w-8 shrink-0 text-right text-meta text-fg-muted tabular-nums">
+                    <span className="shrink-0 text-meta text-fg-faint tabular-nums">
                       {formatRelativeAge(thread.updatedAt)}
+                    </span>
+                    <span className="max-w-28 shrink-0 truncate text-meta text-fg-muted">
+                      {thread.projectName}
                     </span>
                   </ResultRow>
                 ))}
@@ -442,7 +440,7 @@ function SearchDialogContent({
           </>
         )}
       </div>
-      <div className="flex h-9 shrink-0 items-center gap-4 border-t border-dialog-line px-3.5 text-meta text-fg-faint select-none">
+      <div className="flex h-10 shrink-0 items-center gap-4 px-3.5 text-meta text-fg-faint select-none">
         <span className="inline-flex items-center gap-1.5">
           <kbd className="rounded-chip bg-fg/6 px-1 font-mono text-[0.6875rem] text-fg-muted">
             ↑↓

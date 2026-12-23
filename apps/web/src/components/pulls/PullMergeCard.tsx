@@ -99,7 +99,7 @@ export function PullMergeCard({
 
   const mergeButton = (
     <Button
-      variant="primary"
+      variant="keycap"
       size="md"
       disabled={ready === null || phase === "busy"}
       onClick={() => setPhase("confirm")}
@@ -113,7 +113,7 @@ export function PullMergeCard({
     <section
       aria-label="Merge pull request"
       data-merge-state={availability.kind}
-      className="flex flex-col gap-2 rounded-card border border-edge bg-panel px-4 py-3"
+      className="flex flex-col gap-2 rounded-card bg-panel px-4 py-3"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
         <div className="flex min-w-48 flex-1 flex-col gap-0.5">
@@ -148,7 +148,7 @@ export function PullMergeCard({
               Cancel
             </Button>
             <Button
-              variant="primary"
+              variant="keycap"
               size="md"
               disabled={phase === "busy"}
               onClick={() => void merge()}

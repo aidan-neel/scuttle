@@ -157,7 +157,9 @@ function SkillsWorkspacePage() {
             localEdits={status?.localEdits ?? []}
             refreshToken={refreshToken}
             selectedSkillId={selectedSkillId}
+            syncBusy={hub.busy}
             onSelectSkillId={setSelectedSkillId}
+            onSyncHarnesses={hub.syncHarnesses}
             onAskAgentToEdit={handleAskAgentToEdit}
             onLoadRawFile={hub.getRawSkillFile}
             onSaveSkillFile={async (id, content, file) => {

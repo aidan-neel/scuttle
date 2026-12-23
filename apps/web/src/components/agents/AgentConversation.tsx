@@ -30,8 +30,6 @@ import {
   queuedInsteadOfSteerNotice,
   toSubmitOutcome,
 } from "@/components/home/ComposerBottomBar.tsx";
-import { HALO_ACCENT } from "@/components/backdrop/accents.ts";
-import { DitherAccent } from "@/components/backdrop/DitherAccent.tsx";
 import { agentDraftKey, threadDraftKey } from "@/components/home/composerDrafts.ts";
 import { ThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
 import { estimateContextUsage } from "@/components/home/contextUsage.ts";
@@ -72,7 +70,6 @@ import { groupCrewRounds } from "./crewRounds.ts";
 import { LeadIdentityContext } from "./leadIdentity.ts";
 import { useCrewTail, usePlacedTurns } from "./useCrewTail.tsx";
 import { useTask } from "./useTask.ts";
-import { showsWelcomeHalo } from "./welcomeHalo.ts";
 
 interface AgentConversationProps {
   readonly agent: Agent;
@@ -269,12 +266,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
               className="relative mx-auto flex w-full max-w-composer flex-col transition-none"
             >
               <header className="relative isolate flex flex-col items-center pt-1 pb-6 text-center">
-                {showsWelcomeHalo(turns) && (
-                  <DitherAccent
-                    accent={HALO_ACCENT}
-                    className="absolute -top-6 left-1/2 -z-10 h-36 w-80 max-w-full -translate-x-1/2 opacity-80 [mask-image:radial-gradient(closest-side,#000_35%,transparent)]"
-                  />
-                )}
                 <button
                   type="button"
                   tabIndex={0}
@@ -282,7 +273,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                   onClick={(event) => onViewAgent(event.currentTarget)}
                   className="group/hero flex cursor-pointer flex-col items-center rounded-control px-3 py-1 outline-none transition-opacity duration-(--dur-hover) hover:opacity-90 focus-visible:shadow-focus"
                 >
-                  <BotIdenticon avatar={avatar} size="xl" mood={botMood} />
+                  <BotIdenticon avatar={avatar} size="xl" mood={botMood} watching />
                   <h2 className="mt-2 text-[0.9375rem] leading-tight font-medium tracking-[-0.01em] text-fg">
                     {agent.name}
                   </h2>

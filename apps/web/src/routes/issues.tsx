@@ -56,7 +56,7 @@ export const Route = createFileRoute("/issues")({
 
 const PRESET_TABS: ReadonlyArray<{ readonly id: IssuePresetFilter; readonly label: string }> = [
   { id: "for_you", label: "For you" },
-  { id: "agents", label: "Assigned to Heads" },
+  { id: "agents", label: "Agents" },
   { id: "all", label: "All" },
 ];
 
@@ -369,7 +369,6 @@ function IssuesPage() {
                   onDragLeave={handleDragLeaveColumn}
                   onDragEnd={handleDragEnd}
                   onDrop={handleDropOnColumn}
-                  onCreateInColumn={openCreateInColumn}
                   onSelectIssue={selectIssue}
                   onDragStart={handleDragStart}
                 />

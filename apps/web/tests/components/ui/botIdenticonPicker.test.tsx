@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { BOT_COLORS, BOT_SHAPES } from "@scuttle/shared/botAvatar";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   BotIdenticonPicker,
@@ -7,6 +6,7 @@ import {
   withColor,
   withShape,
 } from "../../../src/components/ui/BotIdenticonPicker.tsx";
+import { PICKER_BOT_COLORS } from "../../../src/components/ui/ditherPixels.ts";
 
 const VALUE = { shape: "cloud", color: "blue" } as const;
 
@@ -17,31 +17,19 @@ const radioFor = (html: string, attribute: string, value: string) => {
 };
 
 describe("BotIdenticonPicker", () => {
-  test("offers every shape and every color as labelled radios", () => {
+  test("offers the curated dither colors as labelled radios", () => {
     const html = renderToStaticMarkup(<BotIdenticonPicker value={VALUE} onChange={() => {}} />);
 
-    expect(html).toContain('aria-label="Agent shape"');
     expect(html).toContain('aria-label="Agent color"');
-    expect(html.match(/role="radio"/g)).toHaveLength(BOT_SHAPES.length + BOT_COLORS.length);
-    for (const shape of BOT_SHAPES) radioFor(html, "data-bot-shape", shape);
-    for (const color of BOT_COLORS) radioFor(html, "data-bot-color", color);
+    expect(html.match(/role="radio"/g)).toHaveLength(PICKER_BOT_COLORS.length);
+    for (const color of PICKER_BOT_COLORS) radioFor(html, "data-bot-color", color);
   });
 
-  test("checks only the current shape and color", () => {
+  test("checks only the current color", () => {
     const html = renderToStaticMarkup(<BotIdenticonPicker value={VALUE} onChange={() => {}} />);
 
-    expect(radioFor(html, "data-bot-shape", "cloud")).toContain('aria-checked="true"');
-    expect(radioFor(html, "data-bot-shape", "orb")).toContain('aria-checked="false"');
     expect(radioFor(html, "data-bot-color", "blue")).toContain('aria-checked="true"');
     expect(radioFor(html, "data-bot-color", "pink")).toContain('aria-checked="false"');
-  });
-
-  test("previews every shape option in the selected color", () => {
-    const html = renderToStaticMarkup(
-      <BotIdenticonPicker value={{ shape: "orb", color: "violet" }} onChange={() => {}} />,
-    );
-
-    expect(html.match(/data-color="violet"/g)).toHaveLength(BOT_SHAPES.length);
   });
 });
 
@@ -63,8 +51,8 @@ describe("BotIdenticonPreview", () => {
       <BotIdenticonPreview avatar={{ shape: "drop", color: "teal" }} />,
     );
 
-    expect(html).toContain('aria-label="Teal Drop agent"');
-    expect(html).toContain("size-24");
+    expect(html).toContain('aria-label="Teal agent"');
+    expect(html).toContain("size-20");
     expect(html).toContain('data-mood="idle"');
   });
 });

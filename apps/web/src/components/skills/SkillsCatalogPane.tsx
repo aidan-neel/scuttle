@@ -13,6 +13,7 @@ import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { useEffect, useState } from "react";
 import { MarkdownView } from "@/components/thread/MarkdownView.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import { type Brand, BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import {
@@ -21,6 +22,7 @@ import {
   MenuPopup,
   MenuSeparator,
 } from "@/components/ui/Menu.tsx";
+import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -32,13 +34,28 @@ type DetailState =
   | { readonly kind: "ready"; readonly detail: ScuttleSkillDetail }
   | { readonly kind: "error"; readonly message: string };
 
+const HARNESS_BRAND: Readonly<Record<string, Brand>> = {
+  claude: "claude",
+  "claude-code": "claude",
+  codex: "codex",
+  antigravity: "antigravity",
+  opencode: "opencode",
+  copilot: "copilot",
+  cursor: "cursor",
+  devin: "devin",
+  "mistral-vibe": "mistral-vibe",
+  muse: "muse",
+};
+
 interface SkillsCatalogPaneProps {
   readonly skills: ReadonlyArray<ScuttleSkill>;
   readonly harnesses: ReadonlyArray<HarnessSyncState>;
   readonly localEdits: ReadonlyArray<string>;
   readonly refreshToken: number;
   readonly selectedSkillId: string | null;
+  readonly syncBusy: boolean;
   readonly onSelectSkillId: (id: string) => void;
+  readonly onSyncHarnesses: () => Promise<boolean>;
   readonly onAskAgentToEdit: (skill: ScuttleSkill) => void;
   readonly onLoadRawFile: (
     id: string,
@@ -54,7 +71,9 @@ export function SkillsCatalogPane({
   localEdits,
   refreshToken,
   selectedSkillId,
+  syncBusy,
   onSelectSkillId,
+  onSyncHarnesses,
   onAskAgentToEdit,
   onLoadRawFile,
   onSaveSkillFile,
@@ -165,6 +184,7 @@ export function SkillsCatalogPane({
   };
 
   const editedSet = new Set(localEdits);
+  const installedHarnesses = harnesses.filter((h) => h.status !== "not-installed");
   const files = detailState.kind === "ready" ? detailState.detail.files : ["SKILL.md"];
   const activeDir = activeSkill === null ? "" : activeSkill.path.replace(/[/\\][^/\\]+$/, "");
 
@@ -243,6 +263,45 @@ export function SkillsCatalogPane({
                   </MenuPopup>
                 </Menu.Root>
               </div>
+
+              {installedHarnesses.length > 0 && (
+                <div className="mt-4 shrink-0 space-y-2 text-label">
+                  {installedHarnesses.map((harness) => {
+                    const brand = HARNESS_BRAND[harness.id];
+                    const needsUpdate =
+                      harness.status === "behind" || harness.status === "conflict";
+                    return (
+                      <div key={harness.id} className="flex h-7 items-center justify-between gap-3">
+                        <span className="flex min-w-0 items-center gap-2 text-fg">
+                          {brand !== undefined ? (
+                            <BrandLogo brand={brand} className="size-4" />
+                          ) : harness.id === "scuttle" ? (
+                            <ScuttleLogo wordmark={false} className="size-4 shrink-0 text-fg" />
+                          ) : null}
+                          <span className="truncate">{harness.name}</span>
+                        </span>
+                        {needsUpdate ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={syncBusy}
+                            className="bg-raised px-2.5 hover:bg-hover"
+                            onClick={() => void onSyncHarnesses()}
+                          >
+                            <span
+                              aria-hidden
+                              className="size-1.5 shrink-0 rotate-45 rounded-[1px] bg-warning"
+                            />
+                            Update
+                          </Button>
+                        ) : (
+                          <span className="text-meta text-fg-muted">Up to date</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
               <dl className="mt-4 shrink-0 space-y-2 text-meta">
                 <div className="flex items-center justify-between gap-3">

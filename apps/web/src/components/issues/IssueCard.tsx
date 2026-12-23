@@ -2,11 +2,11 @@ import {
   Calendar as CalendarIcon,
   Message as MessageIcon,
   GitBranch as GitBranchIcon,
-  User as UserIcon,
 } from "@mynaui/icons-react";
 import type { Agent, AgentIssue } from "@scuttle/contracts";
 import { memo } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
+import { personDitherUri } from "@/components/ui/ditherPixels.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { formatCalendarDate } from "@/lib/calendarDate.ts";
@@ -71,12 +71,13 @@ export const IssueCard = memo(function IssueCard({
           {issue.title}
         </p>
         {issue.assignee.kind === "user" ? (
-          <span
+          <img
+            src={personDitherUri()}
+            alt=""
             title="Assigned to you"
-            className="grid size-5 shrink-0 place-items-center rounded-full bg-avatar text-[0.625rem] font-semibold text-on-avatar"
-          >
-            <Icon icon={UserIcon} className="size-[0.8125rem]" />
-          </span>
+            draggable={false}
+            className="pixelated size-5 shrink-0 rounded-full"
+          />
         ) : cardBot !== undefined ? (
           <span title={`Assigned to ${cardBot.name}`} className="shrink-0">
             <BotIdenticon avatar={botAvatarFor(cardBot)} size="sm" className="size-5" />

@@ -7,13 +7,19 @@ import { cn } from "@/lib/utils.ts";
 export function PullRequestSearchField({
   value,
   onChange,
+  onClose,
   className,
 }: {
   readonly value: string;
   readonly onChange: (value: string) => void;
+  readonly onClose?: () => void;
   readonly className?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (onClose !== undefined) inputRef.current?.focus();
+  }, [onClose]);
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -31,21 +37,23 @@ export function PullRequestSearchField({
 
   const clear = () => {
     onChange("");
-    inputRef.current?.focus();
+    if (onClose) onClose();
+    else inputRef.current?.focus();
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Escape") return;
 
     event.preventDefault();
-    if (value.length > 0) clear();
+    if (value.length > 0) onChange("");
+    else if (onClose) onClose();
     else event.currentTarget.blur();
   };
 
   return (
     <label
       className={cn(
-        "group desktop-no-drag flex h-7 min-w-0 cursor-text items-center gap-1.5 rounded-control border border-edge bg-panel px-2 transition-colors duration-(--dur-hover) ease-hover hover:border-edge-strong focus-within:border-edge-strong focus-within:shadow-focus",
+        "group desktop-no-drag flex h-7 min-w-0 cursor-text items-center gap-1.5 rounded-control bg-raised px-2 transition-colors duration-(--dur-hover) ease-hover focus-within:shadow-focus",
         className,
       )}
     >
@@ -64,7 +72,7 @@ export function PullRequestSearchField({
         spellCheck={false}
         className="min-w-0 flex-1 bg-transparent text-label text-fg outline-none placeholder:text-fg-faint"
       />
-      {value.length > 0 ? (
+      {value.length > 0 || onClose ? (
         <button
           type="button"
           tabIndex={0}
@@ -74,14 +82,7 @@ export function PullRequestSearchField({
         >
           <Icon icon={XIcon} className="size-[0.8125rem]" />
         </button>
-      ) : (
-        <kbd
-          aria-hidden
-          className="shrink-0 rounded-chip bg-fg/6 group-focus-within:hidden px-1.5 font-mono text-[0.6875rem] leading-4 text-fg-faint"
-        >
-          /
-        </kbd>
-      )}
+      ) : null}
     </label>
   );
 }

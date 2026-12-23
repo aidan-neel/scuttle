@@ -15,8 +15,8 @@ export function IssueRunButton({ botName, avatar, running, onRun }: IssueRunButt
   return (
     <Button
       variant="keycap"
-      size="md"
-      className="mt-3 max-w-full rounded-[0.625rem] px-3"
+      size="lg"
+      className="mt-4 h-9 max-w-full gap-2 rounded-[0.625rem] pr-3.5 pl-2.5"
       morphWidth={false}
       disabled={running}
       onClick={onRun}

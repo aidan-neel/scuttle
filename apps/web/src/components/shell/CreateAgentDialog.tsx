@@ -1,4 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
+import { Radio } from "@base-ui/react/radio";
+import { RadioGroup } from "@base-ui/react/radio-group";
 import { Check as CheckIcon, Plus as PlusIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type {
@@ -15,15 +17,14 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { EnvironmentPicker } from "@/components/environment/EnvironmentPicker.tsx";
 import { useLinkedEnvironments } from "@/components/environment/linkedEnvironments.ts";
-import { isSelfEnvironment } from "@/lib/localMachine.ts";
-import { useLocalMachine } from "@/lib/useLocalMachine.ts";
 import {
   NO_PROJECT_VALUE,
   projectPickerOptions,
   RUNTIMES,
 } from "@/components/home/ComposerContextBar.tsx";
-import { resolveNewThreadTarget } from "@/components/home/newThreadTarget.ts";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
+import { resolveNewThreadTarget } from "@/components/home/newThreadTarget.ts";
+import { BotIdenticonPicker, BotIdenticonPreview } from "@/components/ui/BotIdenticonPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import {
   DialogAlert,
@@ -32,12 +33,16 @@ import {
   DialogFooter,
   DialogShell,
 } from "@/components/ui/DialogShell.tsx";
+import { BOT_DITHER_PALETTES, type WorkerMotif } from "@/components/ui/ditherPixels.ts";
+import { WorkerMotifMark } from "@/components/ui/WorkerMotifMark.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { BotIdenticonPicker, BotIdenticonPreview } from "@/components/ui/BotIdenticonPicker.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
 import { focusLeft, focusWhenMounted } from "@/lib/editorReturnFocus.ts";
+import { isSelfEnvironment } from "@/lib/localMachine.ts";
 import { useEnvironmentProviders } from "@/lib/useEnvironmentProviders.ts";
+import { useLocalMachine } from "@/lib/useLocalMachine.ts";
+import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AddProjectDialog } from "./AddProjectDialog.tsx";
 import { agentComposerId } from "./AppShell.tsx";
@@ -47,7 +52,46 @@ type CreatePhase =
   | { readonly kind: "creating" }
   | { readonly kind: "created"; readonly agentId: Agent["id"] };
 
+type RoleId = "explorer" | "builder" | "tester" | "reviewer";
+
+const ROLES: ReadonlyArray<{
+  readonly id: RoleId;
+  readonly name: string;
+  readonly motif: WorkerMotif;
+  readonly purpose: string;
+}> = [
+  {
+    id: "explorer",
+    name: "Explorer",
+    motif: "ring",
+    purpose: "Answer questions about the code. Trace how things work and leave the files alone.",
+  },
+  {
+    id: "builder",
+    name: "Builder",
+    motif: "blocks",
+    purpose: "Build features and fix bugs. Test every change, then open a pull request.",
+  },
+  {
+    id: "tester",
+    name: "Tester",
+    motif: "diamond",
+    purpose: "Keep the tests fast and honest. Track down flaky ones and cover whatever breaks.",
+  },
+  {
+    id: "reviewer",
+    name: "Reviewer",
+    motif: "frame",
+    purpose:
+      "Read every pull request before I do. Point out real problems and skip matters of taste.",
+  },
+];
+
+const PRESET_PURPOSES = new Set(ROLES.map((r) => r.purpose));
+const DEFAULT_ROLE: RoleId = "builder";
+const DEFAULT_PURPOSE = ROLES[1]!.purpose;
 const CREATED_HOLD_MS = 750;
+const UNLIT_MOTIF = "#8a8a8a";
 
 interface CreateAgentDialogProps {
   readonly open: boolean;
@@ -69,6 +113,8 @@ export function CreateAgentDialog({
   const [name, setName] = useState("");
   const [avatarSeed, setAvatarSeed] = useState(() => crypto.randomUUID());
   const [avatarChoice, setAvatarChoice] = useState<BotAvatar | null>(null);
+  const [role, setRole] = useState<RoleId>(DEFAULT_ROLE);
+  const [purpose, setPurpose] = useState(DEFAULT_PURPOSE);
   const [projectChoice, setProjectChoice] = useState<ProjectId | typeof NO_PROJECT_VALUE | null>(
     null,
   );
@@ -111,11 +157,23 @@ export function CreateAgentDialog({
     target.kind === "project" ? formatAgentName(target.project.name, "Agent") : "Agent";
   const finalName = name.trim().length > 0 ? name.trim() : fallbackName;
   const avatar = avatarChoice ?? deriveBotAvatar(avatarSeed);
+  const accent = BOT_DITHER_PALETTES[avatar.color].accent;
+
+  const selectRole = (next: unknown) => {
+    const entry = ROLES.find((r) => r.id === next);
+    if (entry === undefined) return;
+    setRole(entry.id);
+    if (purpose.trim() === "" || PRESET_PURPOSES.has(purpose)) {
+      setPurpose(entry.purpose);
+    }
+  };
 
   const reset = () => {
     setName("");
     setAvatarSeed(crypto.randomUUID());
     setAvatarChoice(null);
+    setRole(DEFAULT_ROLE);
+    setPurpose(DEFAULT_PURPOSE);
     setProjectChoice(null);
     setRuntime("local");
     setEnvironmentChoice(undefined);
@@ -165,7 +223,7 @@ export function CreateAgentDialog({
       initialFocus={nameRef}
       finalFocus={finalFocus}
       popupRef={popupRef}
-      className="inset-y-0 my-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(28.25rem,calc(100vw-2rem))]"
+      className="inset-y-0 my-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(30rem,calc(100vw-2rem))]"
     >
       <form
         className="flex min-h-0 flex-col"
@@ -176,33 +234,75 @@ export function CreateAgentDialog({
       >
         <Dialog.Title className="sr-only">Create an agent</Dialog.Title>
         <DialogBody>
-          <div className="relative">
+          <div className="relative px-2 pt-2">
             <DialogCloseButton />
 
-            <div className="flex flex-col items-center px-6 pt-9 pb-5">
-              <BotIdenticonPreview avatar={avatar} />
+            <div className="flex flex-col items-center pt-7 pb-5">
+              <BotIdenticonPreview avatar={avatar} watching />
               <input
                 ref={nameRef}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
+                onFocus={(event) => event.target.select()}
                 placeholder={fallbackName}
                 aria-label="Agent name"
                 spellCheck={false}
-                className="mt-4 h-9 w-56 rounded-control bg-raised px-3 text-center text-[1rem] font-medium tracking-[-0.01em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint focus-visible:shadow-focus"
+                maxLength={24}
+                className="mt-4 h-10 w-60 rounded-control bg-raised/70 px-3 text-center text-[1.25rem] font-medium tracking-[-0.014em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-raised focus-visible:bg-raised focus-visible:shadow-focus"
               />
-              <BotIdenticonPicker value={avatar} onChange={setAvatarChoice} className="mt-4" />
+              <BotIdenticonPicker value={avatar} onChange={setAvatarChoice} className="mt-3" />
             </div>
 
             {target.kind === "project" &&
               target.project.folderMissing === true &&
               onLocalMachine && (
-                <p role="alert" className="px-5 pb-2 text-meta text-pretty text-danger">
+                <p role="alert" className="px-3 pb-2 text-meta text-pretty text-danger">
                   {target.project.path} isn’t on {machine.label}. Pick the machine that has it.
                 </p>
               )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-2 pb-1">
-              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <div className="rounded-[0.75rem] bg-panel p-1">
+              <RadioGroup
+                aria-label="Role"
+                value={role}
+                onValueChange={selectRole}
+                className="grid grid-cols-4 gap-1"
+              >
+                {ROLES.map((entry) => {
+                  const active = entry.id === role;
+                  return (
+                    <Radio.Root
+                      key={entry.id}
+                      value={entry.id}
+                      className={cn(
+                        "flex h-[4.75rem] cursor-pointer flex-col items-center justify-center gap-2 rounded-control text-label outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
+                        active
+                          ? "bg-raised font-medium text-fg"
+                          : "text-fg-muted hover:bg-fg/4 hover:text-fg-secondary",
+                      )}
+                    >
+                      <WorkerMotifMark
+                        motif={entry.motif}
+                        cell={2}
+                        color={active ? accent : UNLIT_MOTIF}
+                        className="size-[1.375rem] bg-transparent"
+                      />
+                      <span>{entry.name}</span>
+                    </Radio.Root>
+                  );
+                })}
+              </RadioGroup>
+
+              <textarea
+                aria-label={`What ${finalName} does`}
+                value={purpose}
+                onChange={(event) => setPurpose(event.target.value)}
+                placeholder="What should it do?"
+                rows={2}
+                className="block min-h-[4.25rem] w-full resize-none bg-transparent px-3 pt-3 pb-2 text-label leading-relaxed text-fg-secondary outline-none placeholder:text-fg-faint"
+              />
+
+              <div className="flex flex-wrap items-center gap-1 px-1 pb-1">
                 <Picker
                   label="Project"
                   value={target.kind === "project" ? target.project.id : NO_PROJECT_VALUE}
@@ -239,14 +339,16 @@ export function CreateAgentDialog({
                     className="max-w-36"
                   />
                 )}
+                <span className="ml-auto">
+                  <ModelPicker
+                    providers={providers}
+                    selection={modelSelection}
+                    onChange={setModelChoice}
+                    align="end"
+                    variant="bare"
+                  />
+                </span>
               </div>
-              <ModelPicker
-                providers={providers}
-                selection={modelSelection}
-                onChange={setModelChoice}
-                align="end"
-                variant="bare"
-              />
             </div>
           </div>
         </DialogBody>

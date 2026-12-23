@@ -7,6 +7,8 @@ import {
 import type { Agent, Project } from "@scuttle/contracts";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import { BOT_DITHER_PALETTES, type WorkerMotif } from "@/components/ui/ditherPixels.ts";
+import { WorkerMotifMark } from "@/components/ui/WorkerMotifMark.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { MENU_ITEM_CLASS, MenuSeparator } from "@/components/ui/Menu.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
@@ -21,71 +23,8 @@ interface HomeHeroProps {
   readonly onAddProject: () => void;
 }
 
-const CREW_MOTIFS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
-  [
-    [1, 0],
-    [2, 0],
-    [0, 1],
-    [3, 1],
-    [0, 2],
-    [3, 2],
-    [1, 3],
-    [2, 3],
-  ],
-  [
-    [0, 0],
-    [1, 0],
-    [2, 0],
-    [0, 1],
-    [1, 1],
-    [2, 1],
-    [0, 2],
-    [1, 2],
-    [2, 2],
-  ],
-  [
-    [1, 0],
-    [0, 1],
-    [2, 1],
-    [1, 2],
-  ],
-  [
-    [0, 0],
-    [2, 0],
-    [1, 1],
-    [0, 2],
-    [2, 2],
-  ],
-];
-
-function CrewMotifBadge({
-  cells,
-  gridSize,
-}: {
-  readonly cells: ReadonlyArray<readonly [number, number]>;
-  readonly gridSize: number;
-}) {
-  return (
-    <span
-      aria-hidden
-      className="grid size-8 shrink-0 place-items-center rounded-full bg-raised/80 text-input/70"
-    >
-      <svg width={14} height={14} viewBox={`0 0 ${gridSize * 4} ${gridSize * 4}`}>
-        {cells.map(([cx, cy]) => (
-          <rect
-            key={`${cx}-${cy}`}
-            x={cx * 4 + 0.5}
-            y={cy * 4 + 0.5}
-            width={3}
-            height={3}
-            rx={0.5}
-            fill="currentColor"
-          />
-        ))}
-      </svg>
-    </span>
-  );
-}
+const LEFT_MOTIFS: ReadonlyArray<WorkerMotif> = ["ring", "blocks"];
+const RIGHT_MOTIFS: ReadonlyArray<WorkerMotif> = ["diamond", "frame"];
 
 export function HomeHero({
   leadAgent,
@@ -97,21 +36,35 @@ export function HomeHero({
 }: HomeHeroProps) {
   const realProjects = projects.filter((p) => !p.isScratch);
   const projectLabel = activeProject?.name ?? "Scuttle";
+  const leadAvatar = leadAgent !== undefined ? botAvatarFor(leadAgent) : null;
+  const motifColor = leadAvatar !== null ? BOT_DITHER_PALETTES[leadAvatar.color].accent : "#7f9cff";
 
   return (
     <div className="-mt-4 mb-7 flex flex-col items-center gap-4 text-center">
       <div className="flex items-center justify-center gap-2.5">
-        <CrewMotifBadge cells={CREW_MOTIFS[0] ?? []} gridSize={4} />
-        <CrewMotifBadge cells={CREW_MOTIFS[1] ?? []} gridSize={3} />
+        {LEFT_MOTIFS.map((motif) => (
+          <WorkerMotifMark
+            key={motif}
+            motif={motif}
+            color={motifColor}
+            className="size-8 bg-raised/90"
+          />
+        ))}
         <div className="mx-0.5">
-          {leadAgent !== undefined ? (
-            <BotIdenticon avatar={botAvatarFor(leadAgent)} size="xl" mood="idle" />
+          {leadAvatar !== null ? (
+            <BotIdenticon avatar={leadAvatar} size="xl" mood="idle" watching />
           ) : (
             <ScuttleLogo className="text-[1.75rem] text-fg" wordmark={false} />
           )}
         </div>
-        <CrewMotifBadge cells={CREW_MOTIFS[2] ?? []} gridSize={3} />
-        <CrewMotifBadge cells={CREW_MOTIFS[3] ?? []} gridSize={3} />
+        {RIGHT_MOTIFS.map((motif) => (
+          <WorkerMotifMark
+            key={motif}
+            motif={motif}
+            color={motifColor}
+            className="size-8 bg-raised/90"
+          />
+        ))}
       </div>
 
       <div className="flex flex-wrap items-center justify-center gap-0.5 text-[1.375rem] leading-tight font-medium tracking-[-0.02em] text-fg">

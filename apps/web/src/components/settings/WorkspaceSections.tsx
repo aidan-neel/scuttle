@@ -5,6 +5,7 @@ import { isSoftwareRenderer } from "@/lib/renderMode";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import type { PickerOption } from "@/components/ui/Picker.tsx";
+import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { usePrefersReducedMotion } from "@/lib/dither";
 import { applyTheme, THEMES, type ThemeDefinition } from "@/lib/themes.ts";
@@ -41,9 +42,12 @@ import {
 } from "./primitives.tsx";
 import { settingsGroupAnchor } from "./sections.ts";
 
-const BACKDROP_STYLE_OPTIONS: ReadonlyArray<PickerOption<BackdropStyle>> = [
+const BACKDROP_STYLE_OPTIONS: ReadonlyArray<{
+  readonly value: BackdropStyle;
+  readonly label: string;
+}> = [
   { value: "dither", label: "Dither" },
-  { value: "glyph", label: "Glyph art" },
+  { value: "glyph", label: "Glyphs" },
 ];
 
 const ENTER_OPTIONS: ReadonlyArray<PickerOption<EnterBehavior>> = [
@@ -266,17 +270,22 @@ export function AppearanceSection() {
           checked={ditherBackground}
           onCheckedChange={(checked) => writePreference("ditherBackground", checked)}
         />
-        <PickerRow
+        <SettingsRow
           title="Backdrop style"
           description={
             backdropStyle === "dither"
               ? "Animated edges that fade toward the center."
               : "A different glyph-art scene on each visit."
           }
-          value={backdropStyle}
-          options={BACKDROP_STYLE_OPTIONS}
-          disabled={!ditherBackground}
-          onValueChange={(value) => writePreference("backdropStyle", value)}
+          control={
+            <SegmentedControl
+              label="Backdrop style"
+              value={backdropStyle}
+              options={BACKDROP_STYLE_OPTIONS}
+              disabled={!ditherBackground}
+              onValueChange={(value) => writePreference("backdropStyle", value)}
+            />
+          }
         />
         {backdropStyle === "dither" && (
           <>
