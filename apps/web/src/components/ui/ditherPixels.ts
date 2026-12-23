@@ -58,7 +58,12 @@ const BAYER_4 = [
 
 type Field = (x: number, y: number) => number;
 
-const litFromAbove: Field = (x, y) => {
+export const ditherLevel = (x: number, y: number, level: number): number => {
+  const threshold = BAYER_4[((y % 4) + 4) % 4]?.[((x % 4) + 4) % 4] ?? 0.5;
+  return Math.max(0, Math.floor(level + threshold));
+};
+
+export const litFromAbove: Field = (x, y) => {
   const fall = 1 - y * 0.95;
   const highlight = Math.max(0, 1 - Math.hypot(x - 0.3, y - 0.18) * 1.7) * 0.4;
   return Math.min(1, fall * 0.8 + highlight);

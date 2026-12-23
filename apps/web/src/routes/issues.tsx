@@ -31,6 +31,11 @@ import {
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
+import {
+  PIXEL_OPEN_SYMBOL,
+  PixelArtBoard,
+  PixelArtEmptyState,
+} from "@/components/ui/PixelArtEmpty.tsx";
 import { preloadableLazy } from "@/components/ui/preloadableLazy.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { MENU_ITEM_CLASS, MenuGroup, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
@@ -351,30 +356,49 @@ function IssuesPage() {
         )}
 
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          <IssueCardMenuProvider
-            onDeleted={(deleted) => deleted.id === selectedIssue?.id && selectIssue(null)}
-          >
-            <div data-issue-board="" className="flex min-h-0 flex-1 overflow-x-auto px-2 py-2.5">
-              {visibleColumns.map((state) => (
-                <IssueColumn
-                  key={state}
-                  state={state}
-                  items={grouped[state]}
-                  loading={workspaceLoading && issues.length === 0}
-                  agentMap={agentMap}
-                  selectedIssueId={selectedIssue?.state === state ? selectedIssue.id : null}
-                  draggingIssueId={draggingIssue?.state === state ? draggingIssue.id : null}
-                  isDropTarget={dragOverState === state}
-                  onDragOver={handleDragOverColumn}
-                  onDragLeave={handleDragLeaveColumn}
-                  onDragEnd={handleDragEnd}
-                  onDrop={handleDropOnColumn}
-                  onSelectIssue={selectIssue}
-                  onDragStart={handleDragStart}
-                />
-              ))}
+          {issues.length === 0 && !workspaceLoading ? (
+            <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-6 pb-20">
+              <PixelArtEmptyState
+                art={<PixelArtBoard symbol={PIXEL_OPEN_SYMBOL} tone="blue" />}
+                title="No issues yet"
+                description="Write down what needs doing, and an agent can pick it up."
+              >
+                <Button
+                  type="button"
+                  variant="keycap"
+                  size="lg"
+                  onClick={(event) => openCreateInColumn("todo", event.currentTarget)}
+                >
+                  New issue
+                </Button>
+              </PixelArtEmptyState>
             </div>
-          </IssueCardMenuProvider>
+          ) : (
+            <IssueCardMenuProvider
+              onDeleted={(deleted) => deleted.id === selectedIssue?.id && selectIssue(null)}
+            >
+              <div data-issue-board="" className="flex min-h-0 flex-1 overflow-x-auto px-2 py-2.5">
+                {visibleColumns.map((state) => (
+                  <IssueColumn
+                    key={state}
+                    state={state}
+                    items={grouped[state]}
+                    loading={workspaceLoading && issues.length === 0}
+                    agentMap={agentMap}
+                    selectedIssueId={selectedIssue?.state === state ? selectedIssue.id : null}
+                    draggingIssueId={draggingIssue?.state === state ? draggingIssue.id : null}
+                    isDropTarget={dragOverState === state}
+                    onDragOver={handleDragOverColumn}
+                    onDragLeave={handleDragLeaveColumn}
+                    onDragEnd={handleDragEnd}
+                    onDrop={handleDropOnColumn}
+                    onSelectIssue={selectIssue}
+                    onDragStart={handleDragStart}
+                  />
+                ))}
+              </div>
+            </IssueCardMenuProvider>
+          )}
         </div>
       </div>
 

@@ -433,7 +433,7 @@ export function CreateIssueDialog({
             </label>
             <Button
               type="submit"
-              variant="primary"
+              variant="keycap"
               size="dialog"
               disabled={submitting || uploading || agents.length === 0 || title.trim().length === 0}
             >

@@ -4,21 +4,19 @@ import {
   type InteractionMode,
   type RuntimeMode,
 } from "@scuttle/contracts";
-import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { threadDestination } from "@/lib/workspaceScope.ts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useDeferredReady } from "@/components/ui/useDeferredReady.ts";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
-import { Button } from "@/components/ui/Button.tsx";
 import {
   Composer,
   type ComposerHandle,
   type ComposerSubmitPayload,
 } from "@/components/home/Composer.tsx";
 import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
-import { HomeHero } from "@/components/home/HomeHero.tsx";
+import { HomeHero, type WorkerRoleKey } from "@/components/home/HomeHero.tsx";
+import { HomeWaitingList } from "@/components/home/HomeWaitingList.tsx";
 import { NewThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
 import { warmHomeListing } from "@/components/home/useFolderListings.ts";
 import { useWarmListings } from "@/components/home/useWarmListings.ts";
@@ -58,7 +56,6 @@ export const Route = createFileRoute("/")({ component: HomePage });
 export function HomePage() {
   const navigate = useNavigate();
   const projects = useWorkspaceSelector((s) => s.projects);
-  const threads = useWorkspaceSelector((s) => s.threads);
   const agents = useWorkspaceSelector((s) => s.agents);
   const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
   const branchesByProject = useWorkspaceSelector((s) => s.branchesByProject);
@@ -79,6 +76,8 @@ export function HomePage() {
   const [addProjectOpen, setAddProjectOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [scratchChosen, setScratchChosen] = useState(false);
+  const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
+  const [disabledRoles, setDisabledRoles] = useState<ReadonlySet<WorkerRoleKey>>(() => new Set());
   const [environmentPick, setEnvironmentPick] = useState<EnvironmentPick>(FOLLOW_PROJECT);
   const canvasRef = useRef<HTMLElement | null>(null);
   const composerRef = useRef<ComposerHandle | null>(null);
@@ -192,12 +191,18 @@ export function HomePage() {
   const software = renderMode === "software";
   const backdropReady = useDeferredReady(ditherBackground && renderMode === "hardware");
   const reducedMotion = useReducedMotion() === true;
-  const agentByThread = new Map(agents.map((a) => [a.primaryThreadId, a] as const));
   const leadAgent =
-    agents.find((a) => activeProject !== null && a.projectId === activeProject.id) ?? agents[0];
-  const waitingThreads = threads
-    .filter((t) => t.settledAt === undefined && t.status.kind === "needs-input")
-    .slice(0, 4);
+    (selectedLeadId !== null ? agents.find((a) => a.id === selectedLeadId) : undefined) ??
+    agents.find((a) => activeProject !== null && a.projectId === activeProject.id) ??
+    agents[0];
+  const toggleRole = (role: WorkerRoleKey) => {
+    setDisabledRoles((prev) => {
+      const next = new Set(prev);
+      if (next.has(role)) next.delete(role);
+      else next.add(role);
+      return next;
+    });
+  };
   const homePlaceholder =
     leadAgent !== undefined
       ? `Ask ${leadAgent.name} to build, fix or investigate`
@@ -237,8 +242,13 @@ export function HomePage() {
           )}
           <HomeHero
             leadAgent={leadAgent}
+            agents={agents}
+            onSelectLead={(agent) => setSelectedLeadId(agent.id)}
             projects={environmentProjects}
             activeProject={activeProject}
+            checkout={checkout}
+            disabledRoles={disabledRoles}
+            onToggleRole={toggleRole}
             onSelectProject={(project) => {
               setScratchChosen(false);
               selectProject(project.id);
@@ -276,49 +286,7 @@ export function HomePage() {
             }
             filesRoot={filesRoot}
           />
-          {waitingThreads.length > 0 && (
-            <div className="mt-6 flex flex-col gap-1">
-              {waitingThreads.map((item) => {
-                const owner = agentByThread.get(item.id) ?? leadAgent;
-                const openWaiting = () =>
-                  void navigate(
-                    owner !== undefined && owner.primaryThreadId === item.id
-                      ? { to: "/bots/$agentId", params: { agentId: owner.id } }
-                      : threadDestination(item),
-                  );
-                return (
-                  <div
-                    key={item.id}
-                    className="flex min-h-11 items-center gap-3 rounded-card px-2 py-1.5 transition-colors duration-(--dur-hover) hover:bg-fg/4"
-                  >
-                    {owner !== undefined ? (
-                      <BotIdenticon
-                        avatar={botAvatarFor(owner)}
-                        size="sm"
-                        className="size-5 shrink-0"
-                      />
-                    ) : (
-                      <span
-                        aria-hidden
-                        className="size-2 shrink-0 rotate-45 rounded-[1px] bg-attention"
-                      />
-                    )}
-                    <button
-                      type="button"
-                      tabIndex={0}
-                      onClick={openWaiting}
-                      className="min-w-0 flex-1 truncate text-left text-[0.875rem] font-medium text-fg outline-none focus-visible:shadow-focus"
-                    >
-                      {item.title}
-                    </button>
-                    <Button type="button" variant="secondary" size="sm" onClick={openWaiting}>
-                      Review
-                    </Button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <HomeWaitingList leadAgent={leadAgent} />
         </motion.div>
         <LazyMount when={addProjectOpen} onDismiss={() => setAddProjectOpen(false)}>
           <LazyAddProjectDialog open={addProjectOpen} onOpenChange={setAddProjectOpen} />

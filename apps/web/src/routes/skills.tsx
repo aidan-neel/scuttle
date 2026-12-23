@@ -53,10 +53,12 @@ function SkillsWorkspacePage() {
     }
   };
 
-  const handleAskAgentToEdit = (skill: ScuttleSkill) => {
-    void openSkillThread(
-      `Read ${skill.path} (${skill.command}) and tell me what it currently does so we can edit it together.`,
-    );
+  const handleAskAgentToEdit = (skill: ScuttleSkill, instruction: string) => {
+    const prompt =
+      instruction.trim().length > 0
+        ? `Edit ${skill.command} (${skill.path}). ${instruction.trim()}`
+        : `Read ${skill.path} (${skill.command}) and tell me what it currently does so we can edit it together.`;
+    void openSkillThread(prompt);
   };
 
   return (
@@ -155,6 +157,8 @@ function SkillsWorkspacePage() {
             skills={skills}
             harnesses={status?.harnesses ?? []}
             localEdits={status?.localEdits ?? []}
+            revision={status?.revision ?? null}
+            invocations={hub.invocations}
             refreshToken={refreshToken}
             selectedSkillId={selectedSkillId}
             syncBusy={hub.busy}

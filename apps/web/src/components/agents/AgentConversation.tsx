@@ -278,6 +278,11 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                     {agent.name}
                   </h2>
                 </button>
+                {detail.turns.length === 0 && agent.purpose.trim().length > 0 && (
+                  <p className="mt-1 max-w-[23.75rem] text-label text-balance text-fg-secondary">
+                    {agent.purpose.trim()}
+                  </p>
+                )}
                 <InlineShow when={introduce.kind === "ready"}>
                   {introduce.kind === "ready" && (
                     <div className="mt-1.5 flex items-center justify-center text-label">

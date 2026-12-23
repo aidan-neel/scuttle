@@ -5,6 +5,11 @@ import {
 import { Skeleton } from "skullet/react";
 import { InlineCodeText } from "@/components/ui/CodePill.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import {
+  PIXEL_MERGE_SYMBOL,
+  PixelArtBoard,
+  PixelArtEmptyState,
+} from "@/components/ui/PixelArtEmpty.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { type ProjectFailure, PULL_REQUEST_PAGE_SIZE } from "./pullRequestLoad.ts";
 
@@ -44,8 +49,8 @@ const emptyCopy = (
 ): { readonly title: string; readonly body: string } => {
   if (!hasProjects) {
     return {
-      title: "No connected repositories",
-      body: "Add a project with a GitHub or GitLab remote to see its pull requests here.",
+      title: "No repository connected",
+      body: "Connect where your code lives to review and merge pull requests here.",
     };
   }
 
@@ -60,7 +65,10 @@ const emptyCopy = (
     };
   }
 
-  return { title: "No open pull requests", body: "Every repository is clear." };
+  return {
+    title: "No open pull requests",
+    body: "New ones show up here, from you and your agents.",
+  };
 };
 
 function EmptyFrame({
@@ -91,9 +99,13 @@ export function PullRequestsEmpty({
   const copy = emptyCopy(tab, filtered, hasProjects);
 
   return (
-    <EmptyFrame title={copy.title}>
-      <p className="max-w-80 text-meta text-pretty text-fg-muted">{copy.body}</p>
-    </EmptyFrame>
+    <div className="grid min-h-full place-items-center pb-16">
+      <PixelArtEmptyState
+        art={<PixelArtBoard symbol={PIXEL_MERGE_SYMBOL} tone={hasProjects ? "stone" : "blue"} />}
+        title={copy.title}
+        description={copy.body}
+      />
+    </div>
   );
 }
 

@@ -3,16 +3,18 @@ import {
   Check as CheckIcon,
   Copy as CopyIcon,
   Dots as DotsIcon,
-  EditOne as EditOneIcon,
   Folder as FolderIcon,
   Trash as TrashIcon,
 } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import type { HarnessSyncState, ScuttleSkill, ScuttleSkillDetail } from "@scuttle/contracts";
-import { botAvatarFor } from "@scuttle/shared/botAvatar";
+import type {
+  HarnessSyncState,
+  ScuttleSkill,
+  ScuttleSkillDetail,
+  SkillsInvocationReport,
+} from "@scuttle/contracts";
 import { useEffect, useState } from "react";
 import { MarkdownView } from "@/components/thread/MarkdownView.tsx";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { type Brand, BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -27,6 +29,7 @@ import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SkillsCatalogList } from "./SkillsCatalogList.tsx";
+import { AskSkillLeadFooter, SkillSparkline } from "./SkillsUsageChart.tsx";
 
 type DetailState =
   | { readonly kind: "idle" }
@@ -51,12 +54,14 @@ interface SkillsCatalogPaneProps {
   readonly skills: ReadonlyArray<ScuttleSkill>;
   readonly harnesses: ReadonlyArray<HarnessSyncState>;
   readonly localEdits: ReadonlyArray<string>;
+  readonly revision: string | null;
+  readonly invocations: SkillsInvocationReport | null;
   readonly refreshToken: number;
   readonly selectedSkillId: string | null;
   readonly syncBusy: boolean;
   readonly onSelectSkillId: (id: string) => void;
   readonly onSyncHarnesses: () => Promise<boolean>;
-  readonly onAskAgentToEdit: (skill: ScuttleSkill) => void;
+  readonly onAskAgentToEdit: (skill: ScuttleSkill, instruction: string) => void;
   readonly onLoadRawFile: (
     id: string,
     file?: string,
@@ -69,6 +74,8 @@ export function SkillsCatalogPane({
   skills,
   harnesses,
   localEdits,
+  revision,
+  invocations,
   refreshToken,
   selectedSkillId,
   syncBusy,
@@ -187,6 +194,10 @@ export function SkillsCatalogPane({
   const installedHarnesses = harnesses.filter((h) => h.status !== "not-installed");
   const files = detailState.kind === "ready" ? detailState.detail.files : ["SKILL.md"];
   const activeDir = activeSkill === null ? "" : activeSkill.path.replace(/[/\\][^/\\]+$/, "");
+  const activeStat =
+    activeSkill !== null && invocations !== null
+      ? (invocations.skills.find((entry) => entry.skillId === activeSkill.id) ?? null)
+      : null;
 
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -321,6 +332,21 @@ export function SkillsCatalogPane({
                     </button>
                   </dd>
                 </div>
+                {revision !== null && (
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-fg-muted">Revision</dt>
+                    <dd className="font-mono text-fg-secondary">{revision}</dd>
+                  </div>
+                )}
+                {activeStat !== null && (
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-fg-muted">Last {invocations?.windowDays ?? 30} days</dt>
+                    <dd className="flex items-center gap-2 text-fg-secondary">
+                      <SkillSparkline uses={activeStat.dailyCounts} />
+                      <span className="tabular-nums">{activeStat.count} uses</span>
+                    </dd>
+                  </div>
+                )}
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-fg-muted">Source</dt>
                   <dd className="text-fg-secondary">
@@ -390,61 +416,39 @@ export function SkillsCatalogPane({
                 )}
               </div>
 
-              <div className="mt-4 flex shrink-0 items-center gap-2 pt-1">
-                {editing ? (
-                  <>
-                    <Button
-                      variant="ghost"
-                      size="md"
-                      disabled={saving}
-                      className="flex-1"
-                      onClick={() => {
-                        setEditing(false);
-                        setEditError(null);
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      variant="keycap"
-                      size="md"
-                      disabled={saving}
-                      className="flex-1"
-                      onClick={() => void saveEdit(activeSkill)}
-                    >
-                      {saving ? "Saving…" : "Save"}
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <Button
-                      variant="secondary"
-                      size="md"
-                      disabled={saving}
-                      className="flex-1 bg-raised hover:bg-hover"
-                      onClick={() => void startEditing(activeSkill)}
-                    >
-                      <Icon icon={EditOneIcon} />
-                      Edit
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="md"
-                      className="flex-1 bg-raised hover:bg-hover"
-                      onClick={() => onAskAgentToEdit(activeSkill)}
-                    >
-                      {leadAgent !== null && (
-                        <BotIdenticon
-                          avatar={botAvatarFor(leadAgent)}
-                          size="sm"
-                          className="size-4"
-                        />
-                      )}
-                      {leadAgent !== null ? `Ask ${leadAgent.name} to edit` : "Edit with agent"}
-                    </Button>
-                  </>
-                )}
-              </div>
+              {editing ? (
+                <div className="mt-4 flex shrink-0 items-center gap-2 pt-1">
+                  <Button
+                    variant="ghost"
+                    size="md"
+                    disabled={saving}
+                    className="flex-1"
+                    onClick={() => {
+                      setEditing(false);
+                      setEditError(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="keycap"
+                    size="md"
+                    disabled={saving}
+                    className="flex-1"
+                    onClick={() => void saveEdit(activeSkill)}
+                  >
+                    {saving ? "Saving…" : "Save"}
+                  </Button>
+                </div>
+              ) : (
+                <AskSkillLeadFooter
+                  key={activeSkill.id}
+                  leadAgent={leadAgent}
+                  disabled={saving}
+                  onEdit={() => void startEditing(activeSkill)}
+                  onAsk={(instruction) => onAskAgentToEdit(activeSkill, instruction)}
+                />
+              )}
             </>
           )}
         </div>
