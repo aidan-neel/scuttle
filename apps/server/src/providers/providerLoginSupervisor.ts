@@ -120,11 +120,16 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
 
   const loginEnv = (
     env: Record<string, string>,
-    isAntigravity: boolean,
+    antigravityLogin: boolean,
   ): Record<string, string> => {
-    const withAgy = isAntigravity ? { ...env, AGY_ACP_ENABLE_OAUTH: "1" } : env;
-    if (process.platform === "win32") return withAgy;
-    return { ...withAgy, BROWSER: "true" };
+    const next: Record<string, string> = { ...env };
+    if (antigravityLogin) {
+      delete next.DISPLAY;
+      delete next.WAYLAND_DISPLAY;
+      delete next.AGY_ACP_ENABLE_OAUTH;
+    }
+    if (process.platform === "win32") return next;
+    return { ...next, BROWSER: "true" };
   };
 
   const launch = (live: LiveLogin, config: ProviderConfig, options?: StartLoginOptions) => {
@@ -139,16 +144,16 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
     try {
       const runtime = buildProviderRuntime(config.kind, config, dataDir);
       const authSpec = getAuthRuntimeSpec(config.kind);
-      const isAgy = config.kind === "antigravity";
-      const args = isAgy
-        ? ["acp", "--login", ...runtime.extraLaunchArgs]
+      const antigravityLogin = config.kind === "antigravity";
+      const args = antigravityLogin
+        ? ["acp", ...runtime.extraLaunchArgs, "--login"]
         : options?.remote === true && authSpec.remoteLoginArgs !== undefined
           ? authSpec.remoteLoginArgs
           : (authSpec.loginArgs ?? []);
       live.process = spawnLoginProcess({
         executable,
         args,
-        env: loginEnv(runtime.env, isAgy),
+        env: loginEnv(runtime.env, antigravityLogin),
         onOutput: () => handleOutput(live),
       });
     } catch (error) {

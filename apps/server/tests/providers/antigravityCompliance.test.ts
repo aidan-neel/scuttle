@@ -97,8 +97,21 @@ describe("Antigravity ACP & runtime compliance", () => {
     );
     expect(personalRt.env.GEMINI_API_KEY).toBeUndefined();
     expect(personalRt.env.GOOGLE_CLOUD_PROJECT).toBeUndefined();
-    expect(personalRt.env.GEMINI_HOME).toBeUndefined();
+    expect(personalRt.env.GEMINI_HOME).toBe(personalRt.effectiveHomePath);
+    expect(personalRt.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
+    expect(personalRt.env.AGY_ACP_FORCE_FILE_STORAGE).toBe("1");
+    expect(personalRt.env.AGY_CLI_DISABLE_AUTO_UPDATE).toBe("true");
+    expect(personalRt.env.SSH_CONNECTION).toBe("127.0.0.1 0 127.0.0.1 0");
     expect(personalRt.env.AGY_ACP_ENABLE_OAUTH).toBeUndefined();
+    expect(personalRt.extraLaunchArgs).toEqual([
+      "--gemini-dir",
+      personalRt.effectiveHomePath!,
+      "--app-data-dir",
+      "antigravity-acp",
+    ]);
+    expect(
+      JSON.parse(NodeFS.readFileSync(NodePath.join(personalRt.authDir!, "settings.json"), "utf8")),
+    ).toEqual({ auth: { type: "oauth-personal" } });
 
     expect(antigravityProbeEnv({ kind: "antigravity" }, {}).AGY_ACP_ENABLE_OAUTH).toBe("1");
     expect(

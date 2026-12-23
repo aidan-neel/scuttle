@@ -348,7 +348,7 @@ describe("ProviderAuthService login", () => {
     expect(refused.message).toContain("vibe --setup");
   });
 
-  it("runs built-in antigravity login through `acp --login` with AGY_ACP_ENABLE_OAUTH=1", async () => {
+  it("runs built-in antigravity login through isolated `acp --gemini-dir ... --app-data-dir antigravity-acp --login`", async () => {
     const root = temp.make("scuttle-auth-agy-");
     const h = makeAuthHarness(root);
     harness = h;
@@ -360,8 +360,8 @@ describe("ProviderAuthService login", () => {
       [
         'import { writeFileSync } from "node:fs";',
         "const args = process.argv.slice(2);",
-        'if (args[0] === "acp" && args[1] === "--login") {',
-        `  writeFileSync(${JSON.stringify(logPath)}, JSON.stringify({ args, oauth: process.env.AGY_ACP_ENABLE_OAUTH }));`,
+        'if (args[0] === "acp" && args.includes("--login")) {',
+        `  writeFileSync(${JSON.stringify(logPath)}, JSON.stringify({ args, fileToken: process.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE, ssh: process.env.SSH_CONNECTION, oauth: process.env.AGY_ACP_ENABLE_OAUTH ?? null, display: process.env.DISPLAY ?? null }));`,
         '  console.log("Open this link in a browser to log in with Google: https://accounts.google.com/o/oauth2/auth?client_id=1071006060591&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback");',
         '  console.log("Then paste the authorization code, or the full URL of the page you land on, and press Enter:");',
         "  process.stdin.resume();",
@@ -389,10 +389,18 @@ describe("ProviderAuthService login", () => {
     });
     const recorded = JSON.parse(NodeFS.readFileSync(logPath, "utf8")) as {
       args: string[];
-      oauth: string;
+      fileToken: string;
+      ssh: string;
+      oauth: string | null;
+      display: string | null;
     };
-    expect(recorded.args.slice(0, 2)).toEqual(["acp", "--login"]);
-    expect(recorded.oauth).toBe("1");
+    expect(recorded.args[0]).toBe("acp");
+    expect(recorded.args[1]).toBe("--gemini-dir");
+    expect(recorded.args.slice(3)).toEqual(["--app-data-dir", "antigravity-acp", "--login"]);
+    expect(recorded.fileToken).toBe("1");
+    expect(recorded.ssh).toBe("127.0.0.1 0 127.0.0.1 0");
+    expect(recorded.oauth).toBeNull();
+    expect(recorded.display).toBeNull();
     await h.cancel(id);
     expect(started.providerId).toBe(id);
   });

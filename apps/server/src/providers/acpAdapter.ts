@@ -325,7 +325,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       command: executable,
       args: buildAcpArgs(kind, runtime, input.config.launchArgs),
       cwd: input.cwd,
-      env: { ...antigravityProbeEnv(input.config, runtime.env), ...input.extraEnv },
+      env: { ...runtime.env, ...input.extraEnv },
       replaceEnv: true,
       onNotification: ({ method, params }) => onNotification(method, params),
       onRequest: ({ id, method, params }) =>

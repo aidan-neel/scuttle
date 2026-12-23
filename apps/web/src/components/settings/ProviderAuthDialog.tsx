@@ -75,7 +75,7 @@ function LoginFlow({
     if (
       state.kind === "awaiting_user" &&
       !openedUrl.current &&
-      (provider.kind !== "antigravity" || (remote && state.acceptsCode))
+      (provider.kind !== "antigravity" || state.acceptsCode)
     ) {
       const href = externalHref(state.url);
       if (href !== null) {

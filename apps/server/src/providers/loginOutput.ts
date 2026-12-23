@@ -132,11 +132,24 @@ export const loginMessage = (
   return fallback;
 };
 
+const isAntigravityCodeCallbackUrl = (candidate: string | null): boolean => {
+  if (candidate === null) return false;
+  try {
+    const parsed = new URL(candidate);
+    return (
+      parsed.hostname === "accounts.google.com" &&
+      parsed.searchParams.get("redirect_uri") === "https://antigravity.google/oauth-callback"
+    );
+  } catch {
+    return false;
+  }
+};
+
 export const parseLoginOutput = (raw: string): ParsedLoginOutput => {
   const lines = joinWrappedUrls(cleanLines(raw));
   const url = findUrl(lines);
   const code = findCode(lines);
-  const acceptsCode = PASTE_PATTERN.test(lines.join("\n"));
+  const acceptsCode = PASTE_PATTERN.test(lines.join("\n")) || isAntigravityCodeCallbackUrl(url);
   const fallback = lastMeaningfulLine(raw) ?? "Waiting for the sign-in to finish.";
 
   return { url, code, acceptsCode, message: loginMessage({ url, code, acceptsCode }, fallback) };

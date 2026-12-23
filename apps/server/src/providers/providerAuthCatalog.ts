@@ -232,7 +232,7 @@ const CATALOG: Readonly<Record<ProviderKind, CatalogEntry>> = {
       remoteLoginArgs: ["acp", "--login"],
       signOutArgs: ["logout"],
       statusCheck: null,
-      accountHint: { args: ["login", "--status"], parse: parseAntigravityAccountHint },
+      accountHint: null,
       apiKey: {
         sink: { kind: "env", name: "GEMINI_API_KEY", authMethod: "gemini-api-key" },
         format: /^AIza[A-Za-z0-9_-]{20,}$/,
