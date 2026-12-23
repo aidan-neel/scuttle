@@ -1,4 +1,9 @@
-import { EnvironmentId, type SshEnvironmentList, SshHostInput } from "@scuttle/contracts";
+import {
+  EnvironmentId,
+  type SshConfigHostList,
+  type SshEnvironmentList,
+  SshHostInput,
+} from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import { jsonError, makeResponders, matchRoute, readAndDecode } from "./httpHelpers.ts";
 import { SshEnvironmentError } from "./services/environment/ssh/remoteScuttle.ts";
@@ -40,6 +45,12 @@ export const handleSshEnvironmentApiRequest = (
       return yield* respond(
         readAndDecode(request, SshHostInput).pipe(Effect.flatMap(environments.add)),
         201,
+      );
+    }
+
+    if (pathname === `${ROOT}/config-hosts` && method === "GET") {
+      return yield* respond(
+        environments.configHosts().pipe(Effect.map((hosts): SshConfigHostList => ({ hosts }))),
       );
     }
 

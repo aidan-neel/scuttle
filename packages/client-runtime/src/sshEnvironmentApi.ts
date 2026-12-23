@@ -1,5 +1,6 @@
 import {
   type EnvironmentId,
+  SshConfigHostList,
   SshEnvironment,
   SshEnvironmentList,
   type SshHostInput,
@@ -8,6 +9,7 @@ import * as Effect from "effect/Effect";
 import { lazyDecode, postJson, putJson, requestJsonSync, requestVoid } from "./httpHelpers.ts";
 
 const decodeList = lazyDecode(SshEnvironmentList);
+const decodeConfigHosts = lazyDecode(SshConfigHostList);
 const decodeEnvironment = lazyDecode(SshEnvironment);
 
 const ROOT = "/api/ssh-environments";
@@ -15,6 +17,8 @@ const environmentPath = (id: EnvironmentId) => `${ROOT}/${encodeURIComponent(id)
 
 export interface ScuttleSshEnvironmentApi {
   readonly list: () => Promise<SshEnvironmentList>;
+  /** Hosts in the server's ssh config that aren't added yet. */
+  readonly configHosts: () => Promise<SshConfigHostList>;
   /** Checks the host over ssh before saving it, so this can take as long as a login does. */
   readonly add: (input: SshHostInput) => Promise<SshEnvironment>;
   readonly update: (id: EnvironmentId, input: SshHostInput) => Promise<SshEnvironment>;
@@ -28,6 +32,7 @@ export const createScuttleSshEnvironmentApi = (baseUrl?: string): ScuttleSshEnvi
 
   return {
     list: () => json(ROOT, undefined, decodeList),
+    configHosts: () => json(`${ROOT}/config-hosts`, undefined, decodeConfigHosts),
     add: (input) => json(ROOT, postJson(input), decodeEnvironment),
     update: (id, input) => json(environmentPath(id), putJson(input), decodeEnvironment),
     reconnect: (id) => json(`${environmentPath(id)}/reconnect`, postJson(), decodeEnvironment),

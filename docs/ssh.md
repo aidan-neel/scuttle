@@ -20,8 +20,14 @@ curl -fsSL https://api.usescuttle.com/install.sh | sh
 
 ## Add a host
 
-Open **Settings → Environments** and select **Add SSH host**. **SSH target** is `user@host`, a host
-name, or an alias from `~/.ssh/config`. Scuttle logs in once to check the host before saving it.
+Open **Settings → Environments** and select **Add SSH host**. Use **Choose from your SSH config** to
+search for a host by name or address, or type an **SSH target**: `user@host`, a host name, or an
+alias. Scuttle logs in once to check the host before saving it.
+
+The suggestions are the `Host` entries in `~/.ssh/config` on the machine that runs your Scuttle
+server, and in the files it includes. Wildcard patterns, entries with `User git`, and hosts you
+already added are left out. Scuttle only reads the file, and `ssh` applies the entry's port, key and
+other options when it connects.
 
 The host then appears next to your linked machines: pick it for a new thread or bot, add a project on
 it, or move a thread there and back.

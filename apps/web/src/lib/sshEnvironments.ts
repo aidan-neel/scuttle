@@ -4,7 +4,7 @@ import {
   type Resource,
   resourceValue,
 } from "@scuttle/client-runtime";
-import type { SshEnvironmentList } from "@scuttle/contracts";
+import type { SshConfigHostList, SshEnvironmentList } from "@scuttle/contracts";
 import { useEffect } from "react";
 import { resolveDesktopServerUrl } from "./desktopBridge.ts";
 import { memoizeUntilRejected } from "./memoizeUntilRejected.ts";
@@ -23,13 +23,26 @@ const sshCache = createResourceCache<SshEnvironmentList>({
   describeError: (error) => describeApiError(error, "Couldn’t load SSH hosts."),
 });
 
+const configHostCache = createResourceCache<SshConfigHostList>({
+  fetch: async () => (await getSshEnvironmentApi()).configHosts(),
+  describeError: (error) => describeApiError(error, "Couldn’t read the SSH config."),
+});
+
 /** Follows a change with a fresh read, including when a read is already in flight. */
 export const refreshSshEnvironments = () => {
+  configHostCache.evict(KEY);
   sshCache.invalidate(KEY);
   sshCache.refresh(KEY);
 };
 
-export const resetSshEnvironmentsCache = () => sshCache.evict(KEY);
+export const resetSshEnvironmentsCache = () => {
+  sshCache.evict(KEY);
+  configHostCache.evict(KEY);
+};
+
+/** Reads the SSH config again each time a form opens, so new entries show up. */
+export const useSshConfigHosts = (): Resource<SshConfigHostList> =>
+  useResource(configHostCache, KEY);
 
 export function useSshEnvironments(): Resource<SshEnvironmentList> {
   const state = useResource(sshCache, KEY, { refreshMs: REFRESH_MS });

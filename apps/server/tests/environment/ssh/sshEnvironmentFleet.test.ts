@@ -1,4 +1,5 @@
 import { afterEach, expect, it, spyOn } from "bun:test";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   EnvironmentId,
@@ -49,9 +50,10 @@ const setup = async () => {
   const remote = await startScuttleServer(config("remote"));
   cleanup.push(remote.stop);
   const host = makeFakeSshHost({ port: remote.port });
+  const sshConfigPath = join(dirs.make("scuttle-ssh-config-"), "config");
   const runtime = ManagedRuntime.make(
     makeAppLayer(config("local"), undefined, undefined, undefined, {
-      sshEnvironmentOptions: { runner: host.runner, spawnSsh: host.spawnSsh },
+      sshEnvironmentOptions: { runner: host.runner, spawnSsh: host.spawnSsh, sshConfigPath },
     }),
   );
   cleanup.push(() => runtime.dispose());
@@ -76,7 +78,7 @@ const setup = async () => {
     return environment.id;
   };
 
-  return { remote, host, run: runtime.runPromise, api, fleet, connect };
+  return { remote, host, sshConfigPath, run: runtime.runPromise, api, fleet, connect };
 };
 
 it("lists, resolves and proxies an SSH host without a Scuttle Connect account", async () => {
@@ -183,6 +185,16 @@ it("moves a thread to an SSH host and back", async () => {
   expect(back.id).toBe(thread.id);
   expect(back.environment).toBeUndefined();
 }, 30_000);
+
+it("reads the ssh config again on every request for suggestions", async () => {
+  const { api, sshConfigPath } = await setup();
+  const suggestions = async () =>
+    (await (await api("GET", "/api/ssh-environments/config-hosts")).json()) as unknown;
+
+  expect(await suggestions()).toEqual({ hosts: [] });
+  writeFileSync(sshConfigPath, "Host gpu\n  User dev\n");
+  expect(await suggestions()).toEqual({ hosts: [{ alias: "gpu", address: "dev@gpu" }] });
+});
 
 it("maps failures to HTTP statuses and only trusts Scuttle's own origin", async () => {
   const { api, host, run } = await setup();

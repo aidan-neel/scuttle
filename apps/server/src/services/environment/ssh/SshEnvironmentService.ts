@@ -1,6 +1,7 @@
 import {
   EnvironmentId,
   SSH_ENVIRONMENT_ID_PREFIX,
+  type SshConfigHost,
   type SshEnvironment,
   type SshEnvironmentFailureReason,
   type SshEnvironmentState,
@@ -10,11 +11,13 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
+import { expandHomeDir } from "../../../config.ts";
 import { SqliteDatabase } from "../../../persistence/Sqlite.ts";
 import type { DeviceCommandRunner } from "../../device/DeviceHost.ts";
 import { makeLocalRunner } from "../../device/deviceProcess.ts";
 import { type SpawnSsh, spawnSshProcess } from "../../devServers/tunnelSsh.ts";
 import { makeRemoteScuttle, SshEnvironmentError } from "./remoteScuttle.ts";
+import { readSshConfigHosts } from "./sshConfigHosts.ts";
 import {
   deleteSshEnvironment,
   readSshEnvironments,
@@ -51,6 +54,7 @@ const CONNECTING: Connection = { state: { kind: "connecting" }, endpoint: null }
 export interface SshEnvironmentServiceOptions {
   readonly runner?: DeviceCommandRunner | undefined;
   readonly spawnSsh?: SpawnSsh | undefined;
+  readonly sshConfigPath?: string | undefined;
 }
 
 /** Keeps a tunnel open to every saved SSH host and starts Scuttle there when it isn't running. */
@@ -58,6 +62,8 @@ export class SshEnvironmentService extends Context.Service<
   SshEnvironmentService,
   {
     readonly list: () => Effect.Effect<ReadonlyArray<SshEnvironment>>;
+    /** Hosts in the ssh config that aren't saved yet. */
+    readonly configHosts: () => Effect.Effect<ReadonlyArray<SshConfigHost>>;
     readonly get: (id: EnvironmentId) => Effect.Effect<SshEnvironment, SshEnvironmentError>;
     /** Checks the host over ssh first, so a saved environment has worked at least once. */
     readonly add: (input: SshHostInput) => Effect.Effect<SshEnvironment, SshEnvironmentError>;
@@ -79,6 +85,7 @@ export const layer = (options: SshEnvironmentServiceOptions = {}) =>
       const { db } = yield* SqliteDatabase;
       const runner = options.runner ?? makeLocalRunner(process.env);
       const spawnSsh = options.spawnSsh ?? spawnSshProcess;
+      const sshConfigPath = options.sshConfigPath ?? expandHomeDir("~/.ssh/config");
       const connections = new Map<EnvironmentId, Connection>();
       const supervisors = yield* FiberMap.make<EnvironmentId>();
 
@@ -159,6 +166,15 @@ export const layer = (options: SshEnvironmentServiceOptions = {}) =>
       const list = Effect.fn("SshEnvironmentService.list")(() =>
         Effect.sync(() => readSshEnvironments(db).map(present)),
       );
+      const configHosts = Effect.fn("SshEnvironmentService.configHosts")(() =>
+        Effect.sync(() => {
+          const saved = new Set(readSshEnvironments(db).map(({ ssh }) => ssh.target));
+
+          return readSshConfigHosts(sshConfigPath).filter(
+            ({ alias, address }) => !saved.has(alias) && !saved.has(address),
+          );
+        }),
+      );
       const get = Effect.fn("SshEnvironmentService.get")((id: EnvironmentId) =>
         read(id).pipe(Effect.map(present)),
       );
@@ -217,6 +233,15 @@ export const layer = (options: SshEnvironmentServiceOptions = {}) =>
 
       yield* Effect.forEach(readSshEnvironments(db), connect, { discard: true });
 
-      return SshEnvironmentService.of({ list, get, add, update, remove, reconnect, endpoint });
+      return SshEnvironmentService.of({
+        list,
+        configHosts,
+        get,
+        add,
+        update,
+        remove,
+        reconnect,
+        endpoint,
+      });
     }),
   );

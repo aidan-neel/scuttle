@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { LinkedEnvironment } from "./cloud.ts";
-import { SshConnectFailureReason, SshHostInput } from "./ssh.ts";
+import { SshConnectFailureReason, SshHostInput, SshTarget } from "./ssh.ts";
 
 export const SSH_ENVIRONMENT_ID_PREFIX = "ssh_";
 
@@ -38,3 +38,14 @@ export type SshEnvironment = typeof SshEnvironment.Type;
 
 export const SshEnvironmentList = Schema.Struct({ environments: Schema.Array(SshEnvironment) });
 export type SshEnvironmentList = typeof SshEnvironmentList.Type;
+
+/** A host named in the ssh config of the machine that runs Scuttle. */
+export const SshConfigHost = Schema.Struct({
+  alias: SshTarget,
+  /** `user@host` as far as the entry says, so people can tell aliases apart. */
+  address: Schema.String,
+});
+export type SshConfigHost = typeof SshConfigHost.Type;
+
+export const SshConfigHostList = Schema.Struct({ hosts: Schema.Array(SshConfigHost) });
+export type SshConfigHostList = typeof SshConfigHostList.Type;

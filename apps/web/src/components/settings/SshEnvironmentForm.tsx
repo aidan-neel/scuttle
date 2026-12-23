@@ -2,6 +2,7 @@ import type { SshHostInput } from "@scuttle/contracts";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import { SshConfigHostPicker } from "./SshConfigHostPicker.tsx";
 import { SshHostFields, useSshHostFields } from "./SshHostFields.tsx";
 import { EMPTY_SSH_FORM, toSshFormValues } from "./sshHostForm.ts";
 
@@ -14,7 +15,7 @@ interface SshEnvironmentFormProps {
 }
 
 export function SshEnvironmentForm({ host, onSave, onCancel }: SshEnvironmentFormProps) {
-  const { fields, validated } = useSshHostFields(
+  const { fields, fill, validated } = useSshHostFields(
     host === null ? EMPTY_SSH_FORM : toSshFormValues(host),
   );
   const [saving, setSaving] = useState(false);
@@ -38,6 +39,13 @@ export function SshEnvironmentForm({ host, onSave, onCancel }: SshEnvironmentFor
         void save();
       }}
     >
+      {host === null && (
+        <SshConfigHostPicker
+          target={fields.values.target}
+          disabled={saving}
+          onPick={(alias) => fill({ ...EMPTY_SSH_FORM, label: alias, target: alias })}
+        />
+      )}
       <SshHostFields {...fields} examples={{ label: "Build server", target: "user@host" }} />
       {error !== null && (
         <p role="alert" className="text-meta break-words text-danger">

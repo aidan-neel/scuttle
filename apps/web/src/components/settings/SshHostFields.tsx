@@ -22,6 +22,11 @@ export const useSshHostFields = (initial: SshFormValues) => {
   const onChange = (field: SshFormField, value: string) =>
     setValues((current) => ({ ...current, [field]: value }));
 
+  const fill = (next: SshFormValues) => {
+    setValues(next);
+    setErrors({});
+  };
+
   /** Shows the field errors, or returns the input when there are none. */
   const validated = () => {
     const parsed = parseSshForm(values);
@@ -29,7 +34,7 @@ export const useSshHostFields = (initial: SshFormValues) => {
     return parsed.kind === "ok" ? parsed.input : null;
   };
 
-  return { fields: { values, errors, onChange }, validated };
+  return { fields: { values, errors, onChange }, fill, validated };
 };
 
 export function SshHostFields({

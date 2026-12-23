@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { join } from "node:path";
+import { writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { EnvironmentId, SshHostInput } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -42,7 +43,11 @@ const openService = async (
 ) => {
   const runtime = ManagedRuntime.make(
     makeAppLayer({ dbPath }, undefined, undefined, undefined, {
-      sshEnvironmentOptions: { runner: host.runner, spawnSsh: host.spawnSsh },
+      sshEnvironmentOptions: {
+        runner: host.runner,
+        spawnSsh: host.spawnSsh,
+        sshConfigPath: join(dirname(dbPath), "config"),
+      },
     }),
   );
   cleanup.push(() => runtime.dispose());
@@ -87,6 +92,18 @@ describe("SshEnvironmentService", () => {
 
     const { baseUrl } = await ssh.run(ssh.endpoint(added.environment.id));
     expect(await (await fetch(`${baseUrl}/api/health`)).json()).toEqual(HEALTH);
+  });
+
+  it("suggests the hosts in the ssh config that aren't saved yet", async () => {
+    const ssh = await openService(makeFakeSshHost({ port: serveScuttle() }));
+    expect(await ssh.run(ssh.configHosts())).toEqual([]);
+
+    writeFileSync(
+      join(dirname(ssh.dbPath), "config"),
+      "Host devbox\n  User dev\nHost alias\n  HostName devbox\n  User dev\nHost gpu\n",
+    );
+    await ssh.run(ssh.add(DEVBOX));
+    expect(await ssh.run(ssh.configHosts())).toEqual([{ alias: "gpu", address: "gpu" }]);
   });
 
   it("starts Scuttle on the host when nothing answers", async () => {

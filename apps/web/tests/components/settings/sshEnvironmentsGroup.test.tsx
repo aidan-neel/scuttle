@@ -18,6 +18,7 @@ useCloudSettingsHarness();
 
 const LIST = "/api/ssh-environments";
 const ONE = `${LIST}/ssh_1`;
+const CONFIG_HOSTS = `${LIST}/config-hosts`;
 const listing = (...environments: ReadonlyArray<unknown>) => ({
   status: 200,
   body: { environments },
@@ -38,6 +39,8 @@ const press = async (button: HTMLButtonElement | null | undefined) => {
   await act(async () => button?.click());
   await nextTask();
 };
+const hostOptions = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+const optionNames = () => hostOptions().map((option) => option.textContent);
 const bodiesSentTo = (url: string) =>
   requests.filter((entry) => entry.url === url && entry.body !== undefined).map((r) => r.body);
 
@@ -57,6 +60,48 @@ describe("SshEnvironmentsGroup", () => {
     await waitForText(host, "Permission denied (publickey).");
     expect(field("SSH target").value).toBe("dev@devbox");
     expect(bodiesSentTo(LIST)).toEqual([{ label: "dev@devbox", target: "dev@devbox" }]);
+  });
+
+  test("fills the form from a host in the SSH config, which supplies the port and key", async () => {
+    const hosts = [
+      { alias: "gpu", address: "dev@10.0.0.7" },
+      { alias: "pi", address: "pi" },
+    ];
+    setRoutes({ [LIST]: listing(), [CONFIG_HOSTS]: { status: 200, body: { hosts } } });
+    const host = await renderComponent(SshEnvironmentsGroup, "Run agents on a Linux or macOS");
+    await press(buttonByText(host, "Add SSH host"));
+    await waitForText(host, "Choose from your SSH config");
+    expect(host.textContent).toContain("2 hosts");
+
+    await typeInto(field("Port (optional)"), "99999");
+    await press(buttonByText(host, "Add host"));
+    expect(host.textContent).toContain("Enter a host");
+
+    await press(buttonByText(host, "Choose from your SSH config"));
+    expect(optionNames()).toEqual(["gpudev@10.0.0.7", "pi"]);
+    const search = document.querySelector('input[placeholder="Search by name or address"]');
+    if (!(search instanceof HTMLInputElement)) throw new Error("No search field.");
+    await typeInto(search, "10.0.0.7");
+    expect(optionNames()).toEqual(["gpudev@10.0.0.7"]);
+    await act(async () => hostOptions()[0]?.click());
+    await nextTask();
+    expect(field("Name").value).toBe("gpu");
+    expect(host.textContent).not.toContain("Enter a host");
+    expect(buttonNamed(host, "Host from your SSH config: gpu")).not.toBeNull();
+
+    await press(buttonByText(host, "Add host"));
+    expect(bodiesSentTo(LIST)).toEqual([{ label: "gpu", target: "gpu" }]);
+  });
+
+  test("offers no suggestions when the SSH config has none, or when editing", async () => {
+    setRoutes({ [LIST]: listing(SSH_HOST), [CONFIG_HOSTS]: { status: 200, body: { hosts: [] } } });
+    const host = await renderComponent(SshEnvironmentsGroup, "devbox");
+    await press(buttonNamed(host, "Edit devbox"));
+    expect(requests.some((entry) => entry.url === CONFIG_HOSTS)).toBe(false);
+
+    await press(buttonByText(host, "Add SSH host"));
+    expect(requests.some((entry) => entry.url === CONFIG_HOSTS)).toBe(true);
+    expect(host.textContent).not.toContain("your SSH config");
   });
 
   test("shows the address and platform, and edits the saved host in place", async () => {
