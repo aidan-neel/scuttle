@@ -7,7 +7,7 @@ import { environmentPlatform, relativeAgo } from "@/components/settings/cloudFor
 import { Icon } from "@/components/ui/Icon.tsx";
 import { type LocalMachine, remoteEnvironments } from "@/lib/localMachine.ts";
 import { useLocalMachine } from "@/lib/useLocalMachine.ts";
-import { useFleet, isReachable } from "@/lib/fleet.tsx";
+import { useFleet, isReachable, ROUTE_LABELS } from "@/lib/fleet.tsx";
 import { useServerOnline } from "@/lib/serverLink.ts";
 import { cn } from "@/lib/utils";
 import { EnvironmentStatusDot } from "./EnvironmentStatusDot.tsx";
@@ -122,9 +122,9 @@ export function EnvironmentTargetList({
     const machine = machines.find((m) => m.environment.id === environment.id);
     const online = machine ? isReachable(machine) : environment.status === "online";
     if (!online) return offlineLabel(environment.lastSeenAt);
-    return machine?.connection.kind === "connected" && machine.connection.route === "direct"
-      ? "Direct"
-      : "Relay";
+    return ROUTE_LABELS[
+      machine?.connection.kind === "connected" ? machine.connection.route : "relay"
+    ];
   };
   const destinations = moveDestinations(machine, environments, currentId);
   const localFallback = machine.viewerIsHere ? "Runs on this machine" : "Runs with this Scuttle";

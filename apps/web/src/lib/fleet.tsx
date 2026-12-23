@@ -1,8 +1,10 @@
 import { resourceValue } from "@scuttle/client-runtime";
 import {
+  type EnvironmentConnection,
   FleetEnvironmentList,
   type FleetEnvironment,
   type EnvironmentId,
+  isSshEnvironmentId,
 } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import {
@@ -14,9 +16,13 @@ import {
   type ReactNode,
 } from "react";
 import { resolveDesktopServerUrl } from "./desktopBridge.ts";
-import { createResourceCache, useResource } from "./resourceCache.ts";
+import { createResourceCache, pollWhileVisible, useResource } from "./resourceCache.ts";
 import { useCloudFleetState } from "./useCloudFleetState.ts";
 import { createWorkspaceController, type WorkspaceController } from "./workspaceController.ts";
+
+const REFRESH_MS = 30_000;
+const CONNECTING_REFRESH_MS = 2_000;
+const SIGNED_OUT_KEY = "signed-out";
 
 const decodeFleet = Schema.decodeUnknownSync(FleetEnvironmentList);
 let nextFleetFresh = false;
@@ -34,6 +40,8 @@ const fleetCache = createResourceCache<FleetEnvironmentList>({
   },
   describeError: () => "Couldn’t load linked machines. Check your connection and try again.",
 });
+
+export const resetSignedOutFleet = () => fleetCache.evict(SIGNED_OUT_KEY);
 
 type Controllers = ReadonlyMap<string, WorkspaceController>;
 interface Fleet {
@@ -81,12 +89,25 @@ export function FleetProvider({
   local: WorkspaceController;
 }) {
   const cloud = useCloudFleetState();
-  const list = useResource(fleetCache, cloud.userId, { refreshMs: 30000 });
+  const fleetKey = cloud.accountLoading ? null : (cloud.userId ?? SIGNED_OUT_KEY);
+  const list = useResource(fleetCache, fleetKey, { refreshMs: REFRESH_MS });
   const fleet = resourceValue(list);
   const machines =
     fleet?.environments.filter(
       (entry) => !entry.isSelf && entry.environment.id !== fleet.selfEnvironmentId,
     ) ?? [];
+  const sshConnecting = machines.some(
+    ({ connection, environment }) =>
+      connection.kind === "connecting" && isSshEnvironmentId(environment.id),
+  );
+  useEffect(() => {
+    if (fleetKey === null || !sshConnecting) return;
+    return pollWhileVisible(
+      () => fleetCache.refresh(fleetKey),
+      CONNECTING_REFRESH_MS,
+      () => fleetCache.refreshIfStale(fleetKey, CONNECTING_REFRESH_MS),
+    );
+  }, [fleetKey, sshConnecting]);
   const selfId = fleet?.selfEnvironmentId ?? null;
   const remoteBinding = (item: { environmentId: string | null }) =>
     item.environmentId !== null && item.environmentId !== selfId;
@@ -117,15 +138,13 @@ export function FleetProvider({
     );
   }
 
-  const loading =
-    cloud.accountLoading ||
-    (cloud.userId !== null && (list.kind === "loading" || list.kind === "idle"));
+  const loading = fleetKey === null || list.kind === "loading" || list.kind === "idle";
   const error = list.kind === "failed" ? list.error : null;
   const refreshFleet = () => {
-    if (cloud.userId !== null) {
+    if (fleetKey !== null) {
       nextFleetFresh = true;
-      fleetCache.invalidate(cloud.userId);
-      fleetCache.refresh(cloud.userId);
+      fleetCache.invalidate(fleetKey);
+      fleetCache.refresh(fleetKey);
     }
     cloud.refreshCloudFleet();
   };
@@ -176,9 +195,15 @@ export const environmentConnectionState = (
   return isReachable(machine) ? "online" : "offline";
 };
 
+export const ROUTE_LABELS = {
+  direct: "Direct",
+  relay: "Relay",
+  ssh: "SSH",
+} as const satisfies Record<Extract<EnvironmentConnection, { kind: "connected" }>["route"], string>;
+
 export const connectionLabel = (machine: FleetEnvironment) => {
   const { connection } = machine;
-  if (connection.kind === "connected") return connection.route === "direct" ? "Direct" : "Relay";
+  if (connection.kind === "connected") return ROUTE_LABELS[connection.route];
   if (connection.kind === "connecting") return "Connecting";
   return isReachable(machine) ? "Online" : "Offline";
 };

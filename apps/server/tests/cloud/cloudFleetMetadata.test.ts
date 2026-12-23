@@ -44,6 +44,29 @@ const seed = (repo: string) =>
   });
 
 describe("cloud fleet metadata", () => {
+  it("syncs work on an SSH host as this machine's, because Connect does not know the host", async () => {
+    const cloud = makeFleetCloud();
+    const host = machine("a", cloud.fake);
+    const repo = makeTempGitRepo(host.dataDir, "repo", {
+      origin: "https://github.com/example/metadata.git",
+    });
+
+    await runCloudApp(host, () =>
+      Effect.gen(function* () {
+        yield* signIn;
+        const { agent } = yield* seed(repo);
+        const { db } = yield* SqliteDatabase;
+        db.run("UPDATE threads SET environment_id = 'ssh_1', environment_name = 'Devbox'");
+        expect(readAgentById(db, agent.id)?.environment?.name).toBe("Devbox");
+        yield* (yield* CloudFleetStateService).sync();
+
+        const home = { environmentId: "a", environmentName: null };
+        expect(cloud.threads.get("standalone")).toMatchObject(home);
+        expect(cloud.agents.get(agent.id)).toMatchObject(home);
+      }),
+    );
+  });
+
   it("patches and deletes cloud threads and agents locally with cache tombstones", async () => {
     const cloud = makeFleetCloud();
     const host = machine("a", cloud.fake);

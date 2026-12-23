@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { SshConnectFailureReason, SshHostInput } from "./ssh.ts";
 
 const NonEmpty = Schema.String.check(Schema.isMinLength(1));
 const Bounded = (max: number) =>
@@ -29,32 +30,14 @@ export const DeviceHostStatus = Schema.Literals([
 ]);
 export type DeviceHostStatus = typeof DeviceHostStatus.Type;
 
-const SshTarget = Bounded(255).check(
-  Schema.isPattern(/^(?:[A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9._:-]*$/),
-);
-const IdentityFile = Bounded(1024).check(Schema.isPattern(/^[^-\s][^\r\n\0]*$/));
-const SshPort = Schema.Number.check(
-  Schema.isInt(),
-  Schema.isGreaterThanOrEqualTo(1),
-  Schema.isLessThanOrEqualTo(65535),
-);
-
 export const SshDeviceHostConfig = Schema.Struct({
   id: DeviceHostId,
-  label: Bounded(80),
-  target: SshTarget,
-  port: Schema.optionalKey(SshPort),
-  identityFile: Schema.optionalKey(IdentityFile),
+  ...SshHostInput.fields,
 });
 export type SshDeviceHostConfig = typeof SshDeviceHostConfig.Type;
 
-export const SshDeviceHostInput = Schema.Struct({
-  label: Bounded(80),
-  target: SshTarget,
-  port: Schema.optionalKey(SshPort),
-  identityFile: Schema.optionalKey(IdentityFile),
-});
-export type SshDeviceHostInput = typeof SshDeviceHostInput.Type;
+export const SshDeviceHostInput = SshHostInput;
+export type SshDeviceHostInput = SshHostInput;
 
 export const DeviceSettings = Schema.Struct({
   enabled: Schema.Boolean,
@@ -243,12 +226,7 @@ export const DeviceServiceState = Schema.Struct({
 export type DeviceServiceState = typeof DeviceServiceState.Type;
 
 export const SshFailureReason = Schema.Literals([
-  "host_key_unknown",
-  "host_key_changed",
-  "auth",
-  "resolve",
-  "connect",
-  "windows_host",
+  ...SshConnectFailureReason.literals,
   "node_missing",
   "unsupported_host",
   "failed",

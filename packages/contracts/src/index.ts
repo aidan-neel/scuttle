@@ -36,6 +36,8 @@ export * from "./selfDev.ts";
 export * from "./skillSources.ts";
 export * from "./skillsHub.ts";
 export * from "./speech.ts";
+export * from "./ssh.ts";
+export * from "./sshEnvironment.ts";
 export * from "./update.ts";
 export * from "./fleetUpdate.ts";
 export * from "./usage.ts";

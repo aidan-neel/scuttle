@@ -4,6 +4,7 @@ export * from "./crewApi.ts";
 export * from "./devServerApi.ts";
 export * from "./globalContextApi.ts";
 export * from "./environmentApi.ts";
+export * from "./sshEnvironmentApi.ts";
 export * from "./workspaceTarget.ts";
 export * from "./platformApi.ts";
 export * from "./selfDevApi.ts";

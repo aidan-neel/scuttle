@@ -17,7 +17,7 @@ export const DIRECT_PREFERENCE_MS = 25;
 export const DIRECT_NEGATIVE_CACHE_MS = 30_000;
 
 export type RemoteRoute = Endpoint & {
-  readonly route: "direct" | "relay";
+  readonly route: "direct" | "relay" | "ssh";
   readonly rttMs: number;
 };
 
@@ -66,7 +66,7 @@ export const makeTransportRace = (options: {
 
   const probe = (
     env: LinkedEnvironment,
-    route: RemoteRoute["route"],
+    route: Exclude<RemoteRoute["route"], "ssh">,
     baseUrl: string,
     allowLegacyRelay = false,
   ) =>

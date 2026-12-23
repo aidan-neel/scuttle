@@ -3,6 +3,7 @@ import { type HealthStatus } from "@scuttle/contracts";
 import { act, useState } from "react";
 import { EnvironmentPicker } from "../../../src/components/environment/EnvironmentPicker.tsx";
 import {
+  linkedList,
   useLinkedEnvironments,
   warmLinkedEnvironments,
 } from "../../../src/components/environment/linkedEnvironments.ts";
@@ -15,6 +16,7 @@ import {
   setRoutes,
   SIGNED_IN,
   SIGNED_OUT,
+  SSH_HOST,
   useCloudSettingsHarness,
   waitForText,
 } from "../../support/cloudSettingsHarness.tsx";
@@ -101,6 +103,31 @@ describe("warmLinkedEnvironments", () => {
     await act(async () => warmLinkedEnvironments());
     await waitForText(host, "cached:signed-out");
     expect(cloudCalls().map((entry) => entry.url)).toEqual(["/api/cloud/status"]);
+  });
+
+  test("adds SSH hosts to linked machines, and offers them when signed out or Connect fails", async () => {
+    const sshRoute = { status: 200, body: { environments: [SSH_HOST] } };
+    function Names() {
+      const [state] = useLinkedEnvironments(false);
+      return <p>{`names:${linkedList(state).map((environment) => environment.name)}.`}</p>;
+    }
+    setRoutes({
+      "/api/cloud/status": { status: 200, body: SIGNED_IN },
+      "/api/cloud/environments": { status: 200, body: { environments: [BUILD_BOX] } },
+      "/api/ssh-environments": sshRoute,
+    });
+    const host = await renderComponent(Names, "names:.");
+    await act(async () => warmLinkedEnvironments());
+    await waitForText(host, "names:build-box,devbox.");
+
+    for (const status of [
+      { status: 200, body: SIGNED_OUT },
+      { status: 502, body: { error: "Scuttle Connect is unavailable." } },
+    ]) {
+      setRoutes({ "/api/cloud/status": status, "/api/ssh-environments": sshRoute });
+      await act(async () => warmLinkedEnvironments());
+      await waitForText(host, "names:devbox.");
+    }
   });
 
   test("starts when the environment trigger gets focus, before the menu opens", async () => {

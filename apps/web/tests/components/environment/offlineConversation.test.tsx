@@ -165,5 +165,6 @@ test("synced replies render markdown and use the last turn’s completion time",
 test("signed-out views do not fetch private records", async () => {
   setRoutes({ "/api/cloud/status": { status: 200, body: SIGNED_OUT } });
   await renderView("thread", "Sign in to Scuttle Connect");
-  expect(requests.map((r) => r.url)).toEqual(["/api/cloud/status"]);
+  const cloudRequests = requests.map((r) => r.url).filter((url) => url.startsWith("/api/cloud/"));
+  expect(cloudRequests).toEqual(["/api/cloud/status"]);
 });

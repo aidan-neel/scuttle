@@ -2,6 +2,7 @@ import {
   type EnvironmentConnection,
   type EnvironmentId,
   type FleetEnvironmentList,
+  isSshEnvironmentId,
   type LinkedEnvironment,
   RELAY_BODY_LIMIT,
   RemoteFailureReason,
@@ -14,6 +15,8 @@ import type { CloudFetch } from "../../../cloud/cloudClient.ts";
 import { CloudStateStore } from "../../../cloud/cloudStateStore.ts";
 import { CloudSyncService } from "../../../cloud/CloudSyncService.ts";
 import { ServerConfig } from "../../../config.ts";
+import { SshEnvironmentService } from "../ssh/SshEnvironmentService.ts";
+import { sshFleetEnvironment } from "../ssh/sshFleet.ts";
 import { directOptions, type ResolveAddresses } from "./reachabilityGuard.ts";
 import { makeRemoteAccess } from "./remoteAccess.ts";
 import {
@@ -120,6 +123,7 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
       const config = yield* ServerConfig;
       const store = yield* CloudStateStore;
       const cloud = yield* CloudSyncService;
+      const ssh = yield* SshEnvironmentService;
       const scope = yield* Effect.scope;
       const access = makeRemoteAccess(store, config, options.credsPath);
       const fetchFn: CloudFetch = options.remoteFetch ?? fetch;
@@ -136,9 +140,12 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
       >();
 
       const unsubscribe = access.onSessionChange(() => {
-        for (const { stop } of sockets.values()) stop();
-        sockets.clear();
-        states.clear();
+        for (const [id, { stop }] of sockets) {
+          if (isSshEnvironmentId(id)) continue;
+          stop();
+          sockets.delete(id);
+        }
+        for (const id of states.keys()) if (!isSshEnvironmentId(id)) states.delete(id);
       });
       yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
 
@@ -160,14 +167,15 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
         const { environments } = yield* cloud
           .listEnvironments(options)
           .pipe(Effect.orElseSucceed(() => ({ environments: [] })));
+        const linked = environments.map((environment) => ({
+          environment,
+          isSelf: environment.id === selfEnvironmentId,
+          connection: cached(environment.id),
+        }));
 
         return {
           selfEnvironmentId,
-          environments: environments.map((environment) => ({
-            environment,
-            isSelf: environment.id === selfEnvironmentId,
-            connection: cached(environment.id),
-          })),
+          environments: [...linked, ...(yield* ssh.list()).map(sshFleetEnvironment)],
         };
       });
 
@@ -203,12 +211,39 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
         return yield* failure(result.reason, result.message);
       });
 
+      const sshRoute = Effect.fn("EnvironmentTransport.sshRoute")(function* (id: EnvironmentId) {
+        const endpoint = yield* ssh
+          .endpoint(id)
+          .pipe(
+            Effect.mapError((error) =>
+              failure(error.reason === "not_found" ? "not-linked" : "offline", error.detail),
+            ),
+          );
+
+        return { route: "ssh", ...endpoint } satisfies RemoteRoute;
+      });
+
+      type PickRoute = (
+        exclude?: RemoteRoute["route"],
+        allowLegacyRelay?: boolean,
+      ) => Result<RemoteRoute>;
+
+      /** Finds the environment once, then picks a route to it for each attempt. */
+      const routesTo = Effect.fn("EnvironmentTransport.routesTo")(function* (
+        id: EnvironmentId,
+      ): Effect.fn.Return<PickRoute, RemoteTransportError> {
+        if (isSshEnvironmentId(id)) return () => sshRoute(id);
+        const peer = yield* lookup(id);
+
+        return (exclude, allowLegacyRelay) => choose(peer, exclude, allowLegacyRelay);
+      });
+
       const send = Effect.fn("EnvironmentTransport.send")(function* (
         route: RemoteRoute,
         init: RemoteRequestInit,
         body: string | undefined,
       ) {
-        if (!access.hasSession()) return yield* signedOut();
+        if (route.route !== "ssh" && !access.hasSession()) return yield* signedOut();
 
         const url = route.baseUrl + init.path;
         const response = yield* Effect.tryPromise({
@@ -281,8 +316,8 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
         if (body !== undefined && Buffer.byteLength(body) > RELAY_BODY_LIMIT)
           return yield* tooLarge();
 
-        const peer = yield* lookup(id);
-        const route = yield* choose(peer, undefined, init.allowLegacyRelay);
+        const pickRoute = yield* routesTo(id);
+        const route = yield* pickRoute(undefined, init.allowLegacyRelay);
         const attempt = (target: RemoteRoute) =>
           send(target, init, body).pipe(
             Effect.tap(() =>
@@ -300,7 +335,7 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
             if (!retry || (error.reason !== "offline" && error.reason !== "timeout"))
               return Effect.fail(error);
 
-            return choose(peer, route.route, init.allowLegacyRelay).pipe(
+            return pickRoute(route.route, init.allowLegacyRelay).pipe(
               Effect.mapError(() => error),
               Effect.flatMap(attempt),
             );
@@ -346,7 +381,7 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
         id: EnvironmentId,
         handlers: RemoteSocketHandlers,
       ) {
-        yield* lookup(id);
+        yield* routesTo(id);
         let entry = sockets.get(id);
 
         if (!entry) {
@@ -355,7 +390,7 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
             access,
             fetch: fetchFn,
             socketFactory: options.remoteSocketFactory ?? ((url, init) => new WebSocket(url, init)),
-            route: () => lookup(id).pipe(Effect.flatMap((peer) => choose(peer))),
+            route: () => routesTo(id).pipe(Effect.flatMap((pickRoute) => pickRoute())),
             setState: (state) => states.set(id, state),
           });
           const fiber = yield* Effect.forkIn(socket.run, scope);

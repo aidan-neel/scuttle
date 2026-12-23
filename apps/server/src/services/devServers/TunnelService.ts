@@ -1,7 +1,7 @@
 import {
-  DeviceHostId,
   LOCAL_ENVIRONMENT_LABEL,
   type EnvironmentId,
+  isSshEnvironmentId,
   type OpenTunnelRequest,
   type OpenTunnelResult,
   type TunnelSnapshot,
@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema";
 import { CloudSyncService } from "../../cloud/CloudSyncService.ts";
 import { DeviceService } from "../device/DeviceService.ts";
 import { classifySshFailure, sshForwardArgs } from "../device/sshCommand.ts";
+import { SshEnvironmentService } from "../environment/ssh/SshEnvironmentService.ts";
 import * as EventBus from "../EventBus.ts";
 import { DevServerService } from "./DevServerService.ts";
 import { resolveLinkedEnvironment } from "./tunnelEnvironment.ts";
@@ -301,14 +302,7 @@ const make = (options: TunnelServiceOptions) =>
           ? connectLocal(entry)
           : connectSsh(
               entry,
-              sshForwardArgs(
-                {
-                  id: DeviceHostId.make("tunnel"),
-                  label: environment.name,
-                  ...environment.ssh,
-                },
-                [{ localPort: reservedPort, remotePort }],
-              ),
+              sshForwardArgs(environment.ssh, [{ localPort: reservedPort, remotePort }]),
             ),
       );
 
@@ -360,9 +354,21 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const cloud = yield* CloudSyncService;
     const device = yield* DeviceService;
+    const sshEnvironments = yield* SshEnvironmentService;
     const resolveEnvironment: TunnelEnvironmentResolver = Effect.fn(
       "TunnelService.resolveEnvironment",
     )(function* (id: EnvironmentId) {
+      if (isSshEnvironmentId(id)) {
+        const { environment, ssh } = yield* sshEnvironments
+          .get(id)
+          .pipe(
+            Effect.mapError(
+              (error) => new TunnelError({ reason: "environment", detail: error.detail }),
+            ),
+          );
+
+        return { id, name: environment.name, ssh };
+      }
       const { environments } = yield* cloud
         .listEnvironments()
         .pipe(

@@ -8,6 +8,7 @@ import { useFleet } from "@/lib/fleet.tsx";
 import { BackgroundServiceRow } from "./BackgroundServiceRow.tsx";
 import { LinkEnvironmentDialog } from "./LinkEnvironmentDialog.tsx";
 import { LinkedEnvironmentList } from "./LinkedEnvironmentList.tsx";
+import { SshEnvironmentsGroup } from "./SshEnvironmentsGroup.tsx";
 
 const INTRO =
   "Agents run only on your machines. Scuttle Connect syncs your account and conversation history.";
@@ -54,6 +55,7 @@ export function EnvironmentsSection() {
       >
         <BackgroundServiceRow />
       </LinkedEnvironmentList>
+      <SshEnvironmentsGroup />
       <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} />
       {signedIn && status !== null && (
         <LinkEnvironmentDialog
