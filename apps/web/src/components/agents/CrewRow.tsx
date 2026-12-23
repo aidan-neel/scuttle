@@ -7,14 +7,14 @@ import { workerName } from "@/components/thread/crew/useCrew.ts";
 import { FOLLOWED_ROW, markFollowedRow } from "@/components/thread/endRoom.ts";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { isDelegationActive } from "@/lib/agentStatus.ts";
+import { isWorkerWorking } from "@/lib/agentStatus.ts";
 import { useLiveNow } from "@/lib/liveClock.ts";
-import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
+import { elapsedSince, formatLiveElapsed, memberNeedsYou } from "@/lib/livePresence.ts";
 import { crossfade, settleSpring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { type CrewAsks, CrewRowWorkers } from "./CrewRowWorkers.tsx";
-import { crewWho, receiptText, roundStartedAt } from "./crewRounds.ts";
+import { crewWho, receiptText, roundStartedAt, workerCount } from "./crewRounds.ts";
 import { InlineShow, InlineSwap } from "./InlineMotion.tsx";
 
 /**
@@ -45,11 +45,15 @@ export function CrewRow({
 }) {
   const lead = use(LeadIdentityContext);
   const agents = useWorkspaceSelector((s) => s.agents);
+  const threads = useWorkspaceSelector((s) => s.threads);
   const [openWhile, setOpenWhile] = useState<"live" | "done" | null>(null);
   const listId = useId();
   const present = useIsPresent();
   const startedAt = roundStartedAt(delegations);
   if (startedAt === undefined) return null;
+
+  const statusById = new Map(threads.map((thread) => [thread.id, thread.status.kind]));
+  const needsYou = new Set(crew.members.filter(memberNeedsYou).map((m) => m.delegationId));
 
   const whoIs = (round: ReadonlyArray<AgentDelegation>) =>
     crewWho(
@@ -58,11 +62,25 @@ export function CrewRow({
         return { name: workerName(delegation, bot), isBot: bot !== undefined };
       }),
     );
-  const active = delegations.filter(isDelegationActive);
+  const active = delegations.filter((delegation) =>
+    isWorkerWorking(
+      delegation,
+      statusById.get(delegation.childThreadId),
+      needsYou.has(delegation.id),
+    ),
+  );
   const live = active.length > 0;
   const phase = live ? "live" : "done";
   const open = openWhile === phase;
   const busy = whoIs(active);
+  const waiting = delegations.filter(
+    (d) => d.status === "waiting_parent" || d.status === "queued" || needsYou.has(d.id),
+  );
+  const waitingLabel = waiting.every((d) => needsYou.has(d.id))
+    ? waiting.length === 1
+      ? "needs you"
+      : "need you"
+    : "waiting";
 
   return (
     <div
@@ -92,7 +110,11 @@ export function CrewRow({
               </span>
             </InlineShow>
             <InlineShow when={!live} transition={PHASE_SWAP}>
-              <span data-crew-receipt="">{receiptText(delegations, whoIs(delegations))}</span>
+              <span data-crew-receipt="">
+                {waiting.length > 0
+                  ? `${workerCount(waiting.length)} ${waitingLabel}`
+                  : receiptText(delegations, whoIs(delegations))}
+              </span>
             </InlineShow>
           </span>
           <Icon

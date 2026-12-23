@@ -34,7 +34,13 @@ import { useWarmListings } from "@/components/home/useWarmListings.ts";
 import { readCompactAtOverride, usePreferences } from "@/components/settings/preferences.ts";
 import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
 import { LazyAddProjectDialog } from "@/components/shell/lazyDialogs.ts";
-import { offerComposerHandoff } from "@/components/thread/composerHandoff.ts";
+import { markNewThreadArrival, offerComposerHandoff } from "@/components/thread/composerHandoff.ts";
+import {
+  buildPendingThreadDetail,
+  clearPendingThread,
+  failPendingThread,
+  startPendingThread,
+} from "@/components/thread/pendingThread.ts";
 import { COMPOSER_SURFACE } from "@/components/thread/threadArrival.ts";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { registerHomeComposer } from "@/lens/homeDraftBridge.ts";
@@ -103,6 +109,12 @@ export function HomePage() {
     if (handle === null) return;
     return registerHomeComposer(handle);
   }, []);
+
+  useEffect(() => {
+    void router
+      .preloadRoute({ to: "/threads/$threadId", params: { threadId: "new" } })
+      .catch(() => undefined);
+  }, [router]);
 
   const chooseProject = (project: Project) => {
     setOverride("project");
@@ -210,28 +222,56 @@ export function HomePage() {
         await navigate(agentLocation(master.id));
         return;
       }
-      const project = target.project ?? (await ensureScratchProject(environment?.id ?? null));
-      if (activeProject === null) selectProject(project.id);
-      const compactAtTokens = readCompactAtOverride(contextWindowFor(payload.modelSelection.model));
-      const detail = await createThread({
-        projectId: project.id,
-        ...turn,
-        ...(activeProject === null
-          ? { runtime: "local", branch: project.defaultBranch }
-          : checkout.fields(effectiveBranch)),
+
+      const checkoutFields =
+        activeProject === null
+          ? { runtime: "local" as const, branch: target.project?.defaultBranch ?? "main" }
+          : checkout.fields(effectiveBranch);
+      const pendingDetail = buildPendingThreadDetail({
+        prompt: payload.prompt,
+        promptChips: payload.promptChips,
+        modelSelection: payload.modelSelection,
+        project: activeProject ?? target.project,
+        runtime: checkoutFields.runtime,
+        branch: checkoutFields.branch,
         runtimeMode,
         interactionMode,
-        ...(compactAtTokens === null ? {} : { compactAtTokens }),
-        ...(environment === null ? {} : { environmentId: environment.id }),
       });
-      const destination = threadDestination(detail.thread);
-      // Home stays up until the thread's code is here, or a placeholder flashes mid-glide.
-      await router.preloadRoute(destination);
-
+      const pendingId = startPendingThread(pendingDetail);
       const surface = canvasRef.current?.querySelector(COMPOSER_SURFACE);
-      if (surface)
-        offerComposerHandoff(destination.params.threadId, surface.getBoundingClientRect());
-      await navigate(destination);
+      if (surface) offerComposerHandoff(pendingId, surface.getBoundingClientRect());
+      const navigated = navigate({ to: "/threads/$threadId", params: { threadId: pendingId } });
+
+      const compactAtTokens = readCompactAtOverride(contextWindowFor(payload.modelSelection.model));
+      void (async () => {
+        try {
+          const project = target.project ?? (await ensureScratchProject(environment?.id ?? null));
+          if (activeProject === null) selectProject(project.id);
+          const detail = await createThread({
+            projectId: project.id,
+            ...turn,
+            ...(activeProject === null
+              ? { runtime: "local", branch: project.defaultBranch }
+              : checkoutFields),
+            runtimeMode,
+            interactionMode,
+            ...(compactAtTokens === null ? {} : { compactAtTokens }),
+            ...(environment === null ? {} : { environmentId: environment.id }),
+          });
+          await navigated;
+          const destination = threadDestination(detail.thread);
+          markNewThreadArrival(destination.params.threadId);
+          const stillOnPending = router.state.location.pathname === `/threads/${pendingId}`;
+          if (stillOnPending) await navigate({ ...destination, replace: true });
+          clearPendingThread(pendingId);
+        } catch (error) {
+          await navigated;
+          failPendingThread(
+            pendingId,
+            error instanceof Error ? error.message : "Failed to start thread.",
+          );
+        }
+      })();
     } catch (error) {
       setLeaving(false);
       setSubmitError(error instanceof Error ? error.message : "Failed to start thread.");

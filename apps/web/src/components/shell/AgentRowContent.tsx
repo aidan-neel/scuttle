@@ -226,17 +226,20 @@ function AgentRowLayout({
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-center gap-1.5">
-          <span
-            className={cn(
-              "min-w-0 flex-1 truncate text-[0.84375rem] leading-snug font-medium",
-              mood === "offline" ? "text-fg-secondary" : "text-fg",
+          <span className="flex min-w-0 flex-1 items-center gap-1">
+            <span
+              className={cn(
+                "truncate text-[0.84375rem] leading-snug font-medium",
+                mood === "offline" ? "text-fg-secondary" : "text-fg",
+              )}
+            >
+              {name}
+            </span>
+            {pinned && (
+              <Icon icon={PinIcon} label="Pinned" className="size-3 shrink-0 text-fg-faint" />
             )}
-          >
-            {name}
           </span>
-          {pinned && (
-            <Icon icon={PinIcon} label="Pinned" className="size-3 shrink-0 text-fg-faint" />
-          )}
+          <AgentRowMark mood={mood} status={status} />
         </span>
         <span className="flex items-center gap-1.5 text-[0.75rem] leading-snug text-fg-muted">
           {subtitle}
@@ -245,7 +248,6 @@ function AgentRowLayout({
           )}
         </span>
       </span>
-      <AgentRowMark mood={mood} status={status} />
     </>
   );
 }

@@ -13,7 +13,7 @@ import {
 import { type CrewMember, toCrewMember } from "../../../src/components/thread/crew/useCrew.ts";
 import type { WorkspaceState } from "../../../src/lib/workspace.tsx";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
-import { makeDelegation } from "../../support/workspaceFixtures.ts";
+import { makeDelegation, makeThread } from "../../support/workspaceFixtures.ts";
 
 type ClientModule = typeof import("react-dom/client");
 type CrewRowModule = typeof import("../../../src/components/agents/CrewRow.tsx");
@@ -26,7 +26,7 @@ const ISO_LAYOUT_EFFECT = Bun.resolveSync(
   Bun.resolveSync("@base-ui/react/button", import.meta.dir),
 );
 
-const state: WorkspaceState = createInitialWorkspaceState();
+let state: WorkspaceState = createInitialWorkspaceState();
 let originals: { workspace: object; router: object; isoLayoutEffect: object };
 let client: ClientModule;
 let motion: typeof import("motion/react");
@@ -67,6 +67,7 @@ beforeAll(async () => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
+  state = { ...state, threads: [] };
   navigations.length = 0;
   document.body.innerHTML = "";
 });
@@ -96,10 +97,25 @@ const NO_ASKS: CrewAsks = { members: [], respond: async () => undefined };
 
 const BOT: LeadIdentity = { name: "Scout", avatar: deriveBotAvatar("scout"), face: null };
 
+const syncThreads = (delegations: ReadonlyArray<AgentDelegation>) => {
+  state = {
+    ...state,
+    threads: delegations.map((delegation) =>
+      makeThread(delegation.childThreadId, {
+        status:
+          delegation.status === "running"
+            ? { kind: "running", startedAt: delegation.createdAt, phase: "working" }
+            : { kind: "idle" },
+      }),
+    ),
+  };
+};
+
 const mount = async (
   delegations: ReadonlyArray<AgentDelegation>,
   { asks = NO_ASKS, leadWorking = false }: { asks?: CrewAsks; leadWorking?: boolean } = {},
 ) => {
+  syncThreads(delegations);
   const host = document.createElement("div");
   document.body.append(host);
   await act(async () => {
@@ -230,7 +246,22 @@ describe("CrewRow", () => {
     expect(answers).toEqual([{ optionId: "allow" }]);
   });
 
+  test("does not count a worker waiting on approval as working", async () => {
+    const waiting = worker("SCUT-9");
+    const host = await mount([waiting], {
+      asks: {
+        members: [asking(waiting)],
+        respond: async () => undefined,
+      },
+    });
+
+    expect(host.querySelector("[data-crew-row]")?.getAttribute("data-crew-row")).toBe("done");
+    expect(host.querySelector("[data-crew-receipt]")?.textContent).toBe("1 worker needs you");
+  });
+
   test("keeps its words while it leaves", async () => {
+    const workers = crew(2);
+    syncThreads(workers);
     const host = document.createElement("div");
     document.body.append(host);
     const leaving = { id: "leaving", isPresent: false, register: () => () => undefined };
@@ -238,7 +269,7 @@ describe("CrewRow", () => {
       root = client.createRoot(host);
       root.render(
         <motion.PresenceContext value={leaving}>
-          <crewRow.CrewRow delegations={crew(2)} crew={NO_ASKS} leadWorking={false} />
+          <crewRow.CrewRow delegations={workers} crew={NO_ASKS} leadWorking={false} />
         </motion.PresenceContext>,
       );
     });

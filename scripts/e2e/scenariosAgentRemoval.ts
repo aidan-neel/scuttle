@@ -4,7 +4,6 @@ import {
   openAndCloseNewBot,
   openProfileDialog,
   openSidebarProfileDialog,
-  openTabLabels,
   readProfileDialog,
   removeAgentFromProfile,
   removeAgentFromTabMenu,
@@ -156,8 +155,6 @@ const purge: Scenario = {
         profile,
       );
       await shot("profile");
-      const tabsBefore = await openTabLabels(page);
-      check("The agent and its worker are open as tabs", tabsBefore.length >= 2, tabsBefore);
 
       await removeAgentFromProfile(page, NAME);
       check(
@@ -182,12 +179,6 @@ const purge: Scenario = {
       check(
         "No thread of the agent remains in the workspace",
         agents.every((thread) => !footprint.threadIds.includes(String(thread.id))),
-      );
-      const tabs = await openTabLabels(page);
-      check(
-        "Its tabs closed",
-        tabs.every((tab) => !tab.includes(NAME) && !tab.includes("Purge worker")),
-        tabs,
       );
       const body = String(await page.eval("document.body.innerText"));
       check("The agent is no longer named anywhere on screen", !body.includes(NAME));

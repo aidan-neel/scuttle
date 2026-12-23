@@ -4,8 +4,15 @@ import { ChevronRight, Plus } from "@mynaui/icons-react";
 import type { Agent, ScheduledTask } from "@scuttle/contracts";
 import { describeApiError } from "@scuttle/client-runtime";
 import { useState, useEffect } from "react";
+import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
+import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import {
+  PIXEL_AUTOMATION_SYMBOL,
+  PixelArtBoard,
+  PixelArtEmptyState,
+} from "@/components/ui/PixelArtEmpty.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { useAutomations, useRuns } from "./useAutomations.ts";
@@ -16,6 +23,25 @@ import { RunDetail } from "./RunDetail.tsx";
 
 const columns = "grid-cols-[minmax(0,1fr)_9rem_8rem_8rem_6rem_11rem_7rem_1rem] items-center gap-3";
 const results = { running: "Running", failed: "Failed", completed: "Completed" };
+
+function AutomationsHeader({ action }: { readonly action?: React.ReactNode }) {
+  return (
+    <header
+      onDoubleClick={handleDesktopDragDoubleClick}
+      className="desktop-drag flex h-12 shrink-0 items-center gap-2 pr-[calc(1rem+var(--desktop-controls-inset))] pl-4"
+    >
+      <ExpandSidebarButton
+        className="-mr-1"
+        contentClassName="pr-1"
+        buttonClassName="-mr-0.5 ml-[max(-0.375rem,calc(var(--desktop-mac-canvas-inset)-1rem))]"
+      />
+      <h1 className="mr-auto shrink-0 text-[0.9375rem] font-medium tracking-[-0.01em] text-fg">
+        Automations
+      </h1>
+      {action}
+    </header>
+  );
+}
 
 function AutomationList({
   agents,
@@ -30,25 +56,21 @@ function AutomationList({
   select: (id: string, agentId: string) => void;
   create: () => void;
 }) {
-  const button = (
-    <Button variant="primary" onClick={create}>
-      <Icon icon={Plus} />
-      New automation
-    </Button>
-  );
   if (!tasks.length)
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4 text-body text-fg-secondary">
-        No automations yet.
-        {button}
+      <div className="grid min-h-full place-items-center pb-20">
+        <PixelArtEmptyState
+          art={<PixelArtBoard symbol={PIXEL_AUTOMATION_SYMBOL} tone="blue" />}
+          title="No automations yet"
+        >
+          <Button type="button" variant="keycap" size="lg" onClick={create}>
+            New automation
+          </Button>
+        </PixelArtEmptyState>
       </div>
     );
   return (
-    <div className="@container mx-auto max-w-[72rem] pt-10">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[1.375rem] font-medium tracking-tight">Automations</h2>
-        {button}
-      </header>
+    <div className="@container mx-auto max-w-[72rem] pt-6">
       <div className={"hidden h-10 px-3 text-label text-fg-muted @min-[65rem]:grid " + columns}>
         {["Name", "Agent", "Cadence", "Sources", "Status", "Next run", "Last run"].map((title) => (
           <span key={title}>{title}</span>
@@ -170,87 +192,118 @@ export function Automations({
         {state.message} Retry
       </Button>
     );
-  if (!agent) return <p className="m-auto text-fg-muted">Create an agent to set up automations.</p>;
+  if (!agent)
+    return (
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <AutomationsHeader />
+        <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-6 pb-20">
+          <PixelArtEmptyState
+            art={<PixelArtBoard symbol={PIXEL_AUTOMATION_SYMBOL} tone="stone" />}
+            title="No agents yet"
+            description="Create an agent to set up automations."
+          />
+        </div>
+      </div>
+    );
   const runs = history?.runs ?? [];
   const index = runs.findIndex((r) => r.id === runId);
   const run = runs[index];
   return (
-    <div className="min-h-0 flex-1 overflow-auto px-6 pb-12">
-      {setup === undefined && (error || history?.error) && (
-        <p role="alert" className="my-3 text-center text-danger">
-          {error || history?.error}
-        </p>
-      )}
-      {!task ? (
-        <AutomationList
-          agents={agents}
-          tasks={tasks}
-          now={now}
-          select={select}
-          create={() => show(null)}
-        />
-      ) : run ? (
-        <RunDetail
-          run={run}
-          number={task.runCount - index}
-          task={task}
-          now={now}
-          back={() => select(task.id, agent.id)}
-          conversation={() => conversation(agent.id)}
-        />
-      ) : (
-        <Overview
-          task={task}
-          back={() => {
-            back();
-            select(undefined);
-          }}
-          now={now}
-          busy={busy}
-          runs={history?.runs}
-          edit={() => show(task)}
-          toggle={() =>
-            act(async () => {
-              await (
-                await getPlatformApi(target)
-              ).updateScheduledTask(task.id, { enabled: !task.enabled });
-            })
-          }
-          start={() =>
-            act(async () => {
-              await (await getPlatformApi(target)).runScheduledTaskNow(task.id);
-            })
-          }
-          detail={(id) => select(task.id, agent.id, id)}
-        />
-      )}
-      {setup !== undefined && (
-        <Setup
-          agents={agents}
-          agent={agent}
-          task={setup}
-          now={now}
-          busy={busy}
-          error={error}
-          cancel={back}
-          save={(fields) =>
-            act(async () => {
-              const api = await getPlatformApi(target);
-              const owner = agents.find((a) => a.id === fields.automation.agentId);
-              if (!owner) throw new Error("Agent unavailable.");
-              const saved = setup
-                ? await api.updateScheduledTask(setup.id, fields)
-                : await api.createScheduledTask({
-                    ...fields,
-                    projectId: owner.projectId,
-                    threadId: owner.primaryThreadId,
-                    prompt: "Triage project issues",
-                  });
-              select(saved.id, owner.id);
-            })
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {!task && (
+        <AutomationsHeader
+          action={
+            tasks.length > 0 ? (
+              <Button
+                type="button"
+                variant="primary"
+                className="desktop-no-drag"
+                onClick={() => show(null)}
+              >
+                <Icon icon={Plus} />
+                New automation
+              </Button>
+            ) : undefined
           }
         />
       )}
+      <div className="min-h-0 flex-1 overflow-auto px-6 pb-12">
+        {setup === undefined && (error || history?.error) && (
+          <p role="alert" className="my-3 text-center text-danger">
+            {error || history?.error}
+          </p>
+        )}
+        {!task ? (
+          <AutomationList
+            agents={agents}
+            tasks={tasks}
+            now={now}
+            select={select}
+            create={() => show(null)}
+          />
+        ) : run ? (
+          <RunDetail
+            run={run}
+            number={task.runCount - index}
+            task={task}
+            now={now}
+            back={() => select(task.id, agent.id)}
+            conversation={() => conversation(agent.id)}
+          />
+        ) : (
+          <Overview
+            task={task}
+            back={() => {
+              back();
+              select(undefined);
+            }}
+            now={now}
+            busy={busy}
+            runs={history?.runs}
+            edit={() => show(task)}
+            toggle={() =>
+              act(async () => {
+                await (
+                  await getPlatformApi(target)
+                ).updateScheduledTask(task.id, { enabled: !task.enabled });
+              })
+            }
+            start={() =>
+              act(async () => {
+                await (await getPlatformApi(target)).runScheduledTaskNow(task.id);
+              })
+            }
+            detail={(id) => select(task.id, agent.id, id)}
+          />
+        )}
+        {setup !== undefined && (
+          <Setup
+            agents={agents}
+            agent={agent}
+            task={setup}
+            now={now}
+            busy={busy}
+            error={error}
+            cancel={back}
+            save={(fields) =>
+              act(async () => {
+                const api = await getPlatformApi(target);
+                const owner = agents.find((a) => a.id === fields.automation.agentId);
+                if (!owner) throw new Error("Agent unavailable.");
+                const saved = setup
+                  ? await api.updateScheduledTask(setup.id, fields)
+                  : await api.createScheduledTask({
+                      ...fields,
+                      projectId: owner.projectId,
+                      threadId: owner.primaryThreadId,
+                      prompt: "Triage project issues",
+                    });
+                select(saved.id, owner.id);
+              })
+            }
+          />
+        )}
+      </div>
     </div>
   );
 }

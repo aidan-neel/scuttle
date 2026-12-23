@@ -1,6 +1,8 @@
 import type { BotAvatar } from "@scuttle/shared/botAvatar";
+import { useReducedMotion } from "motion/react";
 import { useEffect, useId, useRef } from "react";
 import type { BotMood } from "@/lib/botMood.ts";
+import { useSoftwareRenderer } from "@/lib/renderMode.ts";
 import { useCelebratedMood } from "@/lib/useBotMood.ts";
 import { cn } from "@/lib/utils";
 import { botDitherUri, MARK_PATH } from "./ditherPixels.ts";
@@ -98,26 +100,22 @@ function WatchingTiltedFace({
   const eyes = useRef<Array<SVGRectElement | null>>([]);
   const clipId = `bot-face-${useId().replaceAll(":", "")}`;
   const trackPointer = watching && mood === "idle";
+  const reduced = useReducedMotion() === true;
+  const software = useSoftwareRenderer();
+  const still = reduced || software;
 
   useEffect(() => {
     const svg = root.current;
     if (!svg || !trackPointer) return;
 
-    const still =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const face = { x: 0, y: 0, velocityX: 0, velocityY: 0, targetX: 0, targetY: 0 };
+    const SETTLE = 0.001;
     let frame = 0;
     let previous = 0;
     let blinkStart = Number.NEGATIVE_INFINITY;
-    let nextBlink = performance.now() + 2600;
+    let blinkTimer: ReturnType<typeof setTimeout> | null = null;
 
     const draw = (now: number) => {
-      if (now > nextBlink) {
-        blinkStart = now;
-        nextBlink = now + 2800 + Math.random() * 3600;
-      }
       const sinceBlink = now - blinkStart;
       const lid = sinceBlink < BLINK_MS ? 1 - 0.9 * Math.sin((sinceBlink / BLINK_MS) * Math.PI) : 1;
       const yaw = Math.asin(clamp(face.x, -0.92, 0.92));
@@ -142,6 +140,13 @@ function WatchingTiltedFace({
       }
     };
 
+    const isSettled = (now: number) =>
+      now - blinkStart >= BLINK_MS &&
+      Math.abs(face.targetX - face.x) < SETTLE &&
+      Math.abs(face.targetY - face.y) < SETTLE &&
+      Math.abs(face.velocityX) < SETTLE &&
+      Math.abs(face.velocityY) < SETTLE;
+
     const tick = (now: number) => {
       if (document.hidden) {
         frame = 0;
@@ -150,21 +155,51 @@ function WatchingTiltedFace({
       }
       const elapsed = previous ? Math.min(2.5, (now - previous) / 16.67) : 1;
       previous = now;
-      if (still) {
+      face.velocityX += ((face.targetX - face.x) * 0.06 - face.velocityX * 0.27) * elapsed;
+      face.velocityY += ((face.targetY - face.y) * 0.06 - face.velocityY * 0.27) * elapsed;
+      face.x += face.velocityX * elapsed;
+      face.y += face.velocityY * elapsed;
+      if (isSettled(now)) {
         face.x = face.targetX;
         face.y = face.targetY;
-      } else {
-        face.velocityX += ((face.targetX - face.x) * 0.06 - face.velocityX * 0.27) * elapsed;
-        face.velocityY += ((face.targetY - face.y) * 0.06 - face.velocityY * 0.27) * elapsed;
-        face.x += face.velocityX * elapsed;
-        face.y += face.velocityY * elapsed;
+        face.velocityX = 0;
+        face.velocityY = 0;
+        draw(now);
+        frame = 0;
+        previous = 0;
+        return;
       }
       draw(now);
       frame = requestAnimationFrame(tick);
     };
 
+    const kick = () => {
+      if (still) {
+        face.x = face.targetX;
+        face.y = face.targetY;
+        draw(performance.now());
+        return;
+      }
+      if (!frame && !document.hidden) {
+        previous = 0;
+        frame = requestAnimationFrame(tick);
+      }
+    };
+
+    const scheduleBlink = (delayMs: number) => {
+      if (still) return;
+      blinkTimer = setTimeout(() => {
+        blinkTimer = null;
+        if (!document.hidden) {
+          blinkStart = performance.now();
+          kick();
+        }
+        scheduleBlink(2800 + Math.random() * 3600);
+      }, delayMs);
+    };
+
     const resume = () => {
-      if (!frame && !document.hidden) frame = requestAnimationFrame(tick);
+      if (!document.hidden && !isSettled(performance.now())) kick();
     };
     const look = (event: PointerEvent) => {
       const box = svg.getBoundingClientRect();
@@ -174,23 +209,27 @@ function WatchingTiltedFace({
       const turn = FARTHEST_LOOK * Math.tanh(distance / REACH);
       face.targetX = (dx / distance) * turn;
       face.targetY = (dy / distance) * turn;
+      kick();
     };
     const lookAhead = () => {
       face.targetX = 0;
       face.targetY = 0;
+      kick();
     };
 
-    frame = requestAnimationFrame(tick);
+    draw(performance.now());
+    scheduleBlink(2600);
     window.addEventListener("pointermove", look, { passive: true });
     document.documentElement.addEventListener("pointerleave", lookAhead);
     document.addEventListener("visibilitychange", resume);
     return () => {
       cancelAnimationFrame(frame);
+      if (blinkTimer !== null) clearTimeout(blinkTimer);
       window.removeEventListener("pointermove", look);
       document.documentElement.removeEventListener("pointerleave", lookAhead);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [trackPointer]);
+  }, [still, trackPointer]);
 
   return (
     <svg ref={root} aria-hidden="true" viewBox="14 14 92 92" className="block size-full">

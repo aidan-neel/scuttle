@@ -51,6 +51,37 @@ export const createDraftStore = (limit = 50): DraftStore => {
 
 export const descriptionDrafts = createDraftStore();
 
+interface CommentDraftStore {
+  readonly get: (id: string) => string | undefined;
+  readonly set: (id: string, text: string) => void;
+  readonly delete: (id: string) => void;
+}
+
+export const createCommentDraftStore = (limit = 50): CommentDraftStore => {
+  const drafts = new Map<string, string>();
+  return {
+    get: (id) => drafts.get(id),
+    set: (id, text) => {
+      if (text.length === 0) {
+        drafts.delete(id);
+        return;
+      }
+      drafts.delete(id);
+      drafts.set(id, text);
+      while (drafts.size > limit) {
+        const oldest = drafts.keys().next().value;
+        if (oldest === undefined) break;
+        drafts.delete(oldest);
+      }
+    },
+    delete: (id) => {
+      drafts.delete(id);
+    },
+  };
+};
+
+export const commentDrafts = createCommentDraftStore();
+
 export const decideTitleCommit = (draft: string, base: string, current: string): string | null => {
   const trimmed = draft.trim();
   return trimmed.length === 0 || trimmed === base || trimmed === current ? null : trimmed;

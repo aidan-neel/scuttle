@@ -9,7 +9,7 @@ import {
 import { describeApiError } from "@scuttle/client-runtime";
 import type { Agent, AgentIssue, AgentIssueActivity, ThreadAttachment } from "@scuttle/contracts";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { isImageFile } from "@/components/home/composerEmbeds.ts";
 import {
   type ScreenedFiles,
@@ -21,6 +21,7 @@ import { MENU_ITEM_CLASS, MenuPopup } from "@/components/ui/Menu.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
+import { commentDrafts } from "./issueDrafts.ts";
 import { buildCommentBody, commentNotifyTarget } from "./issueSheetModel.ts";
 
 const screenCommentFiles = (files: ReadonlyArray<File>): ScreenedFiles => {
@@ -54,7 +55,8 @@ interface IssueCommentComposerProps {
 
 export function IssueCommentComposer({ issue, agents, onPosted }: IssueCommentComposerProps) {
   const { createIssueComment } = useWorkspaceActions();
-  const [text, setText] = useState("");
+  const [draftIssueId, setDraftIssueId] = useState(issue.id);
+  const [text, setTextState] = useState(() => commentDrafts.get(issue.id) ?? "");
   const [cursor, setCursor] = useState(0);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [mentionDismissed, setMentionDismissed] = useState(false);
@@ -65,6 +67,26 @@ export function IssueCommentComposer({ issue, agents, onPosted }: IssueCommentCo
   );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const currentIssueIdRef = useRef(issue.id);
+
+  useEffect(() => {
+    currentIssueIdRef.current = issue.id;
+  }, [issue.id]);
+
+  if (draftIssueId !== issue.id) {
+    setDraftIssueId(issue.id);
+    const saved = commentDrafts.get(issue.id) ?? "";
+    setTextState(saved);
+    setCursor(saved.length);
+    setMentionIndex(0);
+    setMentionDismissed(false);
+    setAttachments([]);
+  }
+
+  const setText = (next: string) => {
+    setTextState(next);
+    commentDrafts.set(issue.id, next);
+  };
 
   const ingest = useComposerFileIngest({
     screenFiles: screenCommentFiles,
@@ -131,23 +153,35 @@ export function IssueCommentComposer({ issue, agents, onPosted }: IssueCommentCo
   const submit = async () => {
     const body = buildCommentBody(text, attachments);
     if (body.length === 0 || sending || uploading) return;
+    const submitIssueId = issue.id;
+    const submitAgentId = issue.agentId;
+    const submitText = text;
+    const submitAttachments = attachments;
     setSending(true);
     setError(null);
     ingest.clearUploadError();
+    commentDrafts.delete(submitIssueId);
+    setTextState("");
+    setCursor(0);
+    setAttachments([]);
     try {
-      const activity = await createIssueComment(issue.agentId, issue.id, {
+      const activity = await createIssueComment(submitAgentId, submitIssueId, {
         body,
         actor: "user",
       });
-      setText("");
-      setCursor(0);
-      setAttachments([]);
-      onPosted(activity);
+      if (currentIssueIdRef.current === submitIssueId) onPosted(activity);
     } catch (err) {
-      setError({
-        issueId: issue.id,
-        text: `${describeApiError(err, "Comment not sent.")} Your text is kept.`,
-      });
+      if ((commentDrafts.get(submitIssueId) ?? "").length === 0) {
+        commentDrafts.set(submitIssueId, submitText);
+      }
+      if (currentIssueIdRef.current === submitIssueId) {
+        setTextState((current) => (current.length === 0 ? submitText : current));
+        setAttachments((current) => (current.length === 0 ? submitAttachments : current));
+        setError({
+          issueId: submitIssueId,
+          text: `${describeApiError(err, "Comment not sent.")} Your text is kept.`,
+        });
+      }
     } finally {
       setSending(false);
     }
@@ -293,6 +327,7 @@ export function IssueCommentComposer({ issue, agents, onPosted }: IssueCommentCo
           <textarea
             ref={textareaRef}
             id="issue-comment-input"
+            data-composer-input=""
             rows={1}
             aria-label="Comment"
             placeholder={placeholder}

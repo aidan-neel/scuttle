@@ -96,7 +96,10 @@ const composerPickers: Scenario = {
 
     await typeInComposer(page, "Composer pickers thread");
     await page.press("Enter");
-    await page.waitFor(`location.pathname.startsWith("/threads/")`, 15_000);
+    await page.waitFor(
+      `location.pathname.startsWith("/threads/") && !location.pathname.startsWith("/threads/pending-")`,
+      15_000,
+    );
     const id = String(await page.eval("location.pathname")).slice("/threads/".length);
     const thread = threadOf(await getThreadDetail(h, id));
     check(

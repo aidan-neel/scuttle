@@ -70,7 +70,10 @@ const newThreadCheckout: Scenario = {
 
     await typeInComposer(page, "Home new worktree thread");
     await page.press("Enter");
-    await page.waitFor(`location.pathname.startsWith("/threads/")`, 15_000);
+    await page.waitFor(
+      `location.pathname.startsWith("/threads/") && !location.pathname.startsWith("/threads/pending-")`,
+      15_000,
+    );
     const pathname = await page.eval("location.pathname");
     const id = String(pathname).slice("/threads/".length);
     const thread = threadOf(await waitForIdle(h, id));

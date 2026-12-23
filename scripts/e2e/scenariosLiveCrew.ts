@@ -15,14 +15,7 @@ import {
   SAMPLE_RAIL_OPENING,
   SWITCH_FILTERS,
 } from "./liveCrewRail.ts";
-import {
-  js,
-  mcpDirective,
-  type Scenario,
-  type ScenarioContext,
-  succeeds,
-  TAB,
-} from "./scenarioKit.ts";
+import { js, mcpDirective, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit.ts";
 import { type CrewSeed, delegateFromCaptain, settleCrew } from "./scenariosCrew.ts";
 
 const THEME_KEY = "scuttle.preferences.v1";
@@ -192,6 +185,7 @@ const liveCrewTail: Scenario = {
     await page.resize(1504, 940);
     await page.goto(ctx.url(`/bots/${lead.agentId}`));
     await page.waitForSelector(WORKERS_LINE, 20_000);
+    await page.waitFor(`document.documentElement.dataset.render === "hardware"`, 5_000);
     check("No crew dock sits above the composer", !(await page.exists("[data-crew-dock]")));
     const crewLine = await succeeds(
       page.waitFor(
@@ -373,19 +367,6 @@ const liveCrewTail: Scenario = {
     await Bun.sleep(1_200);
     await ctx.shot("obsidian-tail");
 
-    await page.goto(ctx.url(`/threads/${shell.childThreadId}`));
-    const leadTab = `[...document.querySelectorAll(${js(TAB)})].find((tab) => tab.textContent.includes("Scuttle Lead"))`;
-    const tabTimer = await succeeds(
-      page.waitFor(`/\\d+s$/.test((${leadTab})?.textContent.trim() ?? "")`, 10_000),
-    );
-    check(
-      "A background tab with a running turn shows its turn time",
-      tabTimer,
-      await page.eval(`(${leadTab})?.textContent ?? null`),
-    );
-    await page.goto(ctx.url(`/bots/${lead.agentId}`));
-    await page.waitForSelector(WORKERS_LINE, 20_000);
-
     await page.click(SHOW_RAIL);
     const railOpen = await succeeds(page.waitForSelector(RAIL, 5_000));
     check("The rail toggle opens the Live Crew Rail", railOpen);
@@ -435,6 +416,7 @@ const liveCrewTail: Scenario = {
     await page.resize(1600, 900);
     await page.goto(ctx.url(`/bots/${lead.agentId}`));
     await page.waitForSelector(WORKERS_LINE, 20_000);
+    await page.waitFor(`document.documentElement.dataset.render === "hardware"`, 5_000);
     await page.eval(SAMPLE_RAIL_OPENING);
     await page.click(SHOW_RAIL);
     await page.waitForSelector(RAIL, 5_000);

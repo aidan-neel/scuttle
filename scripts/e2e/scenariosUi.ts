@@ -14,13 +14,10 @@ import {
   composerText,
   js,
   openThread,
-  openThreadsAsTabs,
   repoFileExists,
   repoGrep,
   type Scenario,
   succeeds,
-  TAB,
-  tabCount,
   TABLIST,
   typeInComposer,
   within,
@@ -73,75 +70,35 @@ const composerHistoryAndDrafts: Scenario = {
 
 const tabsCloseAffordances: Scenario = {
   id: 2,
-  name: "Tab context-menu close, middle-click close, no X buttons or spinners",
+  name: "Top tab strip removed — sidebar is the sole thread list, zero header spinners",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const ids = await Promise.all(
       ["Tab alpha", "Tab bravo", "Tab charlie"].map((p) => createThread(h, fx, p)),
     );
     await Promise.all(ids.map((id) => waitForIdle(h, id)));
-    await openThreadsAsTabs(ctx, ids);
-    const opened = await tabCount(ctx);
-    check("Visiting three threads opens three tabs", opened >= 3, { opened });
-    const closeButtons = await page.eval(`(() => {
-      const list = document.querySelector(${js(TABLIST)});
-      if (!list) return -1;
-      const nested = list.querySelectorAll('[role="tab"] button, [role="tab"] [role="button"]').length;
-      const labelled = [...list.querySelectorAll("[aria-label]")].filter((el) => /close/i.test(el.getAttribute("aria-label") ?? "")).length;
-      return nested + labelled;
+    const [first, busyId, last] = ids;
+    if (first === undefined || busyId === undefined || last === undefined) return;
+    await openThread(ctx, first);
+    await clickSidebarThread(page, busyId);
+    await clickSidebarThread(page, last);
+
+    const tablists = await page.count(TABLIST);
+    check("Top tab strip is absent from the shell", tablists === 0, { tablists });
+
+    await h.apiOk("POST", `/api/threads/${busyId}/turns`, { prompt: "keep working [slow:6]" });
+    await waitForRunning(h, busyId);
+    await Bun.sleep(700);
+    const spinners = await page.eval(`(() => {
+      const header = document.querySelector("main header");
+      if (!header) return 0;
+      const cues = new Set(["Input needed", "Error", "Needs attention"]);
+      const imgs = [...header.querySelectorAll('[role="img"][aria-label]')].filter((el) => !cues.has(el.getAttribute("aria-label")));
+      return imgs.length + header.querySelectorAll(".animate-spin").length;
     })()`);
-    check("Zero X/close buttons inside tabs", closeButtons === 0, { closeButtons });
-
-    const busyId = ids[1];
-    if (busyId !== undefined) {
-      await h.apiOk("POST", `/api/threads/${busyId}/turns`, { prompt: "keep working [slow:6]" });
-      await waitForRunning(h, busyId);
-      await Bun.sleep(700);
-      const spinners = await page.eval(`(() => {
-        const header = document.querySelector(${js(TABLIST)})?.closest("header");
-        if (!header) return -1;
-        const cues = new Set(["Input needed", "Error", "Needs attention"]);
-        const imgs = [...header.querySelectorAll('[role="img"][aria-label]')].filter((el) => !cues.has(el.getAttribute("aria-label")));
-        return imgs.length + header.querySelectorAll(".animate-spin").length;
-      })()`);
-      check("Zero working spinners in top bar while a thread runs", spinners === 0, { spinners });
-      await ctx.shot("running-tabs");
-      await h.api("POST", `/api/threads/${busyId}/interrupt`);
-    }
-
-    const beforeMenu = await tabCount(ctx);
-    const lastTab = await page.pick(TAB, { nth: beforeMenu - 1 });
-    if (lastTab === null) throw new Error("No tab to right-click");
-    await page.click(lastTab, "right");
-    const menuItem = await succeeds(
-      page.waitFor(
-        `[...document.querySelectorAll('[role="menuitem"]')].some((el) => el.textContent.trim() === "Close tab")`,
-        3_000,
-      ),
-    );
-    check("Right-click opens tab context menu with Close tab", menuItem);
-    if (menuItem) {
-      await ctx.shot("context-menu");
-      const item = await page.pick('[role="menuitem"]', { text: "Close tab", exact: true });
-      if (item !== null) await page.click(item);
-      await Bun.sleep(400);
-      const afterMenu = await tabCount(ctx);
-      check("Context menu Close tab removes the tab", afterMenu === beforeMenu - 1, {
-        beforeMenu,
-        afterMenu,
-      });
-    }
-    const beforeMiddle = await tabCount(ctx);
-    const middleTab = await page.pick(TAB, { nth: beforeMiddle - 1 });
-    if (middleTab !== null) {
-      await page.click(middleTab, "middle");
-      await Bun.sleep(400);
-      const afterMiddle = await tabCount(ctx);
-      check("Middle-click closes a tab", afterMiddle === beforeMiddle - 1, {
-        beforeMiddle,
-        afterMiddle,
-      });
-    }
+    check("Zero working spinners in top bar while a thread runs", spinners === 0, { spinners });
+    await ctx.shot("running-no-tabs");
+    await h.api("POST", `/api/threads/${busyId}/interrupt`);
   },
 };
 
@@ -245,25 +202,21 @@ const headerAlignment: Scenario = {
 
 const tabStability: Scenario = {
   id: 5,
-  name: "No tab-bar vertical jump on scroll/height change; Viz MorphHeight",
+  name: "No header vertical jump on scroll/height change; Viz MorphHeight",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const long = Array.from({ length: 30 }, (_, i) => `line ${i + 1} of a tall message`).join("\n");
-    const ids: string[] = [];
-    for (let i = 0; i < 7; i += 1)
-      ids.push(await createThread(h, fx, `Stability ${i} ${i === 0 ? long : ""}`));
-    await Promise.all(ids.map((id) => waitForIdle(h, id)));
-    const main = ids[0];
-    if (main === undefined) return;
+    const main = await createThread(h, fx, `Stability 0 ${long}`);
+    await waitForIdle(h, main);
     for (let i = 0; i < 3; i += 1) {
       await h.apiOk("POST", `/api/threads/${main}/turns`, { prompt: long });
       await waitForIdle(h, main);
     }
     await page.resize(900, 800);
-    await openThreadsAsTabs(ctx, [...ids.slice(1), main]);
+    await openThread(ctx, main);
     await page.eval("window.__e2eLayoutShift = 0");
     const scroller = await page.pick("main .overflow-y-auto, .overflow-y-auto");
-    const samples = await page.sampleRect(TABLIST, 1600, async () => {
+    const samples = await page.sampleRect("main header", 1600, async () => {
       if (scroller !== null) {
         await page.scrollBy(scroller, -1200);
         await Bun.sleep(300);
@@ -276,33 +229,18 @@ const tabStability: Scenario = {
       }
     });
     check(
-      "Tab bar does not move vertically during scroll/composer growth",
+      "Header does not move vertically during scroll/composer growth",
       samples.maxY - samples.minY <= 0.5,
       samples,
     );
-    check("Tab bar height stays constant", samples.maxHeight - samples.minHeight <= 0.5, samples);
-    await page.eval(
-      `(() => { const l = document.querySelector(${js(TABLIST)}); if (l) l.scrollLeft = l.scrollWidth; })()`,
-    );
-    await Bun.sleep(300);
-    const tabYs = (await page.rects(TAB)).map((r) => Math.round(r.y * 10) / 10);
-    check("All tabs share one baseline after horizontal scroll", new Set(tabYs).size <= 1, tabYs);
-    const active = await page.sampleRect(`${TAB}[aria-selected="true"]`, 600, async () => {
-      const first = await page.pick(TAB, { nth: 0 });
-      if (first !== null) await page.click(first);
-    });
-    check(
-      "Active tab does not jump vertically",
-      active.samples === 0 || active.maxY - active.minY <= 0.5,
-      active,
-    );
+    check("Header height stays constant", samples.maxHeight - samples.minHeight <= 0.5, samples);
     const shift = await page.layoutShiftScore();
-    check("Layout shift during scroll/typing/tab switch stays below 0.05", shift < 0.05, { shift });
+    check("Layout shift during scroll/typing stays below 0.05", shift < 0.05, { shift });
     check(
       "Viz cards wrap content in MorphHeight (static)",
       repoGrep("<MorphHeight", "apps/web/src/components/viz").length > 0,
     );
-    await ctx.shot("tabs-overflow");
+    await ctx.shot("header-stability");
   },
 };
 

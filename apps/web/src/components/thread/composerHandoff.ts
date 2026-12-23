@@ -28,6 +28,11 @@ export const offerComposerHandoff = (
   arrivedThreadId = threadId;
 };
 
+/** Keeps the no-skeleton arrival flag when an optimistic pending thread swaps to its real ID. */
+export const markNewThreadArrival = (threadId: string): void => {
+  arrivedThreadId = threadId;
+};
+
 export const hasPendingComposerHandoff = (now = performance.now()): boolean =>
   pending !== null && now - pending.capturedAt <= HANDOFF_LIFETIME_MS;
 

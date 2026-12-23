@@ -9,25 +9,18 @@ import {
   waitForIdleThread,
 } from "../helpers/ui.ts";
 
-const MODEL_TRIGGER = `${COMPOSER_TRAY} button:not([aria-label])`;
+const MODEL_TRIGGER = `${COMPOSER_TRAY} button[aria-haspopup="dialog"]:not([aria-label])`;
+const MODEL_SEARCH = 'input[aria-label="Search models"]';
 const CHECKOUT_TRIGGER = '[aria-label^="Checkout:"]';
 
-test("the model picker opens with approvals and closes on Escape", async ({ page }) => {
+test("the model picker opens with search and closes on Escape", async ({ page }) => {
   await openHome(page);
-  const approvals = page.getByRole("radiogroup", { name: "Approvals" });
+  const search = page.locator(MODEL_SEARCH);
 
   await page.locator(MODEL_TRIGGER).click();
-  await expect(approvals).toBeVisible();
-  await expect(approvals.getByRole("radio")).toHaveText(["Ask", "Edits", "Auto", "Full"]);
-
-  await approvals.getByRole("radio", { name: "Ask", exact: true }).click();
-  await expect(approvals.getByRole("radio", { name: "Ask", exact: true })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
+  await expect(search).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(approvals).toBeHidden();
-  await expect(page.locator(MODEL_TRIGGER)).toContainText("approvals Ask");
+  await expect(search).toBeHidden();
 });
 
 test("the home composer hides the manual checkout picker and keeps the draft across the model picker", async ({
@@ -38,9 +31,9 @@ test("the home composer hides the manual checkout picker and keeps the draft acr
 
   await expect(page.locator(CHECKOUT_TRIGGER)).toHaveCount(0);
   await page.locator(MODEL_TRIGGER).click();
-  await expect(page.getByRole("radiogroup", { name: "Approvals" })).toBeVisible();
+  await expect(page.locator(MODEL_SEARCH)).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("radiogroup", { name: "Approvals" })).toBeHidden();
+  await expect(page.locator(MODEL_SEARCH)).toBeHidden();
 
   await expect(page.locator(COMPOSER)).toContainText("draft kept across the picker");
 });

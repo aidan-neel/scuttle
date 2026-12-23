@@ -2,7 +2,9 @@ import type { AgentDelegation, ThreadTurn } from "@scuttle/contracts";
 import { AnimatePresence } from "motion/react";
 import { type ReactNode, useState } from "react";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
-import { isDelegationActive } from "@/lib/agentStatus.ts";
+import { isWorkerWorking } from "@/lib/agentStatus.ts";
+import { memberNeedsYou } from "@/lib/livePresence.ts";
+import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CrewRow } from "./CrewRow.tsx";
 import type { CrewAsks } from "./CrewRowWorkers.tsx";
 import { tailRoundKey } from "./crewRounds.ts";
@@ -48,6 +50,11 @@ export interface CrewTail {
 }
 
 export function useCrewTail({ turns, rounds, crew }: CrewTailOptions): CrewTail {
+  const threads = useWorkspaceSelector((s) => s.threads);
+  const statusById = new Map(threads.map((thread) => [thread.id, thread.status.kind]));
+  const needsYou = new Set(crew.members.filter(memberNeedsYou).map((m) => m.delegationId));
+  const isWorking = (worker: AgentDelegation) =>
+    isWorkerWorking(worker, statusById.get(worker.childThreadId), needsYou.has(worker.id));
   const tailTurnId = tailRoundKey(rounds, turns.at(-1)?.id);
   // Read off the turns on screen, not the thread's status: the two settle in separate commits, and
   // a hidden turn runs without a work row.
@@ -81,7 +88,7 @@ export function useCrewTail({ turns, rounds, crew }: CrewTailOptions): CrewTail 
     tailTurnId,
     liveTail: {
       crewRow: crewRow(tailTurnId),
-      crewRowLive: rounds.get(tailTurnId ?? "")?.some(isDelegationActive) === true,
+      crewRowLive: rounds.get(tailTurnId ?? "")?.some(isWorking) === true,
       handingOver: tail.handedOver !== undefined,
     },
     turnCrewRow,

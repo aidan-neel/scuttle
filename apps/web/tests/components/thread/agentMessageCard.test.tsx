@@ -82,8 +82,10 @@ describe("ThreadTurnView inter-agent messages", () => {
     expect(html).toMatch(/<strong[^>]*>cross-machine<\/strong>/);
 
     const plain = render(turn, null);
-    expect(plain).toContain("cross-machine");
-    expect(plain).not.toMatch(/data-agent-message|bot-identicon/);
+    expect(plain).toContain('data-agent-message="received"');
+    expect(plain).toMatch(/<p[^>]*>From Crab<\/p>/);
+    expect(plain).not.toContain("via the Scuttle MCP server");
+    expect(plain).not.toContain("bot-identicon");
   });
 
   test("renders outbound sent and live sending agent messages inline in the turn", () => {

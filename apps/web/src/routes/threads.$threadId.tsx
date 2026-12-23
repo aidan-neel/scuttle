@@ -3,6 +3,7 @@ import {
   hasPendingComposerHandoff,
   isNewThreadArrival,
 } from "@/components/thread/composerHandoff.ts";
+import { usePendingThread } from "@/components/thread/pendingThread.ts";
 import { ConnectingConversation } from "@/components/thread/ThreadView.tsx";
 import { useFleet } from "@/lib/fleet.tsx";
 import { useResolvedThread } from "@/lib/useFleetThreads.ts";
@@ -27,8 +28,11 @@ export const Route = createFileRoute("/threads/$threadId")({
 function ThreadRoute() {
   const { threadId } = Route.useParams();
   const search = Route.useSearch();
+  const pending = usePendingThread(threadId);
   const resolved = useResolvedThread(threadId);
   const { loading } = useFleet();
+
+  if (pending !== null) return <ThreadPage threadId={threadId} search={search} />;
 
   if (resolved.kind === "loading") {
     return isNewThreadArrival(threadId) ? null : <RoutePendingSkeleton />;

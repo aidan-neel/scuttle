@@ -6,8 +6,6 @@ const THEME_KEY = "scuttle.preferences.v1";
 const ROW = (name: string) =>
   `[...document.querySelectorAll('section[aria-labelledby="agents-heading"] li button')].find((row) => row.textContent.includes(${js(name)}))`;
 const HEADER_FACE = `document.querySelector("main header:has(h2) .bot-identicon")`;
-/** WCAG AA for the status words in the sidebar row. */
-const MIN_LABEL_CONTRAST = 4.5;
 
 interface LiveBot {
   readonly name: string;
@@ -16,7 +14,6 @@ interface LiveBot {
   readonly prompt: string | null;
   readonly mood: string;
   readonly status: string | null;
-  readonly cue: string | null;
 }
 
 const BOTS: ReadonlyArray<LiveBot> = [
@@ -27,7 +24,6 @@ const BOTS: ReadonlyArray<LiveBot> = [
     prompt: null,
     mood: "idle",
     status: null,
-    cue: null,
   },
   {
     name: "Wren Writes",
@@ -36,7 +32,6 @@ const BOTS: ReadonlyArray<LiveBot> = [
     prompt: "Draft the notes [slow:120]",
     mood: "streaming",
     status: "busy",
-    cue: null,
   },
   {
     name: "Tully Tools",
@@ -45,7 +40,6 @@ const BOTS: ReadonlyArray<LiveBot> = [
     prompt: "Run the suite [shell:120]",
     mood: "working",
     status: "busy",
-    cue: null,
   },
   {
     name: "Ada Asks",
@@ -54,7 +48,6 @@ const BOTS: ReadonlyArray<LiveBot> = [
     prompt: "Ask first [permission]",
     mood: "waiting",
     status: "attention",
-    cue: "attention",
   },
   {
     name: "Otto Oops",
@@ -63,7 +56,6 @@ const BOTS: ReadonlyArray<LiveBot> = [
     prompt: "Break it [fail]",
     mood: "error",
     status: "danger",
-    cue: "danger",
   },
 ];
 
@@ -108,14 +100,12 @@ const ROW_STATE = (name: string) => `(() => {
   return {
     mood: face?.dataset.mood ?? null,
     status: row?.querySelector("[data-row-status]")?.dataset.rowStatus ?? null,
-    cue: row?.querySelector("[data-bot-cue]")?.dataset.botCue ?? null,
   };
 })()`;
 
 type RowState = {
   readonly mood: string | null;
   readonly status: string | null;
-  readonly cue: string | null;
 };
 
 const rowState = (page: Page, name: string) => page.eval(ROW_STATE(name)) as Promise<RowState>;
@@ -129,53 +119,20 @@ const waitForRow = (page: Page, name: string, mood: string, timeoutMs = 20_000) 
     ),
   );
 
-/** Paints each CSS colour on a canvas to read it back as sRGB, so oklch tokens compare too. */
-const LABEL_CONTRAST = (name: string) => `(() => {
+const MARK_FIT = (name: string) => `(() => {
   const row = ${ROW(name)};
-  const label = row?.querySelector("[data-row-status]");
-  if (!label) return null;
-  const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-  const paint = (color) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(0, 0, 1, 1);
-  };
-  const rgb = () => [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
-
-  const lum = ([r, g, b]) => {
-    const ch = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
-    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
-  };
-
-  const layers = [];
-  for (let node = label; node; node = node.parentElement) {
-    layers.push(getComputedStyle(node).backgroundColor);
-  }
-
-  layers.reverse().forEach(paint);
-  const bg = rgb();
-  const color = getComputedStyle(label).color;
-  paint(color);
-  const [a, b] = [lum(rgb()), lum(bg)].sort((x, y) => y - x);
-
-  return { ratio: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100, color, bg };
-})()`;
-
-const BADGE_FIT = (name: string) => `(() => {
-  const row = ${ROW(name)};
-  const dot = row?.querySelector("[data-bot-cue]")?.getBoundingClientRect();
+  const mark = row?.querySelector("[data-row-status]")?.getBoundingClientRect();
   const face = row?.querySelector(".bot-identicon")?.getBoundingClientRect();
-  const title = row?.querySelector(".text-body")?.getBoundingClientRect();
   const box = row?.getBoundingClientRect();
-  if (!dot || !face || !title || !box) return null;
+  if (!mark || !face || !box) return null;
   return {
-    insideRow: dot.left >= box.left && dot.right <= box.right && dot.top >= box.top && dot.bottom <= box.bottom,
-    clearOfName: dot.right <= title.left,
-    onFaceCorner: dot.right >= face.right && dot.bottom >= face.bottom && dot.left < face.right,
+    insideRow: mark.left >= box.left && mark.right <= box.right && mark.top >= box.top && mark.bottom <= box.bottom,
+    rightOfFace: mark.left > face.right,
   };
 })()`;
 
-const BADGE_COLOR = (name: string) =>
-  `getComputedStyle(${ROW(name)}?.querySelector("[data-bot-cue]") ?? document.body).backgroundColor`;
+const MARK_COLOR = (name: string) =>
+  `getComputedStyle(${ROW(name)}?.querySelector('[data-row-status] [role="img"]') ?? document.body).backgroundColor`;
 
 const RUNNING_LOOPS = `[...document.querySelectorAll(".bot-identicon")].flatMap((bot) =>
   bot.getAnimations({ subtree: true }).filter((a) => a.playState === "running").map((a) => a.animationName))`;
@@ -207,32 +164,25 @@ const checkRows = async (ctx: ScenarioContext, theme: string) => {
     const reached = await waitForRow(ctx.page, bot.name, bot.mood);
     const state = await rowState(ctx.page, bot.name);
     ctx.check(
-      `${theme}: ${bot.name} reads ${bot.mood} with its own status words and badge`,
-      reached && state.status === bot.status && state.cue === bot.cue,
+      `${theme}: ${bot.name} reads ${bot.mood} with its single status mark`,
+      reached && state.status === bot.status,
       state,
-    );
-    if (bot.status === null) continue;
-    const contrast = (await ctx.page.eval(LABEL_CONTRAST(bot.name))) as { ratio: number } | null;
-    ctx.check(
-      `${theme}: ${bot.name}'s status words reach ${MIN_LABEL_CONTRAST}:1 on the sidebar`,
-      contrast !== null && contrast.ratio >= MIN_LABEL_CONTRAST,
-      contrast,
     );
   }
   for (const name of ["Ada Asks", "Otto Oops"]) {
-    const fit = (await ctx.page.eval(BADGE_FIT(name))) as Record<string, boolean> | null;
+    const fit = (await ctx.page.eval(MARK_FIT(name))) as Record<string, boolean> | null;
     ctx.check(
-      `${theme}: ${name}'s badge sits on the face's corner, inside the row and clear of the name`,
+      `${theme}: ${name}'s status mark sits inside the row to the right of the face`,
       fit !== null && Object.values(fit).every(Boolean),
       fit,
     );
   }
   const colors = [
-    await ctx.page.eval(BADGE_COLOR("Ada Asks")),
-    await ctx.page.eval(BADGE_COLOR("Otto Oops")),
+    await ctx.page.eval(MARK_COLOR("Ada Asks")),
+    await ctx.page.eval(MARK_COLOR("Otto Oops")),
   ];
   ctx.check(
-    `${theme}: needs-you and error badges are different colours`,
+    `${theme}: needs-you and error status marks are different colours`,
     colors[0] !== colors[1],
     colors,
   );
@@ -267,8 +217,8 @@ const checkDone = async (ctx: ScenarioContext) => {
   const celebrated = await waitForRow(page, "Dot Done", "happy", 15_000);
   const state = await rowState(page, "Dot Done");
   ctx.check(
-    "A bot that just finished shows a done face, a Done label and a green badge",
-    celebrated && state.status === "done" && state.cue === "done",
+    "A bot that just finished shows a done face and status mark",
+    celebrated && state.status === "done",
     state,
   );
   await ctx.shot("sidebar-done");
@@ -289,8 +239,8 @@ const checkOffline = async (ctx: ScenarioContext, theme: string) => {
   );
   const state = await rowState(page, "Ivy Idle");
   ctx.check(
-    `${theme}: losing the server dims every bot to an offline face with an Offline label and ring`,
-    offline && state.status === "offline" && state.cue === "offline",
+    `${theme}: losing the server dims every bot to an offline face and offline mark`,
+    offline && state.status === "offline",
     state,
   );
   await Bun.sleep(400);

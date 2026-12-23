@@ -1,7 +1,13 @@
-import { animate, type MotionValue, useMotionValue, useReducedMotion } from "motion/react";
+import {
+  animate,
+  MotionGlobalConfig,
+  type MotionValue,
+  useMotionValue,
+  useReducedMotion,
+} from "motion/react";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { crossfade, spring } from "@/lib/motion.ts";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { useSoftwareRenderer } from "@/lib/renderMode.ts";
 import {
   type ColumnState,
   capColumn,
@@ -41,7 +47,9 @@ export function useReadingColumn(
   const fade = useMotionValue(1);
   const shown = useMotionValue(open ? 1 : 0);
   const carry = useMotionValue(0);
-  const still = useReducedMotion() === true || isSoftwareRenderer();
+  const reduced = useReducedMotion() === true;
+  const software = useSoftwareRenderer();
+  const still = reduced || software || MotionGlobalConfig.skipAnimations === true;
   const [slide] = useState(() => new RailSlide(shown));
   const [over, setOver] = useState(false);
   const last = useRef<Landing | null>(null);
@@ -58,16 +66,20 @@ export function useReadingColumn(
       const columnState = drawn.current;
       const boxResized = box.clientWidth !== boxWidth;
       boxWidth = box.clientWidth;
-      if (state === null || columnState === null) return;
+      if (state === null) return;
+      const contentEntry = entries.find((entry) => entry.target === content);
+      const entryWidth =
+        contentEntry?.borderBoxSize?.[0]?.inlineSize ?? contentEntry?.contentRect.width;
+      if (columnState === null) {
+        if (entryWidth !== undefined && entryWidth > 0) state.width = entryWidth;
+        return;
+      }
       const docking = slide.active && state.docked > 0;
       // The conversation takes its final width as a docked slide starts. That is not a resize.
       if (docking && !boxResized) return;
       if (docking) slide.land(content, state);
 
-      const contentEntry = entries.find((entry) => entry.target === content);
-      const observedWidth = docking
-        ? content.offsetWidth
-        : (contentEntry?.borderBoxSize?.[0]?.inlineSize ?? contentEntry?.contentRect.width);
+      const observedWidth = docking ? content.offsetWidth : entryWidth;
       const gliding = stopGlide.current !== null || columnState.dock !== null;
       if (!state.open && !gliding && state.rest === 0) {
         if (observedWidth !== undefined) state.width = observedWidth;
@@ -141,7 +153,9 @@ export function useReadingColumn(
     const docked = open ? placed.docked : before.docked;
     last.current.docked = docked;
     slide.start(content, { open, docked });
-    const from = drawnX + (before.width - width) / 2;
+    const beforeWidth =
+      before.width > 0 ? before.width : width + (open ? placed.docked : -before.docked);
+    const from = drawnX + (beforeWidth - width) / 2;
     settle(x, content, from);
     if (placed.column !== state.column || state.dock !== null) {
       stopGlide.current = glideColumn(content, x, fade, state, from, placed);

@@ -16,6 +16,7 @@ import {
   discardComposerDrafts,
   drainImageDiscards,
 } from "@/components/home/composerImageDiscards.ts";
+import { isPendingThreadId } from "@/components/thread/pendingThread.ts";
 import { createAgentActions } from "./agentActions.ts";
 import { getDesktopBridge } from "./desktopBridge.ts";
 import { createLiveStore, liveStore as localLive, type LiveStore } from "./liveStore.ts";
@@ -205,10 +206,13 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
     loadDelegationLinks: (options) => loadDelegationLinksCached("all", options),
     loadThreadDelegations: cachedLoader(
       (s, threadId) =>
-        s.threadDelegationEpochs[threadId] === s.syncEpoch
-          ? (s.threadDelegations[threadId] ?? [])
-          : undefined,
+        isPendingThreadId(threadId)
+          ? []
+          : s.threadDelegationEpochs[threadId] === s.syncEpoch
+            ? (s.threadDelegations[threadId] ?? [])
+            : undefined,
       async (threadId, startEpoch) => {
+        if (isPendingThreadId(threadId)) return [];
         const delegations = await fetchDecoded(
           `/api/threads/${encodeURIComponent(threadId)}/delegations`,
           decodeThreadDelegations,

@@ -46,7 +46,7 @@ const measure = (ctx: ScenarioContext) =>
       return r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
     };
     const card = document.querySelector(${js(CARD)});
-    const footer = document.querySelector('[aria-label="Sync your environments: sign in"]')
+    const footer = document.querySelector('nav[aria-label="Pages"]')
       ?? document.querySelector('[aria-label^="Account"]');
     return {
       card: box(card),
@@ -91,8 +91,8 @@ const checkInRail = (ctx: ScenarioContext, label: string, layout: Layout) => {
     { card, rail },
   );
   ctx.check(
-    `${label}: card sits directly above the sync prompt or account row`,
-    card != null && footer != null && card.bottom <= footer.top && footer.top - card.bottom <= 12,
+    `${label}: card sits directly above the sidebar footer`,
+    card != null && footer != null && card.bottom <= footer.top && footer.top - card.bottom <= 48,
     { card, footer },
   );
   if (card != null && composer != null) {
@@ -143,7 +143,7 @@ const checkNarrow = async (ctx: ScenarioContext, path: string) => {
 const checkSettings = async (ctx: ScenarioContext) => {
   await ctx.page.resize(1440, 940);
   await ctx.page.goto(ctx.url("/settings/general"));
-  await ctx.page.waitForSelector('[aria-label="Close settings"]', 30_000);
+  await ctx.page.waitForSelector('[aria-label="Back to workspace"]', 30_000);
   await Bun.sleep(400);
   const shown = await ctx.page.eval(`document.querySelector(${js(CARD)}) !== null`);
   ctx.check("Settings hides the skills card", shown === false, shown);

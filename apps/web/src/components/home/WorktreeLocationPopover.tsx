@@ -2,6 +2,7 @@ import { Folder as FolderIcon, Monitor as MonitorIcon } from "@mynaui/icons-reac
 import { resourceValue } from "@scuttle/client-runtime";
 import type { ThreadWorktreeStatus } from "@scuttle/contracts";
 import { useEffect } from "react";
+import { isPendingThreadId } from "@/components/thread/pendingThread.ts";
 import { useResource } from "@/lib/resourceCache.ts";
 import { useWorktreeResources, SETTINGS_KEY, toLoadable } from "@/lib/worktreeResources.ts";
 import { LocationPill, type PillState } from "./LocationPill.tsx";
@@ -72,6 +73,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
   // The status changes with the checkout and after each turn; remounting an unchanged thread reuses fresh cache.
   const checkoutSignature = `${thread.runtime}:${thread.worktreePath ?? ""}:${thread.branch}:${turnState}`;
   useEffect(() => {
+    if (isPendingThreadId(threadId)) return;
     syncThreadWorktreeStatus(threadId, checkoutSignature);
   }, [threadId, checkoutSignature]);
 
@@ -107,9 +109,11 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
       currentTab={local ? "local" : "worktree"}
       worktreeCount={worktrees.kind === "ready" ? linkedWorktrees(worktrees.value).length : null}
       createBlockedReason={createBlockedReason}
-      onOpen={() => prefetchWorktreeData(thread.projectId, threadId)}
+      onOpen={() => {
+        if (!isPendingThreadId(threadId)) prefetchWorktreeData(thread.projectId, threadId);
+      }}
       onWarm={() => {
-        warmWorktreeData(thread.projectId, threadId);
+        if (!isPendingThreadId(threadId)) warmWorktreeData(thread.projectId, threadId);
         control.onWarm();
       }}
       renderList={(view) =>

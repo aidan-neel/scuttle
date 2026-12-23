@@ -56,7 +56,10 @@ const nonGitProject: Scenario = {
       await ctx.shot("home-non-git");
       await typeInComposer(page, "Non-git thread 29");
       await page.press("Enter");
-      await page.waitFor(`location.pathname.startsWith("/threads/")`, 15_000);
+      await page.waitFor(
+        `location.pathname.startsWith("/threads/") && !location.pathname.startsWith("/threads/pending-")`,
+        15_000,
+      );
       const threadId = String(await page.eval("location.pathname")).slice("/threads/".length);
       const thread = threadOf(await waitForIdle(h, threadId));
       check(

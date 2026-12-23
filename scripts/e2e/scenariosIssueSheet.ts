@@ -30,7 +30,7 @@ const waitTrue = (promise: Promise<unknown>) =>
   );
 
 const sheetText = `document.querySelector(${js(SHEET)})?.textContent ?? ""`;
-const commentText = `document.querySelector(${js(COMMENT)})?.textContent ?? ""`;
+const commentText = `(() => { const el = document.querySelector(${js(COMMENT)}); return el && "value" in el ? String(el.value ?? "") : (el?.textContent ?? ""); })()`;
 const activeInSheet = `document.querySelector(${js(SHEET)})?.contains(document.activeElement) === true`;
 
 const issueSheet: Scenario = {
@@ -129,10 +129,7 @@ const issueSheet: Scenario = {
     const backToFirst = await page.pick("[data-issue-card]", { text: "First in review" });
     if (backToFirst !== null) await page.click(backToFirst);
     const draftKept = await succeeds(
-      page.waitFor(
-        `(document.querySelector(${js(COMMENT)})?.textContent ?? "").includes("Draft for SH-1")`,
-        5_000,
-      ),
+      page.waitFor(`(${commentText}).includes("Draft for SH-1")`, 5_000),
     );
     check("The comment draft survives switching issues", draftKept);
 

@@ -1,13 +1,6 @@
 import { createThread, getThreadDetail, threadOf, turnsOf, waitForIdle } from "./fixtures.ts";
 import { getNumber, getString, records } from "./json.ts";
-import {
-  js,
-  openThreadsAsTabs,
-  type Scenario,
-  type ScenarioContext,
-  succeeds,
-  TAB,
-} from "./scenarioKit.ts";
+import { js, openThread, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit.ts";
 import { SCROLLER, scrollState, tallPrompt } from "./scenariosAutoScroll.ts";
 
 const FIRST_WINDOW_TURNS = 24;
@@ -84,11 +77,11 @@ const switchAndWatchFill = async (ctx: ScenarioContext, thread: SeededTurns, scr
   const { h, page } = ctx;
   const lastTurnId = thread.turnIds.at(-1) ?? "";
   const title = getString(threadOf(await getThreadDetail(h, thread.id)), "title", "thread");
-  const tab = await page.pick(TAB, { text: title });
-  if (tab === null) throw new Error(`No tab for "${title}"`);
+  const row = `li[data-thread-id=${js(thread.id)}] button`;
+  await page.waitForSelector(row, 10_000);
   await page.eval(watchFill(lastTurnId, scrollUpPx));
   const lastTurn = await page.sampleRect(turnArticle(lastTurnId), FILL_WATCH_MS, () =>
-    page.click(tab),
+    page.click(row),
   );
   const frames = records(await page.eval("window.__e2eFill"), "fill frames").map((frame) => ({
     count: getNumber(frame, "count", "frame"),
@@ -142,7 +135,7 @@ const progressiveTurnFill: Scenario = {
     );
     const short = await seedTurns(ctx, 14, (index) => `Fill short turns ${index}`);
     const light = await seedTurns(ctx, 1, () => "Fill from here");
-    await openThreadsAsTabs(ctx, [tall.id, short.id, light.id]);
+    await openThread(ctx, light.id);
     await page.eval(WITHOUT_SCROLL_ANCHORING);
 
     await checkPinnedFill(ctx, "Tall turns", tall);

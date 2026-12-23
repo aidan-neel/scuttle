@@ -6,7 +6,7 @@ import { js, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit
 
 const SHEET = "[data-issue-sheet]";
 const EDITOR = `${SHEET} textarea[aria-label="Description"]`;
-const THUMBNAILS = `${SHEET} img`;
+const THUMBNAILS = `${SHEET} button[aria-label^="Preview "] img`;
 const PNG = encodePng(240, 160, [200, 120, 80]).toString("base64");
 
 const sheetText = `document.querySelector(${js(SHEET)})?.textContent ?? ""`;

@@ -6,10 +6,8 @@ import {
   js,
   LOCATION,
   openThread,
-  openThreadsAsTabs,
   type Scenario,
   type ScenarioContext,
-  TAB,
 } from "./scenarioKit.ts";
 
 const TITLE_INPUT = '[role="dialog"] input[aria-label="Thread title"]';
@@ -33,9 +31,6 @@ const sidebarShows = (page: Page, threadId: string, title: string) =>
     `document.querySelector(${js(`${rowOf(threadId)} button`)})?.getAttribute("aria-label") === ${js(title)}`,
     5_000,
   );
-
-const tabTitles = (page: Page) =>
-  page.eval(`[...document.querySelectorAll(${js(TAB)})].map((tab) => tab.textContent.trim())`);
 
 const sidebarOrder = (page: Page) =>
   page.eval(
@@ -100,15 +95,14 @@ const replaceTitle = async (page: Page, text: string) => {
 
 const renameThreads: Scenario = {
   id: 59,
-  name: "Threads rename in a dialog from the sidebar menus and the tab menu, live and persisted",
+  name: "Threads rename in a dialog from the sidebar menus, live and persisted",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const first = await createThread(h, fx, "Rename target from the sidebar");
-    const second = await createThread(h, fx, "Rename target from the tab bar");
+    const second = await createThread(h, fx, "Rename target second thread");
     await Promise.all([waitForIdle(h, first), waitForIdle(h, second)]);
     await openThread(ctx, first);
     await page.eval("localStorage.clear()");
-    await openThreadsAsTabs(ctx, [first, second]);
     const before = await serverThread(ctx, first);
     const order = await sidebarOrder(page);
 
@@ -145,12 +139,6 @@ const renameThreads: Scenario = {
     check(
       "The sidebar order does not change after a rename",
       JSON.stringify(await sidebarOrder(page)) === JSON.stringify(order),
-    );
-    const tabs = await tabTitles(page);
-    check(
-      "The tab shows the new title live",
-      JSON.stringify(tabs).includes("Renamed from the sidebar"),
-      tabs,
     );
 
     await page.click(rowOf(first), "right");
@@ -205,12 +193,12 @@ const renameThreads: Scenario = {
       (await serverThread(ctx, first)).title === "Renamed from the sidebar",
     );
 
-    const inactiveTab = `${TAB}[aria-selected="false"]`;
-    await pressFromLocationChip(page, inactiveTab, "right");
+    const secondRow = `${rowOf(second)} button`;
+    await pressFromLocationChip(page, secondRow, "right");
     await chooseMenuItem(page, "Rename thread");
     await page.waitForSelector(TITLE_INPUT, 3_000);
     check(
-      "Rename from an inactive tab keeps the field focused after the location chip had focus",
+      "Rename from an inactive row keeps the field focused after the location chip had focus",
       await holdsFocus(page),
       await editorState(page),
     );
@@ -221,38 +209,23 @@ const renameThreads: Scenario = {
       JSON.stringify(longTitle) === JSON.stringify({ length: 72, maxLength: 72 }),
       longTitle,
     );
-    await ctx.shot("tab-title-limit");
+    await ctx.shot("sidebar-title-limit");
     await page.press("Escape");
     await page.waitForGone(TITLE_INPUT, 3_000);
-    check("Escape returns focus to the tab", await focusIsOn(page, inactiveTab));
+    check("Escape returns focus to the sidebar row", await focusIsOn(page, secondRow));
 
-    await pressFromLocationChip(page, inactiveTab, "right");
+    await pressFromLocationChip(page, secondRow, "right");
     await chooseMenuItem(page, "Rename thread");
     await page.waitForSelector(TITLE_INPUT, 3_000);
     await afterFrames(page, 12);
-    await page.press("Enter");
-    await page.waitForGone(TITLE_INPUT, 3_000);
-    check("Enter returns focus to the tab", await focusIsOn(page, inactiveTab));
-
-    const activeTab = `${TAB}[aria-selected="true"]`;
-    await pressFromLocationChip(page, activeTab, "right");
-    await chooseMenuItem(page, "Rename thread");
-    await page.waitForSelector(TITLE_INPUT, 3_000);
-    const tabFocused = await holdsFocus(page);
-    check(
-      "The tab menu opens a field that stays focused after the location chip had focus",
-      tabFocused,
-      await editorState(page),
-    );
-    await ctx.shot("tab-renaming");
-    await page.type("Renamed from the tab");
+    await replaceTitle(page, "Renamed via Save button");
     await page.click(SAVE);
     await page.waitForGone(TITLE_INPUT, 3_000);
-    check("Save returns focus to the tab", await focusIsOn(page, activeTab));
-    await sidebarShows(page, second, "Renamed from the tab");
+    check("Save returns focus to the sidebar row", await focusIsOn(page, secondRow));
+    await sidebarShows(page, second, "Renamed via Save button");
     check(
-      "Save stores the tab rename and updates the sidebar",
-      (await serverThread(ctx, second)).title === "Renamed from the tab",
+      "Save stores the rename and updates the sidebar",
+      (await serverThread(ctx, second)).title === "Renamed via Save button",
     );
 
     await page.goto(ctx.url(`/threads/${second}`));
@@ -262,14 +235,11 @@ const renameThreads: Scenario = {
     const reloaded = {
       first: await sidebarTitle(page, first),
       second: await sidebarTitle(page, second),
-      tabs: await tabTitles(page),
     };
     check(
-      "Both titles survive a reload in the sidebar and the tabs",
+      "Both titles survive a reload in the sidebar",
       reloaded.first === "Renamed from the sidebar" &&
-        reloaded.second === "Renamed from the tab" &&
-        JSON.stringify(reloaded.tabs).includes("Renamed from the sidebar") &&
-        JSON.stringify(reloaded.tabs).includes("Renamed from the tab"),
+        reloaded.second === "Renamed via Save button",
       reloaded,
     );
     await ctx.shot("after-reload");

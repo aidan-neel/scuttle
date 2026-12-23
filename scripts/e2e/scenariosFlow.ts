@@ -22,8 +22,8 @@ import {
   STUB_PR_TITLE,
   stubPrRead,
   succeeds,
-  TAB,
   typeInComposer,
+  WORKTREE_LOCATION,
 } from "./scenarioKit.ts";
 
 const realPath = (path: string) => NodeFS.realpathSync(path);
@@ -128,7 +128,7 @@ const agentDeletion: Scenario = {
 
 const hiddenWorkers: Scenario = {
   id: 9,
-  name: "Worker/delegated threads hidden from sidebar and top bar until clicked",
+  name: "Worker/delegated threads hidden from sidebar and reachable from the crew row",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const parent = await createThread(h, fx, "Parent of hidden worker");
@@ -141,23 +141,11 @@ const hiddenWorkers: Scenario = {
       "delegation",
     );
     const child = getString(delegation, "childThreadId", "delegation");
-    const workerLabels = ["Hidden worker", optString(delegation, "key")].filter(
-      (label): label is string => label !== undefined,
-    );
     await openThread(ctx, parent);
     await Bun.sleep(800);
     check(
       "Worker thread absent from sidebar",
       !(await page.exists(`li[data-thread-id=${js(child)}]`)),
-    );
-    const tabTexts = await page.eval(
-      `[...document.querySelectorAll(${js(TAB)})].map((t) => t.textContent.trim())`,
-    );
-    const tabs = Array.isArray(tabTexts) ? tabTexts.map(String) : [];
-    check(
-      "Worker thread absent from top-bar tabs",
-      !tabs.some((t) => workerLabels.some((label) => t.includes(label))),
-      tabs,
     );
     await ctx.shot("worker-hidden");
     await waitForIdle(h, child);
@@ -185,14 +173,9 @@ const hiddenWorkers: Scenario = {
     await page.click(workerLink);
     await page.waitFor(`location.pathname === ${js(`/threads/${child}`)}`, 10_000);
     await Bun.sleep(600);
-    const afterTabs = await page.eval(
-      `[...document.querySelectorAll(${js(TAB)})].map((t) => t.textContent.trim())`,
-    );
-    const after = Array.isArray(afterTabs) ? afterTabs.map(String) : [];
     check(
-      "Worker appears in top bar after it is clicked",
-      after.some((t) => workerLabels.some((label) => t.includes(label))),
-      { after, workerLabels },
+      "Worker thread stays absent from sidebar after opening",
+      !(await page.exists(`li[data-thread-id=${js(child)}]`)),
     );
     await ctx.shot("worker-opened");
   },
@@ -428,9 +411,7 @@ const worktreeFlow: Scenario = {
       realPath(getString(created, "cwd")) === realPath(worktreePath),
     );
     await openThread(ctx, id);
-    const chip = await page.eval(
-      `[...document.querySelectorAll("button")].some((b) => b.textContent.trim().startsWith("Worktree"))`,
-    );
+    const chip = await succeeds(page.waitForSelector(WORKTREE_LOCATION, 5_000));
     check("Composer runtime chip shows Worktree", chip === true);
     await ctx.shot("worktree-thread");
 

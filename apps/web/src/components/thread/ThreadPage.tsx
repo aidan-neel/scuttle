@@ -5,6 +5,7 @@ import { Skeleton } from "skullet/react";
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { isNewThreadArrival } from "@/components/thread/composerHandoff.ts";
 import { useCrewDelegation } from "@/components/thread/CrewBriefCard.tsx";
+import { usePendingThread } from "@/components/thread/pendingThread.ts";
 import { ThreadHeaderMenu } from "@/components/thread/ThreadHeaderMenu.tsx";
 import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
 import { ThreadView } from "@/components/thread/ThreadView.tsx";
@@ -16,8 +17,10 @@ import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/li
 
 export function ThreadPage({ threadId, search }: { threadId: string; search: TurnSearch }) {
   const navigate = useNavigate();
+  const pending = usePendingThread(threadId);
   const links = useWorkspaceSelector((s) => s.delegationLinks);
-  const detail = useThreadDetail(threadId);
+  const loadedDetail = useThreadDetail(threadId);
+  const detail = pending?.detail ?? loadedDetail;
   const threadSummary = useWorkspaceSelector((s) => s.threads.find((t) => t.id === threadId));
   const syncEpoch = useWorkspaceSelector((s) => s.syncEpoch);
   const removed = useWorkspaceSelector((s) => s.deletedThreadIds.has(threadId));
@@ -28,13 +31,15 @@ export function ThreadPage({ threadId, search }: { threadId: string; search: Tur
   );
 
   useEffect(() => {
+    if (pending !== null) return;
     setActiveThread(threadId);
     return () => {
       setActiveThread(null);
     };
-  }, [threadId, setActiveThread]);
+  }, [threadId, pending, setActiveThread]);
 
   useEffect(() => {
+    if (pending !== null) return;
     let active = true;
     setLoadError(null);
     void loadThreadDetail(threadId).catch((error: unknown) => {
@@ -44,7 +49,7 @@ export function ThreadPage({ threadId, search }: { threadId: string; search: Tur
     return () => {
       active = false;
     };
-  }, [threadId, syncEpoch, loadThreadDetail]);
+  }, [threadId, syncEpoch, pending, loadThreadDetail]);
 
   const crew = useCrewDelegation(threadId);
 
@@ -54,7 +59,7 @@ export function ThreadPage({ threadId, search }: { threadId: string; search: Tur
     );
   }
 
-  const unavailable = removed ? "This thread was removed." : loadError;
+  const unavailable = removed ? "This thread was removed." : (pending?.error ?? loadError);
   if (unavailable !== null) return <UnavailablePage message={unavailable} />;
 
   const thread = detail?.thread ?? threadSummary;

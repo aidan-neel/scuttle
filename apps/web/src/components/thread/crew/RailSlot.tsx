@@ -38,8 +38,14 @@ function useLeaveWhenHidden(shown: MotionValue<number>) {
   useEffect(() => {
     if (present) return;
     if (shown.get() === 0) {
-      safeToRemove();
-      return;
+      let cancelled = false;
+      // Defer past PresenceChild's own commit effect, which runs after its children's effects.
+      queueMicrotask(() => {
+        if (!cancelled) safeToRemove();
+      });
+      return () => {
+        cancelled = true;
+      };
     }
     return shown.on("change", (value) => {
       if (value === 0) safeToRemove();

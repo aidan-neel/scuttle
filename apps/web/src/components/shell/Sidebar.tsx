@@ -329,6 +329,7 @@ export function Sidebar({
               <Link
                 {...masterHomeLocation()}
                 tabIndex={0}
+                data-sidebar-logo=""
                 className="flex items-center rounded-control outline-none focus-visible:shadow-focus"
               >
                 <ScuttleLogo className="text-fg" wordmark={false} />
@@ -345,7 +346,7 @@ export function Sidebar({
               <Icon icon={PanelLeftSolidIcon} />
             </Button>
           </div>
-          <div className="mb-1.5 flex shrink-0 flex-col gap-0.5">
+          <div data-sidebar-actions="" className="mb-1.5 flex shrink-0 flex-col gap-0.5">
             <button
               ref={newThreadRef}
               type="button"

@@ -26,6 +26,7 @@ import {
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { containSelectAll } from "@/lib/globalShortcuts.ts";
 import { IssueDeleteDialog } from "./IssueDeleteDialog.tsx";
+import { ISSUE_STATE_META } from "./issueMeta.ts";
 import { IssueSheetBody } from "./IssueSheetBody.tsx";
 import { columnPosition, type IssueSelection, stepDirection } from "./issueSheetModel.ts";
 import { useIssueSheetPresence } from "./useIssueSheetMotion.ts";
@@ -141,6 +142,12 @@ export function IssueSheet({
                 <span className="mr-1 shrink-0 text-label font-medium text-fg-muted">
                   {issue.key}
                 </span>
+                {position && (
+                  <span className="mr-1 min-w-0 truncate text-label text-fg-muted">
+                    {position.index + 1} of {position.total} in{" "}
+                    {ISSUE_STATE_META[issue.state].label}
+                  </span>
+                )}
                 <HeaderButton
                   label="Previous issue"
                   disabled={!position?.previous}

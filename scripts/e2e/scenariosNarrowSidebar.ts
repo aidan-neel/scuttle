@@ -11,7 +11,7 @@ const TITLE_INPUT = 'input[aria-label="Thread title"]';
 
 const BOT_NAME = 'input[aria-label="Agent name"]';
 
-const SEARCH = 'input[placeholder^="Search threads"]';
+const SEARCH = 'input[aria-label="Search agents, threads, messages, and projects"]';
 
 const TOOLTIP = "[data-tooltip-popup]";
 
