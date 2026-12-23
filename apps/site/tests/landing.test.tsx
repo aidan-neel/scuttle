@@ -19,7 +19,8 @@ describe("landing page", () => {
   ] as const)("offers the %s installer to a visitor on that platform", (platform, label) => {
     const page = renderToStaticMarkup(<App platform={platform} />);
 
-    expect(page).toContain(label);
+    const shownLabels = [...page.matchAll(/<span aria-hidden="false">.*?(Download for \w+)</g)];
+    expect(shownLabels.map(([, text]) => text)).toEqual([label]);
     expect(page).toContain(`href="${downloadUrl(platform)}"`);
   });
 });

@@ -2,6 +2,7 @@ import { Tooltip } from "@base-ui/react/tooltip";
 import { Check, Copy } from "@mynaui/icons-react";
 import { useEffect, useState } from "react";
 
+import { Swap } from "@/components/Swap";
 import type { InstallCommand } from "@/lib/download";
 
 type CopyState = "idle" | "copied" | "blocked";
@@ -30,12 +31,23 @@ export function CopyCommand({ install }: { readonly install: InstallCommand }) {
     <>
       <Tooltip.Root disabled={state === "blocked"}>
         <Tooltip.Trigger className="copy" delay={150} closeOnClick={false} onClick={copy}>
-          {state === "copied" ? (
-            <Check size={17} stroke="1.7" aria-hidden />
-          ) : (
-            <Copy size={17} stroke="1.7" aria-hidden />
-          )}
-          {state === "copied" ? "Copied" : "Copy install command"}
+          <Swap
+            shown={state === "copied" ? "copied" : "copy"}
+            faces={{
+              copy: (
+                <>
+                  <Copy size={17} stroke="1.7" aria-hidden />
+                  Copy install command
+                </>
+              ),
+              copied: (
+                <>
+                  <Check size={17} stroke="1.7" aria-hidden />
+                  Copied
+                </>
+              ),
+            }}
+          />
         </Tooltip.Trigger>
         <Tooltip.Portal>
           <Tooltip.Positioner className="floating" side="bottom" align="end" sideOffset={8}>

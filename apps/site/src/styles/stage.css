@@ -8,9 +8,10 @@
 .stage {
   --scene-width: 1600;
   --scene-height: 622;
+  --fit: calc(var(--frame) / var(--scene-width));
 
   position: relative;
-  flex: 0 1 calc(100vw * var(--scene-height) / var(--scene-width));
+  flex: 1 1 calc(var(--fit) * var(--scene-height));
   min-height: 20rem;
   overflow: clip;
   container-type: size;
@@ -18,15 +19,15 @@
 
 .ground,
 .scene {
-  --u: min(100cqw / var(--scene-width), 100cqh / var(--scene-height));
+  --u: min(var(--fit), 100cqh / var(--scene-height));
 
   position: absolute;
-  bottom: 0;
   left: 50%;
   translate: -50%;
 }
 .ground {
-  width: calc(3200 * var(--u));
+  bottom: 0;
+  width: max(3200 * var(--u), 100cqw);
   max-width: none;
 }
 .ground path:nth-child(1) {
@@ -104,7 +105,7 @@
 
 @media (min-width: 43.75rem) and (orientation: portrait) {
   .stage {
-    flex-basis: 80vw;
+    --fit: calc(0.8 * var(--frame) / var(--scene-height));
   }
   .ada {
     top: calc(374 * var(--u));

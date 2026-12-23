@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { CopyCommand } from "@/components/CopyCommand";
 import { PlatformLogo } from "@/components/PlatformLogo";
+import { Swap } from "@/components/Swap";
 import {
   downloadUrl,
   INSTALL_COMMANDS,
@@ -20,13 +21,28 @@ export function GetScuttle({ detected }: { readonly detected: Platform }) {
     <div className="actions">
       <div className="download">
         <a href={downloadUrl(platform)}>
-          <PlatformLogo platform={platform} />
-          Download for {INSTALLERS[platform].label}
+          <Swap
+            shown={platform}
+            faces={{
+              windows: <DownloadLabel platform="windows" />,
+              macos: <DownloadLabel platform="macos" />,
+              linux: <DownloadLabel platform="linux" />,
+            }}
+          />
         </a>
         <PlatformMenu platform={platform} onChange={setPlatform} />
       </div>
       <CopyCommand key={platform} install={INSTALL_COMMANDS[installTargetFor(platform)]} />
     </div>
+  );
+}
+
+function DownloadLabel({ platform }: { readonly platform: Platform }) {
+  return (
+    <>
+      <PlatformLogo platform={platform} />
+      Download for {INSTALLERS[platform].label}
+    </>
   );
 }
 

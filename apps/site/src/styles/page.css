@@ -1,5 +1,6 @@
 .page {
-  --gutter: clamp(1rem, 3.5vw, 5rem);
+  --frame: min(100vw, 100rem);
+  --gutter: calc((100vw - var(--frame)) / 2 + max(1rem, 0.035 * var(--frame)));
 
   display: flex;
   flex-direction: column;
@@ -49,14 +50,15 @@ main {
 
 .hero {
   display: flex;
-  flex: none;
+  flex: 2 0 auto;
+  flex-wrap: wrap;
+  align-content: center;
   align-items: flex-end;
   justify-content: space-between;
-  margin-block: auto;
   padding: 1.25rem var(--gutter) 0;
 }
 .hero h1 {
-  font-size: clamp(2.5rem, min(6.875vw - 1.875rem, 8.9svh), 7.5rem);
+  font-size: max(2.5rem, min(0.06875 * var(--frame) - 1.875rem, 8.9svh));
   line-height: 1.05;
   font-weight: 500;
   letter-spacing: -0.045em;
@@ -79,13 +81,20 @@ main {
 
 @media (max-width: 69.99rem), (orientation: portrait) {
   .hero {
-    flex-direction: column;
+    flex-flow: column;
     align-items: flex-start;
+    justify-content: center;
     gap: 1rem;
     padding-top: 0;
   }
   .hero h1 {
-    font-size: clamp(1.5rem, min(8.4vw, 8.9svh), 7.5rem);
+    font-size: max(1.5rem, min(0.084 * var(--frame), 8.9svh));
+  }
+}
+
+@media (min-width: 43.75rem) and (orientation: portrait) {
+  .page {
+    --frame: min(100vw, 56rem);
   }
 }
 

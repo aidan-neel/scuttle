@@ -13,7 +13,29 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.15s;
+  transition:
+    background-color 0.15s,
+    scale 0.15s;
+}
+
+.swap {
+  display: grid;
+}
+.swap > span {
+  display: flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  transition: 0.24s 0.07s cubic-bezier(0.2, 0, 0, 1);
+  transition-property: opacity, scale, filter;
+}
+.swap > [aria-hidden="true"] {
+  opacity: 0;
+  scale: 0.94;
+  filter: blur(3px);
+  transition-duration: 0.1s;
+  transition-delay: 0s;
 }
 
 .download {
@@ -29,9 +51,11 @@
 }
 .download a {
   flex: 1;
-  gap: 0.625rem;
   padding-inline: 1rem;
   border-radius: 11px 0 0 11px;
+}
+.download .swap > span {
+  gap: 0.625rem;
 }
 .download button {
   width: 2.625rem;
@@ -52,8 +76,6 @@
 }
 
 .copy {
-  gap: 0.5rem;
-  min-width: 13.25rem;
   height: 2.75rem;
   padding-inline: 0.875rem;
   border-radius: 12px;
@@ -61,6 +83,9 @@
 }
 .copy:hover {
   background: var(--quiet-hover);
+}
+.copy:active {
+  scale: 0.98;
 }
 .actions .copy {
   font-weight: 550;
