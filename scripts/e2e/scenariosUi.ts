@@ -362,8 +362,8 @@ const checkmarkConfirmations: Scenario = {
     await page.waitForSelector('[aria-label="Agent name"]', 5_000);
     await page.focus('[aria-label="Agent name"]');
     await page.type("Checkmark Agent");
-    const create = await page.pick('[role="dialog"] button', { text: "Create an agent" });
-    if (create === null) throw new Error("Create an agent button not found");
+    const create = await page.pick('[role="dialog"] button', { text: "Create agent" });
+    if (create === null) throw new Error("Create agent button not found");
     await page.click(create);
     const created = await succeeds(
       page.waitFor(

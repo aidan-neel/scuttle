@@ -141,7 +141,7 @@ export function DialogSettings({
   readonly className?: string;
   readonly children: ReactNode;
 }) {
-  return <div className={cn("flex flex-col pr-3.5 pl-5", className)}>{children}</div>;
+  return <div className={cn("flex flex-col pr-4 pl-5", className)}>{children}</div>;
 }
 
 export function DialogSettingRow({
@@ -154,7 +154,7 @@ export function DialogSettingRow({
   readonly children: ReactNode;
 }) {
   return (
-    <div className="relative flex h-11 shrink-0 items-center justify-between gap-3 before:absolute before:top-0 before:right-1.5 before:left-0 before:h-px before:bg-dialog-line">
+    <div className="relative flex h-11 shrink-0 items-center justify-between gap-3 before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-dialog-line">
       <span className="flex shrink-0 items-center gap-2 text-label text-fg-muted">
         {label}
         {dirty && (

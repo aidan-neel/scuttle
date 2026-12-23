@@ -7,6 +7,7 @@ import {
 } from "motion/react";
 import { useCallback, useRef, useState } from "react";
 import { spring } from "@/lib/motion";
+import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { sidebarFrameWidth } from "@/lib/sidebarMotion.ts";
 import { focusGoesInert, focusShownSidebarToggle } from "@/lib/sidebarToggleFocus.ts";
 import {
@@ -24,7 +25,7 @@ export function useSidebarGlide() {
   const frameWidth = useTransform(() =>
     sidebarFrameWidth(contentWidth.get(), collapseProgress.get()),
   );
-  const reduceMotion = useReducedMotion() === true;
+  const still = useReducedMotion() === true || isSoftwareRenderer();
   const collapseAnimation = useRef<AnimationPlaybackControls | null>(null);
 
   const toggle = useCallback(
@@ -38,10 +39,10 @@ export function useSidebarGlide() {
       const target = next ? 0 : 1;
       collapseAnimation.current?.stop();
       collapseAnimation.current = null;
-      if (reduceMotion) collapseProgress.jump(target);
+      if (still) collapseProgress.jump(target);
       else collapseAnimation.current = animate(collapseProgress, target, spring.sidebar);
     },
-    [collapseProgress, reduceMotion],
+    [collapseProgress, still],
   );
 
   const resize = (next: number) => {

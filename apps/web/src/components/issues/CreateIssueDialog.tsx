@@ -35,10 +35,10 @@ import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { IssueDescriptionComposer, IssueDescriptionField } from "./IssueDescriptionEditor.tsx";
 import { IssueDueDatePicker } from "./IssueDueDatePicker.tsx";
 import { ISSUE_IMAGE_TYPES } from "./issueImages.ts";
+import { IssueLabelsPicker } from "./IssueLabelsPicker.tsx";
+import { PROPERTY_PILL_CLASS } from "./issuePickerStyles.ts";
 import {
-  COMPOSER_PILL_CLASS,
   IssueAssigneePicker,
-  IssueLabelsPicker,
   IssuePriorityPicker,
   IssueStatePicker,
 } from "./IssuePropertyPickers.tsx";
@@ -363,18 +363,14 @@ export function CreateIssueDialog({
                   setAssignee(next);
                 }}
               />
-              <IssueDueDatePicker
-                value={dueDate}
-                onChange={setDueDate}
-                className={COMPOSER_PILL_CLASS}
-              />
+              <IssueDueDatePicker value={dueDate} onChange={setDueDate} />
               <IssueLabelsPicker labels={labels} onChange={setLabels} />
               <button
                 type="button"
                 tabIndex={0}
                 disabled={submitting}
                 onClick={() => fileInputRef.current?.click()}
-                className={cn(COMPOSER_PILL_CLASS, "text-fg-muted")}
+                className={cn(PROPERTY_PILL_CLASS, "text-fg-muted")}
               >
                 <Icon icon={ImageIcon} className="size-[0.9375rem] text-fg-muted" />
                 <span>Images</span>

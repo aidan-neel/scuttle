@@ -3,47 +3,41 @@ import {
   ExternalLink as ExternalLinkIcon,
   FileText as LogsIcon,
   Refresh as RefreshIcon,
-  Stop as StopIcon,
+  StopSolid as StopIcon,
 } from "@mynaui/icons-react";
 import type { DevServerSnapshot } from "@scuttle/contracts";
+import { AnimatePresence } from "motion/react";
 import { useState } from "react";
-import { openExternalLinkClick, openExternalUrl } from "@/components/git/gitApi.ts";
+import { openExternalUrl } from "@/components/git/gitApi.ts";
+import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { getDevServerApi } from "./devServerClient.ts";
+import { DevServerLogView } from "./DevServerLogView.tsx";
 import { isLive } from "./devServerState.ts";
 import { dispatchDevServerEvent } from "./devServerStore.ts";
-import { DevServerLogView } from "./DevServerLogView.tsx";
 import {
   CopyAction,
   RowAction,
-  StatusDot,
-  type StatusTone,
-  usePendingAction,
-} from "./RowParts.tsx";
+  ServiceLink,
+  ServiceRow,
+  type ServiceStatus,
+} from "./ServiceRow.tsx";
+import { usePendingAction } from "./usePendingAction.ts";
 
-const TONE: Record<DevServerSnapshot["status"], StatusTone> = {
-  starting: "pending",
-  running: "live",
-  crashed: "failed",
-  stopped: "idle",
+const STATUS: Record<DevServerSnapshot["status"], ServiceStatus> = {
+  starting: { tone: "pending", label: "Starting" },
+  running: { tone: "live", label: "Running" },
+  crashed: { tone: "failed", label: "Crashed" },
+  stopped: { tone: "idle", label: "Stopped" },
 };
 
-const STATUS_LABEL: Record<DevServerSnapshot["status"], string> = {
-  starting: "Starting",
-  running: "Running",
-  crashed: "Crashed",
-  stopped: "Stopped",
-};
-
-const detail = (server: DevServerSnapshot) => {
+const statusText = (server: Exclude<DevServerSnapshot, { readonly status: "running" }>) => {
   switch (server.status) {
-    case "running":
-      return `:${server.port}`;
     case "starting":
-      return server.port === null ? "starting…" : `:${server.port} · starting…`;
+      return server.port === null ? "Starting…" : `Starting on port ${server.port}…`;
     case "stopped":
-      return server.exitCode === null ? "stopped" : `exited ${server.exitCode}`;
+      return server.exitCode === null ? "Stopped" : `Exited with code ${server.exitCode}`;
     case "crashed":
-      return server.exitCode === null ? "crashed" : `crashed · exit ${server.exitCode}`;
+      return "Crashed";
   }
 };
 
@@ -53,56 +47,40 @@ export function DevServerRow({ server }: { readonly server: DevServerSnapshot })
   const managed = server.origin === "managed";
   const url = server.status === "running" ? server.url : null;
 
-  const control = (verb: "stop" | "restart") =>
-    run(`Couldn’t ${verb} ${server.name}.`, async () => {
+  const stop = () =>
+    run(`Couldn’t stop ${server.name}.`, async () => {
       const api = await getDevServerApi();
-      const next =
-        verb === "stop"
-          ? await api.stopDevServer(server.id)
-          : await api.restartDevServer(server.id);
-      dispatchDevServerEvent({ kind: "devServer.updated", server: next });
+      const stopped = await api.stopDevServer(server.id);
+      dispatchDevServerEvent({ kind: "devServer.updated", server: stopped });
     });
 
-  const tunnel = () =>
+  const restart = () =>
+    run(`Couldn’t restart ${server.name}.`, async () => {
+      const api = await getDevServerApi();
+      const restarted = await api.restartDevServer(server.id);
+      dispatchDevServerEvent({ kind: "devServer.updated", server: restarted });
+    });
+
+  const openTunnel = () =>
     run(`Couldn’t open a tunnel to ${server.name}.`, async () => {
       const api = await getDevServerApi();
-      const { tunnel: opened } = await api.openTunnel({
-        devServerId: server.id,
-        label: server.name,
-      });
-      dispatchDevServerEvent({ kind: "tunnel.updated", tunnel: opened });
+      const { tunnel } = await api.openTunnel({ devServerId: server.id, label: server.name });
+      dispatchDevServerEvent({ kind: "tunnel.updated", tunnel });
     });
 
   return (
-    <li className="rounded-row px-1.5 py-1">
-      <div className="flex min-h-7 items-center gap-2">
-        <StatusDot tone={TONE[server.status]} label={STATUS_LABEL[server.status]} />
-        <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-          <span className="truncate text-label text-fg" title={server.command}>
-            {server.name}
-          </span>
-          {url !== null ? (
-            <a
-              href={url}
-              tabIndex={0}
-              title={url}
-              target="_blank"
-              rel="noreferrer"
-              onClick={openExternalLinkClick}
-              className="shrink-0 rounded-chip font-mono text-meta text-fg-muted tabular-nums outline-none hover:text-fg hover:underline focus-visible:shadow-focus"
-            >
-              {detail(server)}
-            </a>
-          ) : (
-            <span className="shrink-0 text-meta text-fg-faint tabular-nums">{detail(server)}</span>
-          )}
-          {!managed && (
-            <span className="shrink-0 rounded-chip bg-fg/6 px-1 text-[0.6875rem] text-fg-muted">
-              external
-            </span>
-          )}
-        </span>
-        <span className="flex shrink-0 items-center">
+    <ServiceRow
+      status={STATUS[server.status]}
+      name={server.name}
+      nameTitle={server.command}
+      detail={
+        <>
+          {server.status === "running" ? <ServiceLink url={server.url} /> : statusText(server)}
+          {!managed && <span className="shrink-0 text-fg-faint">external</span>}
+        </>
+      }
+      actions={
+        <>
           {url !== null && (
             <>
               <RowAction
@@ -115,7 +93,7 @@ export function DevServerRow({ server }: { readonly server: DevServerSnapshot })
                 icon={TunnelIcon}
                 label={`Tunnel ${server.name}`}
                 disabled={busy}
-                onClick={() => void tunnel()}
+                onClick={() => void openTunnel()}
               />
             </>
           )}
@@ -131,29 +109,30 @@ export function DevServerRow({ server }: { readonly server: DevServerSnapshot })
                 icon={RefreshIcon}
                 label={`Restart ${server.name}`}
                 disabled={busy}
-                onClick={() => void control("restart")}
+                onClick={() => void restart()}
               />
-              {isLive(server) && (
-                <RowAction
-                  icon={StopIcon}
-                  label={`Stop ${server.name}`}
-                  disabled={busy}
-                  onClick={() => void control("stop")}
-                />
-              )}
             </>
           )}
-        </span>
-      </div>
-      {server.status === "crashed" && (
-        <p className="mt-0.5 pl-5 text-meta break-words text-danger">{server.error}</p>
-      )}
-      {error !== null && (
-        <p role="alert" className="mt-0.5 pl-5 text-meta text-danger">
-          {error}
-        </p>
-      )}
-      {logsOpen && <DevServerLogView server={server} />}
-    </li>
+          {managed && isLive(server) && (
+            <RowAction
+              icon={StopIcon}
+              label={`Stop ${server.name}`}
+              disabled={busy}
+              onClick={() => void stop()}
+            />
+          )}
+        </>
+      }
+      failure={server.status === "crashed" ? server.error : null}
+      actionError={error}
+    >
+      <AnimatePresence initial={false}>
+        {logsOpen && (
+          <HeightReveal key="logs">
+            <DevServerLogView server={server} />
+          </HeightReveal>
+        )}
+      </AnimatePresence>
+    </ServiceRow>
   );
 }

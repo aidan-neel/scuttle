@@ -1,0 +1,95 @@
+import type {
+  BotAvatar,
+  EnvironmentBinding,
+  ModelSelection,
+  Project,
+  ThreadRuntime,
+} from "@scuttle/contracts";
+import { formatAgentName } from "@scuttle/shared/agentName";
+import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
+import type { ProjectId } from "@scuttle/shared/ids";
+import { useState } from "react";
+import { NO_PROJECT_VALUE } from "@/components/home/ComposerContextBar.tsx";
+import { resolveNewThreadTarget } from "@/components/home/newThreadTarget.ts";
+import { withColor } from "@/components/ui/BotIdenticonPicker.tsx";
+import { PICKER_BOT_COLORS } from "@/components/ui/ditherPixels.ts";
+import { useEnvironmentProviders } from "@/lib/useEnvironmentProviders.ts";
+import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+
+type ProjectChoice = ProjectId | typeof NO_PROJECT_VALUE;
+
+interface DraftChoices {
+  readonly name: string;
+  readonly avatar: BotAvatar;
+  readonly project: ProjectChoice | null;
+  readonly runtime: ThreadRuntime;
+  /** Undefined follows the project's own machine. Null is this machine. */
+  readonly environment: EnvironmentBinding | null | undefined;
+  readonly model: ModelSelection | null;
+}
+
+/** A random face in a color the picker offers, so one swatch is always marked. */
+const suggestAvatar = (): BotAvatar => {
+  const color = PICKER_BOT_COLORS[Math.floor(Math.random() * PICKER_BOT_COLORS.length)];
+
+  return withColor(deriveBotAvatar(crypto.randomUUID()), color);
+};
+
+const emptyChoices = (): DraftChoices => ({
+  name: "",
+  avatar: suggestAvatar(),
+  project: null,
+  runtime: "local",
+  environment: undefined,
+  model: null,
+});
+
+const nameForProject = (project: Project | null): string =>
+  project === null ? "Agent" : formatAgentName(project.name, "Agent");
+
+/** The new agent as it stands: what the user picked, with a default for everything they didn't. */
+export function useCreateAgentDraft() {
+  const projects = useWorkspaceSelector((s) => s.projects);
+  const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
+  const [choices, setChoices] = useState(emptyChoices);
+  const change = (next: Partial<DraftChoices>) =>
+    setChoices((current) => ({ ...current, ...next }));
+
+  const target = resolveNewThreadTarget({
+    projects,
+    selectedProjectId:
+      choices.project === NO_PROJECT_VALUE ? null : (choices.project ?? selectedProjectId),
+    scratchChosen: choices.project === NO_PROJECT_VALUE,
+  });
+  const environment =
+    choices.environment === undefined ? (target.project?.environment ?? null) : choices.environment;
+  const { providers, defaultModelSelection } = useEnvironmentProviders(environment?.id ?? null);
+
+  const project = target.kind === "project" ? target.project : null;
+  const canUseWorktree = environment === null && project !== null;
+  const fallbackName = nameForProject(project);
+
+  return {
+    projects,
+    providers,
+    project,
+    environment,
+    canUseWorktree,
+    fallbackName,
+    typedName: choices.name,
+    name: choices.name.trim() || fallbackName,
+    avatar: choices.avatar,
+    runtime: canUseWorktree ? choices.runtime : "local",
+    modelSelection: choices.model ?? defaultModelSelection,
+
+    setName: (name: string) => change({ name }),
+    setAvatar: (avatar: BotAvatar) => change({ avatar }),
+    setProject: (next: ProjectChoice) => change({ project: next, environment: undefined }),
+    setRuntime: (runtime: ThreadRuntime) => change({ runtime }),
+    setEnvironment: (next: EnvironmentBinding | null) => change({ environment: next }),
+    setModel: (model: ModelSelection) => change({ model }),
+    reset: () => setChoices(emptyChoices()),
+  };
+}
+
+export type CreateAgentDraft = ReturnType<typeof useCreateAgentDraft>;

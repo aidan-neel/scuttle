@@ -15,24 +15,23 @@ import { ComposerUploadStatus } from "@/components/home/ComposerEmbedNode.tsx";
 import { ImageAttachmentList, isImageAttachment } from "@/components/thread/ImageAttachments.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { cn } from "@/lib/utils.ts";
 import { type ActivityFilter, type ActivityLoad, IssueActivityFeed } from "./IssueActivityFeed.tsx";
 import { IssueCommentComposer } from "./IssueCommentComposer.tsx";
 import { IssueDescription } from "./IssueDescription.tsx";
 import { IssueDueDatePicker } from "./IssueDueDatePicker.tsx";
+import { IssueLabelsPicker } from "./IssueLabelsPicker.tsx";
 import {
   IssueAssigneePicker,
-  IssueLabelsPicker,
   IssuePriorityPicker,
   IssueStatePicker,
 } from "./IssuePropertyPickers.tsx";
+import { PROPERTY_PILL_CLASS } from "./issuePickerStyles.ts";
 import { IssueRelatedPicker } from "./IssueRelatedPicker.tsx";
 import { IssueRunButton } from "./IssueRunButton.tsx";
 import { IssueSheetTitle } from "./IssueSheetTitle.tsx";
 import { useIssueImageAttach } from "./useIssueImageAttach.ts";
 import { issueRunner, useRunIssue } from "./useRunIssue.ts";
-
-const CHIP_CLASS =
-  "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-control bg-raised px-2.5 text-label font-medium text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-selected hover:text-fg focus-visible:shadow-focus data-popup-open:bg-selected";
 
 const LINK_ROW_CLASS =
   "flex h-8 w-full items-center gap-2.5 rounded-control px-2 text-left text-label text-fg-secondary outline-none transition-colors duration-(--dur-hover) hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus";
@@ -163,28 +162,23 @@ export function IssueSheetBody({
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
             <IssueStatePicker
               value={issue.state}
-              className={CHIP_CLASS}
               onChange={(state) => state !== issue.state && void patch({ state })}
             />
             <IssuePriorityPicker
               value={issue.priority}
-              className={CHIP_CLASS}
               onChange={(priority) => priority !== issue.priority && void patch({ priority })}
             />
             <IssueAssigneePicker
               assignee={issue.assignee}
               agents={agents}
-              className={CHIP_CLASS}
               onChange={(assignee) => void patch({ assignee })}
             />
             <IssueDueDatePicker
               value={issue.dueDate ?? null}
-              className={CHIP_CLASS}
               onChange={(dueDate) => void patch({ dueDate })}
             />
             <IssueLabelsPicker
               labels={issue.labels}
-              className={CHIP_CLASS}
               onChange={(labels) => void patch({ labels })}
             />
             {related === undefined && (
@@ -192,7 +186,7 @@ export function IssueSheetBody({
                 issue={issue}
                 allIssues={allIssues}
                 onChange={(relatedIssueId) => void patch({ relatedIssueId })}
-                triggerClassName={CHIP_CLASS}
+                triggerClassName={cn(PROPERTY_PILL_CLASS, "text-fg-muted")}
               >
                 <Icon icon={LinkIcon} className="size-3.5 text-fg-muted" />
                 <span>Link</span>

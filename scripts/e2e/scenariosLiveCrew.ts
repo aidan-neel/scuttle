@@ -1,4 +1,5 @@
 import { createAgent, createThread, waitForIdle, waitForRunning } from "./fixtures.ts";
+import { GPU_PROBE_STUB } from "./gpuProbeStub.ts";
 import { asArray, asRecord } from "./json.ts";
 import {
   COMPOSER_CLEAR,
@@ -174,6 +175,7 @@ const liveCrewTail: Scenario = {
   name: "Live crew: Lead work row and crew row end the transcript, optional rail, sidebar and tab cues",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
+    await page.addInitScript(GPU_PROBE_STUB);
     const lead = await createAgent(h, fx, "Scuttle Lead");
     const asking = await startWorker(ctx, lead, "Drop the 40 MB fixture", "Look at the fixture");
     await settleCrew(ctx, asking);

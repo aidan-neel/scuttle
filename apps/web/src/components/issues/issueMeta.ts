@@ -1,19 +1,22 @@
 import {
-  DangerTriangle as DangerTriangleIcon,
   DangerCircle as DangerCircleIcon,
   XCircle as XCircleIcon,
   CheckCircle as CheckCircleIcon,
   Circle as CircleIcon,
   Clock4 as Clock4Icon,
   Spinner as SpinnerIcon,
-  MobileSignalFive as MobileSignalFiveIcon,
-  MobileSignalOne as MobileSignalOneIcon,
-  MobileSignalThree as MobileSignalThreeIcon,
   BellSnooze as BellSnoozeIcon,
 } from "@mynaui/icons-react";
 import type { UiIcon } from "@/components/ui/Icon.tsx";
 import type { AgentIssue, AgentIssuePriority, AgentIssueState } from "@scuttle/contracts";
 import { compareIsoDesc } from "@/lib/collections.ts";
+import {
+  HighPriorityIcon,
+  LowPriorityIcon,
+  NoPriorityIcon,
+  NormalPriorityIcon,
+  UrgentPriorityIcon,
+} from "./priorityIcons.tsx";
 
 interface IssueStateMeta {
   readonly label: string;
@@ -111,32 +114,32 @@ export const ISSUE_PRIORITY_ORDER: ReadonlyArray<AgentIssuePriority> = [
 export const ISSUE_PRIORITY_META: Readonly<Record<AgentIssuePriority, IssuePriorityMeta>> = {
   urgent: {
     label: "Urgent",
-    icon: DangerTriangleIcon,
+    icon: UrgentPriorityIcon,
     iconClass: "text-danger",
     rank: 0,
   },
   high: {
     label: "High",
-    icon: MobileSignalFiveIcon,
-    iconClass: "text-warning",
+    icon: HighPriorityIcon,
+    iconClass: "text-priority-high",
     rank: 1,
   },
   normal: {
     label: "Normal",
-    icon: MobileSignalThreeIcon,
+    icon: NormalPriorityIcon,
     iconClass: "text-fg-secondary",
     rank: 2,
   },
   low: {
     label: "Low",
-    icon: MobileSignalOneIcon,
-    iconClass: "text-fg-muted",
+    icon: LowPriorityIcon,
+    iconClass: "text-fg-secondary",
     rank: 3,
   },
   none: {
     label: "No priority",
-    icon: CircleIcon,
-    iconClass: "text-fg-faint",
+    icon: NoPriorityIcon,
+    iconClass: "text-fg-muted",
     rank: 4,
   },
 };

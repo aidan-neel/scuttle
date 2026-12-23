@@ -1,30 +1,22 @@
-import {
-  animate,
-  motion,
-  useMotionValue,
-  usePresence,
-  useReducedMotion,
-  useTransform,
-} from "motion/react";
-import { type ReactNode, useEffect } from "react";
+import { motion, useMotionValue, useTransform } from "motion/react";
+import { type ReactNode, useLayoutEffect } from "react";
 import type { PanelLayout } from "@/components/thread/panelLayout.ts";
 import { PanelCoverBar } from "@/components/thread/PanelCoverBar.tsx";
 import { useThreadPanel } from "@/components/thread/panelContext.ts";
-import { spring } from "@/lib/motion.ts";
-import {
-  rightSidebarContentOpacity,
-  rightSidebarContentWidth,
-  rightSidebarContentX,
-  rightSidebarFrameWidth,
-} from "@/lib/sidebarMotion.ts";
+import { rightSidebarContentWidth, rightSidebarFrameWidth } from "@/lib/sidebarMotion.ts";
 import { cn } from "@/lib/utils.ts";
 import { SidebarResizeHandle } from "./SidebarResizeHandle.tsx";
+import { usePaneSlide } from "./usePaneSlide.ts";
+
+const OPAQUE_AT = 0.4;
 
 const PLACEMENT: Record<PanelLayout, string> = {
   beside: "",
   stacked: "col-start-1 row-start-1 h-(--stacked-panel) self-start border-b border-line",
   cover: "z-30 col-start-1 row-start-1",
 };
+
+const paneOpacity = (shown: number) => Math.min(1, shown / OPAQUE_AT);
 
 interface AnimatedRightPaneProps {
   readonly ariaLabel: string;
@@ -36,6 +28,10 @@ interface AnimatedRightPaneProps {
   readonly children: ReactNode;
 }
 
+/**
+ * The thread's right pane. It slides in as one rigid sheet: the frame opens over content that
+ * already has its final width, so nothing inside it rewraps, and the thread narrows at its edge.
+ */
 export function AnimatedRightPane({
   ariaLabel,
   width,
@@ -47,97 +43,49 @@ export function AnimatedRightPane({
 }: AnimatedRightPaneProps) {
   const { layout } = useThreadPanel();
   const beside = layout === "beside";
-  const [isPresent, safeToRemove] = usePresence();
-  const reduceMotion = useReducedMotion() === true;
-  const contentWidth = useMotionValue(width);
-  const openProgress = useMotionValue(reduceMotion || fullscreen ? 1 : 0);
-  const frameWidth = useTransform(() =>
-    rightSidebarFrameWidth(contentWidth.get(), openProgress.get()),
-  );
-  const innerWidth = useTransform(contentWidth, rightSidebarContentWidth);
-  const contentOpacity = useTransform(openProgress, rightSidebarContentOpacity);
-  const contentX = useTransform(openProgress, rightSidebarContentX);
+  const { present, shown } = usePaneSlide(fullscreen || !beside);
+  const restWidth = useMotionValue(width);
+  const frameWidth = useTransform(() => rightSidebarFrameWidth(restWidth.get(), shown.get()));
+  const sheetWidth = useTransform(restWidth, rightSidebarContentWidth);
+  const opacity = useTransform(shown, paneOpacity);
 
-  useEffect(() => {
-    contentWidth.set(width);
-  }, [width, contentWidth]);
+  useLayoutEffect(() => restWidth.set(width), [restWidth, width]);
 
-  useEffect(() => {
-    if (isPresent) {
-      if (reduceMotion || fullscreen) {
-        openProgress.jump(1);
-        return;
-      }
-      void animate(openProgress, 1, spring.sidebar);
-      return;
-    }
-    if (reduceMotion || fullscreen) {
-      openProgress.jump(0);
-      safeToRemove();
-      return;
-    }
-    let cancelled = false;
-    const controls = animate(openProgress, 0, spring.sidebar);
-    void controls.then(() => {
-      if (!cancelled) safeToRemove();
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [isPresent, reduceMotion, fullscreen, openProgress, safeToRemove]);
-
-  if (fullscreen) {
-    return (
-      <aside
-        aria-label={ariaLabel}
-        tabIndex={beside ? undefined : -1}
-        className={cn(
-          "relative flex h-full min-h-0 min-w-0 flex-1 flex-col outline-none",
-          !beside && "overflow-clip bg-canvas",
-          PLACEMENT[layout],
-        )}
-      >
-        <PanelCoverBar />
-        {children}
-      </aside>
-    );
-  }
-
-  const handleResize = (next: number) => {
-    contentWidth.set(next);
+  const resize = (next: number) => {
+    restWidth.set(next);
     onResize(next);
   };
+
+  const fills = fullscreen || !beside;
 
   return (
     <motion.aside
       aria-label={ariaLabel}
-      inert={!isPresent}
+      inert={!present}
       tabIndex={beside ? undefined : -1}
       style={{ width: frameWidth }}
       className={cn(
         "relative h-full min-h-0 shrink-0 outline-none",
+        fullscreen && "min-w-0 flex-1",
         !beside && "w-full!",
         PLACEMENT[layout],
       )}
     >
-      {isPresent && beside && (
+      {present && !fills && (
         <SidebarResizeHandle
           width={width}
-          onResize={handleResize}
+          onResize={resize}
           onResizeEnd={onResizeEnd}
           onReset={onReset}
         />
       )}
-      <div className="relative h-full w-full overflow-clip bg-canvas">
-        {beside && (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-px bg-line"
-          />
-        )}
+      <div className="h-full overflow-clip bg-canvas">
         <motion.div
-          style={{ width: innerWidth, opacity: contentOpacity, x: contentX }}
-          className={cn("flex h-full min-h-0 flex-col bg-canvas", !beside && "w-full!")}
+          style={{ width: sheetWidth, opacity }}
+          className={cn(
+            "flex h-full min-h-0 flex-col bg-canvas",
+            fills ? "w-full!" : "border-l border-line",
+          )}
         >
           <PanelCoverBar />
           {children}

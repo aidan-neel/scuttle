@@ -1,4 +1,5 @@
 import { createAgent, waitForIdle, waitForRunning } from "./fixtures.ts";
+import { GPU_PROBE_STUB } from "./gpuProbeStub.ts";
 import { asRecord } from "./json.ts";
 import { MOTION_PROBE } from "./motionProbe.ts";
 import {
@@ -80,6 +81,7 @@ const motionAudit: Scenario = {
   run: async (ctx) => {
     const { page, check } = ctx;
     const reduced = process.env.SCUTTLE_MOTION_REDUCED === "1";
+    await page.addInitScript(GPU_PROBE_STUB);
     if (reduced) await page.emulateReducedMotion(true);
     await runFlow(ctx);
     const result = asRecord(await page.eval("window.__motionProbe.stop()"), "motion");

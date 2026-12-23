@@ -1,12 +1,8 @@
 import { Menu } from "@base-ui/react/menu";
-import {
-  Filter as FilterIcon,
-  Refresh as RefreshIcon,
-  Search as SearchIcon,
-} from "@mynaui/icons-react";
+import { Filter as FilterIcon, Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
 import { AnimatePresence } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useGithubForge } from "@/components/git/useGithubForge.ts";
 import { PullDetailPage, PullDetailPane } from "@/components/pulls/PullDetailPane.tsx";
 import { PullRequestDetail } from "@/components/pulls/PullRequestDetail.tsx";
@@ -17,7 +13,6 @@ import {
   PullRequestsLoadError,
   PullRequestsNotice,
 } from "@/components/pulls/PullRequestStates.tsx";
-import { PullRequestSearchField } from "@/components/pulls/PullRequestSearchField.tsx";
 import { PullRequestsSignIn } from "@/components/pulls/PullRequestsSignIn.tsx";
 import { type PullTab, PullTabs } from "@/components/pulls/PullTabs.tsx";
 import {
@@ -38,10 +33,10 @@ import { useDetailPaneFocus } from "@/components/pulls/useDetailPaneFocus.ts";
 import { usePrWatches, usePullRequestList } from "@/components/pulls/usePullRequests.ts";
 import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
 import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
-import { Button } from "@/components/ui/Button.tsx";
+import { Button, buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { MenuPopup, MenuRadioItem } from "@/components/ui/Menu.tsx";
-import { isBareSlash, isEditableElement } from "@/lib/globalShortcuts.ts";
+import { ToolbarSearch } from "@/components/ui/ToolbarSearch.tsx";
 import { useMediaQuery } from "@/lib/sidebarDrawer.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -72,21 +67,8 @@ function PullRequestsPage() {
   const { github, setGithub } = useGithubForge();
   const [tab, setTab] = useState<PullTab>("open");
   const [projectFilter, setProjectFilter] = useState(ALL_PROJECTS);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const detailWidth = usePullDetailWidth();
-
-  useEffect(() => {
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || !isBareSlash(event)) return;
-      if (isEditableElement(event.target)) return;
-      if (document.querySelector('[role="dialog"]') !== null) return;
-      event.preventDefault();
-      setSearchOpen(true);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
 
   const entries = state.kind === "ready" ? state.entries : [];
   const watchedEntries = entries.filter((entry) => findWatch(watches, entry) !== undefined);
@@ -114,11 +96,6 @@ function PullRequestsPage() {
 
   const closeDetail = () => {
     void navigate({ to: "/pulls", search: {}, replace: true });
-  };
-
-  const closeSearch = () => {
-    setQuery("");
-    setSearchOpen(false);
   };
 
   const listHeader = (
@@ -149,34 +126,21 @@ function PullRequestsPage() {
         />
       </div>
       <div className="flex-1" />
-      {searchOpen ? (
-        <PullRequestSearchField
-          value={query}
-          onChange={setQuery}
-          onClose={closeSearch}
-          className="desktop-no-drag w-48"
-        />
-      ) : (
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Search pull requests"
-          onClick={() => setSearchOpen(true)}
-          className="desktop-no-drag"
-        >
-          <Icon icon={SearchIcon} />
-        </Button>
-      )}
+      <ToolbarSearch label="Search pull requests" value={query} onChange={setQuery} />
       <Menu.Root modal={false}>
         <Menu.Trigger
           aria-label="Filter by project"
           title={projects.find((project) => project.id === projectFilter)?.name ?? "All projects"}
-          className={cn(
-            "desktop-no-drag inline-flex size-8 cursor-pointer items-center justify-center rounded-control text-fg-muted outline-none transition-colors hover:bg-fg/6 hover:text-fg focus-visible:shadow-focus",
-            projectFilter !== ALL_PROJECTS && "bg-raised text-fg",
+          className={buttonClass(
+            "ghost",
+            "icon",
+            cn(
+              "desktop-no-drag data-popup-open:bg-(--wash)",
+              projectFilter !== ALL_PROJECTS && "bg-fg/6 text-fg",
+            ),
           )}
         >
-          <Icon icon={FilterIcon} className="size-[0.9375rem]" />
+          <Icon icon={FilterIcon} />
         </Menu.Trigger>
         <MenuPopup label="Filter by project" align="end" className="min-w-48">
           <Menu.RadioGroup value={projectFilter} onValueChange={setProjectFilter}>

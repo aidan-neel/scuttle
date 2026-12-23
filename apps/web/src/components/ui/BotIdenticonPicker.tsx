@@ -49,7 +49,7 @@ export function BotIdenticonPicker({ value, onChange, className }: BotIdenticonP
             value={color}
             aria-label={BOT_DITHER_PALETTES[color].label}
             data-bot-color={color}
-            className="grid size-8 cursor-pointer place-items-center rounded-[0.625rem] outline-none transition-colors duration-(--dur-hover) hover:bg-fg/6 focus-visible:shadow-focus data-[checked]:bg-raised"
+            className="grid size-8 cursor-pointer place-items-center rounded-[0.625rem] outline-none transition-colors duration-(--dur-hover) hover:bg-fg/6 focus-visible:shadow-focus data-[checked]:bg-fg/10"
           >
             <BotIdenticon avatar={{ shape: value.shape, color }} size="row" />
           </Radio.Root>

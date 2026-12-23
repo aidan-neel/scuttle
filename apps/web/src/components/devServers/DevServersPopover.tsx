@@ -1,39 +1,34 @@
 import { Popover } from "@base-ui/react/popover";
-import { Plus as PlusIcon, Servers as ServersIcon } from "@mynaui/icons-react";
-import type { DevServerSnapshot, TunnelSnapshot } from "@scuttle/contracts";
-import type { ProjectId, ThreadId } from "@scuttle/shared/ids";
-import { type ReactNode, useState } from "react";
-import { Button, buttonClass } from "@/components/ui/Button.tsx";
+import { Servers as ServersIcon } from "@mynaui/icons-react";
+import type { ProjectId } from "@scuttle/shared/ids";
+import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { POPUP_SURFACE_CLASS } from "@/components/ui/popupSurface.ts";
+import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { cn } from "@/lib/utils.ts";
-import { activeCount, serversForProject } from "./devServerState.ts";
+import { DevServersSection } from "./DevServersSection.tsx";
+import {
+  activeCount,
+  type DevServerScope,
+  type DevServersState,
+  serversForProject,
+} from "./devServerState.ts";
 import { refreshDevServersIfStale, useDevServers } from "./devServerStore.ts";
-import { DevServerRow } from "./DevServerRow.tsx";
-import { OpenTunnelForm, StartDevServerForm } from "./DevServerForms.tsx";
-import { TunnelRow } from "./TunnelRow.tsx";
+import { TunnelsSection } from "./TunnelsSection.tsx";
 
 const POPUP_CLASS = cn(
   POPUP_SURFACE_CLASS,
-  "flex max-h-[min(32rem,var(--available-height))] w-[min(26rem,calc(100vw-1.5rem))] flex-col overflow-y-auto overscroll-contain p-2",
+  "max-h-[min(32rem,var(--available-height))] w-[min(21.5rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain p-1.5",
 );
 
-const EMPTY: ReadonlyArray<never> = [];
+const countActive = (state: DevServersState, projectId: ProjectId) =>
+  state.kind === "ready"
+    ? activeCount(serversForProject(state.servers, projectId), state.tunnels)
+    : 0;
 
-interface DevServersPopoverProps {
-  readonly projectId: ProjectId;
-  readonly threadId?: ThreadId | undefined;
-  readonly cwd: string;
-}
-
-export function DevServersPopover({ projectId, threadId, cwd }: DevServersPopoverProps) {
+export function DevServersPopover(scope: DevServerScope) {
   const state = useDevServers();
-  const ready = state.kind === "ready";
-  const servers = ready ? serversForProject(state.servers, projectId) : EMPTY;
-  const tunnels = ready ? state.tunnels : EMPTY;
-  const count = activeCount(servers, tunnels);
-  const label = count > 0 ? `Dev servers, ${count} active` : "Dev servers";
+  const count = countActive(state, scope.projectId);
 
   return (
     <Popover.Root
@@ -43,7 +38,7 @@ export function DevServersPopover({ projectId, threadId, cwd }: DevServersPopove
     >
       <Tooltip content="Dev servers">
         <Popover.Trigger
-          aria-label={label}
+          aria-label={count > 0 ? `Dev servers, ${count} active` : "Dev servers"}
           className={buttonClass(
             "ghost",
             "icon",
@@ -64,21 +59,7 @@ export function DevServersPopover({ projectId, threadId, cwd }: DevServersPopove
       <Popover.Portal>
         <Popover.Positioner sideOffset={6} align="end" className="z-50 outline-none">
           <Popover.Popup aria-label="Dev servers" className={POPUP_CLASS}>
-            {state.kind === "loading" && <Muted>Loading dev servers…</Muted>}
-            {state.kind === "error" && (
-              <p role="alert" className="px-1.5 py-1 text-meta text-danger">
-                {state.message}
-              </p>
-            )}
-            {ready && (
-              <DevServersPanel
-                servers={servers}
-                tunnels={tunnels}
-                projectId={projectId}
-                threadId={threadId}
-                cwd={cwd}
-              />
-            )}
+            <PopoverContent state={state} scope={scope} />
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -86,96 +67,32 @@ export function DevServersPopover({ projectId, threadId, cwd }: DevServersPopove
   );
 }
 
-type OpenForm = "start" | "tunnel" | null;
-
-interface PanelProps extends DevServersPopoverProps {
-  readonly servers: ReadonlyArray<DevServerSnapshot>;
-  readonly tunnels: ReadonlyArray<TunnelSnapshot>;
-}
-
-function DevServersPanel({ servers, tunnels, projectId, threadId, cwd }: PanelProps) {
-  const [form, setForm] = useState<OpenForm>(null);
-  const closeForm = () => setForm(null);
-  const toggle = (next: OpenForm) => setForm((current) => (current === next ? null : next));
-
-  return (
-    <>
-      <Section title="Dev servers">
-        {servers.length === 0 ? (
-          <Muted>No dev servers running</Muted>
-        ) : (
-          <ul className="flex flex-col">
-            {servers.map((server) => (
-              <DevServerRow key={server.id} server={server} />
-            ))}
-          </ul>
-        )}
-        <Disclosure
-          label="Start dev server"
-          open={form === "start"}
-          onToggle={() => toggle("start")}
-        />
-        {form === "start" && (
-          <StartDevServerForm
-            projectId={projectId}
-            threadId={threadId}
-            defaultCwd={cwd}
-            onDone={closeForm}
+function PopoverContent({
+  state,
+  scope,
+}: {
+  readonly state: DevServersState;
+  readonly scope: DevServerScope;
+}) {
+  switch (state.kind) {
+    case "loading":
+      return <p className="px-2 py-1.5 text-label text-fg-muted">Loading dev servers…</p>;
+    case "error":
+      return (
+        <p role="alert" className="px-2 py-1.5 text-label text-danger">
+          {state.message}
+        </p>
+      );
+    case "ready":
+      return (
+        <>
+          <DevServersSection
+            servers={serversForProject(state.servers, scope.projectId)}
+            scope={scope}
           />
-        )}
-      </Section>
-      <div className="mx-1.5 my-2 h-px shrink-0 bg-line" />
-      <Section title="Tunnels">
-        {tunnels.length === 0 ? (
-          <Muted>No tunnels open</Muted>
-        ) : (
-          <ul className="flex flex-col">
-            {tunnels.map((tunnel) => (
-              <TunnelRow key={tunnel.id} tunnel={tunnel} />
-            ))}
-          </ul>
-        )}
-        <Disclosure
-          label="Open tunnel"
-          open={form === "tunnel"}
-          onToggle={() => toggle("tunnel")}
-        />
-        {form === "tunnel" && <OpenTunnelForm onDone={closeForm} />}
-      </Section>
-    </>
-  );
-}
-
-function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
-  return (
-    <section aria-label={title} className="flex flex-col">
-      <h3 className="px-1.5 pt-0.5 pb-1 text-meta font-medium text-fg-muted">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-function Muted({ children }: { readonly children: ReactNode }) {
-  return <p className="px-1.5 py-1 text-label text-fg-faint">{children}</p>;
-}
-
-interface DisclosureProps {
-  readonly label: string;
-  readonly open: boolean;
-  readonly onToggle: () => void;
-}
-
-function Disclosure({ label, open, onToggle }: DisclosureProps) {
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      aria-expanded={open}
-      onClick={onToggle}
-      className="mt-0.5 w-fit text-fg-muted"
-    >
-      <Icon icon={PlusIcon} />
-      {label}
-    </Button>
-  );
+          <div className="mx-2 my-1.5 h-px bg-line" />
+          <TunnelsSection tunnels={state.tunnels} />
+        </>
+      );
+  }
 }

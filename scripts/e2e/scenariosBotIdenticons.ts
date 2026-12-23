@@ -137,7 +137,7 @@ const checkHeaderMood = async (ctx: ScenarioContext, agentId: string, mood: stri
 
 const openCreateBot = async (ctx: ScenarioContext) => {
   await ctx.page.click('[aria-label="New agent"]');
-  await ctx.page.waitForSelector('[aria-label="Agent shape"]', 5_000);
+  await ctx.page.waitForSelector('[aria-label="Agent color"]', 5_000);
   await Bun.sleep(700);
 };
 
@@ -150,37 +150,35 @@ const createBotWithPicker = async (ctx: ScenarioContext) => {
   const { page, check, h } = ctx;
   await openCreateBot(ctx);
   check(
-    "Create an agent offers 13 shapes and 12 colors",
-    (await page.count(`${DIALOG} [role="radio"]`)) === 25,
+    "Create an agent offers 8 colors, with one picked",
+    (await page.count(`${DIALOG} [role="radio"]`)) === 8 &&
+      (await page.count(`${DIALOG} [role="radio"][aria-checked="true"]`)) === 1,
   );
   await ctx.shot("create-bot-obsidian");
 
-  await pickRadio(ctx, "Agent shape", "Clover");
   await pickRadio(ctx, "Agent color", "Green");
   const preview = `document.querySelector('${DIALOG} .bot-identicon[role="img"]')`;
   check(
-    "The preview follows the picked shape and color",
-    (await page.eval(`${preview}?.dataset.shape + ":" + ${preview}?.dataset.color`)) ===
-      "clover:green",
+    "The preview follows the picked color",
+    (await page.eval(`${preview}?.dataset.color`)) === "green",
   );
-  const heart = `${DIALOG} [aria-label="Agent shape"] [aria-label="Heart"]`;
-  await page.hover(heart);
+  await page.hover(`${DIALOG} [aria-label="Agent color"] [aria-label="Violet"]`);
   await Bun.sleep(180);
   await checkStillBots(ctx, "under the pointer in Create an agent");
   await ctx.shot("create-bot-hover");
 
   await page.focus('[aria-label="Agent name"]');
   await page.type("Clover Crafter");
-  const create = await page.pick(`${DIALOG} button`, { text: "Create an agent" });
-  if (create === null) throw new Error("Create an agent button not found");
+  const create = await page.pick(`${DIALOG} button`, { text: "Create agent" });
+  if (create === null) throw new Error("Create agent button not found");
   await page.click(create);
   await page.waitForGone(DIALOG, 10_000);
   const created = records(await h.apiOk("GET", "/api/agents"), "agents").find(
     (agent) => agent.name === "Clover Crafter",
   );
   check(
-    "The created bot keeps the picked avatar",
-    js(created?.avatar) === js({ shape: "clover", color: "green" }),
+    "The created bot keeps the picked color",
+    asRecord(created?.avatar, "avatar").color === "green",
     {
       avatar: created?.avatar,
     },
@@ -201,8 +199,7 @@ const editBotWithPicker = async (ctx: ScenarioContext, agentId: string) => {
   const { page, check, h } = ctx;
   await page.goto(ctx.url(`/bots/${agentId}`));
   await openProfileDialog(page, "Ivy Idle");
-  await pickRadio(ctx, "Agent shape", "Puff");
-  await pickRadio(ctx, "Agent color", "Yellow");
+  await pickRadio(ctx, "Agent color", "Teal");
   await ctx.shot("edit-bot-obsidian");
   const save = await page.pick(`${DIALOG} button`, { text: "Save", exact: true });
   if (save === null) throw new Error("The bot profile has no Save button");
@@ -211,11 +208,11 @@ const editBotWithPicker = async (ctx: ScenarioContext, agentId: string) => {
   const saved = asRecord(await h.apiOk("GET", `/api/agents/${agentId}`), "detail");
   check(
     "Saving the profile keeps the edited avatar",
-    js(asRecord(saved.agent, "agent").avatar) === js({ shape: "puff", color: "yellow" }),
+    js(asRecord(saved.agent, "agent").avatar) === js({ shape: "orb", color: "teal" }),
     { avatar: asRecord(saved.agent, "agent").avatar },
   );
   const recolored = await succeeds(
-    page.waitFor(`${ROW_IDENTICON("Ivy Idle")}?.dataset.color === "yellow"`, 5_000),
+    page.waitFor(`${ROW_IDENTICON("Ivy Idle")}?.dataset.color === "teal"`, 5_000),
   );
   check("The sidebar row redraws with the edited avatar", recolored);
 };
@@ -259,7 +256,7 @@ const captureLiveStates = async (ctx: ScenarioContext) => {
 
 const botIdenticons: Scenario = {
   id: 58,
-  name: "Bot identicons follow live bot state and the Create an agent picker saves a shape and color",
+  name: "Bot identicons follow live bot state and the Create an agent picker saves a color",
   run: async (ctx) => {
     const { h, page, check } = ctx;
     await page.resize(1440, 900);
@@ -335,7 +332,7 @@ const botIdenticons: Scenario = {
     await page.waitForSelector(SIDEBAR_IDENTICON, 20_000);
     await ctx.shot("sidebar-states-daylight");
     await openCreateBot(ctx);
-    await pickRadio(ctx, "Agent color", "White");
+    await pickRadio(ctx, "Agent color", "Stone");
     await ctx.shot("create-bot-daylight");
     await page.press("Escape");
   },

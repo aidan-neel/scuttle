@@ -94,16 +94,17 @@ interface MenuRadioItemProps {
   value: string;
   children: ReactNode;
   onIntent?: (() => void) | undefined;
+  className?: string;
 }
 
-export function MenuRadioItem({ value, children, onIntent }: MenuRadioItemProps) {
+export function MenuRadioItem({ value, children, onIntent, className }: MenuRadioItemProps) {
   return (
     <Menu.RadioItem
       value={value}
       closeOnClick
       onMouseEnter={onIntent}
       onFocus={onIntent}
-      className={MENU_ITEM_CLASS}
+      className={cn(MENU_ITEM_CLASS, className)}
     >
       <span className="flex min-w-0 flex-1 items-center gap-2.5">{children}</span>
       <Menu.RadioItemIndicator

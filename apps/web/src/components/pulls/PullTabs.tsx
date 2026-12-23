@@ -65,7 +65,7 @@ export function PullTabs({
             onKeyDown={(event) => handleKeyDown(event, index)}
             className={cn(
               "relative flex h-7 cursor-pointer items-center gap-1.5 rounded-control px-2.5 text-label font-medium outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
-              active ? "bg-raised text-fg" : "text-fg-muted hover:bg-fg/4 hover:text-fg-secondary",
+              active ? "bg-fg/6 text-fg" : "text-fg-muted hover:bg-fg/4 hover:text-fg-secondary",
             )}
           >
             {item.label}{" "}
