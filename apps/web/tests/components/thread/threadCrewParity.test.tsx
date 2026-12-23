@@ -230,7 +230,7 @@ describe("thread crew parity", () => {
 
     expect(container.querySelector("[data-crew-dock]")).toBeNull();
     expect(container.querySelector("[data-bot-tail] [data-crew-header]")?.textContent).toContain(
-      "1 worker on it",
+      "1 worker needs you",
     );
     expect(container.querySelector('[data-bot-tail] [data-crew-ask="approval-1"]')).not.toBeNull();
     const show = container.querySelector<HTMLButtonElement>("[data-crew-header] button");
