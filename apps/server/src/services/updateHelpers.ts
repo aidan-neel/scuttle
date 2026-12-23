@@ -258,26 +258,6 @@ export const detectBuiltInUpdatePlan = (
         displayCommand: "codex update",
       };
     }
-    case "copilot": {
-      const npmPackage = "@github/copilot";
-      if (pm !== null) {
-        const { cmd, display } = packageManagerCommand(pm, npmPackage);
-        return {
-          npmPackage,
-          method: pm,
-          canSelfUpdate: true,
-          command: cmd,
-          displayCommand: display,
-        };
-      }
-      return {
-        npmPackage,
-        method: "cli-self-update",
-        canSelfUpdate: resolvedPath !== undefined,
-        ...(resolvedPath ? { command: [exe, "update"] as const } : {}),
-        displayCommand: "copilot update",
-      };
-    }
     case "opencode": {
       const npmPackage = "opencode-ai";
       if (pm !== null) {

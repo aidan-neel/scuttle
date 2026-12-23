@@ -27,9 +27,7 @@ function Part({
 }) {
   return (
     <>
-      <span aria-hidden className="text-fg-muted">
-        {" · "}
-      </span>
+      {", "}
       <span className={cn("tabular-nums", className)}>{children}</span>
     </>
   );

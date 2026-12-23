@@ -126,6 +126,7 @@ describe("dispatch outcome", () => {
   const renderRow = (state: { readonly running: boolean; readonly hasDraft: boolean }) =>
     renderToStaticMarkup(
       <ComposerInputRow
+        tray={{ kind: "beneath", bar: null }}
         plusMenu={{
           editorRef: { current: null },
           filesAvailable: false,

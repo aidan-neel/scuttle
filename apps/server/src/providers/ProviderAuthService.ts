@@ -349,18 +349,26 @@ const make = (options: ProviderAuthOptions = {}) =>
     const runSignOutCommand = (config: ProviderConfig) =>
       Effect.gen(function* () {
         const runtime = buildProviderRuntime(config.kind, config, dataDir);
-        if (config.kind === "antigravity" && runtime.extraLaunchArgs.length > 0) {
-          const authDir = runtime.authDir;
-          if (authDir !== undefined) {
-            yield* Effect.promise(() =>
-              Promise.all(
+        if (config.kind === "antigravity") {
+          const dirs = [
+            runtime.authDir,
+            ...(runtime.extraLaunchArgs.length === 0 && runtime.authDir !== undefined
+              ? [
+                  NodePath.join(runtime.authDir, "antigravity-cli"),
+                  NodePath.join(runtime.authDir, "antigravity-acp"),
+                ]
+              : []),
+          ].filter((dir): dir is string => dir !== undefined);
+          yield* Effect.promise(() =>
+            Promise.all(
+              dirs.flatMap((dir) =>
                 ["acp_token.json", "antigravity-oauth-token"].map((file) =>
-                  NodeFS.rm(NodePath.join(authDir, file), { force: true }).catch(() => {}),
+                  NodeFS.rm(NodePath.join(dir, file), { force: true }).catch(() => {}),
                 ),
               ),
-            );
-          }
-          return;
+            ),
+          );
+          if (runtime.extraLaunchArgs.length > 0) return;
         }
         const args = getAuthRuntimeSpec(config.kind).signOutArgs;
         yield* Effect.promise(() => hydrateShellPath());
@@ -372,7 +380,7 @@ const make = (options: ProviderAuthOptions = {}) =>
         const result = yield* Effect.promise(() =>
           runCliProbe(executable, authArgs(config, args), runtime.env, COMMAND_TIMEOUT_MS),
         );
-        if (result.ok) return;
+        if (result.ok || config.kind === "antigravity") return;
         const line = safeErrorLine(result.stderr || result.stdout) || "It didn't finish in time.";
         return yield* invalid(`Couldn't sign out of ${config.name}. ${redactSecrets(line)}`);
       });

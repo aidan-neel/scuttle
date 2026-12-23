@@ -57,8 +57,9 @@ const composerFocused = (page: Page) =>
 
 const pressBack = async (page: Page) => {
   await page.waitFor(`(() => {
-    const back = [...document.querySelectorAll("a, button:not([aria-label])")]
-      .find((el) => el.textContent.trim() === "Settings" && el.checkVisibility());
+    const back = [...document.querySelectorAll("button, a")]
+      .find((el) => el.checkVisibility()
+        && (el.getAttribute("aria-label") ?? el.textContent.trim()) === "Back to workspace");
     back?.setAttribute("data-e2e-back", "1");
     return back !== undefined;
   })()`);
@@ -157,10 +158,8 @@ const settingsReturn: Scenario = {
 
     await openThread(ctx, threadId);
     await openSettingsByCog(page);
-    await page.click('button[aria-label="Close settings"]');
-    await settled(page, threadPath);
-    check("Close settings returns to the thread", (await location(page)) === threadPath);
-    check("Close settings puts focus in the thread's composer", await composerFocused(page));
+    check("Back from the cog returns to the thread", (await pressBack(page)) === threadPath);
+    check("Back puts focus in the thread's composer", await composerFocused(page));
 
     await page.resize(390, 800);
     await openThread(ctx, threadId);

@@ -88,7 +88,7 @@ describe("composer layouts", () => {
   });
 
   test("an empty draft is 44px tall and grows from there", () => {
-    expect(composerEditorField).toMatch(/max-h-\[12\.5rem\] min-h-11/);
+    expect(composerEditorField).toMatch(/inline: "min-h-11 /);
   });
 
   test("a pending question replaces the draft editor without unmounting it", () => {

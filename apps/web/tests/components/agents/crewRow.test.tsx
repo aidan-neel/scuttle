@@ -1,9 +1,11 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
-import type { AgentDelegation } from "@scuttle/contracts";
-import { ThreadId } from "@scuttle/shared/ids";
+import type { AgentDelegation, CrewApproval, RespondApprovalInput } from "@scuttle/contracts";
+import { ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
+import type { CrewAsks } from "../../../src/components/agents/CrewRowWorkers.tsx";
+import { type CrewMember, toCrewMember } from "../../../src/components/thread/crew/useCrew.ts";
 import type { WorkspaceState } from "../../../src/lib/workspace.tsx";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
 import { makeDelegation } from "../../support/workspaceFixtures.ts";
@@ -83,21 +85,18 @@ const worker = (key: string, overrides: Partial<AgentDelegation> = {}) =>
 
 const crew = (count: number) => Array.from({ length: count }, (_, i) => worker(`SCUT-${9 + i}`));
 
-const mount = async ({
-  delegations,
-  railOpen = false,
-  needsYou = new Set<string>(),
-}: {
-  readonly delegations: ReadonlyArray<AgentDelegation>;
-  readonly railOpen?: boolean;
-  readonly needsYou?: ReadonlySet<string>;
-}) => {
+const NO_ASKS: CrewAsks = { members: [], respond: async () => undefined };
+
+const mount = async (
+  delegations: ReadonlyArray<AgentDelegation>,
+  { asks = NO_ASKS, leadWorking = false }: { asks?: CrewAsks; leadWorking?: boolean } = {},
+) => {
   const host = document.createElement("div");
   document.body.append(host);
   await act(async () => {
     root = client.createRoot(host);
     root.render(
-      <crewRow.CrewRow delegations={delegations} needsYou={needsYou} railOpen={railOpen} />,
+      <crewRow.CrewRow delegations={delegations} crew={asks} leadWorking={leadWorking} />,
     );
   });
 
@@ -107,111 +106,103 @@ const mount = async ({
 const header = (host: HTMLElement) => host.querySelector<HTMLElement>("[data-crew-header]");
 const toggle = (host: HTMLElement) =>
   host.querySelector<HTMLButtonElement>("[data-crew-header] button");
+const rows = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-crew-worker]")];
+
+const asking = (delegation: AgentDelegation): CrewMember => {
+  const approval: CrewApproval = {
+    approval: {
+      id: ApprovalId.make("ask-1"),
+      threadId: delegation.childThreadId,
+      turnId: TurnId.make("turn-1"),
+      kind: "permission",
+      title: "Run bun test",
+      options: [
+        { id: "allow", label: "Allow" },
+        { id: "decline", label: "Deny" },
+      ],
+      status: "pending",
+      createdAt: delegation.createdAt,
+    },
+    delegationId: delegation.id,
+    childThreadId: delegation.childThreadId,
+    title: delegation.title,
+  };
+
+  return toCrewMember(
+    delegation,
+    { bot: undefined, lead: undefined, model: "Claude Opus 5.5" },
+    undefined,
+    approval,
+  );
+};
 
 describe("CrewRow", () => {
-  test("names up to three workers as highlighted blue IDs with no faces", async () => {
-    const host = await mount({ delegations: crew(3) });
-    const names = [...host.querySelectorAll("[data-crew-name]")];
+  test("says how many workers are on it and for how long, in one line", async () => {
+    const host = await mount(crew(2));
 
-    expect(names.map((name) => name.textContent)).toEqual(["SCUT-9", "SCUT-10", "SCUT-11"]);
-    expect(names.every((name) => name.className.includes("text-input"))).toBe(true);
-    expect(host.querySelector("[data-crew-header] .bot-identicon")).toBeNull();
-    expect(header(host)?.textContent).toBe("SCUT-9, SCUT-10 & SCUT-11 working");
-    expect(host.querySelector("[data-face-row]")).toBeNull();
-  });
-
-  test("never says Waiting on or runs a clock while its workers run", async () => {
-    const host = await mount({ delegations: crew(2) });
-
-    expect(host.textContent).not.toContain("Waiting on");
-    expect(host.querySelector("[data-crew-clock]")).toBeNull();
-    expect(host.querySelector("[data-shimmer]")).toBeNull();
-  });
-
-  test("centres its header", async () => {
-    const host = await mount({ delegations: crew(2) });
-
+    expect(header(host)?.textContent).toBe("2 workers on it for 1m 15s");
     expect(host.querySelector("[data-crew-row]")?.className).toContain("items-center");
+    expect(host.querySelector("[data-crew-header] .bot-identicon")).toBeNull();
   });
 
-  test("counts four or more workers instead of naming them", async () => {
-    const host = await mount({ delegations: crew(4) });
+  test("leaves the clock to the lead's work row while the lead works", async () => {
+    const host = await mount(crew(2), { leadWorking: true });
 
-    expect(host.querySelector("[data-crew-name]")).toBeNull();
-    expect(header(host)?.textContent).toBe("4 workers working");
+    expect(header(host)?.textContent).toBe("2 workers on it");
+    expect(host.querySelector("[data-crew-clock]")).toBeNull();
   });
 
-  test("opens into one row per worker and counts them in the header", async () => {
-    const host = await mount({ delegations: crew(3) });
+  test("opens into one row per worker with its task and status", async () => {
+    const host = await mount(crew(3));
     const button = toggle(host);
     await act(async () => button?.click());
 
     expect(button?.getAttribute("aria-expanded")).toBe("true");
-    expect(header(host)?.textContent).toBe("3 workers working");
-    expect(host.querySelectorAll("[data-crew-worker]").length).toBe(3);
+    expect(button?.tabIndex).toBe(0);
+    expect(rows(host)).toHaveLength(3);
+    expect(rows(host)[0]?.textContent).toContain("Working");
   });
 
-  test("turns the phrase of a worker that needs you blue in the open roster", async () => {
-    const workers = crew(2);
-    const host = await mount({
-      delegations: workers,
-      needsYou: new Set(["d-SCUT-10"]),
-    });
+  test("opens a worker's thread from its row", async () => {
+    const host = await mount(crew(2));
     await act(async () => toggle(host)?.click());
-    const phrases = [...host.querySelectorAll("[data-worker-phrase]")];
+    const links = rows(host).map((row) => row.querySelector("a"));
 
-    expect(phrases.map((phrase) => phrase.getAttribute("data-worker-phrase"))).toEqual([
-      "faint",
-      "input",
-    ]);
-    expect(phrases[1]?.querySelector(".text-attention")?.textContent).toBe("Needs your OK");
-  });
-
-  test("opens a worker's thread from its key without toggling the row", async () => {
-    const host = await mount({ delegations: crew(3) });
-    const keys = [...host.querySelectorAll<HTMLAnchorElement>("[data-crew-name] a")];
-
-    expect(keys.map((key) => key.getAttribute("href"))).toEqual([
+    expect(links.map((link) => link?.getAttribute("href"))).toEqual([
       "/threads/child-SCUT-9",
       "/threads/child-SCUT-10",
-      "/threads/child-SCUT-11",
     ]);
-    expect(keys.every((key) => key.tabIndex === 0)).toBe(true);
+    expect(links.every((link) => link?.tabIndex === 0)).toBe(true);
 
-    await act(async () => keys[1]?.click());
+    await act(async () => links[1]?.click());
 
     expect(navigations).toEqual([
       { to: "/threads/$threadId", params: { threadId: "child-SCUT-10" } },
     ]);
-    expect(toggle(host)?.getAttribute("aria-expanded")).toBe("false");
-    expect(host.querySelector("[data-crew-worker]")).toBeNull();
   });
 
-  test("toggles from the words outside the keys and from a focusable chevron", async () => {
-    const host = await mount({ delegations: crew(2) });
-    const words = host.querySelector<HTMLElement>("[data-crew-header] > span");
-    const button = toggle(host);
+  test("answers a worker's permission from its row", async () => {
+    const answers: Array<RespondApprovalInput> = [];
+    const workers = crew(2);
+    const host = await mount(workers, {
+      asks: {
+        members: workers.slice(1).map(asking),
+        respond: async (_, __, input) => {
+          answers.push(input);
+        },
+      },
+    });
+    await act(async () => toggle(host)?.click());
+    const allow = rows(host)[1]?.querySelector<HTMLButtonElement>('[aria-label^="Allow"]');
+    const skip = rows(host)[1]?.querySelector<HTMLButtonElement>('[aria-label^="Skip"]');
 
-    expect(button?.tabIndex).toBe(0);
-    expect(button?.getAttribute("aria-label")).toBe("Show workers");
+    expect(rows(host)[0]?.querySelector("button")).toBeNull();
+    expect(skip?.textContent).toBe("Skip");
+    expect([allow?.tabIndex, skip?.tabIndex]).toEqual([0, 0]);
 
-    await act(async () => words?.click());
+    await act(async () => allow?.click());
 
-    expect(button?.getAttribute("aria-expanded")).toBe("true");
-    expect(host.querySelectorAll("[data-crew-worker]").length).toBe(2);
-
-    await act(async () => button?.click());
-
-    expect(button?.getAttribute("aria-expanded")).toBe("false");
-  });
-
-  test("only counts and never opens while the Crew Rail owns the roster", async () => {
-    const host = await mount({ delegations: crew(3), railOpen: true });
-    await act(async () => header(host)?.click());
-
-    expect(toggle(host)).toBeNull();
-    expect(header(host)?.textContent).toBe("3 workers working");
-    expect(host.querySelector("[data-crew-worker]")).toBeNull();
+    expect(answers).toEqual([{ optionId: "allow" }]);
   });
 
   test("keeps its words while it leaves", async () => {
@@ -222,47 +213,31 @@ describe("CrewRow", () => {
       root = client.createRoot(host);
       root.render(
         <motion.PresenceContext value={leaving}>
-          <crewRow.CrewRow delegations={crew(2)} needsYou={new Set()} railOpen={false} />
+          <crewRow.CrewRow delegations={crew(2)} crew={NO_ASKS} leadWorking={false} />
         </motion.PresenceContext>,
       );
     });
 
     expect(host.querySelector("[data-crew-row]")?.getAttribute("data-crew-row")).toBe("leaving");
-    expect(header(host)?.textContent).toBe("SCUT-9 & SCUT-10 working");
+    expect(header(host)?.textContent).toBe("2 workers on it for 1m 15s");
   });
 
-  test("freezes into one faint receipt line with no faces", async () => {
+  test("freezes into a receipt once every worker settles", async () => {
     const done = (key: string) =>
       worker(key, { status: "completed", createdAt: ago(300_000), completedAt: ago(48_000) });
-    const host = await mount({ delegations: [done("SCUT-9"), done("SCUT-10"), done("SCUT-11")] });
+    const host = await mount([done("SCUT-9"), done("SCUT-10")]);
 
     expect(host.querySelector("[data-crew-row]")?.getAttribute("data-crew-row")).toBe("done");
-    expect(host.querySelector(".bot-identicon")).toBeNull();
     expect(host.querySelector("[data-crew-receipt]")?.textContent).toBe(
-      "SCUT-9, SCUT-10 & SCUT-11 finished, worked for 4m 12s",
+      "2 workers finished in 4m 12s",
     );
-    expect(header(host)?.querySelector("svg.text-danger")).toBeNull();
-    expect(header(host)?.className).toContain("text-fg-faint");
-  });
-
-  test("ends a receipt with a red glyph when a worker failed", async () => {
-    const host = await mount({
-      delegations: [
-        worker("SCUT-9", { status: "completed", completedAt: ago(10_000) }),
-        worker("SCUT-10", { status: "failed", completedAt: ago(10_000) }),
-      ],
-    });
-
-    expect(host.querySelector("[data-crew-receipt]")?.textContent).toBe(
-      "SCUT-9 & SCUT-10 finished, worked for 1m 05s, 1 failed",
-    );
-    expect(header(host)?.querySelector("svg.text-danger")).not.toBeNull();
+    expect(host.querySelector("[data-crew-clock]")).toBeNull();
   });
 
   test("points its chevron right while closed and down once opened", async () => {
-    const host = await mount({ delegations: crew(2) });
+    const host = await mount(crew(2));
     const button = toggle(host);
-    const chevron = () => button?.querySelector("svg.size-3")?.getAttribute("class");
+    const chevron = () => button?.querySelector("svg")?.getAttribute("class");
 
     expect(chevron()).toContain("rotate-0");
 

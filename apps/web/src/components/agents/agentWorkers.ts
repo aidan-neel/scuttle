@@ -7,8 +7,9 @@ import type {
   Thread,
 } from "@scuttle/contracts";
 import { isActiveDelegationStatus } from "@scuttle/contracts";
+import { modelLabel } from "@/lib/modelName.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { formatUsd, modelLabel } from "./agentCost.ts";
+import { formatUsd } from "./agentCost.ts";
 
 export interface AgentWorker {
   readonly threadId: string;

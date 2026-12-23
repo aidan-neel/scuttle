@@ -15,11 +15,21 @@ export interface AuthBadge {
   readonly detail: string | null;
 }
 
+/** What the sign-in dialog shows: the server's login state, or why it lost track of it. */
+export type LoginView =
+  | ProviderLoginState
+  | { readonly kind: "request_failed"; readonly message: string }
+  | { readonly kind: "replaced" };
+
 export type AuthPanel =
   | { readonly kind: "checking" }
   | { readonly kind: "disabled" }
   | { readonly kind: "not_installed"; readonly command: string | null }
-  | { readonly kind: "error"; readonly message: string }
+  | {
+      readonly kind: "error";
+      readonly message: string;
+      readonly apiKey: ProviderApiKeySpec | null;
+    }
   | {
       readonly kind: "signed_out";
       readonly login: "cli" | "terminal" | "none";
@@ -53,7 +63,7 @@ export const authBadge = (info: ProviderAuthInfo): AuthBadge => {
     case "not_installed":
       return { tone: "neutral", label: "Not installed", detail: null };
     case "error":
-      return { tone: "danger", label: "Error", detail: status.message };
+      return { tone: "danger", label: "Needs attention", detail: null };
     case "signed_out":
       return { tone: "warning", label: "Not signed in", detail: null };
     case "connected":
@@ -81,7 +91,7 @@ export const authPanel = (info: ProviderAuthInfo, setupHint: string | null): Aut
     case "not_installed":
       return { kind: "not_installed", command: capabilities.installCommand ?? setupHint };
     case "error":
-      return { kind: "error", message: status.message };
+      return { kind: "error", message: status.message, apiKey: capabilities.apiKey };
     case "signed_out":
       return { kind: "signed_out", login: login.kind, command, apiKey: capabilities.apiKey };
     case "connected":
@@ -108,9 +118,31 @@ export const isLoginSettled = (state: ProviderLoginState): boolean =>
 export const isLoginCancellable = (state: ProviderLoginState): boolean =>
   !isLoginSettled(state) && state.kind !== "verifying";
 
+export const isLoginRetryable = (view: LoginView): boolean =>
+  view.kind === "failed" ||
+  view.kind === "cancelled" ||
+  view.kind === "request_failed" ||
+  view.kind === "replaced";
+
+export const loginProgress = (view: LoginView): string => {
+  switch (view.kind) {
+    case "starting":
+      return "Getting ready";
+    case "awaiting_user":
+      return "Step 1 of 2";
+    case "verifying":
+      return "Step 2 of 2";
+    case "connected":
+      return "All set";
+    case "failed":
+    case "cancelled":
+    case "request_failed":
+    case "replaced":
+      return "Not finished";
+  }
+};
+
 const API_KEY_HELP: Partial<Record<ProviderKind, string>> = {
-  copilot:
-    "Use a fine-grained token with the Copilot Requests permission. Classic ghp_ tokens don't work.",
   "mistral-vibe": "Create a 32-character Mistral API key in Code › Extensions › Vibe CLI.",
 };
 
@@ -131,6 +163,27 @@ export const loginFailureCopy = (
   const detail = state.message.trim();
 
   return { title, detail: detail === "" || detail === title ? null : detail };
+};
+
+export const loginAnnouncement = (view: LoginView, name: string): string => {
+  switch (view.kind) {
+    case "starting":
+      return `Starting ${name} sign-in`;
+    case "awaiting_user":
+      return "Waiting for browser confirmation";
+    case "verifying":
+      return `Confirming your ${name} account`;
+    case "connected":
+      return `Connected to ${name}`;
+    case "failed":
+      return `Sign-in failed. ${loginFailureCopy(view, name).title}`;
+    case "cancelled":
+      return "Sign-in cancelled";
+    case "request_failed":
+      return `Sign-in failed. ${view.message}`;
+    case "replaced":
+      return "A newer sign-in replaced this one";
+  }
 };
 
 export const urlHost = (url: string | null): string | null => {

@@ -1,10 +1,4 @@
-import { ArrowUp as ArrowUpIcon, EditOne as EditOneIcon } from "@mynaui/icons-react";
-import type { Agent } from "@scuttle/contracts";
-import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { useState } from "react";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
-import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils.ts";
 
 const formatDayAgo = (daysAgo: number): string => {
@@ -103,98 +97,5 @@ export function SkillUsageChart({
         <span>{formatDayAgo(0)}</span>
       </div>
     </section>
-  );
-}
-
-export function AskSkillLeadFooter({
-  leadAgent,
-  disabled,
-  onEdit,
-  onAsk,
-}: {
-  readonly leadAgent: Agent | null;
-  readonly disabled: boolean;
-  readonly onEdit: () => void;
-  readonly onAsk: (instruction: string) => void;
-}) {
-  const [change, setChange] = useState<string | null>(null);
-  const leadName = leadAgent?.name ?? "agent";
-
-  if (change === null) {
-    return (
-      <footer className="mt-4 grid shrink-0 grid-cols-2 gap-2 pt-1">
-        <Button
-          type="button"
-          variant="secondary"
-          size="md"
-          disabled={disabled}
-          className="bg-raised hover:bg-hover"
-          onClick={onEdit}
-        >
-          <Icon icon={EditOneIcon} />
-          Edit
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          size="md"
-          disabled={disabled}
-          className="bg-raised hover:bg-hover"
-          onClick={() => setChange("")}
-        >
-          {leadAgent !== null && (
-            <BotIdenticon avatar={botAvatarFor(leadAgent)} size="sm" className="size-4" />
-          )}
-          {leadAgent !== null ? `Ask ${leadAgent.name} to edit` : "Ask agent to edit"}
-        </Button>
-      </footer>
-    );
-  }
-
-  const trimmed = change.trim();
-
-  return (
-    <form
-      className="mt-4 flex h-10 shrink-0 items-center gap-2.5 rounded-[0.75rem] bg-composer pr-1.5 pl-2.5"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (trimmed.length === 0) return;
-        onAsk(trimmed);
-        setChange(null);
-      }}
-    >
-      {leadAgent !== null && (
-        <BotIdenticon avatar={botAvatarFor(leadAgent)} size="sm" className="size-4 shrink-0" />
-      )}
-      <input
-        type="text"
-        aria-label={`Ask ${leadName} to edit`}
-        autoFocus
-        className="min-w-0 flex-1 bg-transparent text-label text-fg outline-none placeholder:text-fg-muted"
-        onBlur={() => {
-          if (change === "") setChange(null);
-        }}
-        onChange={(event) => setChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") setChange(null);
-        }}
-        placeholder="What should change?"
-        value={change}
-      />
-      <button
-        type="submit"
-        tabIndex={0}
-        aria-label="Send"
-        disabled={trimmed.length === 0}
-        className={cn(
-          "grid size-7 shrink-0 place-items-center rounded-full outline-none transition-colors focus-visible:shadow-focus",
-          trimmed.length > 0
-            ? "cursor-pointer bg-primary text-on-primary hover:opacity-90"
-            : "cursor-default bg-fg/8 text-fg-faint",
-        )}
-      >
-        <Icon icon={ArrowUpIcon} className="size-4" />
-      </button>
-    </form>
   );
 }

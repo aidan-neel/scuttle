@@ -1,15 +1,14 @@
 import { Popover } from "@base-ui/react/popover";
 import { useNavigate } from "@tanstack/react-router";
 import type { AgentDelegation, Thread } from "@scuttle/contracts";
-import { type RefObject, useState } from "react";
+import { type ReactNode, type RefObject, useState } from "react";
+import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
+import { POPUP_SURFACE_CLASS } from "@/components/ui/popupSurface.ts";
+import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { POPUP_SURFACE_CLASS } from "@/components/ui/popupSurface.ts";
 import { type AgentCost, formatUsd, summarizeAgentCost } from "./agentCost.ts";
-
-const POPUP_CLASS = cn(POPUP_SURFACE_CLASS, "w-[min(23rem,calc(100vw-1.5rem))] p-3");
-
-type CostTab = "thread" | "model";
+import { WorkerFace } from "./WorkerFace.tsx";
 
 export interface AgentCostSource {
   readonly primaryThread: Thread;
@@ -33,8 +32,6 @@ interface AgentCostPopoverProps extends AgentCostSource {
 }
 
 export function AgentCostPopover({ anchor, open, onOpenChange, ...source }: AgentCostPopoverProps) {
-  const [tab, setTab] = useState<CostTab>("thread");
-
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Portal>
@@ -47,14 +44,9 @@ export function AgentCostPopover({ anchor, open, onOpenChange, ...source }: Agen
           <Popover.Popup
             aria-label="Agent cost breakdown"
             finalFocus={anchor}
-            className={POPUP_CLASS}
+            className={cn(POPUP_SURFACE_CLASS, "w-[min(24rem,calc(100vw-1.5rem))]")}
           >
-            <CostBreakdown
-              source={source}
-              tab={tab}
-              onTabChange={setTab}
-              onClose={() => onOpenChange(false)}
-            />
+            <CostBreakdown source={source} onClose={() => onOpenChange(false)} />
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -62,131 +54,126 @@ export function AgentCostPopover({ anchor, open, onOpenChange, ...source }: Agen
   );
 }
 
+type CostView = "threads" | "models";
+
 function CostBreakdown({
   source,
-  tab,
-  onTabChange,
   onClose,
 }: {
   readonly source: AgentCostSource;
-  readonly tab: CostTab;
-  readonly onTabChange: (tab: CostTab) => void;
   readonly onClose: () => void;
 }) {
   const navigate = useNavigate();
   const cost = useAgentCost(source);
-  const activeEntries = tab === "thread" ? cost.byThread : cost.byModel;
-  const barEntries = activeEntries.filter((entry) => entry.costUsd > 0);
+  const [view, setView] = useState<CostView>("threads");
+
+  const openThread = (threadId: Thread["id"]) => {
+    onClose();
+    void navigate({ to: "/threads/$threadId", params: { threadId } });
+  };
 
   return (
     <>
-      <div className="flex items-baseline justify-between gap-4">
-        <div>
-          <p className="text-[1.1875rem] leading-tight font-semibold text-fg tabular-nums">
+      <div className="flex items-start justify-between gap-4 px-4 pt-3.5 pb-2">
+        <div className="min-w-0">
+          <p className="text-[1.375rem] leading-7 font-medium tracking-tight text-fg">
             {cost.totalLabel}
           </p>
-          <p className="mt-0.5 text-meta text-fg-muted">Estimated spend</p>
+          <p className="text-label text-fg-muted">
+            Estimated for {cost.threadCount} {cost.threadCount === 1 ? "thread" : "threads"}
+          </p>
         </div>
-        <span className="text-meta text-fg-muted tabular-nums">
-          {cost.threadCount} {cost.threadCount === 1 ? "thread" : "threads"}
-        </span>
+        <SegmentedControl
+          label="Show cost by"
+          value={view}
+          options={[
+            { value: "threads", label: "Threads" },
+            { value: "models", label: "Models" },
+          ]}
+          onValueChange={setView}
+        />
       </div>
 
-      <div className="mt-3 flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-fg/8">
-        {cost.totalUsd > 0 &&
-          barEntries.map((entry) => (
-            <span
-              key={entry.id}
-              style={{
-                width: `${Math.max(2, (entry.costUsd / cost.totalUsd) * 100)}%`,
-                backgroundColor: entry.color,
-              }}
-              className="h-full rounded-[1px]"
-            />
-          ))}
-      </div>
-
-      <div
-        role="tablist"
-        aria-label="Cost view"
-        className="relative mt-3 grid grid-cols-2 rounded-control bg-canvas p-0.5 shadow-[inset_0_0_0_1px_var(--color-line)]"
-      >
-        {(
-          [
-            { id: "thread", label: "By thread" },
-            { id: "model", label: "Models and runtimes" },
-          ] as const
-        ).map((item) => {
-          const selected = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              tabIndex={0}
-              role="tab"
-              aria-selected={selected}
-              onClick={() => onTabChange(item.id)}
-              className={cn(
-                "relative h-7 cursor-pointer rounded-[5px] px-2 text-label font-medium outline-none transition-colors duration-100 active:scale-[0.98] focus-visible:shadow-focus",
-                selected
-                  ? "bg-selected text-fg not-focus-visible:shadow-raised"
-                  : "text-fg-muted hover:text-fg",
-              )}
-            >
-              <span className="relative z-10">{item.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <ul className="mt-2.5 flex max-h-72 flex-col gap-0.5 overflow-y-auto overscroll-contain pr-0.5">
-        {activeEntries.map((entry) => {
-          const { threadId } = entry;
-          const rowBody = (
-            <>
-              <span
-                aria-hidden
-                style={{
-                  backgroundColor: entry.costUsd > 0 ? entry.color : "rgb(255 255 255 / 22%)",
-                }}
-                className="size-2 shrink-0 rounded-full"
+      <ul className="flex max-h-72 flex-col gap-0.5 overflow-y-auto overscroll-contain p-1.5 pt-0">
+        {view === "threads"
+          ? cost.byThread.map(({ id, label, costUsd, look, threadId }) => (
+              <CostRow
+                key={id}
+                mark={<WorkerFace look={look} size="row" />}
+                label={label}
+                costUsd={costUsd}
+                totalUsd={cost.totalUsd}
+                {...(threadId === undefined ? {} : { onOpen: () => openThread(threadId) })}
               />
-              <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-                <span className="truncate text-label text-fg">{entry.label}</span>
-                {entry.subtitle !== undefined && (
-                  <span className="shrink-0 text-meta text-fg-faint">{entry.subtitle}</span>
-                )}
-              </span>
-              <span className="shrink-0 text-right text-label text-fg-secondary tabular-nums">
-                {formatUsd(entry.costUsd)}
-              </span>
-            </>
-          );
-
-          return (
-            <li key={entry.id}>
-              {threadId !== undefined ? (
-                <button
-                  type="button"
-                  tabIndex={0}
-                  onClick={() => {
-                    onClose();
-                    void navigate({
-                      to: "/threads/$threadId",
-                      params: { threadId },
-                    });
-                  }}
-                  className="flex h-8 w-full items-center gap-2 rounded-chip px-1.5 text-left outline-none transition-colors hover:bg-(--wash) focus-visible:shadow-focus"
-                >
-                  {rowBody}
-                </button>
-              ) : (
-                <div className="flex h-8 items-center gap-2 rounded-chip px-1.5">{rowBody}</div>
-              )}
-            </li>
-          );
-        })}
+            ))
+          : cost.byModel.map(({ id, label, subtitle, costUsd, providerKind }) => (
+              <CostRow
+                key={id}
+                mark={<BrandLogo brand={providerKind} className="size-4" />}
+                label={label}
+                detail={subtitle}
+                costUsd={costUsd}
+                totalUsd={cost.totalUsd}
+              />
+            ))}
       </ul>
     </>
+  );
+}
+
+const ROW_CLASS = "flex h-9 w-full items-center gap-2.5 rounded-row px-2.5 text-left text-label";
+
+function CostRow({
+  mark,
+  label,
+  detail,
+  costUsd,
+  totalUsd,
+  onOpen,
+}: {
+  readonly mark: ReactNode;
+  readonly label: string;
+  readonly detail?: string;
+  readonly costUsd: number;
+  readonly totalUsd: number;
+  readonly onOpen?: () => void;
+}) {
+  const share = totalUsd > 0 ? costUsd / totalUsd : 0;
+  const cells = (
+    <>
+      <span className="grid size-5 shrink-0 place-items-center">{mark}</span>
+      <span className="min-w-0 truncate text-fg">{label}</span>
+      {detail !== undefined && <span className="shrink-0 text-fg-muted">{detail}</span>}
+      <span aria-hidden className="ml-auto h-1 w-10 shrink-0 overflow-hidden rounded-full bg-fg/8">
+        <span
+          data-cost-share=""
+          style={{ width: `${share * 100}%` }}
+          className="block h-full rounded-full bg-fg-muted"
+        />
+      </span>
+      <span className="min-w-12 shrink-0 text-right text-fg-secondary tabular-nums">
+        {formatUsd(costUsd)}
+      </span>
+    </>
+  );
+
+  return (
+    <li>
+      {onOpen === undefined ? (
+        <div className={ROW_CLASS}>{cells}</div>
+      ) : (
+        <button
+          type="button"
+          tabIndex={0}
+          onClick={onOpen}
+          className={cn(
+            ROW_CLASS,
+            "cursor-pointer outline-none transition-colors duration-(--dur-hover) hover:bg-(--wash) focus-visible:shadow-[inset_0_0_0_2px_var(--color-primary)]",
+          )}
+        >
+          {cells}
+        </button>
+      )}
+    </li>
   );
 }

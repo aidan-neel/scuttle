@@ -179,8 +179,8 @@ describe("AgentList workers", () => {
     expect(await openWorkersFromMenu(botRow(container, "Sivi"))).toBe("2");
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain("Sivi workers");
     expect(workerRows().map((row) => row.textContent)).toEqual([
-      "Task 2claude-opus-5-5—Running",
-      "Task 1claude-opus-5-5$2.50Done",
+      "Task 2Claude Opus 5.5—Running",
+      "Task 1Claude Opus 5.5$2.50Done",
     ]);
   });
 

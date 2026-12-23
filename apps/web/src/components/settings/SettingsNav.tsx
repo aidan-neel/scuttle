@@ -10,7 +10,7 @@ import { ALL_SECTIONS, type SectionEntry, type SectionId } from "./sections.ts";
 import { filterSettingsGroups, matchingGroupAnchor } from "./sectionSearch.ts";
 
 const ITEM =
-  "relative flex h-8 items-center gap-2.5 rounded-row px-2 text-body outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus";
+  "group/item relative flex h-[1.875rem] items-center gap-2 rounded-row px-2 text-label outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus";
 
 const groupHash = (section: SectionEntry, query: string) => {
   const anchor = matchingGroupAnchor(section, query);
@@ -25,12 +25,12 @@ export function SettingsSidebarNav({ active }: { readonly active: SectionId }) {
   const first = groups[0]?.sections[0];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-1.5">
       <SearchField
         value={query}
         onChange={setQuery}
         placeholder="Search settings"
-        className="h-8 bg-transparent px-2 hover:bg-(--wash) focus-within:bg-(--wash)"
+        className="h-8 bg-fg/[0.045] pr-1.5 pl-2 ring-line ring-inset focus-within:bg-fg/[0.06] focus-within:ring-1 hover:bg-fg/[0.06]"
         onEnter={() => {
           if (first === undefined) return;
           void navigate({
@@ -42,10 +42,10 @@ export function SettingsSidebarNav({ active }: { readonly active: SectionId }) {
       />
       <nav
         aria-label="Settings"
-        className="scrollbar-none relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pt-1 pb-4 mask-[linear-gradient(to_bottom,transparent,black_8px,black_calc(100%-24px),transparent)]"
+        className="scrollbar-none relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pt-2 pb-4 mask-[linear-gradient(to_bottom,transparent,black_8px,black_calc(100%-24px),transparent)]"
       >
         {groups.map((group) => (
-          <div key={group.label} className="flex flex-col gap-px">
+          <div key={group.label} className="flex flex-col gap-0.5">
             <div className="px-2 pb-1 text-meta font-medium text-fg-muted">{group.label}</div>
             {group.sections.map((section) => {
               const selected = section.id === active;
@@ -61,15 +61,17 @@ export function SettingsSidebarNav({ active }: { readonly active: SectionId }) {
                   onFocus={() => preloadSettingsSection(section.id)}
                   className={cn(
                     ITEM,
-                    selected
-                      ? "bg-fg/7 text-fg"
-                      : "text-fg-muted hover:bg-fg/4 hover:text-fg-secondary",
+                    selected ? "bg-fg/6 text-fg" : "text-fg-secondary hover:bg-fg/4 hover:text-fg",
                   )}
                 >
-                  <span className="relative z-10 inline-flex min-w-0 items-center gap-2.5">
-                    <Icon icon={section.icon} className="size-[1.0625rem] shrink-0" />
-                    <span className="truncate">{section.label}</span>
-                  </span>
+                  <Icon
+                    icon={section.icon}
+                    className={cn(
+                      "size-[0.9375rem] shrink-0 transition-colors duration-(--dur-hover)",
+                      selected ? "text-fg" : "text-fg-muted group-hover/item:text-fg-secondary",
+                    )}
+                  />
+                  <span className="truncate">{section.label}</span>
                 </Link>
               );
             })}
@@ -135,7 +137,7 @@ export function SettingsNavCompact({ active }: { readonly active: SectionId }) {
               onFocus={() => preloadSettingsSection(section.id)}
               className={cn(
                 ITEM,
-                "h-7 shrink-0 gap-1.5 rounded-chip px-2 text-label",
+                "h-7 shrink-0 gap-1.5 rounded-chip",
                 selected
                   ? "bg-fg/7 text-fg"
                   : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",

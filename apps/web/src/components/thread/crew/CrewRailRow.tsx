@@ -1,121 +1,151 @@
-import { GitBranch as GitBranchIcon } from "@mynaui/icons-react";
-import type { BotAvatar } from "@scuttle/shared/botAvatar";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
-import type { Presence } from "@/lib/livePresence.ts";
+import { isActiveDelegationStatus } from "@scuttle/contracts";
+import { AnimatePresence } from "motion/react";
+import { useId } from "react";
+import { STATUS_TONE, workerMood, workerStatus } from "@/components/agents/crewStatus.ts";
+import { WorkerFace } from "@/components/agents/WorkerFace.tsx";
+import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
+import { useLiveNow } from "@/lib/liveClock.ts";
+import {
+  elapsedSince,
+  formatLiveElapsed,
+  type Presence,
+  resolveWorkerPresence,
+} from "@/lib/livePresence.ts";
+import { useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
+import { useWorkerLink } from "../workerLink.ts";
+import { liveOutputOf, OutputPeek } from "./OutputPeek.tsx";
+import { handFocusOn } from "./railFocus.ts";
+import type { CrewMember } from "./useCrew.ts";
 import { WorkerMachine } from "./WorkerMachine.tsx";
-import type { RemoteWorkerRef } from "@scuttle/contracts";
-import { presenceMood } from "./CrewWorkerRow.tsx";
 
-const TONE = {
+const RAIL = "[data-crew-rail]";
+
+const PHRASE_TONE: Record<Presence["tone"], string> = {
   default: "text-fg-secondary",
   input: "text-attention",
   danger: "text-danger",
-} as const;
+};
 
-function Phrase({ presence }: { readonly presence: Presence }) {
-  if (presence.tone !== "input") return <span className="block truncate">{presence.phrase}</span>;
+function WorkedFor({ member }: { readonly member: CrewMember }) {
+  const working = isActiveDelegationStatus(member.status);
+  const now = useLiveNow(working);
+  if (!working && member.completedAt === undefined) return null;
+
+  const end = member.completedAt === undefined ? now : Date.parse(member.completedAt);
   return (
-    <span className="line-clamp-2 text-balance">
-      {presence.phrase.replaceAll(" · ", "\u00a0· ")}
+    <span data-worker-clock="" className="shrink-0 tabular-nums">
+      {formatLiveElapsed(elapsedSince(member.createdAt, end))}
     </span>
   );
 }
 
-function Location({
-  branch,
-  runtime,
+/** What the worker is on right now, its last output, and the way into its thread. */
+function WorkerActivity({
+  member,
+  statusText,
 }: {
-  readonly branch: string | undefined;
-  readonly runtime: string | undefined;
+  readonly member: CrewMember;
+  readonly statusText: string;
 }) {
-  if (branch === undefined) return null;
+  const live = useThreadLive(member.childThreadId);
+  const link = useWorkerLink({ threadId: member.childThreadId, remote: member.remote });
+  const presence = resolveWorkerPresence(live, member);
+  const output = liveOutputOf(live);
+
   return (
-    <p className="flex min-w-0 items-center gap-1 font-mono text-[0.75rem] text-fg-muted">
-      <Icon icon={GitBranchIcon} className="size-3 shrink-0" />
-      <span className="truncate">{branch}</span>
-      {runtime !== undefined && (
-        <span className="shrink-0 font-sans">
-          · {runtime === "worktree" ? "Worktree" : "Local"}
-        </span>
+    <div className="flex flex-col gap-1.5 pt-0.5 pr-2 pb-3 pl-11 text-label text-fg-muted">
+      {presence.phrase !== statusText && (
+        <p className={cn("line-clamp-3", PHRASE_TONE[presence.tone])}>{presence.phrase}</p>
       )}
-    </p>
+      {output !== undefined && output.tail.length > 0 && <OutputPeek output={output} />}
+      <div className="flex min-w-0 items-center gap-3">
+        <a
+          href={link.href}
+          tabIndex={0}
+          onClick={link.open}
+          className="shrink-0 cursor-pointer rounded-chip font-medium text-fg outline-none transition-colors duration-(--dur-hover) hover:text-fg-secondary focus-visible:shadow-focus"
+        >
+          Open thread
+        </a>
+        {member.branch !== undefined && (
+          <span title={member.branch} className="min-w-0 truncate">
+            {member.branch}
+          </span>
+        )}
+        <WorkerMachine remote={member.remote} />
+      </div>
+    </div>
   );
 }
 
-export function RailRow({
-  name,
-  remote,
-  avatar,
-  presence,
-  branch,
-  runtime,
-  selected,
-  done,
-  onSelect,
-  onOpen,
+export function CrewRailRow({
+  member,
+  open,
+  onToggle,
 }: {
-  readonly name: string;
-  readonly remote?: RemoteWorkerRef | undefined;
-  readonly avatar: BotAvatar;
-  readonly presence: Presence | null;
-  readonly branch?: string | undefined;
-  readonly runtime?: string | undefined;
-  readonly selected: boolean;
-  readonly done: boolean;
-  readonly onSelect?: (() => void) | undefined;
-  readonly onOpen: () => void;
+  readonly member: CrewMember;
+  readonly open: boolean;
+  readonly onToggle: () => void;
 }) {
+  const activityId = useId();
+  const live = useThreadLive(member.childThreadId);
+  const working = isActiveDelegationStatus(member.status);
+  const status = workerStatus(member, member.approval?.approval);
+
   return (
-    <div
-      data-selected={selected ? "" : undefined}
-      className={cn(
-        "relative isolate flex min-w-0 gap-2.5 rounded-row px-2 py-1.5",
-        selected && "bg-fg/6",
-      )}
+    <HeightReveal
+      as="li"
+      layout="position"
+      onLeave={(li) => {
+        const rail = li.closest(RAIL);
+        if (rail !== null && li.contains(document.activeElement)) handFocusOn(li, rail);
+      }}
+      className="overflow-clip [overflow-clip-margin:0.25rem]"
     >
-      <BotIdenticon
-        avatar={avatar}
-        size="rail"
-        mood={presence === null ? "idle" : presenceMood(presence)}
-        className="mt-px"
-      />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            tabIndex={0}
-            onClick={onOpen}
-            className="min-w-0 flex-1 cursor-pointer truncate rounded-chip text-left text-label font-semibold text-fg outline-none hover:underline focus-visible:shadow-focus"
-          >
-            {name}
-          </button>
-          <WorkerMachine remote={remote} />
-          {done && <span className="shrink-0 text-meta text-success">Done</span>}
-        </div>
-        {presence !== null &&
-          (onSelect === undefined ? (
-            <p className={cn("text-label", TONE[presence.tone])}>
-              <Phrase presence={presence} />
-            </p>
-          ) : (
-            <button
-              type="button"
-              tabIndex={0}
-              aria-pressed={selected}
-              title="Show latest output"
-              onClick={onSelect}
+      <button
+        type="button"
+        tabIndex={0}
+        aria-expanded={open}
+        aria-controls={activityId}
+        onClick={onToggle}
+        className="flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-row px-2 py-2 text-left outline-none transition-colors duration-(--dur-hover) hover:bg-(--wash) focus-visible:shadow-focus"
+      >
+        <WorkerFace
+          look={member.look}
+          size="md"
+          mood={workerMood(member, member.approval !== undefined, live)}
+        />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 items-baseline gap-3 text-body">
+            <span
               className={cn(
-                "cursor-pointer rounded-chip text-left text-label outline-none hover:text-fg focus-visible:shadow-focus",
-                TONE[presence.tone],
+                "min-w-0 flex-1",
+                member.approval === undefined ? "truncate" : "wrap-anywhere",
+                working ? "text-fg" : "text-fg-muted",
               )}
             >
-              <Phrase presence={presence} />
-            </button>
-          ))}
-        <Location branch={branch} runtime={runtime} />
-      </div>
-    </div>
+              {member.brief}
+            </span>
+            <span className={cn("shrink-0 text-label", STATUS_TONE[status.tone])}>
+              {status.text}
+            </span>
+          </span>
+          <span className="flex min-w-0 items-baseline gap-3 text-label text-fg-muted">
+            <span className="min-w-0 flex-1 truncate">
+              {member.isBot ? `${member.name} on ${member.model}` : member.model}
+            </span>
+            <WorkedFor member={member} />
+          </span>
+        </span>
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <HeightReveal key="activity" id={activityId}>
+            <WorkerActivity member={member} statusText={status.text} />
+          </HeightReveal>
+        )}
+      </AnimatePresence>
+    </HeightReveal>
   );
 }

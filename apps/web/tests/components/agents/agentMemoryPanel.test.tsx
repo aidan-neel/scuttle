@@ -7,7 +7,6 @@ import type { Root } from "react-dom/client";
 import {
   AgentMemoryPanel,
   filterMemories,
-  memoryCountLabel,
 } from "../../../src/components/agents/AgentMemoryPanel.tsx";
 
 type ClientModule = typeof import("react-dom/client");
@@ -87,7 +86,7 @@ const button = (container: HTMLElement, label: string): HTMLButtonElement => {
 };
 
 const rowTitles = (container: HTMLElement) =>
-  [...container.querySelectorAll("li")].map((row) => row.querySelector("span")?.textContent);
+  [...container.querySelectorAll("li")].map((row) => row.querySelector("h3")?.textContent);
 
 const search = async (container: HTMLElement, value: string) => {
   const input = container.querySelector<HTMLInputElement>('input[aria-label="Search memories"]');
@@ -107,17 +106,15 @@ describe("AgentMemoryPanel", () => {
     expect(container.querySelector("li")).toBeNull();
   });
 
-  test("lists pinned memories first with their badge, hits, and category", async () => {
+  test("lists pinned memories first with their use count and category", async () => {
     const { container } = await renderPanel([staleBranch, deployTarget]);
     expect(rowTitles(container)).toEqual(["Deploy target", "Test branch"]);
     const [pinnedRow, looseRow] = container.querySelectorAll("li");
     expect(pinnedRow?.textContent).toContain("Deploy target");
-    expect(pinnedRow?.textContent).toContain("fact");
-    expect(pinnedRow?.textContent).toContain("Pinned");
-    expect(pinnedRow?.textContent).toContain("4 hits");
-    expect(looseRow?.textContent).not.toContain("Pinned");
-    expect(looseRow?.textContent).toContain("decision");
-    expect(looseRow?.textContent).toContain("1 hit ·");
+    expect(pinnedRow?.textContent).toContain("Fact");
+    expect(pinnedRow?.textContent).toContain("Used 4 times");
+    expect(looseRow?.textContent).toContain("Decision");
+    expect(looseRow?.textContent).toContain("Used once");
     expect(button(container, "Unpin Deploy target").getAttribute("aria-pressed")).toBe("true");
     expect(button(container, "Pin Test branch").getAttribute("aria-pressed")).toBe("false");
   });
@@ -141,7 +138,6 @@ describe("AgentMemoryPanel", () => {
     await act(async () => button(container, "Pin Test branch").click());
     expect(onSetPinned).toHaveBeenCalledWith(staleBranch, true);
     expect(button(container, "Unpin Test branch").disabled).toBe(true);
-    expect(container.querySelectorAll("li")[1]?.textContent).toContain("Pinned");
     await act(async () => finish());
     expect(button(container, "Pin Test branch").disabled).toBe(false);
   });
@@ -166,12 +162,22 @@ describe("AgentMemoryPanel", () => {
   });
 });
 
-describe("memory helpers", () => {
-  test("counts memories with the right plural", () => {
-    expect(memoryCountLabel(1)).toBe("1 memory");
-    expect(memoryCountLabel(8)).toBe("8 memories");
-  });
+describe("long memory lists", () => {
+  test("show the first rows until the rest are asked for", async () => {
+    const many = Array.from({ length: 11 }, (_, index) => memory(`note-${index}`));
+    const { container } = await renderPanel(many);
+    expect(container.querySelectorAll("li")).toHaveLength(8);
 
+    const more = [...container.querySelectorAll("button")].find(
+      (candidate) => candidate.textContent === "Show 3 more",
+    );
+    if (more === undefined) throw new Error("No button for the hidden rows");
+    await act(async () => more.click());
+    expect(container.querySelectorAll("li")).toHaveLength(11);
+  });
+});
+
+describe("filterMemories", () => {
   test("returns every memory for a blank query", () => {
     expect(filterMemories([deployTarget, staleBranch], "   ")).toEqual([deployTarget, staleBranch]);
   });

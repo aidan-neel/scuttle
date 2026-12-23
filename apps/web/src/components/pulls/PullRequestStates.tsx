@@ -42,33 +42,11 @@ export function PullRequestListSkeleton() {
   );
 }
 
-const emptyCopy = (
-  tab: "open" | "watching",
-  filtered: boolean,
-  hasProjects: boolean,
-): { readonly title: string; readonly body: string } => {
-  if (!hasProjects) {
-    return {
-      title: "No repository connected",
-      body: "Connect where your code lives to review and merge pull requests here.",
-    };
-  }
-
-  if (filtered) {
-    return { title: "No matches", body: "No pull requests match this search or project." };
-  }
-
-  if (tab === "watching") {
-    return {
-      title: "Nothing watched",
-      body: "Ask a thread to watch a pull request and it shows up here until it settles.",
-    };
-  }
-
-  return {
-    title: "No open pull requests",
-    body: "New ones show up here, from you and your agents.",
-  };
+const emptyTitle = (tab: "open" | "watching", filtered: boolean, hasProjects: boolean): string => {
+  if (!hasProjects) return "No repository connected";
+  if (filtered) return "No matches";
+  if (tab === "watching") return "Nothing watched";
+  return "No open pull requests";
 };
 
 function EmptyFrame({
@@ -96,14 +74,11 @@ export function PullRequestsEmpty({
   readonly filtered: boolean;
   readonly hasProjects: boolean;
 }) {
-  const copy = emptyCopy(tab, filtered, hasProjects);
-
   return (
     <div className="grid min-h-full place-items-center pb-16">
       <PixelArtEmptyState
         art={<PixelArtBoard symbol={PIXEL_MERGE_SYMBOL} tone={hasProjects ? "stone" : "blue"} />}
-        title={copy.title}
-        description={copy.body}
+        title={emptyTitle(tab, filtered, hasProjects)}
       />
     </div>
   );

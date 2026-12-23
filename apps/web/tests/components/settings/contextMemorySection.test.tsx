@@ -4,6 +4,7 @@ import type {
   Agent,
   AgentDetail,
   AgentMemory,
+  CreateMemoryInput,
   UpdateAgentInput,
   UpdateGlobalAgentContextInput,
   UpdateMemoryInput,
@@ -145,6 +146,19 @@ const renderSection = async (
     },
   );
 
+  const createMemory = mock(
+    async (agentId: AgentId, input: CreateMemoryInput): Promise<AgentMemory> => {
+      const created = memory("created", agentId, {
+        category: input.category,
+        title: input.title,
+        content: input.content,
+        source: "user",
+      });
+      store.dispatch({ kind: "push", event: { kind: "agent.memory.upserted", memory: created } });
+      return created;
+    },
+  );
+
   const deleteMemory = mock(async (agentId: AgentId, memoryId: AgentMemoryId) => {
     store.dispatch({ kind: "push", event: { kind: "agent.memory.deleted", agentId, memoryId } });
   });
@@ -157,6 +171,7 @@ const renderSection = async (
       updateGlobalAgentContext,
       searchMemories,
       loadAgentDetail,
+      createMemory,
       updateMemory,
       deleteMemory,
     },
@@ -179,6 +194,7 @@ const renderSection = async (
     updateAgent,
     updateGlobalAgentContext,
     searchMemories,
+    createMemory,
     updateMemory,
     deleteMemory,
   };
@@ -198,28 +214,44 @@ const textareaOf = (container: HTMLElement): HTMLTextAreaElement => {
   return match;
 };
 
-const typeInto = async (textarea: HTMLTextAreaElement, value: string) => {
-  const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+const typeInto = async (field: HTMLTextAreaElement | HTMLInputElement, value: string) => {
+  const { prototype } = field instanceof HTMLInputElement ? HTMLInputElement : HTMLTextAreaElement;
+  const setValue = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
   await act(async () => {
-    setValue?.call(textarea, value);
-    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    setValue?.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
   });
 };
 
-const saveButton = (container: HTMLElement): HTMLButtonElement => {
-  const match = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
-    (button) => button.textContent === "Save context",
-  );
-  if (match === undefined) throw new Error("No Save context button was rendered");
+const labelled = <Field extends HTMLElement>(
+  container: HTMLElement,
+  label: string,
+  type: new () => Field,
+): Field => {
+  const match = container.querySelector(`[aria-label="${label}"]`);
+  if (!(match instanceof type)) throw new Error(`No field labelled "${label}" was rendered`);
   return match;
 };
 
-const filterButton = (container: HTMLElement, label: string): HTMLButtonElement => {
+const buttonNamed = (container: HTMLElement, name: string): HTMLButtonElement => {
   const match = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
-    (button) => button.textContent === label,
+    (button) => button.textContent === name,
   );
-  if (match === undefined) throw new Error(`No filter button "${label}" was rendered`);
+  if (match === undefined) throw new Error(`No "${name}" button was rendered`);
   return match;
+};
+
+const pickAgent = async (container: HTMLElement, name: string) => {
+  const trigger = container.querySelector<HTMLElement>('[aria-label^="Show memories from"]');
+  if (trigger === null) throw new Error("No agent filter was rendered");
+  await act(async () => trigger.click());
+  await settle();
+  const option = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+    (item) => item.textContent?.includes(name),
+  );
+  if (option === undefined) throw new Error(`No "${name}" option in the agent filter`);
+  await act(async () => option.click());
+  await settle();
 };
 
 const ariaButton = (container: HTMLElement, label: string): HTMLButtonElement => {
@@ -233,28 +265,28 @@ describe("ContextMemorySection", () => {
     const { container, updateAgent, updateGlobalAgentContext } = await renderSection();
     expect(container.textContent).toContain("Global Scuttle Context");
     expect(container.textContent).toContain(
-      "Shared Markdown included in every agent's turns by default.",
+      "Shared Markdown included in every agent’s turns by default.",
     );
     expect(textareaOf(container).value).toBe("Initial plan");
     expect(container.textContent).toContain("12 / 32,000");
     expect(container.textContent).toContain("Never saved");
-    expect(saveButton(container).disabled).toBe(true);
+    expect(buttonNamed(container, "Save context").disabled).toBe(true);
 
     const nextContent = "Updated shared plan";
     await typeInto(textareaOf(container), nextContent);
     expect(container.textContent).toContain(
       `${nextContent.length.toLocaleString("en-US")} / 32,000`,
     );
-    expect(saveButton(container).disabled).toBe(false);
+    expect(buttonNamed(container, "Save context").disabled).toBe(false);
 
-    await act(async () => saveButton(container).click());
+    await act(async () => buttonNamed(container, "Save context").click());
     await settle();
     expect(updateGlobalAgentContext).toHaveBeenCalledWith({
       content: nextContent,
       mode: "replace",
     });
     expect(textareaOf(container).value).toBe(nextContent);
-    expect(saveButton(container).disabled).toBe(true);
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("Saved");
     expect(container.textContent).toContain("Updated");
 
     expect(contextSwitch(container, "Sivi").getAttribute("aria-checked")).toBe("false");
@@ -294,7 +326,7 @@ describe("ContextMemorySection", () => {
     expect(container.textContent).toContain("Build command");
     const rows = [...container.querySelectorAll("li")];
     expect(rows.find((row) => row.textContent?.includes("Deploy target"))?.textContent).toContain(
-      "decision",
+      "Decision",
     );
     expect(rows.find((row) => row.textContent?.includes("Deploy target"))?.textContent).toContain(
       "Sivi",
@@ -302,10 +334,8 @@ describe("ContextMemorySection", () => {
     expect(rows.find((row) => row.textContent?.includes("Build command"))?.textContent).toContain(
       "Nova",
     );
-    expect(filterButton(container, "All agents").getAttribute("aria-pressed")).toBe("true");
 
-    await act(async () => filterButton(container, "Sivi").click());
-    await settle();
+    await pickAgent(container, "Sivi");
     expect(searchMemories).toHaveBeenLastCalledWith(SIVI.id, "");
     expect(container.textContent).toContain("Deploy target");
     expect(container.textContent).not.toContain("Build command");
@@ -320,6 +350,39 @@ describe("ContextMemorySection", () => {
     expect(deleteMemory).toHaveBeenCalledWith(SIVI.id, deploy.id);
     expect(container.textContent).not.toContain("Deploy target");
     expect(container.textContent).toContain("No memories yet");
+  });
+
+  test("discards an unsaved edit and keeps the saved content", async () => {
+    const { container, updateGlobalAgentContext } = await renderSection();
+    await typeInto(textareaOf(container), "Half a thought");
+    expect(container.textContent).toContain("Unsaved changes");
+
+    await act(async () => buttonNamed(container, "Discard").click());
+    expect(textareaOf(container).value).toBe("Initial plan");
+    expect(buttonNamed(container, "Save context").disabled).toBe(true);
+    expect(updateGlobalAgentContext).not.toHaveBeenCalled();
+  });
+
+  test("adds a memory to the picked agent", async () => {
+    const { container, createMemory } = await renderSection(
+      [NOVA],
+      [{ agent: NOVA, memories: [] }],
+    );
+    await act(async () => buttonNamed(container, "Add memory").click());
+    expect(buttonNamed(container, "Add").disabled).toBe(true);
+
+    await typeInto(labelled(container, "Memory title", HTMLInputElement), " Release day ");
+    await typeInto(labelled(container, "Memory", HTMLTextAreaElement), "Ship on Thursdays");
+    await act(async () => buttonNamed(container, "Add").click());
+    await settle();
+
+    expect(createMemory).toHaveBeenCalledWith(NOVA.id, {
+      category: "fact",
+      title: "Release day",
+      content: "Ship on Thursdays",
+      source: "user",
+    });
+    expect(container.querySelector("li h3")?.textContent).toBe("Release day");
   });
 
   test("shows a clean empty state when agents have no memories", async () => {

@@ -10,6 +10,7 @@ const SIZES = {
   row: "size-5",
   rail: "size-[1.375rem]",
   md: "size-6",
+  chat: "size-7",
   lg: "size-8",
   xl: "size-16",
   hero: "size-20",

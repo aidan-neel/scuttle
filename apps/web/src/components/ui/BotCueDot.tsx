@@ -7,6 +7,7 @@ const DOT_SIZE: Readonly<Record<BotIdenticonSize, string>> = {
   row: "size-2 ring-[1.5px]",
   rail: "size-2 ring-[1.5px]",
   md: "size-2 ring-[1.5px]",
+  chat: "size-2 ring-[1.5px]",
   lg: "size-2.5 ring-2",
   xl: "size-3.5 ring-[2.5px]",
   hero: "size-4 ring-[3px]",

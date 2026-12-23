@@ -16,6 +16,7 @@ import { MorphHeight } from "@/components/ui/MorphHeight.tsx";
 import { cn } from "@/lib/utils";
 import { AuthDot } from "./ProviderAuthControls.tsx";
 import { ProviderApiKeyForm } from "./ProviderApiKeyForm.tsx";
+import { ProviderErrorDetail } from "./ProviderErrorDetail.tsx";
 import {
   type AuthPanel,
   type AuthTone,
@@ -49,9 +50,9 @@ function StatusTitle({ tone, label }: { readonly tone: AuthTone; readonly label:
 function CommandPill({ command }: { readonly command: string }) {
   return (
     <div className="-mt-0.5 px-4 pb-3">
-      <div className="flex min-w-0 items-center gap-2 rounded-control bg-fg/7 px-2.5 py-1">
-        <Icon icon={TerminalIcon} className="size-3.5 shrink-0 text-fg-faint" />
-        <code className="min-w-0 flex-1 py-0.5 font-mono text-label break-words text-fg select-all">
+      <div className="flex min-w-0 items-center gap-2 rounded-control bg-fg/[0.045] px-3 py-1.5">
+        <Icon icon={TerminalIcon} className="size-3.5 shrink-0 text-fg-muted" />
+        <code className="min-w-0 flex-1 py-0.5 font-mono text-label wrap-anywhere text-fg select-all">
           {command}
         </code>
         <CopyCodeButton code={command} />
@@ -192,11 +193,16 @@ function PanelRows({
       );
     case "error":
       return (
-        <SettingsRow
-          title={<StatusTitle tone="danger" label="Couldn't check sign-in" />}
-          description={panel.message}
-          control={recheck}
-        />
+        <>
+          <div>
+            <SettingsRow
+              title={<StatusTitle tone="danger" label="Couldn't check sign-in" />}
+              control={recheck}
+            />
+            <ProviderErrorDetail message={panel.message} className="mx-4 mb-3" />
+          </div>
+          {keyOption(panel.apiKey)}
+        </>
       );
     case "signed_out": {
       if (panel.login === "none" && panel.apiKey !== null) {
@@ -259,9 +265,9 @@ function PanelRows({
             title={<StatusTitle tone="success" label="Connected with an API key" />}
             description={
               panel.key === null ? undefined : (
-                <span className="tabular-nums">
-                  {panel.key.masked}
-                  {savedAt !== "" && ` · Saved ${savedAt}`}
+                <span className="flex flex-wrap gap-x-3 tabular-nums">
+                  <span>{panel.key.masked}</span>
+                  {savedAt !== "" && <span>Saved {savedAt}</span>}
                 </span>
               )
             }

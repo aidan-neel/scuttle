@@ -4,6 +4,7 @@ import * as NodePath from "node:path";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as ProviderService from "../../src/services/ProviderService.ts";
+import { writeFakeScript } from "../support/fakeProvider.ts";
 import { type AuthHarness, makeAuthHarness, pidIsAlive } from "../support/providerAuthHarness.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 import { waitUntil } from "../support/wait.ts";
@@ -272,23 +273,6 @@ describe("ProviderAuthService login", () => {
     expect(pidIsAlive(pid)).toBe(false);
   });
 
-  it("extracts the copilot device code and URL", async () => {
-    const h = makeAuthHarness(temp.make("scuttle-auth-"));
-    harness = h;
-    await h.useFake("copilot");
-    const copilot = ProviderId.make("copilot");
-
-    await h.auth((s) => s.startLogin(copilot));
-    const waiting = await h.waitForState("copilot", "awaiting_user");
-
-    expect(waiting.state).toMatchObject({
-      url: "https://github.com/login/device",
-      code: "ABCD-1234",
-      acceptsCode: false,
-    });
-    await h.cancel(copilot);
-  });
-
   it("shows the Devin terminal login and account and signs out through the configured launcher", async () => {
     const root = temp.make("scuttle-auth-devin-");
     const h = makeAuthHarness(root);
@@ -364,6 +348,55 @@ describe("ProviderAuthService login", () => {
     expect(refused.message).toContain("vibe --setup");
   });
 
+  it("runs built-in antigravity login through `acp --login` with AGY_ACP_ENABLE_OAUTH=1", async () => {
+    const root = temp.make("scuttle-auth-agy-");
+    const h = makeAuthHarness(root);
+    harness = h;
+    const id = ProviderId.make("antigravity");
+    const logPath = NodePath.join(root, "agy-login.json");
+    const binaryPath = writeFakeScript(
+      root,
+      "agy",
+      [
+        'import { writeFileSync } from "node:fs";',
+        "const args = process.argv.slice(2);",
+        'if (args[0] === "acp" && args[1] === "--login") {',
+        `  writeFileSync(${JSON.stringify(logPath)}, JSON.stringify({ args, oauth: process.env.AGY_ACP_ENABLE_OAUTH }));`,
+        '  console.log("Open this link in a browser to log in with Google: https://accounts.google.com/o/oauth2/auth?client_id=1071006060591&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback");',
+        '  console.log("Then paste the authorization code, or the full URL of the page you land on, and press Enter:");',
+        "  process.stdin.resume();",
+        "  process.stdin.once('data', () => process.exit(0));",
+        "} else {",
+        "  process.exit(0);",
+        "}",
+      ].join("\n"),
+    );
+
+    await h.run(
+      Effect.gen(function* () {
+        const providers = yield* ProviderService.ProviderService;
+        yield* providers.updateConfig(id, { binaryPath });
+      }),
+    );
+
+    const started = await h.auth((s) => s.startLogin(id));
+    const waiting = await h.waitForState("antigravity", "awaiting_user");
+
+    expect(waiting.state).toMatchObject({
+      kind: "awaiting_user",
+      url: "https://accounts.google.com/o/oauth2/auth?client_id=1071006060591&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback",
+      acceptsCode: true,
+    });
+    const recorded = JSON.parse(NodeFS.readFileSync(logPath, "utf8")) as {
+      args: string[];
+      oauth: string;
+    };
+    expect(recorded.args.slice(0, 2)).toEqual(["acp", "--login"]);
+    expect(recorded.oauth).toBe("1");
+    await h.cancel(id);
+    expect(started.providerId).toBe(id);
+  });
+
   it("lists info for every provider in the same order as the provider list", async () => {
     const h = await setup();
 
@@ -375,7 +408,6 @@ describe("ProviderAuthService login", () => {
       "antigravity",
       "opencode",
       "muse",
-      "copilot",
       "devin",
       "mistral-vibe",
       "cursor",

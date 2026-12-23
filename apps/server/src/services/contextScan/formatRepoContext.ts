@@ -22,8 +22,6 @@ export const autoloadedRootFiles = (
       return ["AGENTS.md"];
     case "opencode":
       return presentRootNames.has("AGENTS.md") ? ["AGENTS.md"] : ["CLAUDE.md"];
-    case "copilot":
-      return ["AGENTS.md", "CLAUDE.md", "GEMINI.md"];
     default:
       return [];
   }

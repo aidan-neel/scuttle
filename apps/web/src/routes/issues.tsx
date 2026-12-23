@@ -361,7 +361,6 @@ function IssuesPage() {
               <PixelArtEmptyState
                 art={<PixelArtBoard symbol={PIXEL_OPEN_SYMBOL} tone="blue" />}
                 title="No issues yet"
-                description="Write down what needs doing, and an agent can pick it up."
               >
                 <Button
                   type="button"

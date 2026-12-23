@@ -26,7 +26,6 @@ struct ProviderCatalog {
     static func brandName(for kind: String) -> String {
         switch kind.lowercased() {
         case "claude": "Claude Code"
-        case "copilot": "GitHub Copilot"
         case "muse": "Muse Code"
         case "cursor": "Grok Build"
         case "mistral-vibe": "Mistral Vibe"

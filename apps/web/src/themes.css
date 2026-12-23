@@ -1,8 +1,6 @@
 :root {
   --shadow-raised: 0 0 transparent;
   --shadow-primary: 0 0 transparent;
-  --shadow-composer: 0 0 transparent;
-  --shadow-composer-focus: 0 0 transparent;
   --shadow-focus: 0 0 0 2px color-mix(in oklch, var(--color-primary) 52%, transparent);
   --shadow-dialog: inset 0 0 0 1px rgb(255 255 255 / 8%), 0 24px 64px rgb(0 0 0 / 55%);
   --shadow-menu: inset 0 0 0 1px rgb(255 255 255 / 8%), 0 16px 40px rgb(0 0 0 / 48%);
@@ -22,7 +20,6 @@
   --usage-antigravity: #8f7ef4;
   --usage-codex: #d8d8dc;
   --usage-opencode: #5cb8ff;
-  --usage-copilot: #4fc27a;
   --usage-muse: #e86ad6;
   --usage-devin: #42c7ee;
   --usage-mistral-vibe: #ff8205;
@@ -33,7 +30,6 @@
   --usage-token-output: #ebebec;
   --chart-grid: rgb(255 255 255 / 5%);
   --chart-grid-base: rgb(255 255 255 / 11%);
-  --chart-crosshair: rgb(255 255 255 / 22%);
 }
 
 @utility shadow-raised {
@@ -42,14 +38,6 @@
 
 @utility shadow-primary {
   box-shadow: var(--shadow-primary);
-}
-
-@utility shadow-composer {
-  box-shadow: var(--shadow-composer);
-}
-
-@utility shadow-composer-focus {
-  box-shadow: var(--shadow-composer-focus);
 }
 
 @utility shadow-focus {
@@ -78,7 +66,6 @@ html[data-appearance="light"] {
   --usage-antigravity: #7a5ce0;
   --usage-codex: #5b5b66;
   --usage-opencode: #1d7fc4;
-  --usage-copilot: #1f8a4c;
   --usage-muse: #b23aa3;
   --usage-devin: #006c95;
   --usage-mistral-vibe: #c2410c;
@@ -89,7 +76,6 @@ html[data-appearance="light"] {
   --usage-token-output: #26262c;
   --chart-grid: rgb(15 23 42 / 8%);
   --chart-grid-base: rgb(15 23 42 / 16%);
-  --chart-crosshair: rgb(15 23 42 / 32%);
   --color-edge-highlight: rgb(255 255 255 / 75%);
   --color-edge-outline: rgb(15 23 42 / 8%);
   --color-canvas-edge: rgb(15 23 42 / 15%);
@@ -111,8 +97,6 @@ html[data-appearance="light"] {
   --scrollbar-thumb-active: rgb(15 23 42 / 44%);
   --shadow-raised: inset 0 0 0 1px var(--color-edge);
   --shadow-primary: 0 0 transparent;
-  --shadow-composer: inset 0 0 0 1px var(--color-edge);
-  --shadow-composer-focus: inset 0 0 0 1px var(--color-edge-strong);
   --shadow-focus: 0 0 0 2px color-mix(in oklab, var(--color-primary) 42%, transparent);
   --shadow-dialog: inset 0 0 0 1px var(--color-edge-strong);
   --shadow-menu: inset 0 0 0 1px var(--color-edge), 0 12px 32px rgb(15 23 42 / 12%);
@@ -295,8 +279,6 @@ html[data-theme="charcoal"] {
   --fill-primary-press-bottom: #006dc2;
   --shadow-raised: none;
   --shadow-primary: 0 0 transparent;
-  --shadow-composer: inset 0 0 0 1px var(--color-edge);
-  --shadow-composer-focus: inset 0 0 0 1px var(--color-edge-strong);
   --shadow-canvas: none;
   --radius-canvas: 0.5rem;
   --dither-ink: #262626;

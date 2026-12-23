@@ -122,7 +122,7 @@ export function PixelArtEmptyState({
 }: {
   readonly art: ReactNode;
   readonly title: string;
-  readonly description: string;
+  readonly description?: string;
   readonly children?: ReactNode;
 }) {
   return (
@@ -131,7 +131,11 @@ export function PixelArtEmptyState({
       <h2 className="mt-5 text-[1.25rem] leading-7 font-medium tracking-[-0.014em] text-balance text-fg">
         {title}
       </h2>
-      <p className="mt-1 max-w-[25rem] text-label text-balance text-fg-secondary">{description}</p>
+      {description !== undefined && description !== "" && (
+        <p className="mt-1 max-w-[25rem] text-label text-balance text-fg-secondary">
+          {description}
+        </p>
+      )}
       {children !== undefined && <div className="mt-6 flex items-center gap-2">{children}</div>}
     </div>
   );

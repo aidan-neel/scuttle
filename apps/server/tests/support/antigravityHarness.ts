@@ -32,7 +32,6 @@ export const MODELS = {
   claude: select("claude", "claude", "claude-opus-5-5"),
   codex: select("codex", "codex", "gpt-6.2-sol"),
   opencode: select("opencode", "opencode", "opencode-model"),
-  copilot: select("copilot", "copilot", "copilot-model"),
   acpWrappedAgy: select("acp-agy", "opencode", "gemini-4-carbon"),
   businessAgy: select("antigravity-business", "antigravity", "gemini-4-carbon"),
   vertexAgy: select("antigravity-vertex", "antigravity", "gemini-4-carbon"),
@@ -83,7 +82,7 @@ export const makeAntigravityHarness = async (
          ('antigravity-vertex', 'antigravity', 'Antigravity Vertex', 1, 'agy', '', 'agent-platform', '2026-11-29', '2026-11-29'),
          ('acp-agy', 'opencode', 'Wrapped', 1, 'agy', '', NULL, '2026-11-29', '2026-11-29')`,
       );
-      db.exec("UPDATE provider_configs SET enabled = 1 WHERE id IN ('opencode', 'copilot')");
+      db.exec("UPDATE provider_configs SET enabled = 1 WHERE id = 'opencode'");
       const projects = yield* ProjectService.ProjectService;
       const project = yield* projects.create({ path: root, name: "agy" });
       return {

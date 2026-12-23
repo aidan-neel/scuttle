@@ -87,7 +87,7 @@ afterAll(async () => {
 
 const thread = { id: "thread-lead" } as unknown as Thread;
 
-/** Mounts the layout with the rail open; `floats` stands in for the container query under 80rem. */
+/** Mounts the layout with the rail open; `floats` stands in for the container query under 81.25rem. */
 const mount = async (panels: number, floats: boolean) => {
   panelsWidth = panels;
   const style = document.createElement("style");

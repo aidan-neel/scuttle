@@ -95,7 +95,7 @@ const SidebarBody = memo(function SidebarBody({
   return (
     <>
       {isSettings ? (
-        <div className="mt-0.5 flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col">
           <SkeletonSuspense
             id="settings-sidebar-nav"
             label="Loading settings navigation"
@@ -266,16 +266,17 @@ export function Sidebar({
       {isSettings ? (
         <div
           onDoubleClick={handleDesktopDragDoubleClick}
-          className="desktop-drag flex h-11 shrink-0 items-center gap-1 pl-[max(0px,calc(var(--desktop-mac-left-inset)-0.5rem))]"
+          className="desktop-drag flex h-10 shrink-0 items-center justify-between gap-1 pr-1 pl-[max(0px,calc(var(--desktop-mac-left-inset)-0.5rem))]"
         >
           <button
             type="button"
             tabIndex={0}
             onClick={leaveSettings}
-            className="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-row px-2 text-left text-label font-medium text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg focus-visible:shadow-focus"
+            aria-label="Back to workspace"
+            className="flex h-7 min-w-0 cursor-pointer items-center gap-2 rounded-row px-2 text-label text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg focus-visible:shadow-focus"
           >
             <Icon icon={ArrowLeftIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
-            <span className="truncate">Back to workspace</span>
+            <span className="truncate">Back</span>
           </button>
           <Button
             variant="ghost"

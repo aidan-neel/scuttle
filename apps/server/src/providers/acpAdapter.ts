@@ -40,11 +40,10 @@ import {
 } from "./types.ts";
 import { parseAcpCostUsd, parseAcpUsage } from "./usageParsing.ts";
 
-type AcpProviderKind = Extract<ProviderKind, "antigravity" | "opencode" | "copilot">;
+type AcpProviderKind = Extract<ProviderKind, "antigravity" | "opencode">;
 const ACP_BASE_ARGS: Record<AcpProviderKind, ReadonlyArray<string>> = {
   antigravity: ["acp"],
   opencode: ["acp"],
-  copilot: ["--acp"],
 };
 
 const buildAcpArgs = (
@@ -309,7 +308,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       command: executable,
       args: buildAcpArgs(kind, runtime, input.config.launchArgs),
       cwd: input.cwd,
-      env: { ...runtime.env, ...input.extraEnv },
+      env: { ...antigravityProbeEnv(input.config, runtime.env), ...input.extraEnv },
       replaceEnv: true,
       onNotification: ({ method, params }) => onNotification(method, params),
       onRequest: ({ id, method, params }) =>

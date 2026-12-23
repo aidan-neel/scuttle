@@ -7,14 +7,8 @@ import {
   Trash as TrashIcon,
 } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import type {
-  HarnessSyncState,
-  ScuttleSkill,
-  ScuttleSkillDetail,
-  SkillsInvocationReport,
-} from "@scuttle/contracts";
+import type { HarnessSyncState, ScuttleSkill, SkillsInvocationReport } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
-import { MarkdownView } from "@/components/thread/MarkdownView.tsx";
 import { type Brand, BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -28,14 +22,10 @@ import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { SkillEditFooter } from "./SkillEditFooter.tsx";
+import { type SkillDetailState, SkillFileView } from "./SkillFileView.tsx";
 import { SkillsCatalogList } from "./SkillsCatalogList.tsx";
-import { AskSkillLeadFooter, SkillSparkline } from "./SkillsUsageChart.tsx";
-
-type DetailState =
-  | { readonly kind: "idle" }
-  | { readonly kind: "loading" }
-  | { readonly kind: "ready"; readonly detail: ScuttleSkillDetail }
-  | { readonly kind: "error"; readonly message: string };
+import { SkillSparkline } from "./SkillsUsageChart.tsx";
 
 const HARNESS_BRAND: Readonly<Record<string, Brand>> = {
   claude: "claude",
@@ -43,7 +33,6 @@ const HARNESS_BRAND: Readonly<Record<string, Brand>> = {
   codex: "codex",
   antigravity: "antigravity",
   opencode: "opencode",
-  copilot: "copilot",
   cursor: "cursor",
   devin: "devin",
   "mistral-vibe": "mistral-vibe",
@@ -90,7 +79,7 @@ export function SkillsCatalogPane({
   const leadAgent = useWorkspaceSelector((s) => s.agents[0] ?? null);
   const [query, setQuery] = useState("");
   const [activeFile, setActiveFile] = useState("SKILL.md");
-  const [detailState, setDetailState] = useState<DetailState>({ kind: "idle" });
+  const [detailState, setDetailState] = useState<SkillDetailState>({ kind: "idle" });
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -170,6 +159,11 @@ export function SkillsCatalogPane({
     } finally {
       setSaving(false);
     }
+  };
+
+  const cancelEditing = () => {
+    setEditing(false);
+    setEditError(null);
   };
 
   const removePersonalSkill = async (skill: ScuttleSkill) => {
@@ -355,7 +349,7 @@ export function SkillsCatalogPane({
                         ? "Personal override"
                         : "Personal"
                       : "Built-in"}
-                    {editedSet.has(activeSkill.id) ? " · Local edit" : ""}
+                    {editedSet.has(activeSkill.id) ? ", edited locally" : ""}
                   </dd>
                 </div>
               </dl>
@@ -383,72 +377,25 @@ export function SkillsCatalogPane({
                 <p className="mt-2 shrink-0 text-label text-danger">{editError}</p>
               )}
 
-              <div className="scrollbar-none mt-3 min-h-0 flex-1 overflow-y-auto">
-                {editing ? (
-                  <div className="flex h-full flex-col gap-2">
-                    {activeSkill.source !== "personal" && (
-                      <p className="text-meta text-fg-muted">
-                        Saving creates a personal override in your Skills Hub.
-                      </p>
-                    )}
-                    <textarea
-                      value={draft}
-                      disabled={saving}
-                      onChange={(event) => setDraft(event.target.value)}
-                      aria-label={`Edit ${activeSkill.id}`}
-                      className="min-h-64 w-full flex-1 resize-none rounded-control bg-raised p-3 font-mono text-label leading-relaxed text-fg outline-none focus-visible:shadow-focus"
-                    />
-                  </div>
-                ) : (
-                  <>
-                    {detailState.kind === "loading" && (
-                      <p className="text-label text-fg-muted">Loading skill…</p>
-                    )}
-                    {detailState.kind === "error" && (
-                      <p className="text-label text-danger">{detailState.message}</p>
-                    )}
-                    {detailState.kind === "ready" && (
-                      <div className="response-prose text-label text-fg-secondary">
-                        <MarkdownView content={detailState.detail.content} />
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
+              <SkillFileView
+                skill={activeSkill}
+                detailState={detailState}
+                editing={editing}
+                draft={draft}
+                saving={saving}
+                onDraftChange={setDraft}
+              />
 
-              {editing ? (
-                <div className="mt-4 flex shrink-0 items-center gap-2 pt-1">
-                  <Button
-                    variant="ghost"
-                    size="md"
-                    disabled={saving}
-                    className="flex-1"
-                    onClick={() => {
-                      setEditing(false);
-                      setEditError(null);
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    variant="keycap"
-                    size="md"
-                    disabled={saving}
-                    className="flex-1"
-                    onClick={() => void saveEdit(activeSkill)}
-                  >
-                    {saving ? "Saving…" : "Save"}
-                  </Button>
-                </div>
-              ) : (
-                <AskSkillLeadFooter
-                  key={activeSkill.id}
-                  leadAgent={leadAgent}
-                  disabled={saving}
-                  onEdit={() => void startEditing(activeSkill)}
-                  onAsk={(instruction) => onAskAgentToEdit(activeSkill, instruction)}
-                />
-              )}
+              <SkillEditFooter
+                key={activeSkill.id}
+                leadAgent={leadAgent}
+                editing={editing}
+                saving={saving}
+                onEdit={() => void startEditing(activeSkill)}
+                onAsk={(instruction) => onAskAgentToEdit(activeSkill, instruction)}
+                onCancel={cancelEditing}
+                onSave={() => void saveEdit(activeSkill)}
+              />
             </>
           )}
         </div>

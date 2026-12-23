@@ -6,9 +6,9 @@ const SEND_OR_STOP = "form button[data-send-state]";
 const COMPOSER_FORM = "form:has([data-composer-input])";
 const COLUMN = "[data-transcript-scroller] > .max-w-composer";
 const ACTIVITY = `${RAIL} ol[aria-label="Activity"]`;
-const FILTER = `${RAIL} [aria-label="Filter activity"] button`;
+const FILTER = `${RAIL} [aria-label="Filter activity"] [role="radio"]`;
 const CONTROLS = ["button", "input", "textarea", "select", '[role="button"]']
-  .map((control) => `[class*="@container/panels"] > section ${control}`)
+  .map((control) => `[data-crew-rail-area] section ${control}`)
   .join(", ");
 
 /**
@@ -140,8 +140,7 @@ export const SWITCH_FILTERS = `(async () => {
     const leaving = before.filter(({ li }) => Number(getComputedStyle(li).opacity) < 1);
     const steady = leaving.every(({ li, width }) => Math.abs(li.offsetWidth - width) <= 1);
     await new Promise((resolve) => setTimeout(resolve, 500));
-    const count = Number(button(label).lastElementChild.textContent);
-    return { label, leaving: leaving.length, steady, rows: list.querySelectorAll("li").length, count };
+    return { label, leaving: leaving.length, steady, rows: list.querySelectorAll("li").length };
   };
   const steps = [await visit("Needs me"), await visit("Workers"), await visit("All")];
   return { kept: list.isConnected && document.querySelector(${js(ACTIVITY)}) === list, steps };
@@ -169,7 +168,7 @@ export const COMPOSER_CLEAR = `(() => {
 export const COVERED_TABBABLE = `(() => {
   const slot = document.querySelector(${js(SLOT)});
   const rail = document.querySelector(${js(RAIL)})?.getBoundingClientRect();
-  const section = slot?.parentElement?.querySelector(":scope > section");
+  const section = slot?.closest("[data-crew-rail-area]")?.querySelector("section");
   if (!rail || !section) return null;
   const focusable = 'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
   return [...section.querySelectorAll(focusable)]
@@ -185,7 +184,7 @@ export const COVERED_TABBABLE = `(() => {
 
 /** Puts a button in the conversation where the open rail covers it, for the inert checks. */
 export const PLACE_COVERED_PROBE = `(() => {
-  const section = document.querySelector(${js(SLOT)})?.parentElement?.querySelector(":scope > section");
+  const section = document.querySelector(${js(SLOT)})?.closest("[data-crew-rail-area]")?.querySelector("section");
   const probe = document.createElement("button");
   probe.type = "button";
   probe.dataset.coveredProbe = "";

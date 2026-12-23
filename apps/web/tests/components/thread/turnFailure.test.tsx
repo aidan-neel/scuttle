@@ -164,7 +164,7 @@ describe("a failed turn", () => {
   test("hangs the card in the bot reply column", async () => {
     await render(failedTurn({ error: CMD }), { bot: true });
 
-    expect(card()?.className).toContain("ml-8");
+    expect(card()?.className).toContain("ml-9");
     expect(card()?.className).not.toContain("justify-center");
     expect(card()?.querySelector("[data-turn-error]")?.textContent).toBe(CMD);
   });
@@ -172,7 +172,7 @@ describe("a failed turn", () => {
   test("starts at the thread column's edge outside a bot conversation", async () => {
     await render(failedTurn());
 
-    expect(card()?.className).not.toContain("ml-8");
+    expect(card()?.className).not.toContain("ml-9");
     expect(card()?.firstElementChild?.className).not.toContain("justify-center");
   });
 

@@ -8,10 +8,10 @@ const fitOption = (box: HTMLElement, setFit: (index: number) => void) => {
     (option) => option.offsetWidth,
   );
   const index = widths.findIndex((width) => width <= box.clientWidth);
-  setFit(index === -1 ? widths.length - 1 : index);
+  setFit(index === -1 ? widths.length : index);
 };
 
-/** The crew summary's fullest option that fits, so parts drop before an ellipsis shows. */
+/** The crew summary’s fullest option that fits, or none, so an ellipsis never cuts a count. */
 export function CrewRailSummary({
   members,
   scope,
@@ -22,7 +22,7 @@ export function CrewRailSummary({
   const options = summaryOptions(countCrew(members), scope);
   const box = useRef<HTMLSpanElement>(null);
   const [fit, setFit] = useState(0);
-  const shown = options[Math.min(fit, options.length - 1)];
+  const shown = options[fit];
 
   useLayoutEffect(() => {
     if (box.current !== null) fitOption(box.current, setFit);
@@ -39,7 +39,7 @@ export function CrewRailSummary({
   return (
     <span ref={box} className="relative min-w-0 flex-1 overflow-hidden text-label text-fg-muted">
       <span className="sr-only">{options[0]}</span>
-      <span aria-hidden data-crew-summary="" className="block truncate">
+      <span aria-hidden data-crew-summary="" className="block whitespace-nowrap">
         {shown}
       </span>
       {options.map((option) => (

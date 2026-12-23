@@ -161,6 +161,7 @@ export function setupComposerHarness() {
                 ? {}
                 : { adoptDraftKey: options.adoptDraftKey })}
               slash={null}
+              tray={{ kind: "beneath", bar: null }}
               onInteractionModeChange={options.onInteractionModeChange}
               onSubmit={(payload) => {
                 submitted.push(payload);

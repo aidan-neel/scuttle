@@ -60,7 +60,6 @@ import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
 import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingAnnouncement.tsx";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
 import { useTurnJump } from "@/components/thread/useTurnJump.ts";
-import { useCrewRailOpen } from "@/lib/crewRail.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { HeightStepContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
@@ -157,12 +156,10 @@ export function ThreadView({
     delegations.filter((d) => d.parentThreadId === thread.id),
   );
   const crew = useCrew(thread.id, live?.roundStartedAt);
-  const railOpen = useCrewRailOpen();
   const { liveTail, turnCrewRow } = useCrewTail({
     turns,
     rounds: crewRounds,
     crew,
-    railOpen,
   });
   const rewind = useRewindFlow({ detail, composerRef });
   const agents = useWorkspaceSelector((s) => s.agents);

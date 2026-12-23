@@ -75,9 +75,13 @@ export function ProviderRowStatus({ provider }: { readonly provider: ProviderSna
   return (
     <span
       title={text}
-      className={cn("block truncate", badge?.tone === "danger" ? "text-danger" : "text-fg-muted")}
+      className={cn(
+        "flex min-w-0 items-center gap-2",
+        badge?.tone === "danger" ? "text-fg-secondary" : "text-fg-muted",
+      )}
     >
-      {text}
+      {badge?.tone === "danger" && <AuthDot tone="danger" className="size-1.5" />}
+      <span className="truncate">{text}</span>
     </span>
   );
 }

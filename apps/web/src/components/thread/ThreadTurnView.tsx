@@ -273,8 +273,8 @@ export const ThreadTurnView = memo(function ThreadTurnView({
               avatar={
                 lead &&
                 row === avatarRow && (
-                  <div data-reply-avatar="" className="absolute bottom-0 -left-8">
-                    <BotIdenticon avatar={lead.avatar} size="md" />
+                  <div data-reply-avatar="" className="absolute bottom-0 -left-9">
+                    <BotIdenticon avatar={lead.avatar} size="chat" />
                   </div>
                 )
               }
@@ -319,8 +319,8 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         <ReceivedAgentMessage
           message={inboundAgent}
           startedAt={turn.startedAt}
+          threadId={turn.threadId}
           entering={landing}
-          lead={lead !== null}
           onRewind={onRewind ? () => onRewind(turn.id) : undefined}
         />
       ) : (
@@ -335,8 +335,8 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         {sentAgentMessages.length > 0 && (
           <SentAgentMessageList
             messages={sentAgentMessages}
+            threadId={turn.threadId}
             liveMount={liveAtMount}
-            className={lead ? "ml-8" : undefined}
           />
         )}
 
@@ -346,7 +346,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           className={cn(
             "relative",
             !hasMessages && visualizations.length === 0 && "hidden",
-            lead && "ml-8",
+            lead && "ml-9",
           )}
         >
           <ImageGalleryProvider
@@ -365,7 +365,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         </div>
       </div>
       {checkpoint && (
-        <div className={lead ? "ml-8" : "mt-2 -ml-2"}>
+        <div className={lead ? "ml-9" : "mt-2 -ml-2"}>
           <TurnChanges checkpoint={checkpoint} />
         </div>
       )}

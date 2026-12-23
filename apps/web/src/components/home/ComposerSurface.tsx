@@ -34,7 +34,7 @@ import {
 } from "./ComposerBottomBar.tsx";
 import { ComposerEditorField } from "./ComposerEditorField.tsx";
 import { ComposerDropOverlay } from "./ComposerEmbedNode.tsx";
-import { ComposerInputRow } from "./ComposerInputRow.tsx";
+import { ComposerInputRow, type ComposerTray } from "./ComposerInputRow.tsx";
 import type { PreviewableEmbed } from "./ComposerEmbedPreviewDialog.tsx";
 import {
   $clearComposer,
@@ -115,11 +115,14 @@ interface ComposerSurfaceProps {
   readonly filesRoot?: string | undefined;
   readonly screenFiles?: (files: ReadonlyArray<File>) => ScreenedFiles;
   readonly history?: boolean;
-  readonly footer?: ReactNode;
+  readonly tray: ComposerTray;
   readonly takeover?: ReactNode;
 }
 
 const isPlan = (embed: ComposerEmbed) => embed.kind === "command" && embed.command === "plan";
+
+const isPreviewable = (embed: ComposerEmbed | undefined): embed is PreviewableEmbed =>
+  embed?.kind === "image" || embed?.kind === "snippet" || embed?.kind === "lens";
 
 export function ComposerSurface({
   ref,
@@ -140,7 +143,7 @@ export function ComposerSurface({
   filesRoot,
   screenFiles,
   history = true,
-  footer,
+  tray,
   takeover = null,
 }: ComposerSurfaceProps) {
   const { enterBehavior, activeTurnDispatch } = usePreferences();
@@ -241,13 +244,8 @@ export function ComposerSurface({
   const planNodePresent = view.embeds.some(({ embed }) => isPlan(embed));
   const planPill =
     interactionMode === "plan" && onInteractionModeChange !== undefined && !planNodePresent;
-  const previewPlaced = view.embeds.find(({ nodeKey }) => nodeKey === previewKey);
-  const previewEmbed: PreviewableEmbed | null =
-    previewPlaced?.embed.kind === "image" ||
-    previewPlaced?.embed.kind === "snippet" ||
-    previewPlaced?.embed.kind === "lens"
-      ? previewPlaced.embed
-      : null;
+  const previewed = view.embeds.find(({ nodeKey }) => nodeKey === previewKey)?.embed;
+  const previewEmbed = isPreviewable(previewed) ? previewed : null;
 
   const onEditorUpdate = (
     next: EditorSnapshot,
@@ -409,7 +407,8 @@ export function ComposerSurface({
           onKeyDown={onFormKeyDown}
           {...(takenOver ? {} : ingest.dropHandlers)}
           className={cn(
-            "relative rounded-composer bg-composer shadow-composer",
+            "relative bg-composer",
+            tray.kind === "inside" ? "rounded-composer-tall" : "rounded-composer",
             takenOver && "flex min-h-0 flex-col",
           )}
         >
@@ -435,6 +434,7 @@ export function ComposerSurface({
             <ComposerVoiceNotice composerVoice={voice} />
             <div className="grid grid-cols-[minmax(0,1fr)]">
               <ComposerInputRow
+                tray={tray}
                 presence={voice.dictating ? (view.hasDraft ? "draft-only" : "hidden") : "shown"}
                 plusMenu={{
                   editorRef: rootRef,
@@ -463,6 +463,7 @@ export function ComposerSurface({
                   id={id}
                   ariaLabel={ariaLabel}
                   placeholder={placeholder}
+                  room={tray.kind === "inside" ? "tall" : "inline"}
                   palette={paletteOpen}
                   onFocusChange={setFocused}
                   onPreviewEmbed={showPreview}
@@ -490,7 +491,7 @@ export function ComposerSurface({
             }
           />
         </LazyMount>
-        {footer}
+        {tray.kind === "beneath" && tray.bar}
       </div>
     </ComposerEditorContext>
   );

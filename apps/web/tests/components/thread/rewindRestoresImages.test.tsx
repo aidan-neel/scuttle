@@ -114,6 +114,7 @@ const rewindFirstTurn = async (restoredPrompt: string) => {
           ref={composerRef}
           draftKey={`rewind-${restoredPrompt}`}
           slash={null}
+          tray={{ kind: "beneath", bar: null }}
           onSubmit={(payload) => {
             submitted.push(payload);
           }}

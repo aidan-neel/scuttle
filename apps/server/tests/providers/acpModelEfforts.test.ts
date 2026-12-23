@@ -84,12 +84,12 @@ describe("OpenCode per-model variants", () => {
   });
 
   it("keeps one shared effort list for ACP agents whose effort option ignores the model", async () => {
-    const dir = temp.make("scuttle-copilot-efforts-");
+    const dir = temp.make("scuttle-agy-efforts-");
     const agent = writeFakeAcpAgent(dir, variantAgentResults);
 
     const snapshot = await Effect.runPromise(
-      createAcpAdapter("copilot").probe(
-        fakeProviderConfig("copilot", "copilot", agent.binaryPath),
+      createAcpAdapter("antigravity").probe(
+        fakeProviderConfig("antigravity", "antigravity", agent.binaryPath),
         { dataDir: dir },
       ),
     );

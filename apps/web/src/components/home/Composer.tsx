@@ -16,10 +16,13 @@ import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import {
   type ActiveDispatchMode,
   ComposerBottomBar,
+  ComposerModelControls,
+  ComposerPlaceControls,
   type ComposerStatus,
   type ComposerSubmitOutcome,
 } from "./ComposerBottomBar.tsx";
 import type { ComposerProjectControl } from "./ComposerContextBar.tsx";
+import type { ComposerTray } from "./ComposerInputRow.tsx";
 import { COMPOSER_EDITOR_CONFIG } from "./ComposerLexicalPlugins.tsx";
 import { type ComposerHandle, ComposerSurface } from "./ComposerSurface.tsx";
 import type { ComposerContextUsage } from "./contextUsage.ts";
@@ -40,6 +43,8 @@ export interface ComposerQuestion {
 }
 
 interface ComposerProps {
+  /** `compact` keeps the draft on one row with its tray beneath; `tall` holds both in one surface. */
+  readonly layout?: "compact" | "tall";
   readonly ref?: Ref<ComposerHandle>;
   readonly id?: string;
   readonly draftKey?: string;
@@ -73,6 +78,7 @@ interface ComposerProps {
 }
 
 export function Composer({
+  layout = "compact",
   providers,
   modelSelection,
   onModelSelectionChange,
@@ -94,6 +100,25 @@ export function Composer({
   ...surface
 }: ComposerProps) {
   const navigate = useNavigate();
+  const place = { project, environment, status };
+  const model = {
+    contextUsage,
+    compacting,
+    threadCompactAtTokens,
+    onCompactAtChange,
+    providers,
+    modelSelection,
+    onModelSelectionChange,
+  };
+  const tray: ComposerTray =
+    layout === "tall"
+      ? {
+          kind: "inside",
+          place: <ComposerPlaceControls {...place} />,
+          model: <ComposerModelControls {...model} />,
+        }
+      : { kind: "beneath", bar: <ComposerBottomBar {...place} {...model} /> };
+
   return (
     <LexicalComposer initialConfig={COMPOSER_EDITOR_CONFIG}>
       <ComposerSurface
@@ -127,20 +152,7 @@ export function Composer({
             />
           )
         }
-        footer={
-          <ComposerBottomBar
-            project={project}
-            environment={environment}
-            status={status}
-            contextUsage={contextUsage}
-            compacting={compacting}
-            threadCompactAtTokens={threadCompactAtTokens}
-            onCompactAtChange={onCompactAtChange}
-            providers={providers}
-            modelSelection={modelSelection}
-            onModelSelectionChange={onModelSelectionChange}
-          />
-        }
+        tray={tray}
       />
     </LexicalComposer>
   );

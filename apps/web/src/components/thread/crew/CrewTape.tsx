@@ -1,24 +1,26 @@
 import type { ThreadLive } from "@scuttle/contracts";
-import type { BotAvatar } from "@scuttle/shared/botAvatar";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import { WorkerFace } from "@/components/agents/WorkerFace.tsx";
+import type { WorkerLook } from "@/components/agents/workerLook.ts";
+import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
+import { SegmentedControl, type SegmentOption } from "@/components/ui/SegmentedControl.tsx";
 import { isOpenAsk, type LiveTapeEntry } from "@/lib/liveStore.ts";
+import { plainPhrase } from "@/lib/livePresence.ts";
 import { fadeSwap, spring } from "@/lib/motion.ts";
-import { cn } from "@/lib/utils.ts";
 
 export type TapeFilter = "all" | "needs-me" | "workers";
 
 export interface TapeActor {
   readonly name: string;
-  readonly avatar: BotAvatar;
+  readonly look: WorkerLook;
   readonly isLead: boolean;
 }
 
-const FILTERS: ReadonlyArray<{ readonly id: TapeFilter; readonly label: string }> = [
-  { id: "all", label: "All" },
-  { id: "needs-me", label: "Needs me" },
-  { id: "workers", label: "Workers" },
+const FILTERS: ReadonlyArray<SegmentOption<TapeFilter>> = [
+  { value: "all", label: "All" },
+  { value: "needs-me", label: "Needs me" },
+  { value: "workers", label: "Workers" },
 ];
 
 export const filterTape = (
@@ -60,9 +62,7 @@ export function CrewTape({
   readonly actors: ReadonlyMap<string, TapeActor>;
 }) {
   const [filter, setFilter] = useState<TapeFilter>("all");
-  const counts = new Map(
-    FILTERS.map(({ id }) => [id, filterTape(tape, actors, byThread, id).length]),
-  );
+  const hasActivity = filterTape(tape, actors, byThread, "all").length > 0;
   const entries = filterTape(tape, actors, byThread, filter).toReversed();
   const [drained, setDrained] = useState(entries.length === 0);
   if (entries.length > 0 && drained) setDrained(false);
@@ -76,42 +76,22 @@ export function CrewTape({
 
   return (
     <section aria-labelledby="crew-tape-heading" className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
-        <h3 id="crew-tape-heading" className="text-label font-semibold text-fg">
-          Activity
-        </h3>
-      </div>
-      <div
-        role="group"
-        aria-label="Filter activity"
-        className="mx-3 mb-2 grid grid-cols-3 gap-0.5 rounded-control bg-fg/5 p-0.5"
-      >
-        {FILTERS.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            tabIndex={0}
-            aria-pressed={filter === id}
-            onClick={() => setFilter(id)}
-            className={cn(
-              "relative isolate flex h-7 cursor-pointer items-center justify-center gap-1 rounded-chip text-label outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus motion-reduce:transition-none",
-              filter === id
-                ? "bg-raised font-medium text-fg not-focus-visible:shadow-raised"
-                : "text-fg-secondary hover:text-fg",
-            )}
-          >
-            {label}
-            <span
-              className={cn(
-                "tabular-nums",
-                id === "needs-me" && (counts.get(id) ?? 0) > 0 ? "text-attention" : "text-fg-muted",
-              )}
-            >
-              {counts.get(id)}
-            </span>
-          </button>
-        ))}
-      </div>
+      <h3 id="crew-tape-heading" className="px-4 pb-2 text-label font-medium text-fg-muted">
+        Activity
+      </h3>
+      <AnimatePresence initial={false}>
+        {hasActivity && (
+          <HeightReveal key="filter" className="shrink-0">
+            <SegmentedControl
+              label="Filter activity"
+              value={filter}
+              options={FILTERS}
+              onValueChange={setFilter}
+              className="mx-4 mb-2"
+            />
+          </HeightReveal>
+        )}
+      </AnimatePresence>
       <div className="relative flex min-h-0 flex-1 flex-col">
         <ol
           aria-label="Activity"
@@ -135,19 +115,19 @@ export function CrewTape({
                   }
                   className="flex min-w-0 items-center gap-2.5 rounded-chip px-2 py-1"
                 >
+                  <WorkerFace look={actor.look} size="sm" />
+                  <p className="min-w-0 flex-1 truncate text-label text-fg-muted">
+                    <span className="text-fg">{actor.name}</span>{" "}
+                    <span className={isOpenAsk(entry, byThread) ? "text-attention" : undefined}>
+                      {lowerFirst(plainPhrase(entry.phrase))}
+                    </span>
+                  </p>
                   <time
                     dateTime={new Date(entry.at).toISOString()}
-                    className="shrink-0 font-mono text-[0.75rem] text-fg-muted tabular-nums"
+                    className="shrink-0 text-meta text-fg-muted tabular-nums"
                   >
                     {CLOCK.format(entry.at)}
                   </time>
-                  <BotIdenticon avatar={actor.avatar} size="sm" />
-                  <p className="min-w-0 flex-1 truncate text-label text-fg-secondary">
-                    <span className="font-medium text-fg">{actor.name}</span>{" "}
-                    <span className={isOpenAsk(entry, byThread) ? "text-attention" : undefined}>
-                      {lowerFirst(entry.phrase)}
-                    </span>
-                  </p>
                 </motion.li>
               );
             })}

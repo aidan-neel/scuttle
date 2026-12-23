@@ -272,7 +272,7 @@ export function WorkProgress({
       className={cn(
         REVEAL_CLASS[reveal],
         failure && FAILURE_CARD,
-        failure && (sender ? "ml-8 max-w-[min(calc(100%-2rem),38rem)]" : "max-w-full"),
+        failure && (sender ? "ml-9 max-w-[min(calc(100%-2.25rem),38rem)]" : "max-w-full"),
         !failure && sender && "ml-11",
       )}
     >

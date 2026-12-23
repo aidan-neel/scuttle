@@ -16,11 +16,14 @@ import {
   TurnId,
 } from "@scuttle/shared/ids";
 import {
+  clusterSentMessages,
   extractSentAgentMessages,
-  messagePreviewLine,
-  outboundActionCopy,
+  handoffWords,
+  isLongMessage,
   parseInboundAgentMessage,
   resolveAgentCounterparty,
+  resolveThreadSelf,
+  type SentAgentMessage,
 } from "@/components/thread/agentMessageModel.ts";
 
 const NOW = "2026-12-17T10:00:00.000Z";
@@ -171,31 +174,89 @@ describe("agentMessageModel", () => {
       agents: [agent],
       threads: [thread],
       agentWork: { agent_crab: { delegations: [delegation] } },
+      delegationLinks: [],
     };
 
-    const byAgentName = resolveAgentCounterparty("crab", directory);
-    expect(byAgentName.label).toBe("Crab");
-    expect(byAgentName.avatar).toBeDefined();
+    expect(resolveAgentCounterparty("crab", directory)).toMatchObject({
+      name: "Crab",
+      look: { kind: "bot" },
+      threadId: "thr_crab",
+    });
+    expect(resolveAgentCounterparty("dlg_42", directory)).toMatchObject({
+      name: "SCUT-42",
+      look: { kind: "worker" },
+      threadId: "thr_worker_42",
+    });
+    expect(resolveAgentCounterparty("thr_release", directory)).toMatchObject({
+      name: "Release v0.9.2",
+      threadId: "thr_release",
+    });
 
-    const byDelegation = resolveAgentCounterparty("dlg_42", directory);
-    expect(byDelegation).toEqual({ label: "Build macOS bundle", subtitle: "SCUT-42" });
+    const parent = resolveAgentCounterparty("the parent agent", directory);
+    expect(parent.name).toBe("The parent agent");
+    expect(parent.threadId).toBeUndefined();
 
-    const byThread = resolveAgentCounterparty("thr_release", directory);
-    expect(byThread).toEqual({ label: "Release v0.9.2" });
-
-    const fallback = resolveAgentCounterparty("parent", directory);
-    expect(fallback).toEqual({ label: "parent" });
+    expect(resolveThreadSelf("thr_crab", directory)?.name).toBe("Crab");
+    expect(resolveThreadSelf("thr_worker_42", directory)?.name).toBe("SCUT-42");
+    expect(resolveThreadSelf("thr_release", directory)).toBeUndefined();
   });
 
-  test("formats outbound action copy and compact preview lines", () => {
-    expect(outboundActionCopy("message", "sending")).toBe("Sending message to");
-    expect(outboundActionCopy("message", "sent")).toBe("Sent message to");
-    expect(outboundActionCopy("message", "failed")).toBe("Failed to message");
-    expect(outboundActionCopy("answer", "sent")).toBe("Sent answer to");
-    expect(outboundActionCopy("steer", "sent")).toBe("Steered");
+  test("names a worker known only by its delegation link", () => {
+    const directory = {
+      agents: [],
+      threads: [],
+      agentWork: {},
+      delegationLinks: [
+        {
+          delegationId: AgentDelegationId.make("dlg_7"),
+          parentThreadId: ThreadId.make("thr_lead"),
+          childThreadId: ThreadId.make("thr_worker_7"),
+          status: "running" as const,
+          key: "SCUT-7",
+          title: "Replay test",
+          role: "Builder",
+          providerId: ProviderId.make("claude"),
+          model: "claude-sonnet-4-6",
+        },
+      ],
+    };
 
-    expect(messagePreviewLine("### Update\n- Ready to **merge**\n  now")).toBe(
-      "Update - Ready to merge now",
-    );
+    expect(resolveThreadSelf("thr_worker_7", directory)).toMatchObject({
+      name: "SCUT-7",
+      look: { kind: "worker" },
+      threadId: "thr_worker_7",
+    });
+  });
+
+  test("puts messages in a row to one agent under one label", () => {
+    const message = (id: string, rawTarget: string): SentAgentMessage => ({
+      id,
+      rawTarget,
+      verb: "message",
+      status: "sent",
+      body: id,
+      startedAt: NOW,
+      durationMs: null,
+    });
+
+    const clusters = clusterSentMessages([
+      message("a", "Crab"),
+      message("b", "Crab"),
+      message("c", "Moss"),
+      message("d", "Crab"),
+    ]);
+
+    expect(clusters.map((cluster) => cluster.messages.map(({ id }) => id))).toEqual([
+      ["a", "b"],
+      ["c"],
+      ["d"],
+    ]);
+  });
+
+  test("says who handed what to whom, and folds only long messages", () => {
+    expect(handoffWords("message").between).toBe("to");
+    expect(handoffWords("steer").between).toBe("steered");
+    expect(isLongMessage("Build is green.")).toBe(false);
+    expect(isLongMessage("line\n".repeat(20))).toBe(true);
   });
 });

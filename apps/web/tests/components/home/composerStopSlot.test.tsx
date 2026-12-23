@@ -47,6 +47,7 @@ afterAll(async () => {
 
 const row = (running: boolean, hasDraft = false) => (
   <ComposerInputRow
+    tray={{ kind: "beneath", bar: null }}
     plusMenu={{
       editorRef: { current: null },
       filesAvailable: true,

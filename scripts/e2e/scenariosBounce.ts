@@ -3,6 +3,7 @@ import { asRecord, getString, type JsonRecord } from "./json.ts";
 import { js, mcpDirective, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
 import {
   CREW_HEADER,
+  crewHeadline,
   type CrewSeed,
   delegateFromCaptain,
   LIVE_CREW_ROW,
@@ -37,12 +38,12 @@ const appears = (ctx: ScenarioContext, expression: string) =>
     .then(() => true)
     .catch(() => false);
 
-const crewRowNamesWorker = (ctx: ScenarioContext, seed: CrewSeed) =>
+const crewRowCountsWorker = (ctx: ScenarioContext) =>
   appears(
     ctx,
     `(() => {
       const text = document.querySelector(${js(CREW_HEADER)})?.textContent ?? "";
-      return text.startsWith(${js(`${seed.key} working`)});
+      return text.startsWith(${js(crewHeadline(1))});
     })()`,
   );
 
@@ -112,7 +113,7 @@ const bounceTurns: Scenario = {
     );
     check(
       "While the Captain answers, its crew row names the worker",
-      await crewRowNamesWorker(ctx, seed),
+      await crewRowCountsWorker(ctx),
     );
     await Bun.sleep(800);
     await checkHidden(ctx, "answering", before);
@@ -124,10 +125,7 @@ const bounceTurns: Scenario = {
       first.status === "answered" && String(first.answer).includes("fake-acp"),
       first,
     );
-    check(
-      "After the answer the crew row still names the worker",
-      await crewRowNamesWorker(ctx, seed),
-    );
+    check("After the answer the crew row still names the worker", await crewRowCountsWorker(ctx));
     await checkHidden(ctx, "answered", before);
 
     const toolAnswer = mcpDirective("scuttle_task_answer", {

@@ -16,7 +16,10 @@ export function WorkerMotifMark({
   return (
     <span
       aria-hidden="true"
-      className={cn("grid size-5 shrink-0 place-items-center rounded-full bg-raised", className)}
+      className={cn(
+        "grid size-5 shrink-0 place-items-center rounded-full bg-[light-dark(var(--color-composer),var(--color-raised))]",
+        className,
+      )}
     >
       <svg
         fill="currentColor"

@@ -1,19 +1,19 @@
 const HANDOFF_LIFETIME_MS = 1500;
 
-/** Where the Home composer sat when its thread was created, in viewport pixels. */
-export interface ComposerHandoff {
-  readonly threadId: string;
-  readonly centerX: number;
+/** A composer surface, in viewport pixels. */
+export interface SurfaceBox {
+  readonly left: number;
   readonly top: number;
-  readonly capturedAt: number;
+  readonly width: number;
+  readonly height: number;
 }
 
-type SurfaceBox = Pick<DOMRect, "left" | "top" | "width">;
-
-export const surfaceAnchor = ({ left, top, width }: SurfaceBox) => ({
-  centerX: left + width / 2,
-  top,
-});
+/** Where the Home composer sat when its thread was created. */
+export interface ComposerHandoff {
+  readonly threadId: string;
+  readonly surface: SurfaceBox;
+  readonly capturedAt: number;
+}
 
 let pending: ComposerHandoff | null = null;
 let arrivedThreadId: string | null = null;
@@ -23,7 +23,8 @@ export const offerComposerHandoff = (
   surface: SurfaceBox,
   now = performance.now(),
 ): void => {
-  pending = { threadId, ...surfaceAnchor(surface), capturedAt: now };
+  const { left, top, width, height } = surface;
+  pending = { threadId, surface: { left, top, width, height }, capturedAt: now };
   arrivedThreadId = threadId;
 };
 

@@ -64,13 +64,6 @@ describe("updateHelpers", () => {
     expect(bunCodex.method).toBe("bun");
     expect(bunCodex.command).toEqual(["bun", "add", "-g", "@openai/codex@latest"]);
 
-    const npmCopilot = detectBuiltInUpdatePlan(
-      "copilot",
-      "/usr/local/lib/node_modules/@github/copilot/bin/copilot",
-    );
-    expect(npmCopilot.method).toBe("npm");
-    expect(npmCopilot.command).toEqual(["npm", "install", "-g", "@github/copilot@latest"]);
-
     const agy = detectBuiltInUpdatePlan("antigravity", "/home/user/.local/bin/agy");
     expect(agy.method).toBe("manual");
     expect(agy.canSelfUpdate).toBe(false);

@@ -240,6 +240,8 @@ export function ShellLayout({
             data-workspace-canvas=""
             className={cn(
               "relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-canvas md:border md:border-canvas-edge",
+              // A conversation and its crew rail are two panels, so the canvas behind them draws nothing.
+              "has-[[data-crew-rail-area]]:border-transparent has-[[data-crew-rail-area]]:bg-transparent",
             )}
           >
             {desktopChrome.isDesktop && !hasRouteHeader && <DesktopDragStrip />}

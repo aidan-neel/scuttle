@@ -87,7 +87,7 @@ export function ConversationPageSkeleton({
         <div className="@container/composer mx-auto w-full max-w-composer">
           <div
             skullet-block=""
-            className="h-[5.5rem] w-full rounded-composer bg-panel shadow-composer @lg/composer:h-11"
+            className="h-[5.5rem] w-full rounded-composer bg-panel @lg/composer:h-11"
           />
           <div className="flex min-h-9 items-center justify-between px-1 pt-0.5">
             <div className="flex items-center gap-3">
@@ -190,21 +190,19 @@ const SETTINGS_NAV_SAMPLE = SETTINGS_GROUPS.map((group) => ({
 
 export function SettingsSidebarSkeleton() {
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-1.5">
       <div skullet-block="" className="h-8 w-full rounded-row" />
-      <div className="scrollbar-none flex min-h-0 flex-1 flex-col gap-4 overflow-hidden pt-1 pb-4 mask-[linear-gradient(to_bottom,transparent,black_8px,black_calc(100%-24px),transparent)]">
+      <div className="scrollbar-none flex min-h-0 flex-1 flex-col gap-4 overflow-hidden pt-2 pb-4 mask-[linear-gradient(to_bottom,transparent,black_8px,black_calc(100%-24px),transparent)]">
         {SETTINGS_NAV_SAMPLE.map((group) => (
-          <div key={group.label} className="flex flex-col gap-px">
+          <div key={group.label} className="flex flex-col gap-0.5">
             <div className="px-2 pb-1 text-meta font-medium text-fg-muted">{group.label}</div>
             {group.items.map((item) => (
               <div
                 key={item}
-                className="flex h-8 items-center gap-2.5 rounded-row px-2 text-body text-fg-muted"
+                className="flex h-[1.875rem] items-center gap-2 rounded-row px-2 text-label text-fg-secondary"
               >
-                <span className="inline-flex min-w-0 items-center gap-2.5">
-                  <span skullet-block="" className="size-[1.0625rem] shrink-0 rounded-[4px]" />
-                  <span className="truncate">{item}</span>
-                </span>
+                <span skullet-block="" className="size-[0.9375rem] shrink-0 rounded-[4px]" />
+                <span className="truncate">{item}</span>
               </div>
             ))}
           </div>

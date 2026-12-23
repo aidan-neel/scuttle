@@ -37,12 +37,20 @@ const sendHint = (mode: ActiveDispatchMode | undefined) => {
   if (mode === undefined) return undefined;
 
   return mode === "steer"
-    ? `Steer now · ${alternateSend} to queue`
-    : `Queue message · ${alternateSend} to steer`;
+    ? `Steer now, or ${alternateSend} to queue`
+    : `Queue message, or ${alternateSend} to steer`;
 };
 
 /** How the row shares the composer with dictation: its text stays put, or the whole row gives way. */
 export type InputRowPresence = "shown" | "draft-only" | "hidden";
+
+/**
+ * Where a composer keeps its place and model controls: on a bar beneath the surface, or on a second
+ * row inside it, which also moves the draft onto a taller row of its own.
+ */
+export type ComposerTray =
+  | { readonly kind: "beneath"; readonly bar: ReactNode }
+  | { readonly kind: "inside"; readonly place: ReactNode; readonly model: ReactNode };
 
 interface ComposerInputRowProps {
   readonly plusMenu: ComponentProps<typeof ComposerPlusMenu>;
@@ -59,18 +67,86 @@ interface ComposerInputRowProps {
   readonly dispatchMode?: ActiveDispatchMode | undefined;
   readonly voice?: ReactNode;
   readonly presence?: InputRowPresence;
+  readonly tray: ComposerTray;
   readonly children?: ReactNode;
 }
 
-/**
- * One row at every length: the draft grows between its controls, which stay on the last line, so
- * wrapping text never moves a control or changes the layout.
- */
+/** The draft and its controls, on one row or two depending on where the tray sits. */
 export function ComposerInputRow({
-  plusMenu,
-  onPlanOff,
+  presence = "shown",
+  tray,
+  children,
+  ...controls
+}: ComposerInputRowProps) {
+  const controlsHidden = presence !== "shown";
+  // Opacity rather than visibility: a hidden editor would lose focus and its shortcuts.
+  const draftClass = cn("min-w-0 flex-1", presence === "hidden" && "opacity-0");
+
+  return (
+    <div data-composer-row="" className="col-start-1 row-start-1 min-w-0">
+      {tray.kind === "beneath" ? (
+        <div className="flex items-end">
+          <AddControls
+            {...controls}
+            className={cn("py-[0.4375rem] pl-[0.4375rem]", controlsHidden && "invisible")}
+          />
+          <div className={draftClass}>{children}</div>
+          <SendControls
+            {...controls}
+            className={cn("py-[0.4375rem] pr-[0.4375rem]", controlsHidden && "invisible")}
+          />
+        </div>
+      ) : (
+        <>
+          <div className={draftClass}>{children}</div>
+          <div
+            data-composer-tray=""
+            className={cn(
+              "@container/tray px-2 pb-2",
+              controlsHidden && "invisible",
+              // The dictation bar takes this row's place beneath a draft.
+              presence === "draft-only" && "hidden",
+            )}
+          >
+            <div className="flex items-center gap-0.5">
+              <AddControls {...controls} />
+              {tray.place}
+              <span className="min-w-2 flex-1" />
+              {tray.model}
+              <SendControls {...controls} />
+            </div>
+          </div>
+        </>
+      )}
+
+      {controls.uploadError !== null && (
+        <div className="px-2 pb-2.5">
+          <ComposerUploadStatus
+            uploadingCount={0}
+            uploadError={controls.uploadError}
+            onDismissError={controls.onDismissUploadError}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+type RowControls = Omit<ComposerInputRowProps, "presence" | "tray" | "children"> & {
+  readonly className?: string;
+};
+
+function AddControls({ plusMenu, onPlanOff, className }: RowControls) {
+  return (
+    <div data-composer-add="" className={cn("flex shrink-0 items-center gap-0.5", className)}>
+      <ComposerPlusMenu {...plusMenu} />
+      {onPlanOff && <PlanModePill onPlanOff={onPlanOff} />}
+    </div>
+  );
+}
+
+function SendControls({
   uploadingCount,
-  uploadError,
   onDismissUploadError,
   running,
   stoppable = false,
@@ -80,60 +156,27 @@ export function ComposerInputRow({
   sendLabel = "Send message",
   dispatchMode,
   voice,
-  presence = "shown",
-  children,
-}: ComposerInputRowProps) {
-  const controlsHidden = presence !== "shown" && "invisible";
-
+  className,
+}: RowControls) {
   return (
-    <div data-composer-row="" className="col-start-1 row-start-1 min-w-0">
-      <div className="flex items-end">
-        <div
-          className={cn(
-            "flex shrink-0 items-center gap-0.5 py-[0.4375rem] pl-[0.4375rem]",
-            controlsHidden,
-          )}
-        >
-          <ComposerPlusMenu {...plusMenu} />
-          {onPlanOff && <PlanModePill onPlanOff={onPlanOff} />}
-        </div>
-
-        {/* Opacity rather than visibility: a hidden editor would lose focus and its shortcuts. */}
-        <div className={cn("min-w-0 flex-1", presence === "hidden" && "opacity-0")}>{children}</div>
-
-        <div
-          data-composer-actions=""
-          className={cn(
-            "ml-auto flex shrink-0 items-center gap-1 py-[0.4375rem] pr-[0.4375rem] pointer-coarse:gap-4",
-            controlsHidden,
-          )}
-        >
-          <ComposerUploadStatus
-            uploadingCount={uploadingCount}
-            uploadError={null}
-            onDismissError={onDismissUploadError}
-          />
-          {voice}
-          <ComposerPrimaryAction
-            label={sendLabel}
-            hint={hasDraft ? sendHint(dispatchMode) : undefined}
-            ready={hasDraft}
-            disabled={!canSend}
-            onStop={running || stoppable ? onStop : undefined}
-            stopLabel={running ? "Stop running turn" : "Stop all workers"}
-          />
-        </div>
-      </div>
-
-      {uploadError !== null && (
-        <div className="px-2 pb-2.5">
-          <ComposerUploadStatus
-            uploadingCount={0}
-            uploadError={uploadError}
-            onDismissError={onDismissUploadError}
-          />
-        </div>
-      )}
+    <div
+      data-composer-actions=""
+      className={cn("ml-auto flex shrink-0 items-center gap-1 pointer-coarse:gap-4", className)}
+    >
+      <ComposerUploadStatus
+        uploadingCount={uploadingCount}
+        uploadError={null}
+        onDismissError={onDismissUploadError}
+      />
+      {voice}
+      <ComposerPrimaryAction
+        label={sendLabel}
+        hint={hasDraft ? sendHint(dispatchMode) : undefined}
+        ready={hasDraft}
+        disabled={!canSend}
+        onStop={running || stoppable ? onStop : undefined}
+        stopLabel={running ? "Stop running turn" : "Stop all workers"}
+      />
     </div>
   );
 }

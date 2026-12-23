@@ -19,5 +19,5 @@ export function summaryOptions(
   const unique = [...new Set(options)];
   if (unique.length === 0) return ["No workers yet"];
 
-  return scope === "last-round" ? unique.map((option) => `Last round · ${option}`) : unique;
+  return scope === "last-round" ? unique.map((option) => `Last round: ${option}`) : unique;
 }

@@ -10,6 +10,7 @@ import {
 import type { Agent, Project } from "@scuttle/contracts";
 import { type BotAvatar, botAvatarFor } from "@scuttle/shared/botAvatar";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import { motifInk, type WorkerMotif } from "@/components/ui/ditherPixels.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import {
   MENU_ITEM_CLASS,
@@ -19,6 +20,7 @@ import {
   MenuSeparator,
 } from "@/components/ui/Menu.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
+import { WorkerMotifMark } from "@/components/ui/WorkerMotifMark.tsx";
 import type { NewThreadCheckoutState } from "./NewThreadCheckout.tsx";
 
 const RESTING_AVATAR: BotAvatar = { shape: "orb", color: "blue" };
@@ -38,22 +40,45 @@ interface HomeHeroProps {
 }
 
 export function HomeHero({ leadAgent, agents, onSelectLead, ...project }: HomeHeroProps) {
+  const avatar = leadAgent === undefined ? RESTING_AVATAR : botAvatarFor(leadAgent);
+
   return (
     <div className="-mt-4 mb-7 flex flex-col items-center gap-5 text-center">
-      {leadAgent !== undefined && agents.length > 1 ? (
-        <LeadAgentMenu leadAgent={leadAgent} agents={agents} onSelectLead={onSelectLead} />
-      ) : (
-        <BotIdenticon
-          avatar={leadAgent === undefined ? RESTING_AVATAR : botAvatarFor(leadAgent)}
-          size="xl"
-          mood="idle"
-          watching
-        />
-      )}
+      <div className="flex items-center justify-center gap-[1.125rem]">
+        <Medallions motifs={["ring", "blocks"]} color={avatar.color} />
+        {leadAgent !== undefined && agents.length > 1 ? (
+          <LeadAgentMenu leadAgent={leadAgent} agents={agents} onSelectLead={onSelectLead} />
+        ) : (
+          <BotIdenticon avatar={avatar} size="xl" mood="idle" watching />
+        )}
+        <Medallions motifs={["diamond", "frame"]} color={avatar.color} />
+      </div>
       <div className="flex max-w-full flex-wrap items-center justify-center text-[1.625rem] leading-8 font-medium tracking-[-0.018em] text-fg">
-        <span>What&apos;s next for</span>
+        <span>What’s next for</span>
         <HomeProjectMenu {...project} />
       </div>
+    </div>
+  );
+}
+
+function Medallions({
+  motifs,
+  color,
+}: {
+  readonly motifs: ReadonlyArray<WorkerMotif>;
+  readonly color: BotAvatar["color"];
+}) {
+  return (
+    <div aria-hidden="true" data-home-medallions="" className="flex items-center gap-3">
+      {motifs.map((motif) => (
+        <WorkerMotifMark
+          key={motif}
+          motif={motif}
+          color={motifInk(color)}
+          cell={2}
+          className="size-10"
+        />
+      ))}
     </div>
   );
 }

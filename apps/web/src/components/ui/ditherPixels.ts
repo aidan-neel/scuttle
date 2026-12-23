@@ -37,6 +37,12 @@ export const BOT_DITHER_PALETTES: Readonly<Record<BotColor, DitherPalette>> = {
   gray: { label: "Stone", stops: ["#4a4a4a", "#858585", "#bdbdbd", "#f1f1f1"], accent: "#c8c8c8" },
 };
 
+/** A motif in an agent's colour, one step deeper in light themes so it holds against the disc. */
+export const motifInk = (color: BotColor): string => {
+  const { stops, accent } = BOT_DITHER_PALETTES[color];
+  return `light-dark(${stops[1]}, ${accent})`;
+};
+
 /** The 8 curated avatar colours shown in the compact redesign picker. */
 export const PICKER_BOT_COLORS: ReadonlyArray<BotColor> = [
   "red",

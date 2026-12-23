@@ -14,6 +14,7 @@ import {
 } from "../../../src/components/home/ComposerContextBar.tsx";
 import {
   ComposerInputRow,
+  type ComposerTray,
   type InputRowPresence,
 } from "../../../src/components/home/ComposerInputRow.tsx";
 import { NewThreadCheckoutPicker } from "../../../src/components/home/NewThreadCheckoutPicker.tsx";
@@ -93,10 +94,12 @@ const mountActions = (state: {
   readonly running: boolean;
   readonly hasDraft: boolean;
   readonly presence?: InputRowPresence;
+  readonly tray?: ComposerTray;
 }) =>
   mount(
     <ComposerInputRow
       presence={state.presence ?? "shown"}
+      tray={state.tray ?? { kind: "beneath", bar: null }}
       plusMenu={{
         editorRef: { current: null },
         filesAvailable: true,
@@ -133,7 +136,7 @@ describe("composer send controls", () => {
     expect(classesOf(arrow)).toContain("size-[1.125rem]");
   });
 
-  test("Send and Stop are 30px tiles with an 11px radius and an offset focus ring", async () => {
+  test("Send and Stop are 30px tiles with an 8px radius and an offset focus ring", async () => {
     const tiles = [
       find(await mountActions({ running: true, hasDraft: true }), SEND),
       find(await mountActions({ running: true, hasDraft: false }), STOP),
@@ -142,7 +145,7 @@ describe("composer send controls", () => {
       expect(classesOf(tile)).toEqual(
         expect.arrayContaining([
           "size-[1.875rem]",
-          "rounded-[0.6875rem]",
+          "rounded-[0.5rem]",
           "focus-visible:outline-2",
           "focus-visible:outline-offset-2",
           "focus-visible:outline-input",
@@ -207,7 +210,7 @@ describe("composer send controls", () => {
     ]);
     for (const control of controls) {
       expect(classesOf(control)).toEqual(
-        expect.arrayContaining(["size-[1.875rem]", "rounded-[0.6875rem]"]),
+        expect.arrayContaining(["size-[1.875rem]", "rounded-[0.5rem]"]),
       );
     }
   });
@@ -222,6 +225,29 @@ describe("composer send controls", () => {
     expect(row?.contains(send)).toBe(true);
     expect(plus.compareDocumentPosition(draft)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(draft.compareDocumentPosition(send)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  test("an inside tray puts the draft on its own row above every control", async () => {
+    const container = await mountActions({
+      running: false,
+      hasDraft: true,
+      tray: {
+        kind: "inside",
+        place: <button aria-label="Machine" />,
+        model: <button aria-label="Model" />,
+      },
+    });
+    const row = find(container, SEND).closest("[data-composer-actions]")?.parentElement;
+
+    expect(row?.querySelector("[data-draft]")).toBeNull();
+    expect(find(container, "[data-draft]").compareDocumentPosition(find(container, SEND))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(
+      [...(row?.querySelectorAll("button") ?? [])].map((control) =>
+        control.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Add context", "Machine", "Model", "Dictate", "Send message"]);
   });
 
   test("dictation hides the controls and keeps a draft visible, or clears an empty row", async () => {
@@ -311,7 +337,7 @@ describe("composer tray", () => {
     expect(names).toEqual([
       `Project: ${PROJECT.name}`,
       `Checkout: New worktree from ${LONG_BRANCH}`,
-      expect.stringContaining(SELECTION.model),
+      expect.stringContaining("Claude Opus 5.5"),
     ]);
   });
 
@@ -338,7 +364,7 @@ describe("composer tray", () => {
     expect(find(checkout, "span").getAttribute("title")).toBe(`New worktree from ${LONG_BRANCH}`);
     expect(classesOf(find(tray, '[aria-label^="Project:"]'))).toEqual(expect.arrayContaining(next));
     const model = [...tray.querySelectorAll("button")].find((button) =>
-      button.textContent.includes(SELECTION.model),
+      button.textContent.includes("Claude Opus 5.5"),
     );
     expect(classesOf(model?.parentElement)).toEqual(
       expect.arrayContaining(["min-w-24", "shrink-[1e6]"]),
@@ -357,7 +383,7 @@ describe("new-thread hero", () => {
 describe("composer card", () => {
   test("lies flat with no drop shadow, padded frame, or nested well", () => {
     const form = composerSurface.match(/<form[\s\S]*?"(relative [^"]+)"/)?.[1]?.split(" ") ?? [];
-    expect(form).toEqual(expect.arrayContaining(["rounded-composer", "shadow-composer"]));
+    expect(form).toEqual(["relative", "bg-composer"]);
     expect(form).not.toContain("border");
     expect(form.filter((name) => /^p-|shadow-raised/.test(name))).toEqual([]);
     expect(composerSurface).not.toContain("data-composer-well");

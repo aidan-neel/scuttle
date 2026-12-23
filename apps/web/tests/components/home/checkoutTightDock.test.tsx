@@ -114,17 +114,15 @@ describe("location switcher nested corners", () => {
     expect(classesOf(rowNamed(popup, "main").parentElement)).toContain("rounded-row");
   });
 
-  test("insets the segmented track and the filter 6px with 6px corners and a 4px thumb", async () => {
+  test("insets the segmented track and the filter, with segment corners concentric to the track", async () => {
     const { popup } = await openPopover();
     const track = popup.querySelector('[role="radiogroup"][aria-label="Location"]');
     const field = filterOf(popup).parentElement;
 
     expect(classesOf(track?.parentElement)).toEqual(["p-0.5"]);
-    expect(classesOf(track)).toContain("rounded-(--segment-radius)");
-    expect(classesOf(track)).toContain("[--segment-radius:var(--radius-control)]");
-    expect(classesOf(radioNamed(popup, "Local"))).toContain(
-      "rounded-[calc(var(--segment-radius)-2px)]",
-    );
+    expect(classesOf(track)).toContain("rounded-[0.625rem]");
+    expect(classesOf(track)).toContain("p-[3px]");
+    expect(classesOf(radioNamed(popup, "Local"))).toContain("rounded-[calc(0.625rem-3px)]");
     expect(classesOf(field)).toContain("rounded-control");
     expect(classesOf(field?.parentElement)).toContain("px-0.5");
   });

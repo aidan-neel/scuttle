@@ -6,7 +6,10 @@ import { act, useState } from "react";
 import { ProviderAuthDialog } from "../../../src/components/settings/ProviderAuthDialog.tsx";
 import {
   buttonByText,
+  buttonNamed,
+  inputLabelled,
   renderComponent,
+  typeInto,
   useCloudSettingsHarness,
   waitForGone,
   waitForText,
@@ -73,6 +76,9 @@ const routeLogin = async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   const id = url.startsWith(`${LOGIN_URL}/`) ? url.slice(LOGIN_URL.length + 1) : null;
   if (id === null) return new Response("", { status: 404 });
+  if (id.endsWith("/code")) {
+    return new Response(JSON.stringify({ error: "That code has expired." }), { status: 400 });
+  }
   if (method === "DELETE") return reply(id, { kind: "cancelled" });
   const next = pollStates.shift() ?? restingState;
   if ("status" in next) return new Response(JSON.stringify({ error: "nope" }), next);
@@ -133,7 +139,7 @@ describe("provider sign-in dialog", () => {
     await waitFor(() => polls() >= 2, "two polls");
 
     expect(opened).toEqual(["https://auth.openai.com/device"]);
-    expect(document.body.textContent).toContain("Opens auth.openai.com");
+    expect(document.body.textContent).toContain("Enter this code on auth.openai.com");
 
     await act(async () => buttonByText(document.body, "Cancel")?.click());
     await waitForGone('[role="dialog"]');
@@ -173,13 +179,67 @@ describe("provider sign-in dialog", () => {
   test("closing while the CLI verifies does not cancel the login", async () => {
     restingState = { kind: "verifying" };
     await renderComponent(Harness, "");
-    await waitFor(() => hasText("Checking your sign-in"), "the verifying state");
+    await waitFor(() => hasText("Confirming your Codex account"), "the verifying state");
 
     await act(async () => buttonByText(document.body, "Cancel")?.click());
     await waitForGone('[role="dialog"]');
     await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
 
     expect(cancels()).toBe(0);
+  });
+
+  test("a pasted callback URL is submitted and a rejection stays beside the field", async () => {
+    const callback = "http://localhost:1455/callback?code=abc&state=xyz";
+    restingState = { ...AWAITING, code: null, acceptsCode: true };
+    await renderComponent(Harness, "");
+    await waitFor(() => hasText("Paste the code from the browser"), "the code field");
+    const input = inputLabelled(document.body, "Paste the code from the browser");
+
+    expect(document.activeElement).toBe(input);
+    await typeInto(input, ` ${callback} `);
+    await act(async () => buttonByText(document.body, "Submit")?.click());
+    await waitFor(() => input.getAttribute("aria-invalid") === "true", "the rejection");
+
+    const submitted = calls.find((call) => call.url === `${sessionUrl("login_1")}/code`);
+    expect(submitted?.body).toBe(JSON.stringify({ code: callback }));
+    expect(input.value).toBe(` ${callback} `);
+    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  test("the provider's instructions show when it gives no link to open", async () => {
+    restingState = { ...AWAITING, url: null, code: null, acceptsCode: true };
+    await renderComponent(Harness, "");
+
+    await waitFor(() => hasText("Enter the code in your browser."), "the instructions");
+  });
+
+  test("the sign-in link can be opened again or copied", async () => {
+    const written: Array<string> = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          written.push(text);
+        },
+      },
+    });
+    await renderComponent(Harness, "");
+    await waitForText(document.body, "WXYZ-1234");
+
+    await act(async () => buttonNamed(document.body, "Copy link")?.click());
+    await act(async () => buttonByText(document.body, "Open browser")?.click());
+
+    expect(written).toEqual(["https://auth.openai.com/device"]);
+    expect(opened).toEqual(["https://auth.openai.com/device", "https://auth.openai.com/device"]);
+  });
+
+  test("a failed login explains itself and keeps the CLI output readable", async () => {
+    pollStates = [{ kind: "failed", reason: "exited", message: "token endpoint returned 403" }];
+    await renderComponent(Harness, "");
+    await waitFor(() => hasText("The Codex CLI stopped before sign-in finished."), "the failure");
+
+    expect(hasText("token endpoint returned 403")).toBe(true);
+    expect(buttonByText(document.body, "Try again")).toBeDefined();
   });
 
   test("a stale attempt closed by Try again never cancels the newer session", async () => {

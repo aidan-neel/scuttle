@@ -10,6 +10,7 @@ import { useDisabledModels } from "@/lib/disabledModels.ts";
 import { EFFORT_LABELS } from "@/lib/format.ts";
 import { modelFavoriteKey } from "@/lib/modelFavorites.ts";
 import { ALL_FILTER as ALL, displayModelName, upstreamOf } from "@/lib/modelGrouping.ts";
+import { formatModelSlug } from "@/lib/modelName.ts";
 import { cn } from "@/lib/utils";
 import { providerTitle, resolveEffort } from "./modelEntrySelection.ts";
 
@@ -73,7 +74,9 @@ export function ModelPicker({
       : null;
   const triggerDisplayName = currentModel
     ? displayModelName(currentModel, upstreamOf(currentModel.slug))
-    : selection?.model;
+    : selection === null
+      ? undefined
+      : formatModelSlug(selection.model);
   const triggerTitle =
     triggerDisplayName !== undefined && currentProvider !== null
       ? providerTitle(triggerDisplayName, currentProvider, providers)

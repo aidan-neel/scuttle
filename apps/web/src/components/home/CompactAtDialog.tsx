@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/Button.tsx";
 import {
   DialogAlert,
   DialogCloseButton,
-  DialogFooter,
   DialogShell,
+  DialogTitle,
 } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -28,24 +28,46 @@ interface CompactAtDialogProps {
   readonly onSaved?: (() => void) | undefined;
 }
 
-type CompactAtAction = "save" | "default" | "reset";
+/** Cannot be dismissed while a save runs or its confirmation shows. */
+export function CompactAtDialog({ open, onOpenChange, onSaved, ...props }: CompactAtDialogProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const lockedRef = useRef(false);
 
-const SAVED_CONFIRM_MS = 800;
-
-const SAVED_LABEL: Record<CompactAtAction, string> = {
-  save: "Saved",
-  default: "Saved as default",
-  reset: "Reset",
-};
-
-function SavedMark({ action }: { readonly action: CompactAtAction }) {
   return (
-    <>
-      <Icon icon={CheckIcon} className="motion-safe:animate-check-pop" />
-      {SAVED_LABEL[action]}
-    </>
+    <DialogShell
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && lockedRef.current) return;
+        onOpenChange(next);
+      }}
+      initialFocus={inputRef}
+      className="top-[20vh] w-[min(27rem,calc(100vw-2rem))]"
+    >
+      <CompactAtForm
+        {...props}
+        inputRef={inputRef}
+        onLockChange={(locked) => {
+          lockedRef.current = locked;
+        }}
+        onClose={(saved) => {
+          lockedRef.current = false;
+          onOpenChange(false);
+          if (saved) onSaved?.();
+        }}
+      />
+    </DialogShell>
   );
 }
+
+type CompactAtAction = "save" | "default" | "reset";
+
+type SaveState =
+  | { readonly kind: "editing"; readonly error: string | null }
+  | { readonly kind: "saving" | "saved"; readonly action: CompactAtAction };
+
+const EDITING: SaveState = { kind: "editing", error: null };
+const SAVED_CONFIRM_MS = 800;
+const INVALID_INPUT = "Enter a token count, such as 160,000, 160k or 80%.";
 
 const formatExactTokens = (tokens: number) => Math.round(tokens).toLocaleString("en-US");
 
@@ -67,208 +89,185 @@ function CompactAtForm({
 }) {
   const inputId = useId();
   const [draft, setDraft] = useState(() => formatExactTokens(currentTokens));
-  const [busy, setBusy] = useState<CompactAtAction | null>(null);
-  const [saved, setSaved] = useState<CompactAtAction | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const locked = busy !== null || saved !== null;
+  const [state, setState] = useState<SaveState>(EDITING);
   const finish = useEffectEvent(() => onClose(true));
 
   useEffect(() => {
-    if (saved === null) return;
+    if (state.kind !== "saved") return;
     const timer = window.setTimeout(finish, SAVED_CONFIRM_MS);
     return () => window.clearTimeout(timer);
-  }, [saved]);
+  }, [state.kind]);
 
-  const parsed = parseCompactAtInput(draft, windowTokens);
-  const valid = parsed !== null;
-  const pct =
-    parsed !== null && windowTokens > 0 ? Math.round((parsed / windowTokens) * 100) : null;
-  const canReset = hasThreadOverride || (parsed !== null && parsed !== defaultTokens);
+  const tokens = parseCompactAtInput(draft, windowTokens);
+  const locked = state.kind !== "editing";
+  const error = state.kind === "editing" ? state.error : null;
+  const canReset = hasThreadOverride || (tokens !== null && tokens !== defaultTokens);
 
-  const runAction = async (kind: CompactAtAction, action: () => Promise<void> | void) => {
+  const run = async (action: CompactAtAction, save: () => Promise<void> | void) => {
     if (locked) return;
-    setBusy(kind);
-    setError(null);
+    setState({ kind: "saving", action });
     onLockChange(true);
     try {
-      await action();
-      setBusy(null);
-      setSaved(kind);
+      await save();
+      setState({ kind: "saved", action });
     } catch (cause) {
-      setError(describeApiError(cause, "Could not update compaction threshold."));
-      setBusy(null);
+      setState({
+        kind: "editing",
+        error: describeApiError(cause, "Could not change where this compacts."),
+      });
       onLockChange(false);
     }
   };
 
-  const handleSave = () => {
-    if (parsed === null) {
-      setError("Enter a token count (e.g. 160,000, 160k, or 80%).");
+  const save = () => {
+    if (tokens === null) {
+      setState({ kind: "editing", error: INVALID_INPUT });
       return;
     }
-    if (supportsThreadScope) {
-      void runAction("save", () => onSaveThread(parsed === defaultTokens ? null : parsed));
-    } else {
-      void runAction("save", () => onSaveDefault(parsed));
-    }
+    void run("save", () =>
+      supportsThreadScope
+        ? onSaveThread(tokens === defaultTokens ? null : tokens)
+        : onSaveDefault(tokens),
+    );
   };
 
-  const handleSaveDefault = () => {
-    if (parsed === null) {
-      setError("Enter a token count (e.g. 160,000, 160k, or 80%).");
-      return;
-    }
-    void runAction("default", () => onSaveDefault(parsed));
-  };
-
-  const handleReset = () => {
-    if (supportsThreadScope) {
-      void runAction("reset", () => onSaveThread(null));
-    } else {
-      void runAction("reset", () => onSaveDefault(defaultTokens));
-    }
-  };
+  const reset = () =>
+    void run("reset", () =>
+      supportsThreadScope ? onSaveThread(null) : onSaveDefault(defaultTokens),
+    );
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        handleSave();
+        save();
       }}
+      className="p-5"
     >
       <DialogCloseButton />
+      <DialogTitle className="pr-7">
+        {supportsThreadScope ? "Compact this thread at" : "Compact at"}
+      </DialogTitle>
+      <Dialog.Description className="sr-only">
+        {supportsThreadScope
+          ? "Applies to this thread only."
+          : "Applies to threads using this context window."}
+      </Dialog.Description>
 
-      <div className="px-5 pt-5 pb-4">
-        <Dialog.Title className="pr-7 font-display text-title font-medium tracking-[-0.01em] text-fg">
-          {supportsThreadScope ? "Compact at (this thread)" : "Compact at"}
-        </Dialog.Title>
-        <Dialog.Description className="mt-1 text-label text-fg-muted">
-          {supportsThreadScope
-            ? "Applies to this thread only."
-            : "Applies to threads using this context window."}
-        </Dialog.Description>
-
-        <div className="mt-5">
-          <div className="flex items-baseline justify-between gap-2">
-            <label htmlFor={inputId} className="text-label text-fg-muted">
-              Tokens
-            </label>
-            {pct !== null && (
-              <span className="text-meta text-fg-faint tabular-nums">
-                {pct}% of {formatTokens(windowTokens)}
-              </span>
-            )}
-          </div>
-          <input
-            ref={inputRef}
-            id={inputId}
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            spellCheck={false}
-            value={draft}
-            onChange={(event) => {
-              setDraft(event.target.value);
-              if (error !== null) setError(null);
-            }}
-            onFocus={(event) => event.currentTarget.select()}
-            placeholder={formatExactTokens(defaultTokens)}
-            aria-invalid={error !== null}
-            className="mt-2 h-10 w-full rounded-row bg-canvas px-3 text-[0.9375rem] font-medium text-fg tabular-nums shadow-[inset_0_0_0_1px_var(--color-edge),0_0_0_1px_var(--color-edge-outline)] outline-none transition-shadow duration-(--dur-hover) placeholder:text-fg-faint focus:shadow-[inset_0_0_0_1px_var(--color-edge-strong),var(--shadow-focus)]"
-          />
-          <p className="mt-2.5 text-meta text-fg-muted tabular-nums">
-            Default is {formatExactTokens(defaultTokens)}, up to{" "}
-            {formatExactTokens(maxCompactAtTokens(windowTokens))} tokens (80% of{" "}
-            {formatTokens(windowTokens)} window)
-          </p>
-        </div>
-
-        {error !== null && (
-          <div className="mt-3">
-            <DialogAlert message={error} />
-          </div>
-        )}
+      <div className="mt-4 flex h-11 items-center gap-3 rounded-row bg-fg/6 pr-3.5 transition-colors duration-(--dur-hover) focus-within:bg-fg/10">
+        <label htmlFor={inputId} className="sr-only">
+          Tokens
+        </label>
+        <input
+          ref={inputRef}
+          id={inputId}
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          spellCheck={false}
+          value={draft}
+          readOnly={locked}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            setState(EDITING);
+          }}
+          onFocus={(event) => event.currentTarget.select()}
+          placeholder={formatExactTokens(defaultTokens)}
+          aria-invalid={error !== null}
+          className="h-full min-w-0 flex-1 bg-transparent pl-3.5 text-[1rem] font-medium text-fg tabular-nums outline-none placeholder:text-fg-faint"
+        />
+        <span className="shrink-0 text-label text-fg-muted tabular-nums">
+          {tokens === null
+            ? "tokens"
+            : `${Math.round((tokens / windowTokens) * 100)}% of ${formatTokens(windowTokens)}`}
+        </span>
       </div>
 
-      <DialogFooter>
-        <button
-          type="button"
-          tabIndex={0}
-          disabled={saved !== "reset" && (!canReset || locked)}
-          onClick={handleReset}
-          className={cn(
-            "mr-auto inline-flex cursor-pointer items-center gap-1 rounded-chip px-1 py-1 text-label text-fg-muted outline-none transition-colors duration-(--dur-hover) hover:text-fg focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5",
-            saved === "reset" && "pointer-events-none text-fg",
-          )}
-        >
-          {saved === "reset" ? <SavedMark action="reset" /> : "Reset to default"}
-        </button>
+      {error === null ? (
+        <p className="mt-2 text-label text-fg-muted tabular-nums">
+          Default {formatExactTokens(defaultTokens)}, up to{" "}
+          {formatExactTokens(maxCompactAtTokens(windowTokens))}
+        </p>
+      ) : (
+        <div className="mt-2">
+          <DialogAlert message={error} />
+        </div>
+      )}
 
-        <Button
-          type="button"
+      <div className="mt-6 flex items-center gap-1.5">
+        <ActionButton
+          action="reset"
+          state={state}
+          label="Reset"
           variant="ghost"
-          size="dialog"
-          disabled={locked}
-          onClick={() => onClose(false)}
-        >
-          Cancel
-        </Button>
-
+          disabled={!canReset}
+          onClick={reset}
+          className="-ml-3 mr-auto"
+        />
         {supportsThreadScope && (
-          <Button
-            type="button"
-            variant="secondary"
-            size="dialog"
-            disabled={saved !== "default" && (!valid || locked)}
-            onClick={handleSaveDefault}
-            className={cn(saved === "default" && "pointer-events-none")}
-          >
-            {busy === "default" && <DotSpinner variant="working" label="Saving default" />}
-            {saved === "default" ? <SavedMark action="default" /> : "Save as my default"}
-          </Button>
+          <ActionButton
+            action="default"
+            state={state}
+            label="Save as default"
+            variant="quiet"
+            disabled={tokens === null}
+            onClick={() => {
+              if (tokens !== null) void run("default", () => onSaveDefault(tokens));
+            }}
+          />
         )}
-
-        <Button
-          type="submit"
+        <ActionButton
+          action="save"
+          state={state}
+          label="Save"
           variant="primary"
-          size="dialog"
-          disabled={saved !== "save" && (!valid || locked)}
-          className={cn("px-3.5", saved === "save" && "pointer-events-none")}
-        >
-          {busy === "save" && <DotSpinner variant="working" label="Saving" />}
-          {saved === "save" ? <SavedMark action="save" /> : "Save"}
-        </Button>
-      </DialogFooter>
+          disabled={tokens === null}
+          className="px-3.5"
+        />
+      </div>
     </form>
   );
 }
 
-export function CompactAtDialog({ open, onOpenChange, onSaved, ...props }: CompactAtDialogProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const lockedRef = useRef(false);
+const SAVED_LABEL: Record<CompactAtAction, string> = {
+  save: "Saved",
+  default: "Saved as default",
+  reset: "Reset",
+};
+
+/** Without `onClick` it submits the form. The pressed button carries the spinner, then the check. */
+function ActionButton({
+  action,
+  state,
+  label,
+  variant,
+  disabled,
+  onClick,
+  className,
+}: {
+  readonly action: CompactAtAction;
+  readonly state: SaveState;
+  readonly label: string;
+  readonly variant: "primary" | "quiet" | "ghost";
+  readonly disabled: boolean;
+  readonly onClick?: () => void;
+  readonly className?: string;
+}) {
+  const phase = state.kind !== "editing" && state.action === action ? state.kind : null;
+  const saved = phase === "saved";
 
   return (
-    <DialogShell
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && lockedRef.current) return;
-        onOpenChange(next);
-      }}
-      initialFocus={inputRef}
-      className="top-[20vh] w-[min(28.75rem,calc(100vw-2rem))]"
+    <Button
+      type={onClick === undefined ? "submit" : "button"}
+      variant={variant}
+      size="dialog"
+      disabled={!saved && (disabled || state.kind !== "editing")}
+      onClick={onClick}
+      className={cn(className, saved && "pointer-events-none")}
     >
-      <CompactAtForm
-        {...props}
-        inputRef={inputRef}
-        onLockChange={(locked) => {
-          lockedRef.current = locked;
-        }}
-        onClose={(saved) => {
-          lockedRef.current = false;
-          onOpenChange(false);
-          if (saved) onSaved?.();
-        }}
-      />
-    </DialogShell>
+      {phase === "saving" && <DotSpinner variant="working" label="Saving" />}
+      {saved && <Icon icon={CheckIcon} className="motion-safe:animate-check-pop" />}
+      {saved ? SAVED_LABEL[action] : label}
+    </Button>
   );
 }

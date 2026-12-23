@@ -10,7 +10,13 @@ import {
   succeeds,
   typeInComposer,
 } from "./scenarioKit.ts";
-import { delegateFromCaptain, LIVE_CREW_ROW, settleCrew, startCaptain } from "./scenariosCrew.ts";
+import {
+  crewHeadline,
+  delegateFromCaptain,
+  LIVE_CREW_ROW,
+  settleCrew,
+  startCaptain,
+} from "./scenariosCrew.ts";
 
 const AT_BOTTOM_PX = 32;
 const MAX_LINE_GAP_PX = 64;
@@ -160,11 +166,11 @@ const steerAutoScroll: Scenario = {
     const seed = await delegateFromCaptain(ctx, captain, "Scroll worker", "Scroll brief [slow:4]");
     const docked = await succeeds(
       page.waitFor(
-        `document.querySelector(${js(LIVE_CREW_ROW)})?.textContent.includes(${js(seed.key)})`,
+        `document.querySelector(${js(LIVE_CREW_ROW)})?.textContent.includes(${js(crewHeadline(1))})`,
         10_000,
       ),
     );
-    check(`The crew row naming ${seed.key} ends the transcript, in view`, docked);
+    check("The crew row counting the worker ends the transcript, in view", docked);
     await reachesBottom(ctx, "The view stays at the bottom while the worker runs");
     await ctx.shot("crew-line-running");
     await settleCrew(ctx, seed);

@@ -17,7 +17,7 @@ const SINCE = "2026-12-04T23:39:32.000Z";
 
 const actor = (name: string, isLead: boolean): TapeActor => ({
   name,
-  avatar: deriveBotAvatar(name),
+  look: { kind: "bot", avatar: deriveBotAvatar(name) },
   isLead,
 });
 const ACTORS = new Map([
@@ -57,19 +57,12 @@ const needsMe = (state: ReturnType<typeof storeWith>) =>
 const renderTape = (state: ReturnType<typeof storeWith>) =>
   renderToStaticMarkup(<CrewTape tape={state.tape} byThread={state.byThread} actors={ACTORS} />);
 
-const needsMeButton = (html: string) => {
-  const match = html.match(/<button[^>]*>Needs me<span[^>]*>(\d+)<\/span><\/button>/);
-  if (match === null) throw new Error("No Needs me filter rendered");
-  return { tag: match[0], count: Number(match[1]) };
-};
-
 describe("Activity Needs me", () => {
-  test("counts an approval while it waits for an answer and shows it as an ask", () => {
+  test("keeps an approval while it waits for an answer and shows it as an ask", () => {
     const state = storeWith(push(ask("p1")));
     expect(needsMe(state)).toHaveLength(1);
     const html = renderTape(state);
-    expect(needsMeButton(html).count).toBe(1);
-    expect(html).toContain('<span class="text-attention">waiting for your OK');
+    expect(html).toContain('<span class="text-attention">waiting for your OK: Approve bun test');
   });
 
   test.each([
@@ -80,9 +73,7 @@ describe("Activity Needs me", () => {
   ] as const)("drops an ask once its worker is %s and mutes it in All", (_, events) => {
     const state = storeWith(...events);
     expect(needsMe(state)).toEqual([]);
-    const html = renderTape(state);
-    expect(needsMeButton(html).count).toBe(0);
-    expect(html).not.toContain("text-attention");
+    expect(renderTape(state)).not.toContain("text-attention");
   });
 
   test("a second ask right after the first gets its own entry and only it stays open", () => {

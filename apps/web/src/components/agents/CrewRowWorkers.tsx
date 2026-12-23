@@ -1,149 +1,159 @@
-import { ChevronDown as ChevronDownIcon } from "@mynaui/icons-react";
-import type { Agent, AgentDelegation, ThreadLive } from "@scuttle/contracts";
+import { describeApiError } from "@scuttle/client-runtime";
+import type { AgentDelegation, RespondApprovalInput } from "@scuttle/contracts";
 import { AnimatePresence } from "motion/react";
-import { useId, useState } from "react";
-import { liveOutputOf, OutputPeek } from "@/components/thread/crew/CrewWorkerRow.tsx";
-import { delegationFace, workerName } from "@/components/thread/crew/useCrew.ts";
-import { SubagentInlineLink } from "@/components/thread/SubagentInlineLink.tsx";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
-import { ToolPhrase } from "@/components/ui/CodePill.tsx";
+import { useState } from "react";
+import { approvalActions } from "@/components/thread/approvalOptions.ts";
+import { type Crew, type CrewMember, workerName } from "@/components/thread/crew/useCrew.ts";
+import { isQuestionApproval } from "@/components/thread/questionModel.ts";
+import { WorkerHoverCard } from "@/components/thread/WorkerHoverCard.tsx";
+import { useWorkerLink } from "@/components/thread/workerLink.ts";
+import { Button } from "@/components/ui/Button.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
-import { type BotMood, liveMoodFor } from "@/lib/botMood.ts";
-import { activityPresence } from "@/lib/livePresence.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
+import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { STATUS_TONE, workerMood, workerStatus } from "./crewStatus.ts";
+import { findParentAgent } from "./crewModel.ts";
 import { SwapText } from "./InlineMotion.tsx";
+import { WorkerFace } from "./WorkerFace.tsx";
+import { workerLook } from "./workerLook.ts";
 
-const SETTLED_PHRASE: Partial<Record<AgentDelegation["status"], string>> = {
-  completed: "Done",
-  failed: "Failed",
-  canceled: "Stopped",
-  needs_review: "Needs review",
-};
+export type CrewAsks = Pick<Crew, "members" | "respond">;
 
-export type WorkerPhrase = { readonly text: string; readonly tone: "faint" | "input" | "danger" };
+type Approval = NonNullable<CrewMember["approval"]>["approval"];
 
-export const workerPhrase = (
-  delegation: Pick<AgentDelegation, "status">,
-  live: ThreadLive | undefined,
-  needsYou: boolean,
-): WorkerPhrase => {
-  if (needsYou) return { text: "Needs your OK", tone: "input" };
-  if (delegation.status === "waiting_parent")
-    return { text: "Waiting for an answer", tone: "faint" };
-  if (!isDelegationActive(delegation)) {
-    const text = SETTLED_PHRASE[delegation.status] ?? "Done";
-    return { text, tone: delegation.status === "failed" ? "danger" : "faint" };
-  }
-  if (live === undefined || live.activity.kind === "settled")
-    return { text: "Working", tone: "faint" };
-  return { text: activityPresence(live).phrase, tone: "faint" };
-};
+/** The narrowest approval and the plain refusal; broader grants stay on the full ask card. */
+function InlineApproval({
+  approval,
+  asker,
+  onRespond,
+}: {
+  readonly approval: Approval;
+  readonly asker: string;
+  readonly onRespond: (input: RespondApprovalInput) => Promise<void>;
+}) {
+  const [answer, setAnswer] = useState<
+    | { readonly kind: "idle" }
+    | { readonly kind: "sending" }
+    | { readonly kind: "failed"; readonly reason: string }
+  >({ kind: "idle" });
+  const actions = approvalActions(approval.options);
+  const allow = actions.find((action) => action.role === "approve");
+  const skip = actions.find((action) => action.role === "deny");
 
-/** A 1px optical drop, because the line box's middle sits above the capitals' and x-height's. */
-const FACE_ON_TEXT = "translate-y-px";
+  const respond = (optionId: string) => {
+    setAnswer({ kind: "sending" });
+    onRespond({ optionId }).catch((error: unknown) => {
+      setAnswer({ kind: "failed", reason: describeApiError(error, "Could not send your answer.") });
+    });
+  };
 
-const PHRASE_TONE: Record<WorkerPhrase["tone"], string> = {
-  faint: "text-fg-faint",
-  input: "text-attention",
-  danger: "text-danger/90",
-};
-
-const faceMood = (
-  delegation: AgentDelegation,
-  needsYou: boolean,
-  live: ThreadLive | undefined,
-): BotMood => {
-  if (needsYou || delegation.status === "waiting_parent") return "waiting";
-  if (delegation.status === "failed") return "error";
-  if (delegation.status === "completed") return "happy";
-  if (delegation.status === "canceled") return "sleeping";
-  if (!isDelegationActive(delegation)) return "idle";
-
-  return liveMoodFor(live) ?? "working";
-};
+  return (
+    <span className="flex max-w-[60%] shrink-0 items-center gap-1.5">
+      {answer.kind === "failed" && (
+        <span role="alert" className="truncate text-label text-danger">
+          {answer.reason}
+        </span>
+      )}
+      {skip !== undefined && (
+        <Button
+          size="sm"
+          variant="ghost"
+          tabIndex={0}
+          disabled={answer.kind === "sending"}
+          aria-label={`Skip ${asker}'s request`}
+          onClick={() => respond(skip.option.id)}
+        >
+          Skip
+        </Button>
+      )}
+      {allow !== undefined && (
+        <Button
+          size="sm"
+          variant="keycap"
+          tabIndex={0}
+          disabled={answer.kind === "sending"}
+          aria-label={`Allow ${asker}'s request`}
+          onClick={() => respond(allow.option.id)}
+        >
+          Allow
+        </Button>
+      )}
+    </span>
+  );
+}
 
 function CrewRowWorker({
   delegation,
-  bot,
-  needsYou,
+  crew,
 }: {
   readonly delegation: AgentDelegation;
-  readonly bot: Agent | undefined;
-  readonly needsYou: boolean;
+  readonly crew: CrewAsks;
 }) {
-  const [peeking, setPeeking] = useState(false);
-  const peekId = useId();
-  const live = useThreadLive(isDelegationActive(delegation) ? delegation.childThreadId : undefined);
-  const output = liveOutputOf(live);
-  const face = delegationFace(delegation, bot);
+  const agents = useWorkspaceSelector((s) => s.agents);
+  const active = isDelegationActive(delegation);
+  const live = useThreadLive(active ? delegation.childThreadId : undefined);
+  const link = useWorkerLink({ threadId: delegation.childThreadId, remote: delegation.remote });
+
+  const bot = agents.find((agent) => agent.primaryThreadId === delegation.childThreadId);
   const name = workerName(delegation, bot);
-  const phrase = workerPhrase(delegation, live, needsYou);
-  const open = peeking && output !== undefined;
+  const member = crew.members.find((candidate) => candidate.delegationId === delegation.id);
+  const approval = member?.approval?.approval;
+  const needsYou = approval !== undefined;
+  const status = workerStatus(delegation, approval);
+  const permission = approval !== undefined && !isQuestionApproval(approval) ? approval : undefined;
 
   return (
-    <HeightReveal as="li" className="flex flex-col">
+    <HeightReveal as="li">
       <div
         data-crew-worker={delegation.childThreadId}
-        className="flex h-7.5 min-w-0 items-center gap-2.5 text-[0.8125rem] leading-[1.125rem]"
+        className="flex h-8 min-w-0 items-center gap-2 text-body"
       >
-        <BotIdenticon
-          avatar={face.avatar}
-          size="row"
-          mood={faceMood(delegation, needsYou, live)}
-          className={FACE_ON_TEXT}
-        />
-        <span className="flex w-15 shrink-0 min-w-0">
-          <SubagentInlineLink
-            threadId={delegation.childThreadId}
-            label={<span className="block truncate">{name}</span>}
-          />
-        </span>
-        <span className="min-w-0 flex-1 truncate text-fg-muted">{delegation.title}</span>
-        <span
-          data-worker-phrase={phrase.tone}
-          className="grid min-w-0 max-w-[45%] grid-cols-[minmax(0,1fr)] justify-items-end"
-        >
-          <AnimatePresence initial={false}>
-            <SwapText
-              key={phrase.text}
-              className={cn("max-w-full truncate", PHRASE_TONE[phrase.tone])}
-            >
-              <ToolPhrase phrase={phrase.text} pillClassName="text-fg-muted" />
-            </SwapText>
-          </AnimatePresence>
-        </span>
-        <span className="flex w-3 shrink-0 justify-center">
-          {output !== undefined && (
-            <button
-              type="button"
+        <WorkerHoverCard
+          threadId={delegation.childThreadId}
+          trigger={
+            <a
+              href={link.href}
               tabIndex={0}
-              aria-expanded={open}
-              aria-controls={peekId}
-              aria-label={open ? `Hide ${name}'s output` : `Show ${name}'s output`}
-              onClick={() => setPeeking((value) => !value)}
-              className="flex cursor-pointer rounded-chip text-fg-faint outline-none hover:text-fg-muted focus-visible:shadow-focus"
+              onClick={link.open}
+              className="group/worker flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-chip outline-none focus-visible:shadow-focus"
             >
-              <Icon
-                icon={ChevronDownIcon}
-                className={cn(
-                  "size-3 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
-                  open && "rotate-180",
-                )}
+              <WorkerFace
+                look={workerLook(delegation, bot, findParentAgent(agents, delegation))}
+                size="row"
+                mood={workerMood(delegation, needsYou, live)}
               />
-            </button>
-          )}
-        </span>
-      </div>
-      <AnimatePresence initial={false}>
-        {open && (
-          <HeightReveal key="peek" id={peekId} className="overflow-hidden">
-            <OutputPeek output={output} quiet className="mb-1.5 ml-7.5" />
-          </HeightReveal>
+              <span className="sr-only">{`${name}: `}</span>
+              <span
+                className={cn(
+                  "min-w-0 flex-1 truncate transition-colors duration-(--dur-hover) group-hover/worker:text-fg",
+                  active ? "text-fg" : "text-fg-muted",
+                )}
+              >
+                {delegation.title}
+              </span>
+              {permission === undefined && (
+                <span data-worker-phrase={status.tone} className="grid shrink-0 justify-items-end">
+                  <AnimatePresence initial={false}>
+                    <SwapText key={status.text} className={STATUS_TONE[status.tone]}>
+                      {status.text}
+                    </SwapText>
+                  </AnimatePresence>
+                </span>
+              )}
+            </a>
+          }
+        />
+        {member !== undefined && permission !== undefined && (
+          <InlineApproval
+            key={permission.id}
+            approval={permission}
+            asker={name}
+            onRespond={(input) => crew.respond(member, permission.id, input)}
+          />
         )}
-      </AnimatePresence>
+      </div>
     </HeightReveal>
   );
 }
@@ -151,24 +161,17 @@ function CrewRowWorker({
 export function CrewRowWorkers({
   id,
   delegations,
-  botFor,
-  needsYou,
+  crew,
 }: {
   readonly id: string;
   readonly delegations: ReadonlyArray<AgentDelegation>;
-  readonly botFor: (delegation: AgentDelegation) => Agent | undefined;
-  readonly needsYou: ReadonlySet<string>;
+  readonly crew: CrewAsks;
 }) {
   return (
-    <ul id={id} aria-label="Workers" className="flex flex-col pt-0.5">
+    <ul id={id} aria-label="Workers" className="flex flex-col pt-1.5">
       <AnimatePresence initial={false}>
         {delegations.map((delegation) => (
-          <CrewRowWorker
-            key={delegation.id}
-            delegation={delegation}
-            bot={botFor(delegation)}
-            needsYou={needsYou.has(delegation.id)}
-          />
+          <CrewRowWorker key={delegation.id} delegation={delegation} crew={crew} />
         ))}
       </AnimatePresence>
     </ul>

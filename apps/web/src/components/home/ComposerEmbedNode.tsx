@@ -197,7 +197,7 @@ export function ComposerDropOverlay({
     <div
       aria-hidden
       className={cn(
-        "pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 rounded-composer bg-raised transition-opacity duration-150 ease-out",
+        "pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 rounded-[inherit] bg-raised transition-opacity duration-150 ease-out",
         active ? "opacity-100" : "opacity-0",
         className,
       )}

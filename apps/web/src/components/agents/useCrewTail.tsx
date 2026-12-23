@@ -1,10 +1,10 @@
 import type { AgentDelegation, ThreadTurn } from "@scuttle/contracts";
 import { AnimatePresence } from "motion/react";
 import { type ReactNode, useState } from "react";
-import type { Crew } from "@/components/thread/crew/useCrew.ts";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { CrewRow } from "./CrewRow.tsx";
+import type { CrewAsks } from "./CrewRowWorkers.tsx";
 import { tailRoundKey } from "./crewRounds.ts";
 
 export type PlacedTurn = Pick<ThreadTurn, "id" | "startedAt">;
@@ -29,10 +29,9 @@ export function usePlacedTurns<T extends PlacedTurn>(turns: ReadonlyArray<T>): R
 export type CrewRounds = ReadonlyMap<string, ReadonlyArray<AgentDelegation>>;
 
 interface CrewTailOptions {
-  readonly turns: ReadonlyArray<PlacedTurn>;
+  readonly turns: ReadonlyArray<Pick<ThreadTurn, "id" | "status">>;
   readonly rounds: CrewRounds;
-  readonly crew: Pick<Crew, "members">;
-  readonly railOpen: boolean;
+  readonly crew: CrewAsks;
 }
 
 export interface CrewTail {
@@ -48,11 +47,11 @@ export interface CrewTail {
   readonly turnCrewRow: (turnId: string) => ReactNode;
 }
 
-export function useCrewTail({ turns, rounds, crew, railOpen }: CrewTailOptions): CrewTail {
-  const needsYou = new Set(
-    crew.members.filter((member) => member.approval !== undefined).map((m) => m.delegationId),
-  );
+export function useCrewTail({ turns, rounds, crew }: CrewTailOptions): CrewTail {
   const tailTurnId = tailRoundKey(rounds, turns.at(-1)?.id);
+  // Read off the turns on screen, not the thread's status: the two settle in separate commits, and
+  // a hidden turn runs without a work row.
+  const leadWorking = turns.some((turn) => turn.status === "running");
   // The round the tail let go of this commit lands under its turn, right where the tail held it.
   const [tail, setTail] = useState({ turnId: tailTurnId, handedOver: tailTurnId });
   if (tail.turnId !== tailTurnId) {
@@ -65,7 +64,7 @@ export function useCrewTail({ turns, rounds, crew, railOpen }: CrewTailOptions):
     const round = turnId === undefined ? undefined : rounds.get(turnId);
     if (round === undefined) return null;
 
-    return <CrewRow delegations={round} needsYou={needsYou} railOpen={railOpen} />;
+    return <CrewRow delegations={round} crew={crew} leadWorking={leadWorking} />;
   };
 
   const turnCrewRow = (turnId: string) => (

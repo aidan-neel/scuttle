@@ -52,7 +52,6 @@ import { useThreadLive } from "@/lib/liveStore.ts";
 import { useServerOnline } from "@/lib/serverLink.ts";
 import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { botMoodFor } from "@/lib/botMood.ts";
-import { useCrewRailOpen } from "@/lib/crewRail.ts";
 import { HeightStepContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -128,12 +127,10 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   );
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
   const crew = useCrew(thread.id, live?.roundStartedAt);
-  const railOpen = useCrewRailOpen();
   const { liveTail, turnCrewRow } = useCrewTail({
     turns,
     rounds: crewRounds,
     crew,
-    railOpen,
   });
   const avatar = botAvatarFor(agent);
   const leadIdentity = {

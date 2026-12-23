@@ -21,13 +21,6 @@ const byCreation = (a: RoundDelegation, b: RoundDelegation) =>
   a.createdAt.localeCompare(b.createdAt);
 
 /**
- * The crew rows of a conversation: one per round of workers. A round whose workers were still
- * running when the next round started joins it, so the crew never shows two live rows or two
- * clocks. Each round sits after the newest turn that started before the round ended: a prompt sent
- * while workers run moves the live row under it, and the Lead's wake-up turn lands below it. The
- * placement only depends on timestamps, so a row stays put as its workers settle.
- */
-/**
  * The round the conversation's live tail holds: the newest one while it sits under the last turn.
  * A running round always does, so the row never remounts as turns land above it, and a round that
  * just settled stays there as its receipt until a newer turn lands below it.
@@ -40,6 +33,13 @@ export const tailRoundKey = (
   return newest !== undefined && newest === lastTurnId ? newest : undefined;
 };
 
+/**
+ * The crew rows of a conversation: one per round of workers. A round whose workers were still
+ * running when the next round started joins it, so the crew never shows two live rows or two
+ * clocks. Each round sits after the newest turn that started before the round ended: a prompt sent
+ * while workers run moves the live row under it, and the Lead's wake-up turn lands below it. The
+ * placement only depends on timestamps, so a row stays put as its workers settle.
+ */
 export const groupCrewRounds = (
   turns: ReadonlyArray<RoundTurn>,
   delegations: ReadonlyArray<AgentDelegation>,
@@ -71,18 +71,27 @@ export const groupCrewRounds = (
 
 const NAMED_MAX = 3;
 
+export interface RoundWorker {
+  readonly name: string;
+  readonly isBot: boolean;
+}
+
 export const workerCount = (count: number): string =>
   count === 1 ? "1 worker" : `${count} workers`;
 
-export const namedWorkers = <Named>(workers: ReadonlyArray<Named>): ReadonlyArray<Named> | null =>
-  workers.length > 0 && workers.length <= NAMED_MAX ? workers : null;
+/** Teammates by name and everyone else by count: `Moss and 2 workers`. */
+export const crewWho = (workers: ReadonlyArray<RoundWorker>): string => {
+  const names = workers.filter((worker) => worker.isBot).map((worker) => worker.name);
+  if (names.length === 0 || names.length > NAMED_MAX) return workerCount(workers.length);
 
-export const nameSeparator = (index: number, total: number): string => {
-  if (index === 0) return "";
-  return index === total - 1 ? " & " : ", ";
+  const others = workers.length - names.length;
+  return joinNames(others === 0 ? names : [...names, workerCount(others)]);
 };
 
-export const roundSpan = (round: ReadonlyArray<RoundDelegation>): string | null => {
+export const roundStartedAt = (round: ReadonlyArray<RoundDelegation>): string | undefined =>
+  round.map((delegation) => delegation.createdAt).toSorted()[0];
+
+const roundSpan = (round: ReadonlyArray<RoundDelegation>): string | null => {
   const start = startOf(round);
   const end = endOf(round);
   return Number.isFinite(start) && Number.isFinite(end) && end >= start
@@ -90,30 +99,23 @@ export const roundSpan = (round: ReadonlyArray<RoundDelegation>): string | null 
     : null;
 };
 
-const plural = (count: number, word: string) => `${count} ${word}`;
+const countOf = (round: ReadonlyArray<RoundDelegation>, status: AgentDelegation["status"]) =>
+  round.filter((delegation) => delegation.status === status).length;
 
-const outcome = (who: string, failed: number, stopped: number, total: number) => {
-  if (failed === total) return `${who} failed`;
-  if (stopped === total) return `${who} stopped`;
-  return `${who} finished`;
-};
+/** One line per settled round: who, how it ended, how long it took, then what went wrong. */
+export const receiptText = (round: ReadonlyArray<RoundDelegation>, who: string): string => {
+  const span = roundSpan(round);
+  const failed = countOf(round, "failed");
+  const stopped = countOf(round, "canceled");
+  if (failed === round.length)
+    return span === null ? `${who} failed` : `${who} failed after ${span}`;
+  if (stopped === round.length) {
+    return span === null ? `${who} stopped` : `${who} stopped after ${span}`;
+  }
 
-/** One line per settled round: who and how it ended, how long it took, then what went wrong. */
-export const receiptText = (
-  round: ReadonlyArray<Pick<AgentDelegation, "status">>,
-  names: ReadonlyArray<string>,
-  span: string | null,
-): string => {
-  const who = namedWorkers(names) === null ? workerCount(names.length) : joinNames(names);
-  const failed = round.filter((delegation) => delegation.status === "failed").length;
-  const stopped = round.filter((delegation) => delegation.status === "canceled").length;
-  const mixed = failed < round.length && stopped < round.length;
   return [
-    outcome(who, failed, stopped, round.length),
-    span === null ? null : `worked for ${span}`,
-    mixed && failed > 0 ? plural(failed, "failed") : null,
-    mixed && stopped > 0 ? plural(stopped, "stopped") : null,
-  ]
-    .filter((part) => part !== null)
-    .join(", ");
+    span === null ? `${who} finished` : `${who} finished in ${span}`,
+    ...(failed > 0 ? [`${failed} failed`] : []),
+    ...(stopped > 0 ? [`${stopped} stopped`] : []),
+  ].join(", ");
 };

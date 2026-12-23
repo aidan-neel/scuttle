@@ -20,10 +20,12 @@ interface ContextSegmentsProps {
 }
 
 export function ContextSegments({ segments, budgetTokens }: ContextSegmentsProps) {
+  const filled = segments.filter((segment) => segment.tokens > 0);
+
   return (
     <>
-      <div className="mt-2.5 flex h-1.5 overflow-hidden rounded-full bg-fg/8">
-        {segments.map((segment) => (
+      <div className="flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-fg/8">
+        {filled.map((segment) => (
           <span
             key={segment.key}
             className={SEGMENT_COLOR[segment.key]}
@@ -31,12 +33,20 @@ export function ContextSegments({ segments, budgetTokens }: ContextSegmentsProps
           />
         ))}
       </div>
-      <ul className="mt-2.5 space-y-1">
-        {segments.map((segment) => (
-          <li key={segment.key} className="flex h-6 items-center gap-2 text-label">
-            <span className={cn("size-2 shrink-0 rounded-full", SEGMENT_COLOR[segment.key])} />
-            <span className="min-w-0 flex-1 truncate text-fg-secondary">{segment.label}</span>
-            <span className="tabular-nums text-fg-muted">{formatTokens(segment.tokens)}</span>
+      <ul className="mt-3 flex flex-col gap-2">
+        {segments.map(({ key, label, tokens }) => (
+          <li key={key} className="flex items-center gap-2.5 text-label">
+            <span
+              className={cn(
+                "size-2 shrink-0 rounded-[2.5px]",
+                SEGMENT_COLOR[key],
+                tokens === 0 && "opacity-35",
+              )}
+            />
+            <span className="min-w-0 flex-1 truncate text-fg-muted">{label}</span>
+            <span className={cn("tabular-nums", tokens === 0 ? "text-fg-faint" : "text-fg")}>
+              {formatTokens(tokens)}
+            </span>
           </li>
         ))}
       </ul>

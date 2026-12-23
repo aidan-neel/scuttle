@@ -1,5 +1,5 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { afterAll, afterEach, beforeAll, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { ThreadId } from "@scuttle/shared/ids";
 import { act, useLayoutEffect } from "react";
@@ -9,7 +9,7 @@ import { resetRenderModeCache } from "../../../../src/lib/renderMode.ts";
 
 type ClientModule = typeof import("react-dom/client");
 type RouterModule = typeof import("@tanstack/react-router");
-type RowModule = typeof import("../../../../src/components/thread/crew/CrewWorkerRow.tsx");
+type RowModule = typeof import("../../../../src/components/thread/crew/CrewRailRow.tsx");
 
 const ISO_LAYOUT_EFFECT = Bun.resolveSync(
   "@base-ui/utils/useIsoLayoutEffect",
@@ -22,7 +22,8 @@ const WORKER: CrewMember = {
   name: "SCUT-3",
   status: "running",
   createdAt: "2026-12-05T00:00:00.000Z",
-  avatar: deriveBotAvatar("scut-3"),
+  look: { kind: "bot", avatar: deriveBotAvatar("scut-3") },
+  model: "Claude Opus 5.5",
   isBot: false,
   brief: "Count to 120",
 };
@@ -40,7 +41,7 @@ beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   client = await import("react-dom/client");
   router = await import("@tanstack/react-router");
-  rowModule = await import("../../../../src/components/thread/crew/CrewWorkerRow.tsx");
+  rowModule = await import("../../../../src/components/thread/crew/CrewRailRow.tsx");
 });
 
 afterEach(async () => {
@@ -56,14 +57,14 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-test("a crew dock worker row's name button is in the Tab order with a focus ring", async () => {
-  const { CrewWorkerRow } = rowModule;
+const renderRow = async (member: CrewMember, open: boolean, onToggle: () => void = () => {}) => {
+  const { CrewRailRow } = rowModule;
   const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = router;
   const app = createRouter({
     routeTree: createRootRoute({
       component: () => (
         <ul>
-          <CrewWorkerRow member={WORKER} returnFocusId="composer-lead" onRespond={async () => {}} />
+          <CrewRailRow member={member} open={open} onToggle={onToggle} />
         </ul>
       ),
     }),
@@ -77,7 +78,32 @@ test("a crew dock worker row's name button is in the Tab order with a focus ring
     root.render(<RouterProvider router={app} />);
   });
 
-  const name = [...host.querySelectorAll("button")].find((b) => b.textContent === "SCUT-3");
-  expect(name?.getAttribute("tabindex")).toBe("0");
-  expect(name?.className).toContain("focus-visible:shadow-focus");
+  return host;
+};
+
+describe("CrewRailRow", () => {
+  test("shows the task, its status and the model from one Tab stop", async () => {
+    const toggles: Array<string> = [];
+    const host = await renderRow(WORKER, false, () => toggles.push("toggled"));
+    const row = host.querySelector("button");
+    await act(async () => row?.click());
+
+    expect(row?.tabIndex).toBe(0);
+    expect(row?.className).toContain("focus-visible:shadow-focus");
+    expect(row?.getAttribute("aria-expanded")).toBe("false");
+    expect(row?.textContent).toContain("Count to 120");
+    expect(row?.textContent).toContain("Working");
+    expect(row?.textContent).toContain("Claude Opus 5.5");
+    expect(toggles).toEqual(["toggled"]);
+    expect(host.querySelector("a")).toBeNull();
+  });
+
+  test("links to the worker's thread once opened", async () => {
+    const host = await renderRow(WORKER, true);
+    const link = host.querySelector("a");
+
+    expect(link?.textContent).toBe("Open thread");
+    expect(link?.getAttribute("href")).toBe("/threads/scut-3");
+    expect(link?.tabIndex).toBe(0);
+  });
 });

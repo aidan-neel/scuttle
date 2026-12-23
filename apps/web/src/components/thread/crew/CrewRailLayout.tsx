@@ -24,7 +24,6 @@ import { rememberCrewRailOpen, setCrewRailOpen, useCrewRailOpen } from "@/lib/cr
 import { crossfade, spring } from "@/lib/motion.ts";
 import { createBlockResizeFilter } from "@/lib/resizeFilter.ts";
 import { cn } from "@/lib/utils.ts";
-import { RailToggle } from "./CrewDock.tsx";
 import { CrewRail } from "./CrewRail.tsx";
 import {
   type ColumnState,
@@ -36,6 +35,7 @@ import {
 import { fitBesideRail } from "./railFit.ts";
 import { RailFocusContext, railEscapeListener, useCloseCrewRail } from "./railFocus.ts";
 import { RailScrim } from "./RailScrim.tsx";
+import { RailToggle } from "./RailToggle.tsx";
 import { useCoveredInert } from "./useCoveredInert.ts";
 
 const RAIL_FLOOR = "--rail-floor";
@@ -44,15 +44,18 @@ const RAIL_CLEARANCE = "--rail-clearance";
 const COLUMN_WIDTH = "--container-composer";
 const SLOT = "[data-crew-rail-slot]";
 
-// Docked, the rail leaves the transcript 57.5rem. Narrower, it floats, sized by fitBesideRail.
+// Docked, the rail leaves the transcript its full 54rem column. Narrower, it floats, sized by fitBesideRail.
 // Beside the reading column it runs the full height; over the conversation it ends above the
 // composer dock so Send/Stop and the composer controls stay in reach.
 const RAIL_BOTTOM =
   "[--rail-bottom:max(0px,calc(var(--rail-clearance,var(--composer-dock-clearance,0px))-var(--rail-floor,0px)))]";
 const RAIL_OVERLAY =
-  "@max-[80rem]/panels:absolute @max-[80rem]/panels:top-0 @max-[80rem]/panels:right-0 @max-[80rem]/panels:z-20 @max-[80rem]/panels:bottom-(--rail-bottom)";
-const RAIL_CARD =
-  "max-w-none rounded-composer border border-edge bg-panel @max-[80rem]/panels:w-[var(--rail-fit,22rem)] @max-[80rem]/panels:shadow-(--shadow-menu)";
+  "@max-[81.25rem]/panels:absolute @max-[81.25rem]/panels:top-0 @max-[81.25rem]/panels:right-0 @max-[81.25rem]/panels:z-20 @max-[81.25rem]/panels:bottom-(--rail-bottom)";
+const PANEL = "md:rounded-canvas md:border md:border-canvas-edge";
+const RAIL_PANEL = cn(
+  PANEL,
+  "max-w-none rounded-canvas bg-canvas @max-[81.25rem]/panels:w-[var(--rail-fit,22rem)] @max-[81.25rem]/panels:shadow-(--shadow-menu)",
+);
 
 // Docked, the open rail holds the window's top-right corner. Floating, the header ends at the
 // rail. Otherwise the header holds the corner and clears the window controls itself.
@@ -60,16 +63,16 @@ const HEADER_INSET = {
   title: {
     alone: "md:pr-[calc(1rem+var(--desktop-controls-inset))]",
     besideRail:
-      "md:@max-[80rem]/panels:pr-[max(calc(1rem+var(--desktop-controls-inset)),calc(1.5rem+var(--rail-fit,0px)))]",
+      "md:@max-[81.25rem]/panels:pr-[max(calc(1rem+var(--desktop-controls-inset)),calc(1.5rem+var(--rail-fit,0px)))]",
   },
   floating: {
     alone: "md:pr-[calc(0.75rem+var(--desktop-controls-inset))]",
     besideRail:
-      "md:@max-[80rem]/panels:pr-[max(calc(0.75rem+var(--desktop-controls-inset)),calc(1.25rem+var(--rail-fit,0px)))]",
+      "md:@max-[81.25rem]/panels:pr-[max(calc(0.75rem+var(--desktop-controls-inset)),calc(1.25rem+var(--rail-fit,0px)))]",
   },
 } as const;
 const HEADER_GLIDE =
-  "@max-[80rem]/panels:transition-[padding] @max-[80rem]/panels:duration-320 @max-[80rem]/panels:ease-in-out";
+  "@max-[81.25rem]/panels:transition-[padding] @max-[81.25rem]/panels:duration-320 @max-[81.25rem]/panels:ease-in-out";
 
 /** Publishes how far the panels sit above the canvas floor, where the dock clearance is measured. */
 function useRailFloor(area: RefObject<HTMLElement | null>, open: boolean) {
@@ -273,12 +276,12 @@ function RailSlot({
       exit={away}
       transition={still ? crossfade : spring.rail}
       className={cn(
-        "flex min-h-0 max-w-full shrink-0 justify-end py-2 pr-2",
+        "flex min-h-0 max-w-full shrink-0 justify-end pl-2 @max-[81.25rem]/panels:py-2 @max-[81.25rem]/panels:pr-2",
         !present && "absolute top-0 right-0 bottom-0",
         RAIL_OVERLAY,
       )}
     >
-      <CrewRail thread={thread} className={RAIL_CARD} />
+      <CrewRail thread={thread} className={RAIL_PANEL} />
     </motion.div>
   );
 }
@@ -322,54 +325,57 @@ export function CrewRailLayout({
         data-crew-rail-area=""
         className={cn("@container/panels relative flex min-h-0 flex-1 overflow-clip", RAIL_BOTTOM)}
       >
-        {/* Reduced motion's global transition rule would land a rewrap's width and shift a frame late. */}
-        <motion.section
-          ref={conversation}
-          style={{ x, opacity: fade }}
-          className="relative flex min-h-0 min-w-0 flex-1 flex-col transition-none [&_.max-w-composer]:transition-none"
-        >
-          {titleSlot !== undefined ? (
-            <motion.header
-              data-crew-rail-header=""
-              style={{ x: headerX }}
-              className={cn(
-                HEADER_GLIDE,
-                "desktop-drag flex h-12 shrink-0 items-center gap-2.5 px-4",
-                HEADER_INSET.title[railPlacement],
-              )}
-            >
-              <ExpandSidebarButton />
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">{titleSlot}</div>
-              <div className="desktop-no-drag ml-auto flex shrink-0 items-center gap-1">
-                <RailToggle ref={home} />
-                {headerMenu}
-              </div>
-            </motion.header>
-          ) : (
-            <motion.header
-              data-crew-rail-header=""
-              style={{ x: headerX }}
-              className={cn(
-                HEADER_GLIDE,
-                "pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between px-3 pt-2.5",
-                HEADER_INSET.floating[railPlacement],
-              )}
-            >
-              <div className="pointer-events-auto">
+        {/* The panel stays put while the conversation inside it glides clear of a floating rail. */}
+        <div className={cn(PANEL, "relative flex min-h-0 min-w-0 flex-1 overflow-clip bg-canvas")}>
+          {/* Reduced motion's global transition rule would land a rewrap's width and shift a frame late. */}
+          <motion.section
+            ref={conversation}
+            style={{ x, opacity: fade }}
+            className="relative flex min-h-0 min-w-0 flex-1 flex-col transition-none [&_.max-w-composer]:transition-none"
+          >
+            {titleSlot !== undefined ? (
+              <motion.header
+                data-crew-rail-header=""
+                style={{ x: headerX }}
+                className={cn(
+                  HEADER_GLIDE,
+                  "desktop-drag flex h-12 shrink-0 items-center gap-2.5 px-4",
+                  HEADER_INSET.title[railPlacement],
+                )}
+              >
                 <ExpandSidebarButton />
-              </div>
-              <div className="desktop-no-drag pointer-events-auto flex items-center gap-1">
-                <RailToggle ref={home} />
-                {headerMenu}
-              </div>
-            </motion.header>
-          )}
-          {children}
-          {/* Inside the section, so the composer's palette (z-40) stays above the scrim. */}
-          <AnimatePresence initial={false}>
-            {open && over && <RailScrim key="crew-rail-scrim" />}
-          </AnimatePresence>
-        </motion.section>
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">{titleSlot}</div>
+                <div className="desktop-no-drag ml-auto flex shrink-0 items-center gap-1">
+                  <RailToggle ref={home} />
+                  {headerMenu}
+                </div>
+              </motion.header>
+            ) : (
+              <motion.header
+                data-crew-rail-header=""
+                style={{ x: headerX }}
+                className={cn(
+                  HEADER_GLIDE,
+                  "pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between px-3 pt-2.5",
+                  HEADER_INSET.floating[railPlacement],
+                )}
+              >
+                <div className="pointer-events-auto">
+                  <ExpandSidebarButton />
+                </div>
+                <div className="desktop-no-drag pointer-events-auto flex items-center gap-1">
+                  <RailToggle ref={home} />
+                  {headerMenu}
+                </div>
+              </motion.header>
+            )}
+            {children}
+            {/* Inside the section, so the composer's palette (z-40) stays above the scrim. */}
+            <AnimatePresence initial={false}>
+              {open && over && <RailScrim key="crew-rail-scrim" />}
+            </AnimatePresence>
+          </motion.section>
+        </div>
         <AnimatePresence initial={false}>
           {open && <RailSlot key="crew-rail" thread={thread} conversation={conversation} />}
         </AnimatePresence>

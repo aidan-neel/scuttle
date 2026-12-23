@@ -10,7 +10,7 @@ export const SETTLE_END = "scuttle:settle-end";
 const FRAMES = "[data-transcript-row]";
 const RESERVE = "[data-anchor-reserve]";
 const ROWS =
-  "[data-transcript-row] :is(p, li, pre, h1, h2, h3, h4, blockquote, table, hr), [data-user-bubble], [data-crew-handoff], [data-bot-tail]";
+  "[data-transcript-row] :is(p, li, pre, h1, h2, h3, h4, blockquote, table, hr), [data-user-bubble], [data-crew-row], [data-bot-tail]";
 const AT_END_PX = 1;
 const RESTING_STEP_PX = 16;
 const SCRUB_PX = 4000;

@@ -2,6 +2,7 @@ import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { PlainTextPlugin } from "@lexical/react/LexicalPlainTextPlugin";
 import type { RefObject } from "react";
+import { cn } from "@/lib/utils";
 import { EmbedTokenContext, numberImageEmbeds } from "./ComposerEmbedNode.tsx";
 import type { EditorContent } from "./ComposerLexicalPlugins.tsx";
 
@@ -14,11 +15,24 @@ export const COMPOSER_TYPING_PROPS = {
   writingsuggestions: "false",
 } as const;
 
+/** The draft beside its controls, or on a taller row of its own above them. */
+export type EditorRoom = "inline" | "tall";
+
+const FIELD: Readonly<Record<EditorRoom, string>> = {
+  inline: "min-h-11 px-2 py-[0.6875rem] text-prompt",
+  tall: "min-h-16 px-4 pt-3.5 pb-2 text-[0.9375rem] leading-[1.375rem]",
+};
+const PLACEHOLDER: Readonly<Record<EditorRoom, string>> = {
+  inline: "inset-x-2 top-[0.6875rem] text-prompt",
+  tall: "inset-x-4 top-3.5 text-[0.9375rem] leading-[1.375rem]",
+};
+
 interface ComposerEditorFieldProps {
   readonly inputRef: RefObject<HTMLDivElement | null>;
   readonly id: string;
   readonly ariaLabel: string;
   readonly placeholder: string;
+  readonly room: EditorRoom;
   /** The open palette's listbox and its active option, or null while it is closed. */
   readonly palette: { readonly listboxId: string; readonly activeOptionId: string } | null;
   readonly onFocusChange: (focused: boolean) => void;
@@ -32,6 +46,7 @@ export function ComposerEditorField({
   id,
   ariaLabel,
   placeholder,
+  room,
   palette,
   onFocusChange,
   onPreviewEmbed,
@@ -60,11 +75,19 @@ export function ComposerEditorField({
               onBlur={() => onFocusChange(false)}
               // Never promote this editable to its own compositing layer: WebKit stops painting
               // the caret of an editable that sits on one.
-              className="block max-h-[12.5rem] min-h-11 w-full overflow-x-hidden overflow-y-auto px-2 py-[0.6875rem] text-prompt break-words whitespace-pre-wrap text-fg caret-fg outline-none"
+              className={cn(
+                "block max-h-[12.5rem] w-full overflow-x-hidden overflow-y-auto break-words whitespace-pre-wrap text-fg caret-fg outline-none",
+                FIELD[room],
+              )}
             />
           }
           placeholder={
-            <div className="pointer-events-none absolute inset-x-2 top-[0.6875rem] truncate text-prompt text-fg-muted select-none">
+            <div
+              className={cn(
+                "pointer-events-none absolute truncate text-fg-muted select-none",
+                PLACEHOLDER[room],
+              )}
+            >
               {placeholder}
             </div>
           }

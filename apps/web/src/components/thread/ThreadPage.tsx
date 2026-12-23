@@ -10,6 +10,7 @@ import { ThreadView } from "@/components/thread/ThreadView.tsx";
 import type { TurnSearch } from "@/components/thread/turnSearch.ts";
 import { UnavailablePage } from "@/components/shell/UnavailablePage.tsx";
 import { ConversationPageSkeleton } from "@/components/ui/SkeletonSamples.tsx";
+import { formatModelSlug } from "@/lib/modelName.ts";
 import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 export function ThreadPage({ threadId, search }: { threadId: string; search: TurnSearch }) {
@@ -82,7 +83,7 @@ export function ThreadPage({ threadId, search }: { threadId: string; search: Tur
               ? {
                   runtime: thread.runtime,
                   branch: thread.branch,
-                  modelLabel: thread.modelSelection.model,
+                  modelLabel: formatModelSlug(thread.modelSelection.model),
                 }
               : undefined
           }

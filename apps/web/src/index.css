@@ -89,10 +89,12 @@
   --radius-row: 0.5rem;
   --radius-card: 0.75rem;
   --radius-canvas: 1rem;
-  --radius-composer: 1.125rem;
+  --radius-composer: 0.875rem;
+  --radius-composer-tall: 1rem;
   --radius-dialog: 1.25rem;
 
   --container-composer: 54rem;
+  --container-home: 45rem;
 
   --ease-hover: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);

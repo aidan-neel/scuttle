@@ -27,7 +27,7 @@ import { type CrewSeed, delegateFromCaptain, settleCrew } from "./scenariosCrew.
 const THEME_KEY = "scuttle.preferences.v1";
 const TAIL = "[data-bot-tail]";
 const WORKERS_LINE = '[data-crew-row="live"]';
-const CREW_HEADER = `${WORKERS_LINE} > div > :is([data-crew-header], p)`;
+const CREW_HEADER = `${WORKERS_LINE} > [data-crew-header]`;
 const LEAD_WORK_ROW = '[data-work-row="working"]';
 const SHOW_RAIL = 'button[aria-label="Show live crew rail"]';
 const HIDE_RAIL = 'button[aria-label="Close live crew rail"]';
@@ -96,7 +96,7 @@ const noOverflow = async (ctx: ScenarioContext) => {
 };
 
 const railPeekButton = (seed: CrewSeed) =>
-  `[...document.querySelectorAll(${js(`${RAIL} li`)})].find((li) => li.innerText.includes(${js(seed.key)}))?.querySelector("button[aria-pressed]")`;
+  `[...document.querySelectorAll(${js(`${RAIL} li`)})].find((li) => li.innerText.includes(${js(seed.title)}))?.querySelector("button[aria-expanded]")`;
 
 const focusInComposer = (ctx: ScenarioContext) =>
   ctx.page.eval(`document.activeElement?.closest(${js(COMPOSER)}) != null`);
@@ -193,12 +193,12 @@ const liveCrewTail: Scenario = {
     check("No crew dock sits above the composer", !(await page.exists("[data-crew-dock]")));
     const crewLine = await succeeds(
       page.waitFor(
-        `document.querySelector(${js(CREW_HEADER)})?.textContent.endsWith("working")`,
+        `document.querySelector(${js(CREW_HEADER)})?.textContent.endsWith("workers on it")`,
         20_000,
       ),
     );
     check(
-      "One crew row names the running workers while the Lead works on its own turn",
+      "One crew row counts the running workers while the Lead works on its own turn",
       crewLine && (await page.count(WORKERS_LINE)) === 1,
       await page.text(WORKERS_LINE).catch(() => null),
     );
@@ -252,7 +252,11 @@ const liveCrewTail: Scenario = {
     );
     const peek = await succeeds(page.waitFor(`Boolean(${railPeekButton(shell)})`, 15_000));
     check("The rail lists the worker running a shell call", peek);
-    if (peek) await page.eval(`${railPeekButton(shell)}.click()`);
+    if (peek) {
+      await page.eval(
+        `(() => { const row = ${railPeekButton(shell)}; if (row.getAttribute("aria-expanded") === "false") row.click(); })()`,
+      );
+    }
     const tail = await succeeds(
       page.waitFor(
         `document.querySelector(${js(`${RAIL} [role="log"]`)})?.innerText.includes("recoder case")`,
@@ -397,13 +401,15 @@ const liveCrewTail: Scenario = {
       steps,
     );
     check(
-      "Each filter settles on as many rows as its count",
-      steps.length === 3 && steps.every((step) => step.rows === step.count),
+      "Needs me narrows the tape, and All brings every row back",
+      steps.length === 3 &&
+        Number(steps[0]?.rows) < Number(steps[2]?.rows) &&
+        Number(steps[2]?.rows) >= tape,
       steps,
     );
     await Bun.sleep(600);
     await ctx.shot("obsidian-rail-open");
-    await page.focus(`${RAIL} [aria-label="Filter activity"] button`);
+    await page.focus(`${RAIL} [aria-label="Filter activity"] [aria-checked="true"]`);
     await page.press("Escape");
     await page.waitForGone(RAIL, 5_000);
     check(

@@ -132,7 +132,6 @@ const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   antigravity: "Gemini",
   gemini: "Gemini",
   opencode: "OpenCode",
-  copilot: "Copilot",
   devin: "Devin",
   "mistral-vibe": "Mistral Vibe",
   cursor: "Grok Build",

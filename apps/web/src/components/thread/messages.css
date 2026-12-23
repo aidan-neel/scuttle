@@ -6,10 +6,10 @@
 [data-typing-bubble] {
   width: fit-content;
   max-width: min(100%, 33.75rem);
-  padding: 0.625rem 0.9375rem;
+  padding: 0.5rem 0.875rem;
   border-radius: 1.125rem;
   background: var(--color-bubble);
-  line-height: 1.48;
+  line-height: 1.45;
   margin-block: 0;
 }
 
@@ -47,7 +47,7 @@
   align-items: center;
   height: 2.3125rem;
   gap: 0.3125rem;
-  padding-inline: 0.9375rem;
+  padding-inline: 0.875rem;
   transform-origin: left center;
 }
 

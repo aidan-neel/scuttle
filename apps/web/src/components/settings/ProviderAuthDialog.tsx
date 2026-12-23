@@ -1,33 +1,31 @@
 import {
-  CheckCircle as CheckCircleIcon,
-  ExternalLink as ExternalLinkIcon,
-} from "@mynaui/icons-react";
-import {
   describeApiError,
   type ScuttleProviderAuthApi,
   ServerFetchError,
 } from "@scuttle/client-runtime";
-import type {
-  ProviderLoginSession,
-  ProviderLoginState,
-  ProviderSnapshot,
-} from "@scuttle/contracts";
-import { AnimatePresence, motion } from "motion/react";
-import { type RefObject, useEffect, useEffectEvent, useId, useRef, useState } from "react";
-import { CopyCodeButton } from "@/components/account/CopyCodeButton.tsx";
+import type { ProviderLoginSession, ProviderSnapshot } from "@scuttle/contracts";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { externalHref, openExternalUrl } from "@/components/git/gitApi.ts";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
-import { DialogAlert, DialogShell, DialogTitle } from "@/components/ui/DialogShell.tsx";
-import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
+import {
+  DialogCloseButton,
+  DialogFooter,
+  DialogShell,
+  DialogTitle,
+} from "@/components/ui/DialogShell.tsx";
 import { MorphHeight } from "@/components/ui/MorphHeight.tsx";
 import { crossfade, easeOut } from "@/lib/motion.ts";
+import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { ProviderAuthStep } from "./ProviderAuthSteps.tsx";
 import {
   isLoginCancellable,
+  isLoginRetryable,
   isLoginSettled,
-  loginFailureCopy,
-  urlHost,
+  type LoginView,
+  loginAnnouncement,
+  loginProgress,
 } from "./providerAuthModel.ts";
 import { providerAuthApi } from "./useProviderAuth.ts";
 
@@ -39,186 +37,10 @@ const STEP = {
   animate: { opacity: 1, y: 0, transition: { ...crossfade, duration: 0.2 } },
   exit: { opacity: 0, transition: { duration: 0.1, ease: easeOut } },
 } as const;
-
-type FlowView =
-  | ProviderLoginState
-  | { readonly kind: "request_failed"; readonly message: string }
-  | { readonly kind: "replaced" };
+const STILL_STEP = { ...STEP, initial: { opacity: 0 }, animate: { opacity: 1 } } as const;
 
 const isReplaced = (cause: unknown): boolean =>
   cause instanceof ServerFetchError && cause.status === 409;
-
-const announcement = (view: FlowView, name: string): string => {
-  switch (view.kind) {
-    case "starting":
-      return `Starting ${name} sign-in`;
-    case "awaiting_user":
-      return "Waiting for you to finish in the browser";
-    case "verifying":
-      return "Checking your sign-in";
-    case "connected":
-      return `Connected to ${name}`;
-    case "failed":
-      return `Sign-in failed. ${loginFailureCopy(view, name).title}`;
-    case "cancelled":
-      return "Sign-in cancelled";
-    case "request_failed":
-      return `Sign-in failed. ${view.message}`;
-    case "replaced":
-      return "A newer sign-in replaced this one";
-  }
-};
-
-function Waiting({ label }: { readonly label: string }) {
-  return (
-    <div className="flex items-center gap-2 text-label text-fg-muted">
-      <DotSpinner variant="loading" label="" className="size-3.5" />
-      <span>{label}</span>
-    </div>
-  );
-}
-
-type SubmitCode = (code: string) => Promise<void>;
-
-function CodeEntry({ onSubmit }: { readonly onSubmit: SubmitCode }) {
-  const [code, setCode] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const inputId = useId();
-
-  const submit = async () => {
-    const trimmed = code.trim();
-    if (trimmed === "" || submitting) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      await onSubmit(trimmed);
-      setCode("");
-    } catch (cause) {
-      setError(describeApiError(cause, "That code didn't work. Copy it again from the browser."));
-    }
-    setSubmitting(false);
-  };
-
-  return (
-    <form
-      className="space-y-1.5"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}
-    >
-      <label htmlFor={inputId} className="block text-label text-fg-secondary">
-        Paste the code from the browser
-      </label>
-      <div className="flex gap-2">
-        <input
-          id={inputId}
-          value={code}
-          onChange={(event) => setCode(event.target.value)}
-          autoComplete="off"
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          aria-invalid={error !== null || undefined}
-          className="h-8 min-w-0 flex-1 rounded-control bg-chrome px-2.5 font-mono text-label text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus"
-        />
-        <Button
-          type="submit"
-          variant="secondary"
-          size="md"
-          className="h-8"
-          disabled={code.trim() === ""}
-          aria-busy={submitting || undefined}
-        >
-          {submitting && <DotSpinner variant="working" label="Submitting" className="size-3.5" />}
-          Submit
-        </Button>
-      </div>
-      {error !== null && <DialogAlert message={error} wrap />}
-    </form>
-  );
-}
-
-function AwaitingUser({
-  state,
-  name,
-  onSubmitCode,
-}: {
-  readonly state: Extract<ProviderLoginState, { kind: "awaiting_user" }>;
-  readonly name: string;
-  readonly onSubmitCode: SubmitCode;
-}) {
-  const message = state.message.trim() || `Finish signing in to ${name} in your browser.`;
-
-  return (
-    <div className="space-y-3.5">
-      <p className="text-label leading-5 text-pretty text-fg-muted">{message}</p>
-      {state.code !== null && (
-        <div className="rounded-control bg-canvas px-3 pt-2 pb-2.5 shadow-raised">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-meta text-fg-muted">Your code</span>
-            <CopyCodeButton code={state.code} />
-          </div>
-          <div className="mt-0.5 font-mono text-[1.3125rem] leading-8 font-medium tracking-[0.06em] break-all text-fg tabular-nums select-all">
-            {state.code}
-          </div>
-        </div>
-      )}
-      {state.acceptsCode && <CodeEntry onSubmit={onSubmitCode} />}
-      <Waiting label="Waiting for you to finish in the browser…" />
-    </div>
-  );
-}
-
-function FlowBody({
-  view,
-  provider,
-  onSubmitCode,
-}: {
-  readonly view: FlowView;
-  readonly provider: ProviderSnapshot;
-  readonly onSubmitCode: SubmitCode;
-}) {
-  switch (view.kind) {
-    case "starting":
-      return <Waiting label={`Starting ${provider.name} sign-in…`} />;
-    case "verifying":
-      return <Waiting label="Checking your sign-in…" />;
-    case "awaiting_user":
-      return <AwaitingUser state={view} name={provider.name} onSubmitCode={onSubmitCode} />;
-    case "connected":
-      return (
-        <div className="flex items-center gap-2.5 text-body text-fg">
-          <Icon icon={CheckCircleIcon} className="size-5 text-success" />
-          Connected to {provider.name}
-        </div>
-      );
-    case "failed": {
-      const copy = loginFailureCopy(view, provider.name);
-      return (
-        <div className="space-y-1.5">
-          <DialogAlert message={copy.title} wrap />
-          {copy.detail !== null && (
-            <p className="font-mono text-meta leading-5 break-words whitespace-pre-wrap text-fg-muted">
-              {copy.detail}
-            </p>
-          )}
-        </div>
-      );
-    }
-    case "cancelled":
-      return <p className="text-label text-fg-muted">Sign-in was cancelled.</p>;
-    case "request_failed":
-      return <DialogAlert message={view.message} wrap />;
-    case "replaced":
-      return (
-        <p className="text-label leading-5 text-pretty text-fg-muted">
-          A newer {provider.name} sign-in replaced this one. Try again to start over here.
-        </p>
-      );
-  }
-}
 
 function LoginFlow({
   provider,
@@ -241,7 +63,7 @@ function LoginFlow({
   readonly pollMs: number;
   readonly closeAfterConnectedMs: number;
 }) {
-  const [view, setView] = useState<FlowView>({ kind: "starting" });
+  const [view, setView] = useState<LoginView>({ kind: "starting" });
   const latest = useRef<ProviderLoginSession | null>(null);
   const openedUrl = useRef(false);
 
@@ -325,36 +147,37 @@ function LoginFlow({
     return () => clearTimeout(timer);
   }, [view.kind, closeAfterConnectedMs]);
 
-  const url = view.kind === "awaiting_user" ? externalHref(view.url) : null;
-  const host = urlHost(url);
-  const retryable =
-    view.kind === "failed" ||
-    view.kind === "cancelled" ||
-    view.kind === "request_failed" ||
-    view.kind === "replaced";
+  const still = useReducedMotion() === true || isSoftwareRenderer();
+  const retryable = isLoginRetryable(view);
 
   return (
     <>
-      <div className="flex items-center gap-2.5 px-5 pt-5">
-        <BrandLogo brand={provider.kind} className="size-5 shrink-0" />
-        <DialogTitle className="min-w-0 truncate">Sign in to {provider.name}</DialogTitle>
+      <div className="flex items-center gap-3 pt-5 pr-12 pl-5">
+        <span className="grid size-9 shrink-0 place-items-center rounded-[0.625rem] bg-fg/6">
+          <BrandLogo brand={provider.kind} className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <DialogTitle className="truncate leading-5">Sign in to {provider.name}</DialogTitle>
+          <p className="text-label leading-[1.125rem] text-fg-muted tabular-nums">
+            {loginProgress(view)}
+          </p>
+        </div>
       </div>
-      <MorphHeight className="px-5 pt-3.5 pb-5">
+      <DialogCloseButton />
+      <MorphHeight className="px-5 pt-4 pb-5">
         <AnimatePresence mode="popLayout" initial={false}>
-          <motion.div key={view.kind} {...STEP}>
-            <FlowBody view={view} provider={provider} onSubmitCode={submitCode} />
+          <motion.div key={view.kind} {...(still ? STILL_STEP : STEP)}>
+            <ProviderAuthStep view={view} provider={provider} onSubmitCode={submitCode} />
           </motion.div>
         </AnimatePresence>
       </MorphHeight>
       <p role="status" className="sr-only">
-        {announcement(view, provider.name)}
+        {loginAnnouncement(view, provider.name)}
       </p>
-      <footer className="flex min-h-14 flex-wrap items-center justify-end gap-2 border-t border-dialog-line py-3 pr-4 pl-5">
-        {host !== null && (
-          <span className="mr-auto min-w-0 truncate text-meta text-fg-muted">Opens {host}</span>
-        )}
+      <DialogFooter>
+        <span className="flex-1" />
         {view.kind === "connected" ? (
-          <Button variant="primary" size="dialog" className="font-medium" onClick={onClose}>
+          <Button variant="primary" size="dialog" onClick={onClose}>
             Done
           </Button>
         ) : (
@@ -363,24 +186,13 @@ function LoginFlow({
               {retryable ? "Close" : "Cancel"}
             </Button>
             {retryable && (
-              <Button variant="primary" size="dialog" className="font-medium" onClick={onRetry}>
+              <Button variant="primary" size="dialog" onClick={onRetry}>
                 Try again
-              </Button>
-            )}
-            {url !== null && (
-              <Button
-                variant="primary"
-                size="dialog"
-                className="font-medium"
-                onClick={() => openExternalUrl(url)}
-              >
-                <Icon icon={ExternalLinkIcon} />
-                Open browser
               </Button>
             )}
           </>
         )}
-      </footer>
+      </DialogFooter>
     </>
   );
 }

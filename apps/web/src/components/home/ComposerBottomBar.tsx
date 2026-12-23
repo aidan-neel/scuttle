@@ -84,10 +84,13 @@ export const COMPOSER_SHELF = "mx-4 bg-panel";
 const TRAY_GROUP =
   "contents @max-sm/tray:flex @max-sm/tray:min-w-0 @max-sm/tray:items-center @max-sm/tray:gap-0.5";
 
-interface ComposerBottomBarProps {
+interface ComposerPlaceControlsProps {
   readonly project: ComposerProjectControl | undefined;
   readonly environment?: ReactNode;
   readonly status: ComposerStatus | undefined;
+}
+
+interface ComposerModelControlsProps {
   readonly contextUsage: ComposerContextUsage | undefined;
   readonly compacting?: boolean | undefined;
   readonly threadCompactAtTokens?: number | undefined;
@@ -97,10 +100,47 @@ interface ComposerBottomBarProps {
   readonly onModelSelectionChange: (selection: ModelSelection) => void;
 }
 
+/** Below a compact composer: where the work happens on the left, what runs it on the right. */
 export function ComposerBottomBar({
   project,
   environment,
   status,
+  ...model
+}: ComposerPlaceControlsProps & ComposerModelControlsProps) {
+  return (
+    <div data-composer-tray="" className="@container/tray shrink-0 pt-1">
+      <div className="flex min-h-[1.875rem] items-center gap-0.5 px-[0.4375rem] @max-sm/tray:flex-wrap">
+        <ComposerPlaceControls project={project} environment={environment} status={status} />
+        <span className="min-w-2 flex-1 @max-sm/tray:hidden" />
+        <ComposerModelControls {...model} />
+      </div>
+    </div>
+  );
+}
+
+export function ComposerPlaceControls({
+  project,
+  environment,
+  status,
+}: ComposerPlaceControlsProps) {
+  if (!project && !environment && !status) return null;
+
+  return (
+    <div className={cn(TRAY_GROUP, "@max-sm/tray:max-w-full")}>
+      {project && (
+        <ProjectPicker
+          project={project}
+          side="top"
+          className={cn("[&>span]:max-w-28", TRAY_YIELDS_NEXT, TRAY_ICON_CHIP)}
+        />
+      )}
+      {environment}
+      {status && <ComposerTrayLocation status={status} />}
+    </div>
+  );
+}
+
+export function ComposerModelControls({
   contextUsage,
   compacting,
   threadCompactAtTokens,
@@ -108,49 +148,27 @@ export function ComposerBottomBar({
   providers,
   modelSelection,
   onModelSelectionChange,
-}: ComposerBottomBarProps) {
+}: ComposerModelControlsProps) {
   return (
-    <div data-composer-tray="" className="@container/tray shrink-0 pt-1">
-      <div className="flex min-h-[1.875rem] items-center gap-0.5 px-[0.4375rem] @max-sm/tray:flex-wrap">
-        {(project || environment || status) && (
-          <div className={cn(TRAY_GROUP, "@max-sm/tray:max-w-full")}>
-            {project && (
-              <ProjectPicker
-                project={project}
-                side="top"
-                className={cn("[&>span]:max-w-28", TRAY_YIELDS_NEXT, TRAY_ICON_CHIP)}
-              />
-            )}
-
-            {environment}
-
-            {status && <ComposerTrayLocation status={status} />}
-          </div>
-        )}
-
-        <span className="min-w-2 flex-1 @max-sm/tray:hidden" />
-
-        <div className={cn(TRAY_GROUP, "@max-sm/tray:ml-auto @max-sm/tray:max-w-full")}>
-          <ComposerQuotaChip selection={modelSelection} />
-          <div className={cn("flex", TRAY_YIELDS_NEXT, "min-w-24")}>
-            <ModelPicker
-              providers={providers}
-              selection={modelSelection}
-              onChange={onModelSelectionChange}
-              align="end"
-              variant="tray"
-            />
-          </div>
-          {contextUsage && (
-            <ComposerContextPopover
-              usage={contextUsage}
-              compacting={compacting}
-              threadCompactAtTokens={threadCompactAtTokens}
-              onCompactAtChange={onCompactAtChange}
-            />
-          )}
-        </div>
+    <div className={cn(TRAY_GROUP, "@max-sm/tray:ml-auto @max-sm/tray:max-w-full")}>
+      <ComposerQuotaChip selection={modelSelection} />
+      <div className={cn("flex", TRAY_YIELDS_NEXT, "min-w-24")}>
+        <ModelPicker
+          providers={providers}
+          selection={modelSelection}
+          onChange={onModelSelectionChange}
+          align="end"
+          variant="tray"
+        />
       </div>
+      {contextUsage && (
+        <ComposerContextPopover
+          usage={contextUsage}
+          compacting={compacting}
+          threadCompactAtTokens={threadCompactAtTokens}
+          onCompactAtChange={onCompactAtChange}
+        />
+      )}
     </div>
   );
 }

@@ -6,7 +6,6 @@ export const ProviderKind = Schema.Literals([
   "codex",
   "antigravity",
   "opencode",
-  "copilot",
   "muse",
   "devin",
   "mistral-vibe",

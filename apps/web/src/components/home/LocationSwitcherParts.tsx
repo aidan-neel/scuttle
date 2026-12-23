@@ -63,7 +63,7 @@ export function LocationTabs({
   return (
     <SegmentedControl
       label="Location"
-      className="h-7.5 [&_[role=radio]]:h-6.5 [&_[role=radio]]:text-label"
+      className="h-7.5"
       value={tab}
       onValueChange={onTabChange}
       options={[

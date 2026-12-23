@@ -1,6 +1,11 @@
-import { InfoCircle as InfoCircleIcon, Search as SearchIcon } from "@mynaui/icons-react";
+import {
+  InfoCircle as InfoCircleIcon,
+  Search as SearchIcon,
+  X as XIcon,
+} from "@mynaui/icons-react";
 import type { ProviderSnapshot } from "@scuttle/contracts";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
+import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerProps } from "@/components/ui/Picker.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
@@ -243,6 +248,8 @@ export function SearchField({
   readonly onEnter?: () => void;
   readonly className?: string;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
   return (
     <label
       className={cn(
@@ -252,6 +259,7 @@ export function SearchField({
     >
       <Icon icon={SearchIcon} className="size-[0.9375rem] shrink-0 text-fg-faint" />
       <input
+        ref={inputRef}
         type="search"
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -270,6 +278,20 @@ export function SearchField({
         autoComplete="off"
         className="min-w-0 flex-1 bg-transparent text-label text-fg outline-none placeholder:text-fg-faint [&::-webkit-search-cancel-button]:hidden"
       />
+      {value !== "" && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Clear search"
+          onClick={() => {
+            onChange("");
+            inputRef.current?.focus();
+          }}
+        >
+          <Icon icon={XIcon} />
+        </Button>
+      )}
     </label>
   );
 }
@@ -277,7 +299,7 @@ export function SearchField({
 export function providerSummary(provider: ProviderSnapshot): string {
   switch (provider.status) {
     case "ready":
-      return `Ready · ${provider.models.length} model${provider.models.length === 1 ? "" : "s"}`;
+      return `Ready with ${provider.models.length} model${provider.models.length === 1 ? "" : "s"}`;
     case "probing":
       return "Checking availability…";
     case "unauthenticated":

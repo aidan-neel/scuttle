@@ -26,6 +26,24 @@ interface StdioJsonRpcOptions {
   readonly onStderr?: (text: string) => void;
 }
 
+const summarizeStderr = (stderr: string): string => {
+  const lines = stderr
+    .replace(/\r/g, "\n")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (lines.length === 0) return "";
+  const kept: string[] = [];
+  let length = 0;
+  for (let index = lines.length - 1; index >= 0; index--) {
+    const line = lines[index]!;
+    if (kept.length > 0 && length + line.length + 1 > 400) break;
+    kept.unshift(line);
+    length += line.length + 1;
+  }
+  return kept.join(" ");
+};
+
 export class JsonRpcResponseError extends Error {
   constructor(
     message: string,
@@ -108,8 +126,9 @@ export class StdioJsonRpcProcess {
     void this.readStderr();
     void this.proc.exited.then((code) => {
       this.closed = true;
+      const summary = summarizeStderr(this.stderrTail);
       const err = new Error(
-        `Process "${options.command}" exited with code ${code}${this.stderrTail ? `: ${this.stderrTail.slice(-400)}` : ""}`,
+        `Process "${options.command}" exited with code ${code}${summary ? `: ${summary}` : ""}`,
       );
       for (const [id, call] of this.pending.entries()) {
         if (call.timer !== undefined) clearTimeout(call.timer);

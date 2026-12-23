@@ -76,7 +76,7 @@ describe("PresenceLine", () => {
       },
     ]);
     const container = await render(tool);
-    expect(container.textContent).toBe("Check the bench rerun · 42s · 18 lines · running bun test");
+    expect(container.textContent).toBe("Check the bench rerun, 42s, 18 lines, running bun test");
     expect(container.querySelector("button")).toBeNull();
     expect(liveClock.running()).toBe(true);
   });
@@ -103,13 +103,13 @@ describe("PresenceLine", () => {
   test("a settled line schedules no clock and stops it when unmounted", async () => {
     const container = await render({
       kind: "settled",
-      phrase: "Done · 3 workers finished",
+      phrase: "Done, 3 workers finished",
       detail: "worked for 6m 40s",
       since: null,
       tone: "default",
       watchQuiet: false,
     });
-    expect(container.textContent).toBe("Done · 3 workers finished · worked for 6m 40s");
+    expect(container.textContent).toBe("Done, 3 workers finished, worked for 6m 40s");
     expect(liveClock.running()).toBe(false);
   });
 });

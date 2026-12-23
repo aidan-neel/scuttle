@@ -2,77 +2,64 @@ import type {
   Agent,
   AgentDelegation,
   DelegationLink,
+  ProviderKind,
   ProviderSnapshot,
   Thread,
 } from "@scuttle/contracts";
 import { formatUsd } from "@/components/settings/usage/usageFormat.ts";
 import { isAgentThread } from "@/lib/agentState.ts";
+import { modelLabel } from "@/lib/modelName.ts";
 import { formatLocation } from "./crewModel.ts";
-
-const PALETTE = [
-  "#60a5fa",
-  "#fb923c",
-  "#4ade80",
-  "#f59e0b",
-  "#c084fc",
-  "#38bdf8",
-  "#2dd4bf",
-  "#f472b6",
-  "#a78bfa",
-  "#f87171",
-  "#34d399",
-  "#a3e635",
-] as const;
+import { type WorkerLook, workerLook } from "./workerLook.ts";
 
 interface CostEntry {
   readonly id: string;
   readonly label: string;
-  readonly subtitle?: string;
   readonly costUsd: number;
-  readonly color: string;
+}
+
+export interface ThreadCost extends CostEntry {
+  readonly look: WorkerLook;
+  /** Unset for the thread the popover is already open on. */
   readonly threadId?: Thread["id"] | undefined;
+}
+
+export interface ModelCost extends CostEntry {
+  readonly subtitle: string;
+  readonly providerKind: ProviderKind;
 }
 
 export interface AgentCost {
   readonly totalUsd: number;
   readonly totalLabel: string;
   readonly threadCount: number;
-  readonly byThread: ReadonlyArray<CostEntry>;
-  readonly byModel: ReadonlyArray<CostEntry>;
+  readonly byThread: ReadonlyArray<ThreadCost>;
+  readonly byModel: ReadonlyArray<ModelCost>;
 }
 
 export { formatUsd };
 
-const colorAt = (index: number): string => PALETTE[index % PALETTE.length] ?? "#60a5fa";
-
-export const modelLabel = (providers: ReadonlyArray<ProviderSnapshot>, slug: string): string => {
-  for (const provider of providers) {
-    const found = provider.models.find((m) => m.slug === slug);
-    if (found !== undefined) return found.name;
-  }
-  return slug;
-};
-
 const modelEntries = (
   threads: ReadonlyArray<Thread>,
   providers: ReadonlyArray<ProviderSnapshot>,
-): ReadonlyArray<CostEntry> => {
-  const buckets = new Map<string, { label: string; subtitle: string; costUsd: number }>();
+): ReadonlyArray<ModelCost> => {
+  const buckets = new Map<string, Omit<ModelCost, "id">>();
   for (const t of threads) {
     const key = `${t.modelSelection.providerKind}:${t.modelSelection.model}:${t.runtime}`;
     const bucket = buckets.get(key) ?? {
       label: modelLabel(providers, t.modelSelection.model),
       subtitle: formatLocation(t.runtime),
+      providerKind: t.modelSelection.providerKind,
       costUsd: 0,
     };
     buckets.set(key, { ...bucket, costUsd: bucket.costUsd + (t.costUsd ?? 0) });
   }
   return [...buckets]
     .toSorted(([, a], [, b]) => b.costUsd - a.costUsd)
-    .map(([id, item], index) => ({ id, ...item, color: colorAt(index) }));
+    .map(([id, item]) => ({ id, ...item }));
 };
 
-type DelegationEdge = Pick<DelegationLink, "parentThreadId" | "childThreadId">;
+type DelegationEdge = Pick<DelegationLink, "parentThreadId" | "childThreadId" | "key">;
 
 const crewThreadIds = (
   primaryThreadId: Thread["id"],
@@ -123,15 +110,24 @@ export const summarizeAgentCost = (input: {
   const totalUsd = related.reduce((sum, t) => sum + (t.costUsd ?? 0), 0);
   // Cost arrives when a turn settles, so a first run in flight has spent money it cannot show yet.
   const pending = totalUsd === 0 && related.some((t) => t.status.kind === "running");
+  const lead = agents.find((agent) => agent.primaryThreadId === primaryThread.id);
+  const keys = new Map(
+    [...links, ...delegations].map((edge) => [edge.childThreadId, edge.key] as const),
+  );
+
   return {
     totalUsd,
     totalLabel: pending ? "Pending" : formatUsd(totalUsd),
     threadCount: related.length,
-    byThread: related.map((t, index) => ({
+    byThread: related.map((t) => ({
       id: t.id,
       label: t.id === primaryThread.id ? "This thread" : t.title,
       costUsd: t.costUsd ?? 0,
-      color: colorAt(index),
+      look: workerLook(
+        { key: keys.get(t.id), childThreadId: t.id },
+        t.id === primaryThread.id ? lead : undefined,
+        lead,
+      ),
       threadId: t.id === primaryThread.id ? undefined : t.id,
     })),
     byModel: modelEntries(related, providers),

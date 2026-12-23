@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { ActivityItem, ModelSelection, ThreadTurn } from "@scuttle/contracts";
+import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { ActivityId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { ThreadTurnView } from "@/components/thread/ThreadTurnView.tsx";
 
 const NOW = "2026-12-17T10:15:00.000Z";
@@ -50,7 +52,7 @@ const makeTurn = (
 });
 
 describe("ThreadTurnView inter-agent messages", () => {
-  test("renders inbound MCP and peer messages as Received message cards without transport chrome", () => {
+  test("renders inbound MCP and peer messages as a labelled bubble without transport chrome", () => {
     const html = renderToStaticMarkup(
       createElement(ThreadTurnView, {
         turn: makeTurn({
@@ -65,8 +67,7 @@ describe("ThreadTurnView inter-agent messages", () => {
     );
 
     expect(html).toContain('data-agent-message="received"');
-    expect(html).toContain("Received message from");
-    expect(html).toContain(">Crab<");
+    expect(html).toMatch(/<p[^>]*>From Crab<\/p>/);
     expect(html).not.toContain("via the Scuttle MCP server");
     expect(html).toMatch(/<strong[^>]*>cross-machine<\/strong>/);
   });
@@ -101,10 +102,29 @@ describe("ThreadTurnView inter-agent messages", () => {
     expect(html).toContain('data-agent-message="sent"');
     expect(html).toContain('data-agent-message-status="sent"');
     expect(html).toContain('data-agent-message-status="sending"');
-    expect(html).toContain("Sent message to");
-    expect(html).toContain(">Crab<");
+    expect(html).toMatch(/<p[^>]*>To Crab<\/p>/);
     expect(html).toContain("Check the macOS installer signing.");
-    expect(html).toContain("Sending message to");
-    expect(html).toContain(">Scout<");
+    expect(html).toMatch(/<p[^>]*>To Scout<\/p>/);
+    expect(html).toContain("Sending");
+  });
+
+  test("names both ends of a handoff in a bot's conversation", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        LeadIdentityContext,
+        { value: { name: "Harbor", avatar: deriveBotAvatar("harbor"), face: null } },
+        createElement(ThreadTurnView, {
+          turn: makeTurn({
+            origin: "agent",
+            userMessage: "[Peer message from Moss]:\nRefunds have the same gap.",
+            assistantMessage: "On it.",
+          }),
+          returnFocusId: "composer",
+          onRespondApproval: async () => undefined,
+        }),
+      ),
+    );
+
+    expect(html).toMatch(/<p[^>]*>Moss to Harbor<\/p>/);
   });
 });

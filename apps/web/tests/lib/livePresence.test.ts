@@ -52,10 +52,10 @@ describe("formatLiveElapsed", () => {
 });
 
 describe("joinNames", () => {
-  test("joins names with commas and a final ampersand", () => {
+  test("joins names with commas and a final and", () => {
     expect(joinNames([])).toBe("");
     expect(joinNames(["Ada"])).toBe("Ada");
-    expect(joinNames(["Ada", "Bo", "Cy"])).toBe("Ada, Bo & Cy");
+    expect(joinNames(["Ada", "Bo", "Cy"])).toBe("Ada, Bo and Cy");
   });
 });
 
@@ -76,7 +76,7 @@ describe("resolveLeadPresence", () => {
 
   test("once it settles, it names the workers it waits on", () => {
     const presence = resolveLeadPresence(settled, [member(), member({ name: "Bo" })]);
-    expect(presence).toMatchObject({ kind: "workers", phrase: "Waiting on Ada & Bo" });
+    expect(presence).toMatchObject({ kind: "workers", phrase: "Waiting on Ada and Bo" });
   });
 
   test("more than three running workers are counted, not named", () => {
@@ -87,7 +87,7 @@ describe("resolveLeadPresence", () => {
   test("a finished round says done, how many workers finished, and the time worked", () => {
     const crew = [member({ status: "completed" }), member({ status: "completed" })];
     expect(resolveLeadPresence(settled, crew)).toMatchObject({
-      phrase: "Done · 2 workers finished",
+      phrase: "Done, 2 workers finished",
       detail: "worked for 6m 40s",
     });
   });
@@ -149,7 +149,7 @@ describe("resolveWorkerPresence", () => {
   test("an ask for you outranks the worker's activity", () => {
     const asking = member({ ask: { title: "Run bun test", createdAt: STARTED } });
     expect(resolveWorkerPresence(shell, asking)).toMatchObject({
-      phrase: "Needs your OK · Run bun test",
+      phrase: "Needs your OK: Run bun test",
       tone: "input",
     });
   });
@@ -174,19 +174,19 @@ describe("crew counts", () => {
       member({ ask: { title: "OK?", createdAt: STARTED } }),
       member({ status: "completed" }),
     ];
-    expect(crewSummary(countCrew(crew))).toBe("1 working · 1 needs you · 1 done");
+    expect(crewSummary(countCrew(crew))).toBe("1 working, 1 needs you, 1 done");
   });
 
   test("more than one asking worker reads as plural", () => {
     expect(crewSummary({ working: 0, needsYou: 2, done: 0 })).toBe("2 need you");
-    expect(crewSummary({ working: 1, needsYou: 3, done: 0 })).toBe("1 working · 3 need you");
+    expect(crewSummary({ working: 1, needsYou: 3, done: 0 })).toBe("1 working, 3 need you");
   });
 });
 
 describe("workersNeedYouPhrase", () => {
   test("names the asking workers with a verb that agrees in number", () => {
     expect(workersNeedYouPhrase(["SCUT-1"])).toBe("SCUT-1 needs your OK");
-    expect(workersNeedYouPhrase(["SCUT-1", "SCUT-2"])).toBe("SCUT-1 & SCUT-2 need your OK");
+    expect(workersNeedYouPhrase(["SCUT-1", "SCUT-2"])).toBe("SCUT-1 and SCUT-2 need your OK");
   });
 
   test("counts the workers once there are too many to name", () => {

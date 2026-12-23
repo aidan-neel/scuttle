@@ -107,9 +107,9 @@ describe("visibleConversationTurns", () => {
     const steer = renderList([turn("steer", 13, { origin: "agent", userMessage: message })]);
     const prompt = renderList([turn("prompt", 13, { userMessage: message })]);
 
-    expect(steer).toMatch(/Received message from <span[^>]*>the parent agent<\/span>/);
+    expect(steer).toMatch(/<p[^>]*>From The parent agent<\/p>/);
     expect(steer).not.toContain("data-steer");
-    expect(steer).not.toContain("Steer from");
+    expect(steer).not.toContain("Steered by");
     expect(steer).toMatch(/<strong[^>]*>the build<\/strong>/);
     expect(steer).toMatch(/<code[^>]*>bun test<\/code>/);
     expect(prompt).toContain(message);
@@ -121,7 +121,7 @@ describe("visibleConversationTurns", () => {
     ]);
 
     expect(html).toContain('data-steer=""');
-    expect(html).toMatch(/Steer from <span[^>]*>the parent agent<\/span>/);
+    expect(html).toMatch(/<p[^>]*>Steered by The parent agent<\/p>/);
     expect(html).not.toContain("Message from your parent while you work");
     expect(html).toMatch(/<strong[^>]*>the cache<\/strong>/);
   });
@@ -131,7 +131,7 @@ describe("visibleConversationTurns", () => {
 
     expect(html).toContain("Message from your parent while you work");
     expect(html).not.toContain("data-steer");
-    expect(html).not.toContain("Steer from");
+    expect(html).not.toContain("Steered by");
   });
 
   test("drops bounce turns and keeps user, system, and agent turns in order", () => {

@@ -7,7 +7,7 @@ import {
   takeComposerHandoff,
 } from "../../../src/components/thread/composerHandoff.ts";
 
-const SURFACE = { left: 424, top: 477, width: 864 };
+const SURFACE = { left: 424, top: 477, width: 720, height: 102 };
 const OFFERED_AT = 10_000;
 
 afterEach(() => {
@@ -22,8 +22,7 @@ describe("composer handoff", () => {
     expect(isNewThreadArrival("thread-1")).toBe(true);
     expect(takeComposerHandoff("thread-1", OFFERED_AT + 40)).toEqual({
       threadId: "thread-1",
-      centerX: 856,
-      top: 477,
+      surface: SURFACE,
       capturedAt: OFFERED_AT,
     });
     expect(hasPendingComposerHandoff(OFFERED_AT + 40)).toBe(false);

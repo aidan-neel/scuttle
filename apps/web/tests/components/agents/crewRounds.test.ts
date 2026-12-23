@@ -1,14 +1,13 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test";
-import type { AgentDelegation, ThreadLive } from "@scuttle/contracts";
-import { ActivityId, ThreadId, TurnId } from "@scuttle/shared/ids";
-import { workerPhrase } from "../../../src/components/agents/CrewRowWorkers.tsx";
+import type { AgentDelegation } from "@scuttle/contracts";
+import { ThreadId, TurnId } from "@scuttle/shared/ids";
+import { workerStatus } from "../../../src/components/agents/crewStatus.ts";
 import {
+  crewWho,
   groupCrewRounds,
-  tailRoundKey,
-  namedWorkers,
   receiptText,
-  roundSpan,
+  tailRoundKey,
 } from "../../../src/components/agents/crewRounds.ts";
 import { makeDelegation } from "../../support/workspaceFixtures.ts";
 
@@ -94,66 +93,53 @@ describe("tailRoundKey", () => {
   });
 });
 
-describe("crew row words", () => {
-  test("names up to three workers and counts four or more", () => {
-    expect(namedWorkers(["a", "b", "c"])).toEqual(["a", "b", "c"]);
-    expect(namedWorkers(["a", "b", "c", "d"])).toBeNull();
+describe("crewWho", () => {
+  const bot = (name: string) => ({ name, isBot: true });
+  const anonymous = { name: "SCUT-9", isBot: false };
+
+  test("counts workers that have no identity of their own", () => {
+    expect(crewWho([anonymous])).toBe("1 worker");
+    expect(crewWho([anonymous, anonymous])).toBe("2 workers");
   });
 
-  test("writes the finished receipt as one line with names, a count, how long, and what missed", () => {
-    const done = { status: "completed" } as const;
-    expect(receiptText([done, done, done], ["SCUT-9", "SCUT-10", "SCUT-11"], "4m 12s")).toBe(
-      "SCUT-9, SCUT-10 & SCUT-11 finished, worked for 4m 12s",
-    );
-    expect(receiptText([done, done, done, done], ["a", "b", "c", "d"], null)).toBe(
-      "4 workers finished",
-    );
-    expect(receiptText([done, { status: "failed" }], ["a", "b"], "36s")).toBe(
-      "a & b finished, worked for 36s, 1 failed",
-    );
-    expect(receiptText([{ status: "failed" }], ["a"], "36s")).toBe("a failed, worked for 36s");
-    expect(receiptText([{ status: "canceled" }], ["a"], null)).toBe("a stopped");
+  test("names teammates and counts everyone else", () => {
+    expect(crewWho([bot("Moss")])).toBe("Moss");
+    expect(crewWho([bot("Moss"), bot("Harbor")])).toBe("Moss and Harbor");
+    expect(crewWho([bot("Moss"), anonymous, anonymous])).toBe("Moss and 2 workers");
   });
 
-  test("freezes the clock at the span from the first hand-off to the last finish", () => {
-    const crew = [worker("w1", 0, "completed", 4), worker("w2", 1, "completed", 4)];
-
-    expect(roundSpan(crew)).toBe("3m 30s");
-    expect(roundSpan([worker("w3", 0)])).toBeNull();
+  test("counts everyone once the names stop fitting a line", () => {
+    expect(crewWho(["a", "b", "c", "d"].map(bot))).toBe("4 workers");
   });
 });
 
-describe("workerPhrase", () => {
-  const tool: ThreadLive = {
-    threadId: ThreadId.make("child"),
-    turnStartedAt: at(0),
-    roundStartedAt: at(0),
-    activity: {
-      kind: "tool",
-      since: at(0),
-      activityId: ActivityId.make("act-1"),
-      activityKind: "file",
-      phrase: "Reading src/app.ts",
-    },
-  };
+describe("receiptText", () => {
+  test("says how long a finished round ran, from first hand-off to last finish", () => {
+    const round = [worker("w1", 0, "completed", 4), worker("w2", 1, "completed", 4)];
 
-  test("says what a running worker is doing, with no clock", () => {
-    expect(workerPhrase({ status: "running" }, tool, false)).toEqual({
-      text: "Reading src/app.ts",
-      tone: "faint",
-    });
+    expect(receiptText(round, "2 workers")).toBe("2 workers finished in 3m 30s");
   });
 
-  test("puts a worker that needs the user's OK in the input colour", () => {
-    expect(workerPhrase({ status: "running" }, tool, true).tone).toBe("input");
+  test("adds what went wrong to a round that partly finished", () => {
+    const round = [worker("w1", 0, "completed", 4), worker("w2", 0, "failed", 4)];
+
+    expect(receiptText(round, "2 workers")).toBe("2 workers finished in 3m 30s, 1 failed");
   });
 
-  test("says Done, Failed or Stopped once a worker settles", () => {
-    expect(workerPhrase({ status: "completed" }, undefined, false).text).toBe("Done");
-    expect(workerPhrase({ status: "failed" }, undefined, false)).toEqual({
+  test("never says finished when nothing did", () => {
+    expect(receiptText([worker("w1", 0, "failed", 4)], "Moss")).toBe("Moss failed after 3m 30s");
+    expect(receiptText([worker("w1", 0, "canceled", 4)], "Moss")).toBe("Moss stopped after 3m 30s");
+  });
+});
+
+describe("workerStatus", () => {
+  test("says where a worker is in one word", () => {
+    expect(workerStatus({ status: "running" }, undefined).text).toBe("Working");
+    expect(workerStatus({ status: "waiting_parent" }, undefined).text).toBe("Waiting");
+    expect(workerStatus({ status: "completed" }, undefined).text).toBe("Done");
+    expect(workerStatus({ status: "failed" }, undefined)).toEqual({
       text: "Failed",
       tone: "danger",
     });
-    expect(workerPhrase({ status: "canceled" }, undefined, false).text).toBe("Stopped");
   });
 });

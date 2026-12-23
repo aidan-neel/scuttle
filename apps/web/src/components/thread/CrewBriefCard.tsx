@@ -15,6 +15,7 @@ import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { formatClockTime } from "@/lib/format.ts";
+import { modelLabel } from "@/lib/modelName.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
@@ -26,7 +27,7 @@ const STATUS_LABEL: Record<AgentDelegation["status"], string> = {
   running: "Running",
   waiting_parent: "Waiting on agent",
   needs_review: "Needs review",
-  completed: "Finished",
+  completed: "Done",
   failed: "Failed",
   canceled: "Canceled",
 };
@@ -88,6 +89,7 @@ export function CrewBriefCard({
 }) {
   const navigate = useNavigate();
   const agents = useWorkspaceSelector((s) => s.agents);
+  const providers = useWorkspaceSelector((s) => s.providers);
   const parent = findParentAgent(agents, delegation);
   const [expanded, setExpanded] = useState(false);
   const brief = delegation.brief.trim();
@@ -122,7 +124,7 @@ export function CrewBriefCard({
         <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-muted">
           <span className="inline-flex min-w-0 items-center gap-1">
             <BrandLogo brand={providerKind} className="size-3 shrink-0" />
-            <span className="truncate">{model}</span>
+            <span className="truncate">{modelLabel(providers, model)}</span>
           </span>
           <span className="inline-flex min-w-0 items-center gap-1">
             <Icon

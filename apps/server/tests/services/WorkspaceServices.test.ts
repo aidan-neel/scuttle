@@ -64,7 +64,6 @@ describe("Workspace server services", () => {
     expect(kinds).toContain("codex");
     expect(kinds).toContain("antigravity");
     expect(kinds).toContain("opencode");
-    expect(kinds).toContain("copilot");
     expect(kinds).toContain("devin");
     expect(kinds).toContain("mistral-vibe");
     expect(kinds).toContain("cursor");

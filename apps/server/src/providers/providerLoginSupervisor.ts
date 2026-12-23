@@ -119,9 +119,9 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
 
   const loginEnv = (
     env: Record<string, string>,
-    isolatedAntigravity: boolean,
+    isAntigravity: boolean,
   ): Record<string, string> => {
-    const withAgy = isolatedAntigravity ? { ...env, AGY_ACP_ENABLE_OAUTH: "1" } : env;
+    const withAgy = isAntigravity ? { ...env, AGY_ACP_ENABLE_OAUTH: "1" } : env;
     if (process.platform === "win32") return withAgy;
     return { ...withAgy, BROWSER: "true" };
   };
@@ -138,8 +138,8 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
     try {
       const runtime = buildProviderRuntime(config.kind, config, dataDir);
       const authSpec = getAuthRuntimeSpec(config.kind);
-      const isolatedAgy = isIsolatedAntigravity(config, runtime.extraLaunchArgs);
-      const args = isolatedAgy
+      const isAgy = config.kind === "antigravity";
+      const args = isAgy
         ? ["acp", "--login", ...runtime.extraLaunchArgs]
         : options?.remote === true && authSpec.remoteLoginArgs !== undefined
           ? authSpec.remoteLoginArgs
@@ -147,7 +147,7 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
       live.process = spawnLoginProcess({
         executable,
         args,
-        env: loginEnv(runtime.env, isolatedAgy),
+        env: loginEnv(runtime.env, isAgy),
         onOutput: () => handleOutput(live),
       });
     } catch (error) {
