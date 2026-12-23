@@ -14,7 +14,7 @@ export interface SegmentOption<Value extends string> {
   readonly detail?: string;
 }
 
-type SegmentedControlSize = "md" | "lg";
+type SegmentedControlSize = "md" | "lg" | "grid";
 
 const SIZE_CLASS: Record<
   SegmentedControlSize,
@@ -22,6 +22,7 @@ const SIZE_CLASS: Record<
 > = {
   md: { track: "h-7", segment: "px-2.5" },
   lg: { track: "h-8", segment: "min-w-18 px-3.5" },
+  grid: { track: "grid grid-cols-2 sm:grid-cols-3", segment: "h-7 px-2" },
 };
 
 /** Set inline, where Motion can counter-scale it while the thumb changes width. */

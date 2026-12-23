@@ -21,7 +21,7 @@ const CATEGORY_OPTIONS = CATEGORIES.map((value) => ({
 }));
 
 const FIELD_CLASS =
-  "w-full rounded-control bg-fg/7 px-3 text-body text-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint focus:bg-fg/10";
+  "w-full rounded-control bg-fg/5 px-3 text-body text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/7 focus:bg-fg/7";
 
 export function AddMemoryForm({
   agentOptions,
@@ -63,7 +63,7 @@ export function AddMemoryForm({
   return (
     <form
       aria-label="Add memory"
-      className="flex flex-col gap-2 px-4 pt-3 pb-4"
+      className="flex flex-col gap-2 p-3"
       onSubmit={(event) => {
         event.preventDefault();
         void add();
@@ -97,7 +97,7 @@ export function AddMemoryForm({
           {error}
         </p>
       )}
-      <div className="mt-1 flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 pt-1">
         {agentOptions.length > 1 && (
           <Picker
             label="Agent"
@@ -114,10 +114,17 @@ export function AddMemoryForm({
           options={CATEGORY_OPTIONS}
           onValueChange={setCategory}
         />
-        <Button size="lg" variant="ghost" className="ml-auto" disabled={saving} onClick={onClose}>
+        <Button
+          tabIndex={0}
+          size="lg"
+          variant="ghost"
+          className="ml-auto"
+          disabled={saving}
+          onClick={onClose}
+        >
           Cancel
         </Button>
-        <Button type="submit" size="lg" variant="primary" disabled={!ready}>
+        <Button tabIndex={0} type="submit" size="lg" variant="primary" disabled={!ready}>
           {saving && <DotSpinner variant="working" label="Adding" />}
           Add
         </Button>

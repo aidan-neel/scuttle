@@ -1,4 +1,4 @@
-import { Plus as PlusIcon } from "@mynaui/icons-react";
+import { Plus as PlusIcon, User as UserIcon } from "@mynaui/icons-react";
 import type { Agent } from "@scuttle/contracts";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { AnimatePresence } from "motion/react";
@@ -10,7 +10,7 @@ import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
-import { SettingsGroup, SettingsRow } from "../primitives.tsx";
+import { SettingsEmpty, SettingsGroup, SettingsRow } from "../primitives.tsx";
 import { AddMemoryForm } from "./AddMemoryForm.tsx";
 import { useAgentMemories } from "./useAgentMemories.ts";
 
@@ -34,7 +34,8 @@ export function AgentMemoriesGroup({ agents }: { readonly agents: ReadonlyArray<
   if (firstAgent === undefined) {
     return (
       <SettingsGroup title="Agent memories">
-        <SettingsRow
+        <SettingsEmpty
+          icon={UserIcon}
           title="No agents yet"
           description="Create an agent to see and manage its memories here."
         />
@@ -46,10 +47,27 @@ export function AgentMemoriesGroup({ agents }: { readonly agents: ReadonlyArray<
     <SettingsGroup
       title="Agent memories"
       action={
-        <Button variant="quiet" disabled={adding} className="-my-1" onClick={() => setAdding(true)}>
-          <Icon icon={PlusIcon} />
-          Add memory
-        </Button>
+        <div className="flex items-center gap-1">
+          {agents.length > 1 && (
+            <Picker
+              label="Show memories from"
+              variant="ghost"
+              value={only?.id ?? "all"}
+              options={[{ value: "all", label: "All agents" }, ...agentOptions]}
+              onValueChange={setPicked}
+            />
+          )}
+          <Button
+            tabIndex={0}
+            variant="ghost"
+            size="sm"
+            disabled={adding}
+            onClick={() => setAdding(true)}
+          >
+            <Icon icon={PlusIcon} />
+            Add memory
+          </Button>
+        </div>
       }
     >
       <AnimatePresence initial={false}>
@@ -66,25 +84,21 @@ export function AgentMemoriesGroup({ agents }: { readonly agents: ReadonlyArray<
       </AnimatePresence>
 
       {error !== null ? (
-        <SettingsRow title={error} control={<Button onClick={reload}>Retry</Button>} />
+        <SettingsRow
+          title={error}
+          control={
+            <Button tabIndex={0} onClick={reload}>
+              Retry
+            </Button>
+          }
+        />
       ) : loading && memories.length === 0 ? (
         <SettingsRow title={<span className="text-fg-muted">Loading memories…</span>} />
-      ) : (
+      ) : adding && memories.length === 0 ? null : (
         <AgentMemoryPanel
           key={picked}
           memories={memories}
           agents={only === undefined ? agents : []}
-          filter={
-            agents.length > 1 && (
-              <Picker
-                label="Show memories from"
-                variant="field"
-                value={only?.id ?? "all"}
-                options={[{ value: "all", label: "All agents" }, ...agentOptions]}
-                onValueChange={setPicked}
-              />
-            )
-          }
           onSetPinned={(memory, pinned) => updateMemory(memory.agentId, memory.id, { pinned })}
           onDelete={(memory) => deleteMemory(memory.agentId, memory.id)}
         />

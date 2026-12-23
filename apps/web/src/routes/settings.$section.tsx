@@ -25,6 +25,7 @@ import {
   LazyUsageSection,
   LazyVoiceSection,
 } from "@/components/settings/lazySections.ts";
+import { RefreshLimits } from "@/components/settings/limits/RefreshLimits.tsx";
 import { SETTINGS_STACK, SettingsHeader } from "@/components/settings/primitives.tsx";
 import {
   DEFAULT_SECTION,
@@ -152,7 +153,10 @@ function SettingsPage() {
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div key={section} className="scrollbar-none min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto flex w-full max-w-[47rem] flex-col gap-7 px-4 pt-8 pb-16 md:pt-10">
-            <SettingsHeader title={entry.label} />
+            <SettingsHeader
+              title={entry.label}
+              action={section === "limits" ? <RefreshLimits /> : undefined}
+            />
             <SkeletonSuspense
               id="settings-section"
               label={`Loading ${entry.label.toLowerCase()} settings`}

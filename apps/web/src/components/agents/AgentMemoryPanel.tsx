@@ -1,10 +1,15 @@
-import { Pin as PinIcon, PinSolid as PinSolidIcon, Trash as TrashIcon } from "@mynaui/icons-react";
+import {
+  BookOpen as BookOpenIcon,
+  Pin as PinIcon,
+  PinSolid as PinSolidIcon,
+  Trash as TrashIcon,
+} from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { Agent, AgentMemory, AgentMemoryCategory } from "@scuttle/contracts";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { ExpandableRows } from "@/components/settings/ExpandableRows.tsx";
-import { SearchField } from "@/components/settings/primitives.tsx";
+import { SearchField, SettingsEmpty } from "@/components/settings/primitives.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -42,49 +47,48 @@ const orderMemories = (memories: ReadonlyArray<AgentMemory>) =>
 export function AgentMemoryPanel({
   memories,
   agents = [],
-  filter,
   onSetPinned,
   onDelete,
 }: {
   readonly memories: ReadonlyArray<AgentMemory>;
   /** The agents whose names the rows show; empty while every row belongs to one agent. */
   readonly agents?: ReadonlyArray<Agent>;
-  readonly filter?: ReactNode;
   readonly onSetPinned: (memory: AgentMemory, pinned: boolean) => Promise<unknown>;
   readonly onDelete: (memory: AgentMemory) => Promise<unknown>;
 }) {
   const [query, setQuery] = useState("");
   const { visible, pending, error, track } = usePendingChanges(memories);
   const matches = filterMemories(visible, query);
-  const empty = visible.length === 0;
+  const alert = error !== null && (
+    <p role="alert" className="px-4 py-2 text-label text-pretty text-danger">
+      {error}
+    </p>
+  );
+
+  if (visible.length === 0) {
+    return (
+      <>
+        {alert}
+        <SettingsEmpty
+          icon={BookOpenIcon}
+          title="No memories yet"
+          description="Agents save what they learn as they work."
+        />
+      </>
+    );
+  }
 
   return (
     <>
-      {(!empty || Boolean(filter)) && (
-        <div className="flex items-center justify-end gap-2 px-3 py-2">
-          {!empty && (
-            <SearchField
-              value={query}
-              onChange={setQuery}
-              placeholder="Search memories"
-              className="min-w-0 flex-1"
-            />
-          )}
-          {filter}
-        </div>
-      )}
+      <div className="px-3 pt-2 pb-1.5">
+        <SearchField value={query} onChange={setQuery} placeholder="Search memories" />
+      </div>
 
-      {error !== null && (
-        <p role="alert" className="px-4 py-2 text-label text-pretty text-danger">
-          {error}
-        </p>
-      )}
+      {alert}
 
       {matches.length === 0 ? (
-        <p className="px-4 pt-3 pb-5 text-body text-fg-muted">
-          {empty
-            ? "No memories yet. Agents save what they learn as they work."
-            : `No memories match "${query.trim()}".`}
+        <p className="px-4 py-10 text-center text-body text-pretty break-words text-fg-muted">
+          {`No memories match "${query.trim()}".`}
         </p>
       ) : (
         <ExpandableRows label="Memories">
@@ -170,6 +174,18 @@ function MemoryRow({
       </div>
       <div className="-mt-0.5 -mr-1.5 flex shrink-0 items-center">
         <Button
+          tabIndex={0}
+          variant="ghost"
+          size="icon"
+          aria-label={`Delete ${title}`}
+          disabled={busy}
+          className={REVEALED_ACTION}
+          onClick={onDelete}
+        >
+          <Icon icon={TrashIcon} />
+        </Button>
+        <Button
+          tabIndex={0}
           variant="ghost"
           size="icon"
           aria-label={`${pinned ? "Unpin" : "Pin"} ${title}`}
@@ -179,16 +195,6 @@ function MemoryRow({
           onClick={() => onSetPinned(!pinned)}
         >
           <Icon icon={pinned ? PinSolidIcon : PinIcon} />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`Delete ${title}`}
-          disabled={busy}
-          className={REVEALED_ACTION}
-          onClick={onDelete}
-        >
-          <Icon icon={TrashIcon} />
         </Button>
       </div>
     </li>

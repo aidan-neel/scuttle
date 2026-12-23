@@ -10,13 +10,19 @@ import type {
   UpdateMemoryInput,
 } from "@scuttle/contracts";
 import { AgentMemoryId, type AgentId } from "@scuttle/shared/ids";
-import { act } from "react";
+import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import { makeAgent, makeDetail } from "../../support/workspaceFixtures.ts";
 
 type WorkspaceModule = typeof import("../../../src/lib/workspace.tsx");
 type ControllerModule = typeof import("../../../src/lib/workspaceController.ts");
 type SectionModule = typeof import("../../../src/components/settings/ContextMemorySection.tsx");
+
+// Base UI picks its layout-effect hook when first imported; another test file may have loaded it without a DOM.
+const ISO_LAYOUT_EFFECT = Bun.resolveSync(
+  "@base-ui/utils/useIsoLayoutEffect",
+  Bun.resolveSync("@base-ui/react/menu", import.meta.dir),
+);
 
 const SIVI = makeAgent("sivi", "t-sivi", { name: "Sivi", useGlobalContext: false });
 const NOVA = makeAgent("nova", "t-nova", { name: "Nova" });
@@ -40,6 +46,7 @@ const memory = (
   ...overrides,
 });
 
+let originalIsoLayoutEffect: object;
 let client: typeof import("react-dom/client");
 let workspace: WorkspaceModule;
 let controllerModule: ControllerModule;
@@ -47,6 +54,8 @@ let section: SectionModule;
 let root: Root | null = null;
 
 beforeAll(async () => {
+  originalIsoLayoutEffect = { ...(await import(ISO_LAYOUT_EFFECT)) };
+  await mock.module(ISO_LAYOUT_EFFECT, () => ({ useIsoLayoutEffect: useLayoutEffect }));
   GlobalRegistrator.register({ settings: { device: { prefersReducedMotion: "reduce" } } });
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   client = await import("react-dom/client");
@@ -62,6 +71,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  await mock.module(ISO_LAYOUT_EFFECT, () => originalIsoLayoutEffect);
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
 });
@@ -390,5 +400,27 @@ describe("ContextMemorySection", () => {
     await settle();
     expect(container.textContent).toContain("No memories yet");
     expect(container.textContent).toContain("Agents save what they learn as they work.");
+  });
+
+  test("keeps the agent filter and Add memory together above an empty card", async () => {
+    const { container } = await renderSection(
+      [SIVI, NOVA],
+      [
+        { agent: SIVI, memories: [] },
+        { agent: NOVA, memories: [] },
+      ],
+    );
+
+    const filter = container.querySelector('[aria-label^="Show memories from"]');
+
+    expect(container.textContent).toContain("No memories yet");
+    expect(filter?.parentElement).toBe(buttonNamed(container, "Add memory").parentElement);
+  });
+
+  test("hides the agent filter when there is only one agent", async () => {
+    const { container } = await renderSection([SIVI], [{ agent: SIVI, memories: [] }]);
+
+    expect(container.querySelector('[aria-label^="Show memories from"]')).toBeNull();
+    expect(buttonNamed(container, "Add memory").disabled).toBe(false);
   });
 });

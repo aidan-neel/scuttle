@@ -6,7 +6,7 @@ import {
 import type { ProviderSnapshot } from "@scuttle/contracts";
 import { type ReactNode, useRef } from "react";
 import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
+import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerProps } from "@/components/ui/Picker.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
@@ -15,12 +15,19 @@ import { AnchoredGroup } from "./AnchoredGroup.tsx";
 
 export const SETTINGS_STACK = "flex flex-col gap-9";
 
-export function SettingsHeader({ title }: { readonly title: string }) {
+export function SettingsHeader({
+  title,
+  action,
+}: {
+  readonly title: string;
+  readonly action?: ReactNode;
+}) {
   return (
-    <header className="flex min-h-7 items-center">
+    <header className="flex min-h-7 items-center justify-between gap-3">
       <h1 className="font-display text-[1.375rem] leading-7 font-medium tracking-tight text-fg">
         {title}
       </h1>
+      {action}
     </header>
   );
 }
@@ -77,6 +84,33 @@ export function SettingsGroup({
     <AnchoredGroup anchor={anchor} className="flex flex-col gap-2.5">
       {body}
     </AnchoredGroup>
+  );
+}
+
+export function SettingsEmpty({
+  icon,
+  title,
+  description,
+  action,
+}: {
+  readonly icon: UiIcon;
+  readonly title: string;
+  readonly description?: string;
+  readonly action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+      <span className="grid size-9 place-items-center rounded-full bg-fg/6 text-fg-muted">
+        <Icon icon={icon} className="size-[1.1875rem]" />
+      </span>
+      <div>
+        <p className="text-body font-medium text-fg">{title}</p>
+        {description !== undefined && (
+          <p className="mt-0.5 max-w-sm text-label text-balance text-fg-muted">{description}</p>
+        )}
+      </div>
+      {action}
+    </div>
   );
 }
 
