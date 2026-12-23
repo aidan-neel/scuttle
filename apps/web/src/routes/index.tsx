@@ -229,7 +229,6 @@ export function HomePage() {
         ref={canvasRef}
         className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-12"
       >
-        <h1 className="sr-only">New thread</h1>
         <motion.div
           initial={software ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -248,19 +247,6 @@ export function HomePage() {
               leadAgent={leadAgent}
               agents={agents}
               onSelectLead={(agent) => setSelectedLeadId(agent.id)}
-              projects={environmentProjects}
-              activeProject={activeProject}
-              checkout={checkout}
-              onSelectProject={(project) => {
-                setScratchChosen(false);
-                selectProject(project.id);
-              }}
-              onSelectScratch={() => {
-                const scratch = scratchProjectOn(projects, environment);
-                setScratchChosen(scratch === null);
-                if (scratch !== null) selectProject(scratch.id);
-              }}
-              onAddProject={openAddProject}
             />
           </motion.div>
           <Composer
@@ -280,6 +266,21 @@ export function HomePage() {
             onSubmit={handleSubmit}
             interactionMode={interactionMode}
             onInteractionModeChange={setInteractionMode}
+            project={{
+              projects: environmentProjects,
+              activeProject,
+              checkout,
+              onSelectProject: (project) => {
+                setScratchChosen(false);
+                selectProject(project.id);
+              },
+              onSelectScratch: () => {
+                const scratch = scratchProjectOn(projects, environment);
+                setScratchChosen(scratch === null);
+                if (scratch !== null) selectProject(scratch.id);
+              },
+              onAddProject: openAddProject,
+            }}
             environment={
               <NewThreadEnvironmentPill
                 value={environment}

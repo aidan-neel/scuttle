@@ -8,18 +8,14 @@ import type {
 import type { ReactNode } from "react";
 import type { ActiveTurnDispatch } from "@/components/settings/preferences.ts";
 import { cn } from "@/lib/utils";
-import {
-  type ComposerProjectControl,
-  ProjectPicker,
-  TRAY_ICON_CHIP,
-  TRAY_YIELDS_NEXT,
-} from "./ComposerContextBar.tsx";
+import { TRAY_YIELDS_NEXT } from "./ComposerContextBar.tsx";
 import { ComposerContextPopover } from "./ComposerContextPopover.tsx";
 import { ComposerQuotaChip } from "./ComposerQuotaChip.tsx";
 import { ComposerTrayLocation } from "./ComposerTrayLocation.tsx";
 import type { ComposerContextUsage } from "./contextUsage.ts";
 import type { ComposerDraft } from "./composerSerialize.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
+import { type ComposerProjectControl, ProjectPicker } from "./ProjectPicker.tsx";
 import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
 
 export type ActiveDispatchMode = ActiveTurnDispatch;
@@ -127,13 +123,7 @@ export function ComposerPlaceControls({
 
   return (
     <div className={cn(TRAY_GROUP, "@max-sm/tray:max-w-full")}>
-      {project && (
-        <ProjectPicker
-          project={project}
-          side="top"
-          className={cn("[&>span]:max-w-28", TRAY_YIELDS_NEXT, TRAY_ICON_CHIP)}
-        />
-      )}
+      {project && <ProjectPicker project={project} />}
       {environment}
       {status && <ComposerTrayLocation status={status} />}
     </div>

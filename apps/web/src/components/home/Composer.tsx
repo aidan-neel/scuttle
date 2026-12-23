@@ -21,7 +21,7 @@ import {
   type ComposerStatus,
   type ComposerSubmitOutcome,
 } from "./ComposerBottomBar.tsx";
-import type { ComposerProjectControl } from "./ComposerContextBar.tsx";
+import type { ComposerProjectControl } from "./ProjectPicker.tsx";
 import type { ComposerTray } from "./ComposerInputRow.tsx";
 import { COMPOSER_EDITOR_CONFIG } from "./ComposerLexicalPlugins.tsx";
 import { type ComposerHandle, ComposerSurface } from "./ComposerSurface.tsx";

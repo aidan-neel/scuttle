@@ -140,7 +140,7 @@ export function EnvironmentPicker({
             {note.text}
           </span>
         )}
-        <PillChevron />
+        {variant !== "tray" && <PillChevron />}
       </Menu.Trigger>
       <MenuPopup
         label="Environment"

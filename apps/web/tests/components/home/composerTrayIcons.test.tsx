@@ -4,12 +4,15 @@ import { ProjectId } from "@scuttle/shared/ids";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  ProjectPicker,
   TRAY_ICON_CHIP,
   TRAY_ICON_LABEL,
 } from "../../../src/components/home/ComposerContextBar.tsx";
 import { ComposerTrayLocation } from "../../../src/components/home/ComposerTrayLocation.tsx";
 import { NewThreadCheckoutPicker } from "../../../src/components/home/NewThreadCheckoutPicker.tsx";
+import {
+  type ComposerProjectControl,
+  ProjectPicker,
+} from "../../../src/components/home/ProjectPicker.tsx";
 import { checkoutState } from "../../support/checkoutFixtures.ts";
 import { TEST_TIME } from "../../support/workspaceFixtures.ts";
 
@@ -35,19 +38,17 @@ const project: Project = {
 
 const checkout = checkoutState();
 
+const projectControl: ComposerProjectControl = {
+  projects: [project],
+  activeProject: project,
+  onSelectProject: () => undefined,
+  onSelectScratch: () => undefined,
+  onAddProject: () => undefined,
+};
+
 describe("composer tray chips in a narrow tray", () => {
   test("the project chip drops to its identicon and keeps its name for hover and screen readers", () => {
-    const html = markup(
-      <ProjectPicker
-        project={{
-          projects: [project],
-          activeProject: project,
-          onSelectProject: () => undefined,
-          onSelectScratch: () => undefined,
-          onAddProject: () => undefined,
-        }}
-      />,
-    );
+    const html = markup(<ProjectPicker project={projectControl} />);
 
     expect(labelSpan(html, "scuttle-web")).toContain(TRAY_ICON_LABEL);
     expect(html).toContain('aria-label="Project: scuttle-web"');
@@ -144,20 +145,29 @@ describe("composer tray chips in a narrow tray", () => {
     expect(html).toBe("");
   });
 
-  test("the project picker names No project and still offers Add project", () => {
-    const html = markup(
+  test("the project picker names No project when no project is chosen", () => {
+    const html = markup(<ProjectPicker project={{ ...projectControl, activeProject: null }} />);
+
+    expect(html).toContain('aria-label="Project: No project"');
+  });
+
+  test("the project picker announces Current checkout only when a Git project works in place", () => {
+    const local = { ...checkout, choice: { kind: "local" } } as const;
+    const inPlace = markup(<ProjectPicker project={{ ...projectControl, checkout: local }} />);
+    const inWorktree = markup(<ProjectPicker project={{ ...projectControl, checkout }} />);
+    const withoutGit = markup(
       <ProjectPicker
         project={{
-          projects: [project],
-          activeProject: null,
-          onSelectProject: () => undefined,
-          onSelectScratch: () => undefined,
-          onAddProject: () => undefined,
+          ...projectControl,
+          activeProject: { ...project, isGitRepo: false },
+          checkout: local,
         }}
       />,
     );
 
-    expect(html).toContain('aria-label="Project: No project"');
+    expect(inPlace).toContain('aria-label="Project: scuttle-web, Current checkout"');
+    expect(inWorktree).toContain('aria-label="Project: scuttle-web"');
+    expect(withoutGit).toContain('aria-label="Project: scuttle-web"');
   });
 
   test("the icon-only rule is a tray container query, so wide trays keep every label", () => {

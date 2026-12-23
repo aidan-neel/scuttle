@@ -14,7 +14,7 @@ const POPUP_CLASS = cn(
 const SEPARATOR_CLASS = "mx-2 my-1 h-px shrink-0 bg-line";
 
 export const MENU_ITEM_CLASS =
-  "flex h-8 cursor-pointer items-center gap-2.5 rounded-control px-2 text-label text-fg outline-none select-none data-disabled:pointer-events-none data-disabled:cursor-default data-disabled:opacity-40 data-highlighted:bg-(--wash) data-checked:bg-(--wash) data-checked:data-highlighted:bg-(--wash-strong) [&_svg:not([class*=size-])]:size-[0.9375rem]";
+  "flex h-8 cursor-pointer items-center gap-2.5 rounded-control px-2 text-label text-fg outline-none select-none data-disabled:pointer-events-none data-disabled:cursor-default data-disabled:opacity-40 data-highlighted:bg-(--wash) [&_svg:not([class*=size-])]:size-[0.9375rem]";
 
 export const MENU_ITEM_DANGER_CLASS =
   "flex h-8 cursor-pointer items-center gap-2.5 rounded-control px-2 text-label text-danger outline-none select-none data-disabled:pointer-events-none data-disabled:cursor-default data-disabled:opacity-40 data-highlighted:bg-danger/12 data-highlighted:text-danger [&_svg:not([class*=size-])]:size-[0.9375rem]";

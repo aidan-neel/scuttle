@@ -1,8 +1,9 @@
-import type {
-  CloudThread,
-  OrganizeThreadInput,
-  Project,
-  UpdateCloudThreadRequest,
+import {
+  type CloudThread,
+  type OrganizeThreadInput,
+  type Project,
+  SCRATCH_PROJECT_NAME,
+  type UpdateCloudThreadRequest,
 } from "@scuttle/contracts";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
 import type { UnifiedThreadRow } from "@/lib/useFleetThreads.ts";
@@ -72,9 +73,11 @@ export const viewAfterSubject = (thread: ThreadSubject, input: OrganizeThreadInp
 export interface ProjectThreadGroup {
   readonly id: string;
   readonly name: string;
+  readonly isScratch: boolean;
   readonly rows: ReadonlyArray<UnifiedThreadRow>;
 }
 
+/** Threads under the project they belong to, in project order; a project without threads has no group. */
 export function groupRowsByProject(
   rows: ReadonlyArray<UnifiedThreadRow>,
   projects: ReadonlyArray<Project>,
@@ -97,15 +100,17 @@ export function groupRowsByProject(
 
   const groups: ProjectThreadGroup[] = [];
   for (const project of projects) {
-    if (project.isScratch) continue;
-    groups.push({
-      id: project.id,
-      name: project.name,
-      rows: byProject.get(project.id) ?? [],
-    });
+    const projectRows = byProject.get(project.id);
+    if (projectRows === undefined) continue;
+    groups.push({ id: project.id, name: project.name, isScratch: false, rows: projectRows });
   }
   if (ungrouped.length > 0) {
-    groups.push({ id: "general", name: "General", rows: ungrouped });
+    groups.push({
+      id: "no-project",
+      name: SCRATCH_PROJECT_NAME,
+      isScratch: true,
+      rows: ungrouped,
+    });
   }
   return groups;
 }

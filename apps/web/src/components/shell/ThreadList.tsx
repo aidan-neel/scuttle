@@ -12,6 +12,7 @@ import { countWorkersByParent } from "@/components/agents/agentWorkers.ts";
 import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
+import { ProjectMark } from "@/components/ui/ProjectMark.tsx";
 import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { focusEditorElement, focusIsLost } from "@/lib/editorReturnFocus.ts";
 import { heightReveal } from "@/lib/motion.ts";
@@ -58,6 +59,9 @@ import { useThreadRowMenu } from "./useThreadRowMenu.ts";
 type LiveRow = Extract<UnifiedThreadRow, { readonly kind: "live" }>;
 
 const decodeThreadId = Schema.decodeUnknownSync(ThreadId);
+
+const GROUP_MARK_CLASS =
+  "size-[0.9375rem] shrink-0 text-fg-muted transition-colors duration-(--dur-hover) group-hover/project:text-fg-secondary";
 
 const COLLAPSED_PROJECTS_KEY = "scuttle.sidebar.collapsedProjects.v1";
 
@@ -206,8 +210,7 @@ export function ThreadList({ filterProjectId, onSettled, newThreadRef }: ThreadL
     rows,
     filterProjectId === null ? projects : projects.filter((p) => p.id === filterProjectId),
   );
-  const headerOnly =
-    isEmpty && filterProjectId === null && view === "active" && groups.length === 0;
+  const headerOnly = isEmpty && filterProjectId === null && view === "active";
 
   useEffect(() => {
     if (loading || filterProjectId !== null || view !== "active") return;
@@ -402,12 +405,13 @@ export function ThreadList({ filterProjectId, onSettled, newThreadRef }: ThreadL
                       onClick={() => toggleGroupCollapsed(group.id)}
                       className="group/project flex h-7 w-full cursor-pointer items-center gap-2 rounded-row px-2 text-left text-label text-fg-muted outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg-secondary focus-visible:shadow-focus"
                     >
-                      <Icon
-                        icon={FolderIcon}
-                        className="size-[0.9375rem] shrink-0 text-fg-muted transition-colors duration-(--dur-hover) group-hover/project:text-fg-secondary"
-                      />
+                      {group.isScratch ? (
+                        <ProjectMark project={group} className={GROUP_MARK_CLASS} />
+                      ) : (
+                        <Icon icon={FolderIcon} className={GROUP_MARK_CLASS} />
+                      )}
                       <span className="min-w-0 flex-1 truncate">{group.name}</span>
-                      {collapsed && group.rows.length > 0 && (
+                      {collapsed && (
                         <span className="shrink-0 text-meta text-fg-faint tabular-nums">
                           {group.rows.length}
                         </span>
@@ -422,7 +426,7 @@ export function ThreadList({ filterProjectId, onSettled, newThreadRef }: ThreadL
                       />
                     </button>
                     <AnimatePresence initial={false}>
-                      {!collapsed && group.rows.length > 0 && (
+                      {!collapsed && (
                         <motion.div
                           key={`${group.id}-threads`}
                           {...heightReveal}

@@ -76,10 +76,8 @@ const composerPickers: Scenario = {
     const buttons = await barButtons(page);
     check(
       "Home bar has project and model controls without a manual checkout picker",
-      buttons.length === 2 &&
-        buttons[0]?.startsWith("Project:") === true &&
-        buttons[1] === "model" &&
-        !(await page.exists(CHECKOUT)),
+      buttons.map((name) => name.replace(/^Project: .+/, "Project")).join() ===
+        "Add context,Project,model,Dictate,Send message" && !(await page.exists(CHECKOUT)),
       buttons,
     );
 

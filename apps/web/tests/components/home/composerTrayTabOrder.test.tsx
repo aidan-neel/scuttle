@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ProjectPicker } from "../../../src/components/home/ComposerContextBar.tsx";
 import { ComposerUploadStatus } from "../../../src/components/home/ComposerEmbedNode.tsx";
 import { PlanModePill } from "../../../src/components/home/ComposerInputRow.tsx";
+import { ProjectPicker } from "../../../src/components/home/ProjectPicker.tsx";
 
 const onlyButton = (node: ReactNode) => {
   const buttons = renderToStaticMarkup(node).match(/<button[^>]*>/g) ?? [];
@@ -32,6 +32,7 @@ describe("Composer tray Tab order", () => {
       />,
     );
     expect(button).toContain('aria-label="Project: No project"');
+    expect(button).toContain('tabindex="0"');
   });
 
   test("Dismiss upload error is in the Tab order", () => {

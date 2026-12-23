@@ -21,7 +21,7 @@ const openProjectPicker = async (page: Parameters<Scenario["run"]>[0]["page"]) =
 
 const noProjectThread: Scenario = {
   id: 87,
-  name: "Scratch: a General thread starts without a folder and shows no Git controls",
+  name: "Scratch: a No project thread starts without a folder and shows no Git controls",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     await page.goto(ctx.url("/"));
@@ -32,13 +32,13 @@ const noProjectThread: Scenario = {
     await page.goto(ctx.url("/"));
     await page.waitForSelector(PROJECT_PICKER, 20_000);
     await openProjectPicker(page);
-    const option = await page.pick('[role="menuitemradio"]', { text: "General", exact: true });
-    check("The project picker offers General", option !== null);
+    const option = await page.pick('[role="menuitemradio"]', { text: "No project", exact: true });
+    check("The project picker offers No project", option !== null);
     if (option === null) return;
     await page.click(option);
     await page.waitForGone('[role="menuitemradio"]', 5_000);
     await page.waitFor(
-      `document.querySelector(${js(PROJECT_PICKER)})?.getAttribute("aria-label") === "Project: General"`,
+      `document.querySelector(${js(PROJECT_PICKER)})?.getAttribute("aria-label") === "Project: No project"`,
       8_000,
     );
     await Bun.sleep(400);
