@@ -1,6 +1,7 @@
 import { threadDestination } from "@/lib/workspaceScope.ts";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import {
+  CheckCircle as CheckCircleIcon,
   ChevronRight as ChevronRightIcon,
   TrashTwo as TrashTwoIcon,
   Chat as ChatIcon,
@@ -132,21 +133,22 @@ export function SettledSection({ projectId, newThreadRef }: SettledSectionProps)
         </div>
       )}
       {done.length > 0 && (
-        <div className="mt-1 shrink-0">
+        <div className="shrink-0">
           <button
             type="button"
             aria-expanded={expanded}
             tabIndex={0}
             onClick={() => setExpanded((value) => !value)}
-            className="flex h-7 w-full items-center gap-1.5 rounded-chip pr-2 pl-2 text-left text-label text-fg-muted outline-none transition-colors duration-100 ease-out hover:text-fg-secondary focus-visible:shadow-focus"
+            className="flex h-[1.875rem] w-full items-center gap-2 rounded-row px-2 text-left text-label text-fg-muted outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg-secondary focus-visible:shadow-focus"
           >
-            <span>Settled</span>
-            <SwapText swapKey={done.length} className="tabular-nums">
+            <Icon icon={CheckCircleIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
+            <span className="min-w-0 flex-1 truncate">Settled</span>
+            <SwapText swapKey={done.length} className="text-meta text-fg-faint tabular-nums">
               {done.length}
             </SwapText>
             <Icon
               icon={ChevronRightIcon}
-              className={`size-[0.8125rem] transition-transform duration-150 ease-out ${expanded ? "rotate-90" : ""}`}
+              className={`size-[0.8125rem] text-fg-faint transition-transform duration-150 ease-out ${expanded ? "rotate-90" : ""}`}
             />
           </button>
           <AnimatePresence initial={false}>

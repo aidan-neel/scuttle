@@ -1,8 +1,6 @@
 import {
   Check as CheckIcon,
-  CheckCircle as CheckCircleIcon,
   CloudOff as CloudOffIcon,
-  DangerTriangle as DangerTriangleIcon,
   Minimize as MinimizeIcon,
 } from "@mynaui/icons-react";
 import type { ThreadStatus } from "@scuttle/contracts";
@@ -12,7 +10,6 @@ import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { isLiveCompacting } from "@/lib/botMood.ts";
-import { formatRelativeAge } from "@/lib/format.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import {
   type ThreadRowCue,
@@ -48,21 +45,21 @@ function CueIcon({ cue }: { readonly cue: ThreadRowCue }) {
         <DotSpinner
           variant="working"
           label="Running"
-          className={`${CUE_ICON_SIZE} text-fg-secondary`}
+          className={`${CUE_ICON_SIZE} text-fg-muted`}
         />
       );
     case "needs-input":
       return (
-        <span role="img" aria-label="Needs input" className="size-2 rounded-full bg-attention" />
+        <span
+          role="img"
+          aria-label="Needs input"
+          className="size-1.5 rotate-45 rounded-[1px] bg-attention"
+        />
       );
     case "error":
-      return (
-        <Icon icon={DangerTriangleIcon} label="Error" className={`${CUE_ICON_SIZE} text-danger`} />
-      );
+      return <span role="img" aria-label="Error" className="size-1.5 rounded-full bg-danger" />;
     case "finished":
-      return (
-        <Icon icon={CheckCircleIcon} label="Finished" className={`${CUE_ICON_SIZE} text-success`} />
-      );
+      return <span role="img" aria-label="Finished" className="size-1.5 rounded-full bg-input" />;
   }
 }
 
@@ -123,6 +120,7 @@ interface ThreadRowProps {
   readonly thread: ThreadSubject;
   readonly selected: boolean;
   readonly unread: boolean;
+  readonly indented?: boolean;
   readonly workerCount: number;
   readonly promotable: boolean;
   readonly hostName?: string | null;
@@ -137,6 +135,7 @@ export const ThreadRow = memo(function ThreadRow({
   thread,
   selected,
   unread,
+  indented = false,
   workerCount,
   promotable,
   hostName = null,
@@ -150,11 +149,12 @@ export const ThreadRow = memo(function ThreadRow({
   const compacting = isLiveCompacting(live);
   const status = isCloudThread(thread) ? CLOUD_IDLE : thread.status;
   const tone = compacting ? "active" : threadTitleTone(status, { unread, selected });
-  const cue = compacting ? null : <CueSlot cue={threadRowCue(status, unread)} />;
+  const cueKind = compacting ? null : threadRowCue(status, unread);
+  const cue = <CueSlot cue={cueKind} />;
 
   return (
     <div
-      className={`group/row relative flex h-9 items-center rounded-row px-2 [--title-fade:linear-gradient(to_left,transparent_3rem,black_4.5rem)] ${threadRowSurface(selected)}`}
+      className={`group/row relative flex h-[1.875rem] items-center rounded-row ${indented ? "pr-2 pl-7" : "px-2"} [--title-fade:linear-gradient(to_left,transparent_3rem,black_4.5rem)] ${threadRowSurface(selected)}`}
     >
       <button
         type="button"
@@ -170,7 +170,7 @@ export const ThreadRow = memo(function ThreadRow({
       <span
         className={`pointer-events-none relative flex min-w-0 flex-1 items-center gap-2 ${FADE_TITLE_WHEN_ENGAGED}`}
       >
-        <span className={`min-w-0 flex-1 truncate text-body ${TITLE_TONE[tone]}`}>
+        <span className={`min-w-0 flex-1 truncate text-label ${TITLE_TONE[tone]}`}>
           {thread.title}
         </span>
         <span className={`flex shrink-0 items-center gap-1.5 ${HIDE_WHEN_ENGAGED}`}>
@@ -183,17 +183,16 @@ export const ThreadRow = memo(function ThreadRow({
               className="inline-flex items-center gap-1 text-meta font-medium text-fg-secondary"
             >
               <Icon icon={MinimizeIcon} className="size-3.5 shrink-0" />
-              Compacting
+              <span className="sr-only">Compacting</span>
             </span>
           ) : (
             <>
               {cue}
-              {unread && (
-                <span role="img" aria-label="Unread" className="size-1.5 rounded-full bg-input" />
+              {unread && cueKind === null && (
+                <span className="grid size-4 shrink-0 place-items-center">
+                  <span role="img" aria-label="Unread" className="size-1.5 rounded-full bg-input" />
+                </span>
               )}
-              <span className="text-meta text-fg-muted tabular-nums">
-                {formatRelativeAge(thread.updatedAt)}
-              </span>
             </>
           )}
         </span>

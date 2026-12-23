@@ -1,4 +1,5 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
+import { Folder as FolderIcon } from "@mynaui/icons-react";
 import type { Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { ThreadId } from "@scuttle/shared/ids";
@@ -8,6 +9,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { countWorkersByParent } from "@/components/agents/agentWorkers.ts";
 import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
+import { Icon } from "@/components/ui/Icon.tsx";
 import { preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { focusEditorElement, focusIsLost } from "@/lib/editorReturnFocus.ts";
@@ -17,14 +19,12 @@ import { isScratchProjectId } from "@/lib/scratchProjects.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { collectDelegatedThreadIds } from "@/lib/sidebarThreads.ts";
 import { isThreadUnread, observeThreads, useSeenMarks } from "@/lib/threadSeen.ts";
-import { remToPx } from "@/lib/uiScale.ts";
 import { useFleet } from "@/lib/fleet.tsx";
 import { useUnifiedThreads, type UnifiedThreadRow } from "@/lib/useFleetThreads.ts";
 import { threadDestination, threadLocation } from "@/lib/workspaceScope.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import type { DeleteThreadOptions } from "./DeleteThreadDialog.tsx";
 import type { RenameThreadTarget } from "./RenameThreadDialog.tsx";
-import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
 import type { SnoozeTarget } from "./SnoozeDialog.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
@@ -35,17 +35,12 @@ import {
   type ThreadRowActions,
   ThreadContextMenuContent,
 } from "./ThreadRowMenu.tsx";
-import {
-  EMPTY_VIEW_COPY,
-  TRIAGE_VIEW_OPTIONS,
-  type TriageView,
-  toTriageView,
-} from "./threadTriageView.ts";
+import { EMPTY_VIEW_COPY, type TriageView } from "./threadTriageView.ts";
 import {
   arrangeRows,
   cloudPatch,
+  groupRowsByProject,
   sortRows,
-  type ThreadSort,
   viewAfterSubject,
 } from "./threadListModel.ts";
 import {
@@ -55,18 +50,11 @@ import {
   LazyThreadWorkersModal,
 } from "./lazyDialogs.ts";
 import { ThreadListDialogs } from "./ThreadListDialogs.tsx";
-import { useListWindow } from "./useListWindow.ts";
 import { useThreadRowMenu } from "./useThreadRowMenu.ts";
 
 type LiveRow = Extract<UnifiedThreadRow, { readonly kind: "live" }>;
 
-const ROW_HEIGHT_REM = 2.25;
 const decodeThreadId = Schema.decodeUnknownSync(ThreadId);
-
-const SORT_OPTIONS = [
-  { value: "recent", label: "Recent" },
-  { value: "oldest", label: "Oldest" },
-] as const satisfies ReadonlyArray<{ value: ThreadSort; label: string }>;
 
 interface ThreadListProps {
   readonly filterProjectId: ProjectId | null;
@@ -77,21 +65,13 @@ interface ThreadListProps {
   readonly newThreadRef: RefObject<HTMLButtonElement | null>;
 }
 
-export function ThreadList({
-  filterProjectId,
-  onFilterChange,
-  onNewThread,
-  onSettled,
-  scrollRef,
-  newThreadRef,
-}: ThreadListProps) {
+export function ThreadList({ filterProjectId, onSettled, newThreadRef }: ThreadListProps) {
   const unified = useUnifiedThreads();
   const { cloud, hasMultipleEnvironments } = useFleet();
   const workspaceLoading = useWorkspaceSelector((s) => s.loading);
   const localWorkspaceThreads = useWorkspaceSelector((s) => s.threads);
   const agentThreadIds = useWorkspaceSelector((s) => s.agentThreadIds);
   const projects = useWorkspaceSelector((s) => s.projects);
-  const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
   const links = useWorkspaceSelector((s) => s.delegationLinks);
   const agentWork = useWorkspaceSelector((s) => s.agentWork);
   const threadDelegations = useWorkspaceSelector((s) => s.threadDelegations);
@@ -101,8 +81,7 @@ export function ThreadList({
   const workspaceActions = useWorkspaceActions();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const [sort, setSort] = useState<ThreadSort>("recent");
-  const [view, setView] = useState<TriageView>("active");
+  const [view] = useState<TriageView>("active");
   const [snoozing, setSnoozing] = useState<SnoozeTarget | null>(null);
   const markedReadRef = useRef<string | null>(null);
   const [deleting, setDeleting] = useState<UnifiedThreadRow | null>(null);
@@ -121,7 +100,7 @@ export function ThreadList({
   const deletePopupRef = useRef<HTMLDivElement | null>(null);
   const leavingRef = useRef(false);
   const [skeletonHints] = useState(readSidebarSkeletonHints);
-  const listRef = useRef<HTMLUListElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
 
   const loading = unified.loading || workspaceLoading;
   const rows = arrangeRows(
@@ -131,7 +110,7 @@ export function ThreadList({
           filterProjectId === null ||
           (row.kind === "live" && row.thread.projectId === filterProjectId),
       ),
-      sort,
+      "recent",
     ),
     view,
   );
@@ -186,26 +165,18 @@ export function ThreadList({
 
   const showSkeleton = loading && rows.length === 0 && skeletonHints.openThreads > 0;
   const isEmpty = rows.length === 0 && !loading;
-  const headerOnly = isEmpty && filterProjectId === null && view === "active";
+  const groups = groupRowsByProject(
+    rows,
+    filterProjectId === null ? projects : projects.filter((p) => p.id === filterProjectId),
+  );
+  const headerOnly =
+    isEmpty && filterProjectId === null && view === "active" && groups.length === 0;
 
   useEffect(() => {
     if (loading || filterProjectId !== null || view !== "active") return;
     patchSidebarSkeletonHints({ openThreads: rows.length });
   }, [loading, filterProjectId, view, rows.length]);
 
-  const rowStride = remToPx(ROW_HEIGHT_REM) + 1;
-  const idleRows = rows.filter(
-    (row): row is LiveRow => row.kind === "live" && row.thread.status.kind === "idle",
-  );
-  const { startIndex, endIndex, paddingTop, paddingBottom } = useListWindow({
-    count: rows.length,
-    rowStride,
-    scrollRef,
-    listRef,
-    overscan: 8,
-    enabled: true,
-  });
-  const visibleRows = rows.slice(startIndex, endIndex);
   const menuRow = rows.find((row) => row.thread.id === rowMenu.menuThreadId) ?? null;
 
   const prefetchThreadById = (threadId: string) => {
@@ -311,51 +282,6 @@ export function ThreadList({
     if (row !== undefined) await actionsOf(row).organizeThread(threadId, input);
   };
 
-  const projectToggle: ReadonlyArray<SectionMenuEntry> =
-    filterProjectId === null && selectedProjectId === null
-      ? []
-      : [
-          {
-            kind: "toggle",
-            label: "Only selected project",
-            checked: filterProjectId !== null,
-            onCheckedChange: (checked) => onFilterChange(checked ? selectedProjectId : null),
-          },
-        ];
-  const settleIdle: ReadonlyArray<SectionMenuEntry> =
-    idleRows.length === 0
-      ? []
-      : [
-          { kind: "separator" },
-          {
-            kind: "action",
-            label: "Settle all idle threads",
-            onSelect: () => {
-              for (const row of idleRows) settleRow(row);
-            },
-          },
-        ];
-  const menu: ReadonlyArray<SectionMenuEntry> = [
-    { kind: "action", label: "New thread", onSelect: onNewThread },
-    { kind: "separator" },
-    ...projectToggle,
-    {
-      kind: "choice",
-      label: "Show",
-      value: view,
-      options: TRIAGE_VIEW_OPTIONS,
-      onValueChange: (value) => setView(toTriageView(value)),
-    },
-    {
-      kind: "choice",
-      label: "Sort by",
-      value: sort,
-      options: SORT_OPTIONS,
-      onValueChange: (value) => setSort(value === "oldest" ? "oldest" : "recent"),
-    },
-    ...settleIdle,
-  ];
-
   const deleteReturnFocus = {
     popupRef: deletePopupRef,
     finalFocus: () => leavingReturnFocus(deletePopupRef, leavingRef).finalFocus(),
@@ -384,15 +310,44 @@ export function ThreadList({
     await finishDelete(row.thread.id);
   };
 
+  const renderRow = (row: UnifiedThreadRow, indented: boolean) => {
+    const thread = row.thread;
+    const selected = pathname === `/threads/${thread.id}`;
+    const local = row.kind === "live" ? row.location === "local" : row.environment === null;
+    const hostName = local ? null : row.hostName;
+    const hostOffline = row.kind === "live" ? !row.online : row.hostState === "offline";
+    const unread =
+      !selected &&
+      (row.kind === "live"
+        ? thread.unreadAt !== undefined || isThreadUnread(row.thread, seenMarks, activeThreadId)
+        : thread.unreadAt !== null);
+    const promotable = row.kind === "live" && canPromote(row.thread);
+
+    return (
+      <li key={`${row.kind}:${row.thread.id}`} data-thread-id={thread.id} className="h-[1.875rem]">
+        <ThreadRow
+          thread={thread}
+          selected={selected}
+          unread={unread}
+          indented={indented}
+          workerCount={row.kind === "live" ? (workerCounts.get(thread.id) ?? 0) : 0}
+          promotable={promotable}
+          hostName={hostName}
+          hostOffline={hostOffline}
+          showHost={hasMultipleEnvironments && hostName !== null}
+          showMove={hasMultipleEnvironments}
+          actions={rowActions}
+          onPrefetch={prefetchThreadById}
+        />
+      </li>
+    );
+  };
+
   return (
     <section aria-labelledby="threads-heading">
-      <SectionHeader
-        id="threads-heading"
-        title="Threads"
-        addLabel="New thread"
-        onAdd={onNewThread}
-        menu={menu}
-      />
+      <h2 id="threads-heading" className="sr-only">
+        Threads
+      </h2>
       {showSkeleton ? (
         <Skeleton loading label="Loading threads">
           <SidebarThreadListSkeleton count={skeletonHints.openThreads} />
@@ -400,52 +355,24 @@ export function ThreadList({
       ) : headerOnly ? null : (
         <ContextMenu.Root onOpenChange={rowMenu.onOpenChange}>
           <ContextMenu.Trigger className="block" {...rowMenu.triggerProps}>
-            <ul
-              ref={listRef}
-              style={{ paddingTop, paddingBottom }}
-              className="mt-0.5 flex flex-col gap-px"
-            >
-              {visibleRows.map((row) => {
-                const thread = row.thread;
-                const selected = pathname === `/threads/${thread.id}`;
-                const local =
-                  row.kind === "live" ? row.location === "local" : row.environment === null;
-                const hostName = local ? null : row.hostName;
-                const hostOffline = row.kind === "live" ? !row.online : row.hostState === "offline";
-                const unread =
-                  !selected &&
-                  (row.kind === "live"
-                    ? thread.unreadAt !== undefined ||
-                      isThreadUnread(row.thread, seenMarks, activeThreadId)
-                    : thread.unreadAt !== null);
-                const promotable = row.kind === "live" && canPromote(row.thread);
-
-                return (
-                  <li
-                    key={`${row.kind}:${row.thread.id}`}
-                    data-thread-id={thread.id}
-                    className="h-9"
-                  >
-                    <ThreadRow
-                      thread={thread}
-                      selected={selected}
-                      unread={unread}
-                      workerCount={row.kind === "live" ? (workerCounts.get(thread.id) ?? 0) : 0}
-                      promotable={promotable}
-                      hostName={hostName}
-                      hostOffline={hostOffline}
-                      showHost={hasMultipleEnvironments && hostName !== null}
-                      showMove={hasMultipleEnvironments}
-                      actions={rowActions}
-                      onPrefetch={prefetchThreadById}
-                    />
-                  </li>
-                );
-              })}
-              {isEmpty && (
-                <li className="px-2 py-2 text-label text-fg-muted">{EMPTY_VIEW_COPY[view]}</li>
+            <div ref={listRef} className="flex flex-col gap-1.5">
+              {groups.map((group) => (
+                <div key={group.id} className="flex flex-col gap-px">
+                  <div className="flex h-7 items-center gap-2 px-2 text-label text-fg-muted">
+                    <Icon icon={FolderIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
+                    <span className="min-w-0 flex-1 truncate">{group.name}</span>
+                  </div>
+                  {group.rows.length > 0 && (
+                    <ul className="flex flex-col gap-px">
+                      {group.rows.map((row) => renderRow(row, true))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+              {isEmpty && filterProjectId !== null && (
+                <p className="px-2 py-2 text-label text-fg-muted">{EMPTY_VIEW_COPY[view]}</p>
               )}
-            </ul>
+            </div>
           </ContextMenu.Trigger>
           {menuRow !== null && (
             <ThreadContextMenuContent

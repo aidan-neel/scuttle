@@ -34,6 +34,7 @@ interface ThreadPanelsProps {
   readonly thread: Thread;
   readonly turns: ReadonlyArray<ThreadTurn> | undefined;
   readonly headerMenu?: ReactNode;
+  readonly titleSlot?: ReactNode;
   readonly onSendToThread: (prompt: string) => Promise<void>;
   /** The conversation, then the composer area. */
   readonly children: ReactNode;
@@ -45,13 +46,19 @@ export function ThreadPanels(props: ThreadPanelsProps) {
   return <ThreadWorkspacePanels {...props} />;
 }
 
-function ThreadConversationPanels({ thread, turns, headerMenu, children }: ThreadPanelsProps) {
+function ThreadConversationPanels({
+  thread,
+  turns,
+  headerMenu,
+  titleSlot,
+  children,
+}: ThreadPanelsProps) {
   const input = useInputNeeded(turns ?? [], false);
   const panel = { ...UNCOVERED_PANEL, inputNeeded: input.pending, announce: input.announce };
 
   return (
     <ThreadPanelContext value={panel}>
-      <CrewRailLayout thread={thread} headerMenu={headerMenu}>
+      <CrewRailLayout thread={thread} headerMenu={headerMenu} titleSlot={titleSlot}>
         {children}
       </CrewRailLayout>
       <InputNeededStatus announcing={input.announcing} />
@@ -63,6 +70,7 @@ export function ThreadWorkspacePanels({
   thread,
   turns,
   headerMenu,
+  titleSlot,
   onSendToThread,
   children,
 }: ThreadPanelsProps) {
@@ -197,6 +205,7 @@ export function ThreadWorkspacePanels({
             >
               <CrewRailLayout
                 thread={thread}
+                titleSlot={titleSlot}
                 headerMenu={
                   <PanelToggle
                     paneOpen={paneOpen}

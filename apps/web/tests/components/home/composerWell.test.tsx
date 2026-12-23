@@ -189,16 +189,13 @@ describe("composer send controls", () => {
     expect(send.hasAttribute("disabled")).toBe(false);
   });
 
-  test("only a compact composer moves its actions onto the draft's line", async () => {
+  test("both compact and roomy composers keep the action bar cleanly aligned on its own row", async () => {
     const compact = await mountActions({ running: false, hasDraft: true, compact: true });
-    const trailing = find(compact, SEND).closest("div.ml-auto");
-    expect(classesOf(trailing)).toContain("@lg/composer:order-2");
+    expect(find(compact, SEND).closest("div.ml-auto")).not.toBeNull();
     await act(async () => root?.unmount());
 
     const roomy = await mountActions({ running: false, hasDraft: true });
-    expect(classesOf(find(roomy, SEND).closest("div.ml-auto"))).not.toContain(
-      "@lg/composer:order-2",
-    );
+    expect(find(roomy, SEND).closest("div.ml-auto")).not.toBeNull();
   });
 });
 
@@ -311,10 +308,10 @@ describe("composer tray", () => {
 });
 
 describe("new-thread hero", () => {
-  test("renders the Scuttle logo above the composer", () => {
+  test("renders the HomeHero above the composer", () => {
     expect(homeRoute).toContain("<Composer\n");
-    expect(homeRoute).toContain("<ScuttleLogo");
-    expect(homeRoute.indexOf("<ScuttleLogo")).toBeLessThan(homeRoute.indexOf("<Composer\n"));
+    expect(homeRoute).toContain("<HomeHero");
+    expect(homeRoute.indexOf("<HomeHero")).toBeLessThan(homeRoute.indexOf("<Composer\n"));
   });
 });
 

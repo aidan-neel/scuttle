@@ -2,9 +2,12 @@ import { useRef } from "react";
 import { focusLeft } from "./editorReturnFocus.ts";
 import type { OpenerReturnFocus } from "./openerReturnFocus.ts";
 
-type FocusTarget = HTMLElement | null | undefined;
+type FocusTarget = HTMLElement | null | undefined | (() => HTMLElement | null | undefined);
 
-const canTakeFocus = (target: FocusTarget): target is HTMLElement =>
+const resolveTarget = (target: FocusTarget): HTMLElement | null | undefined =>
+  typeof target === "function" ? target() : target;
+
+const canTakeFocus = (target: HTMLElement | null | undefined): target is HTMLElement =>
   target?.isConnected === true && target.closest("[inert]") === null;
 
 // The row after the removed one, then the row before it, read while the removed row is mounted.
@@ -19,7 +22,7 @@ export const removalNeighbors = <T>(
 };
 
 export const focusFirstAvailable = (targets: ReadonlyArray<FocusTarget>) => {
-  targets.find(canTakeFocus)?.focus();
+  targets.map(resolveTarget).find(canTakeFocus)?.focus();
 };
 
 // A confirmed removal unmounts the row its dialog would hand focus back to, which drops focus to
@@ -37,7 +40,7 @@ export function useRemovalFocus() {
     targetsRef.current = [];
     if (focusLeft(popupRef.current)) return false;
 
-    return targets.find(canTakeFocus) ?? true;
+    return targets.map(resolveTarget).find(canTakeFocus) ?? true;
   };
 
   const returnFocus: OpenerReturnFocus = { popupRef, finalFocus };

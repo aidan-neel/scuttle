@@ -64,7 +64,9 @@ import { useCrewRailOpen } from "@/lib/crewRail.ts";
 import { HeightStepContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { AgentIntroActions, type IntroduceAction } from "./AgentIntroActions.tsx";
+import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import { type IntroduceAction } from "./AgentIntroActions.tsx";
+import { InlineShow } from "./InlineMotion.tsx";
 import { BotLiveTail } from "./BotLiveTail.tsx";
 import { groupCrewRounds } from "./crewRounds.ts";
 import { LeadIdentityContext } from "./leadIdentity.ts";
@@ -266,18 +268,43 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
               data-reading-column=""
               className="relative mx-auto flex w-full max-w-composer flex-col transition-none"
             >
-              <header className="relative isolate flex flex-col items-center pt-2 pb-7 text-center">
+              <header className="relative isolate flex flex-col items-center pt-1 pb-6 text-center">
                 {showsWelcomeHalo(turns) && (
                   <DitherAccent
                     accent={HALO_ACCENT}
                     className="absolute -top-6 left-1/2 -z-10 h-36 w-80 max-w-full -translate-x-1/2 opacity-80 [mask-image:radial-gradient(closest-side,#000_35%,transparent)]"
                   />
                 )}
-                <BotIdenticon avatar={avatar} size="xl" mood={botMood} />
-                <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
-                  {agent.name}
-                </h2>
-                <AgentIntroActions onViewAgent={onViewAgent} introduce={introduce} />
+                <button
+                  type="button"
+                  tabIndex={0}
+                  aria-label={`View ${agent.name} profile`}
+                  onClick={(event) => onViewAgent(event.currentTarget)}
+                  className="group/hero flex cursor-pointer flex-col items-center rounded-control px-3 py-1 outline-none transition-opacity duration-(--dur-hover) hover:opacity-90 focus-visible:shadow-focus"
+                >
+                  <BotIdenticon avatar={avatar} size="xl" mood={botMood} />
+                  <h2 className="mt-2 text-[0.9375rem] leading-tight font-medium tracking-[-0.01em] text-fg">
+                    {agent.name}
+                  </h2>
+                </button>
+                <InlineShow when={introduce.kind === "ready"}>
+                  {introduce.kind === "ready" && (
+                    <div className="mt-1.5 flex items-center justify-center text-label">
+                      <button
+                        type="button"
+                        tabIndex={0}
+                        disabled={introduce.busy}
+                        onClick={introduce.onIntroduce}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm text-fg-muted outline-none transition-colors hover:text-fg focus-visible:shadow-focus disabled:opacity-50"
+                      >
+                        {introduce.busy && (
+                          <DotSpinner variant="working" label="Starting introduction" />
+                        )}
+                        Introduce
+                      </button>
+                    </div>
+                  )}
+                </InlineShow>
                 {introTask.error !== null && (
                   <p role="alert" className="mt-2 text-label text-danger">
                     {introTask.error}

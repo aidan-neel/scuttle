@@ -73,7 +73,7 @@ describe("lazy font loading", () => {
     await mount();
     ensured = [];
     const trigger = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="UI font: Inter"]',
+      'button[aria-label="Interface font: Inter"]',
     );
     expect(trigger).not.toBeNull();
     await act(async () => trigger?.click());

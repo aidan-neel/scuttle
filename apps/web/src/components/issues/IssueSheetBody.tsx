@@ -1,5 +1,6 @@
 import { describeApiError } from "@scuttle/client-runtime";
 import type { Agent, AgentIssue, UpdateIssueInput } from "@scuttle/contracts";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -19,7 +20,7 @@ import { IssueSheetTitle } from "./IssueSheetTitle.tsx";
 import { issueRunner, useRunIssue } from "./useRunIssue.ts";
 
 const CHIP_CLASS =
-  "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-control px-2 text-label font-medium outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) focus-visible:shadow-focus data-popup-open:bg-(--wash)";
+  "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-control bg-raised px-2.5 text-label font-medium text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-selected hover:text-fg focus-visible:shadow-focus data-popup-open:bg-selected";
 
 type SheetTab = "conversation" | "details";
 const TABS: ReadonlyArray<readonly [SheetTab, string]> = [
@@ -140,7 +141,7 @@ export function IssueSheetBody({
             title={issue.title}
             onRename={(title) => void patch({ title })}
           />
-          <div className="mt-2 flex flex-wrap items-center gap-0.5">
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
             <IssueStatePicker
               value={issue.state}
               className={CHIP_CLASS}
@@ -171,6 +172,7 @@ export function IssueSheetBody({
           {runner !== undefined && (
             <IssueRunButton
               botName={runner.name}
+              avatar={botAvatarFor(runner)}
               running={running}
               onRun={() => void runWithAgent()}
             />

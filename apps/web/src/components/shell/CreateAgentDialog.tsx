@@ -30,8 +30,6 @@ import {
   DialogBody,
   DialogCloseButton,
   DialogFooter,
-  DialogSettingRow,
-  DialogSettings,
   DialogShell,
 } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
@@ -181,7 +179,7 @@ export function CreateAgentDialog({
           <div className="relative">
             <DialogCloseButton />
 
-            <div className="flex flex-col items-center px-8 pt-11 pb-7">
+            <div className="flex flex-col items-center px-6 pt-9 pb-5">
               <BotIdenticonPreview avatar={avatar} />
               <input
                 ref={nameRef}
@@ -190,13 +188,21 @@ export function CreateAgentDialog({
                 placeholder={fallbackName}
                 aria-label="Agent name"
                 spellCheck={false}
-                className="mt-3 w-full rounded-control bg-transparent px-2 py-0.5 text-center text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/3 focus-visible:bg-fg/4"
+                className="mt-4 h-9 w-56 rounded-control bg-raised px-3 text-center text-[1rem] font-medium tracking-[-0.01em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint focus-visible:shadow-focus"
               />
-              <BotIdenticonPicker value={avatar} onChange={setAvatarChoice} className="mt-5" />
+              <BotIdenticonPicker value={avatar} onChange={setAvatarChoice} className="mt-4" />
             </div>
 
-            <DialogSettings className="pb-1.5">
-              <DialogSettingRow label="Project">
+            {target.kind === "project" &&
+              target.project.folderMissing === true &&
+              onLocalMachine && (
+                <p role="alert" className="px-5 pb-2 text-meta text-pretty text-danger">
+                  {target.project.path} isn’t on {machine.label}. Pick the machine that has it.
+                </p>
+              )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-2 pb-1">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <Picker
                   label="Project"
                   value={target.kind === "project" ? target.project.id : NO_PROJECT_VALUE}
@@ -210,47 +216,38 @@ export function CreateAgentDialog({
                     icon: PlusIcon,
                     onSelect: () => setAddFolderOpen(true),
                   }}
-                  variant="field"
-                  className="max-w-60"
+                  variant="bare"
+                  className="max-w-36"
                 />
-              </DialogSettingRow>
-              <DialogSettingRow label="Environment">
-                <EnvironmentPicker
-                  value={environment}
-                  onValueChange={setEnvironmentChoice}
-                  linked={linked}
-                  onOpenSettings={() => onOpenChange(false)}
-                  side="top"
-                  className="max-w-60"
-                />
-              </DialogSettingRow>
-              {target.kind === "project" &&
-                target.project.folderMissing === true &&
-                onLocalMachine && (
-                  <p role="alert" className="px-1 text-meta text-pretty text-danger">
-                    {target.project.path} isn’t on {machine.label}. Pick the machine that has it.
-                  </p>
-                )}
-              <DialogSettingRow label="Runtime">
                 <Picker
                   label="Runtime"
                   value={runtime}
                   options={RUNTIMES}
                   onValueChange={setRuntime}
                   disabled={environment !== null || scratch}
-                  variant="field"
+                  variant="bare"
                 />
-              </DialogSettingRow>
-              <DialogSettingRow label="Model">
-                <ModelPicker
-                  providers={providers}
-                  selection={modelSelection}
-                  onChange={setModelChoice}
-                  align="end"
-                  variant="field"
-                />
-              </DialogSettingRow>
-            </DialogSettings>
+                {(environment !== null ||
+                  (linked.kind === "ready" && linked.environments.length > 0)) && (
+                  <EnvironmentPicker
+                    value={environment}
+                    onValueChange={setEnvironmentChoice}
+                    linked={linked}
+                    onOpenSettings={() => onOpenChange(false)}
+                    variant="bare"
+                    side="top"
+                    className="max-w-36"
+                  />
+                )}
+              </div>
+              <ModelPicker
+                providers={providers}
+                selection={modelSelection}
+                onChange={setModelChoice}
+                align="end"
+                variant="bare"
+              />
+            </div>
           </div>
         </DialogBody>
 
@@ -283,7 +280,7 @@ export function CreateAgentDialog({
             ) : (
               <>
                 {phase.kind === "creating" && <DotSpinner variant="working" label="Creating" />}
-                Create an agent
+                Create agent
               </>
             )}
           </Button>

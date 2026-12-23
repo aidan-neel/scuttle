@@ -110,7 +110,7 @@ const SidebarBody = memo(function SidebarBody({
           <nav
             ref={navRef}
             aria-label="Workspace"
-            className="scrollbar-none scroll-fade-y -mx-2 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-2 pt-0.5 pb-6"
+            className="scrollbar-none scroll-fade-y -mx-2 flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-2 pt-0.5 pb-4"
           >
             <AgentList
               filterProjectId={filterProjectId}
@@ -125,11 +125,10 @@ const SidebarBody = memo(function SidebarBody({
               scrollRef={navRef}
               newThreadRef={newThreadRef}
             />
+            <SettledSection projectId={filterProjectId} newThreadRef={newThreadRef} />
           </nav>
         </div>
       )}
-
-      {!isSettings && <SettledSection projectId={filterProjectId} newThreadRef={newThreadRef} />}
 
       <div className="relative">
         <SettleToast
@@ -249,6 +248,8 @@ export function Sidebar({
   const restVisibility = useTransform(collapseProgress, (p) => (p < 1 ? "visible" : "hidden"));
   const leaveSettings = useLeaveSettings();
   const newThreadRef = useRef<HTMLButtonElement | null>(null);
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const isHome = pathname === "/";
 
   return (
     <motion.div
@@ -317,10 +318,17 @@ export function Sidebar({
               type="button"
               tabIndex={0}
               aria-label="New thread"
+              aria-current={isHome ? "page" : undefined}
               onClick={onNewThread}
-              className="flex h-[1.875rem] w-full items-center gap-2 rounded-row px-2 text-left text-label text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg focus-visible:shadow-focus"
+              className={cn(
+                "flex h-[1.875rem] w-full items-center gap-2 rounded-row px-2 text-left text-label outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
+                isHome ? "bg-fg/6 text-fg" : "text-fg-secondary hover:bg-fg/4 hover:text-fg",
+              )}
             >
-              <Icon icon={EditOneIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
+              <Icon
+                icon={EditOneIcon}
+                className={cn("size-[0.9375rem] shrink-0", isHome ? "text-fg" : "text-fg-muted")}
+              />
               <span className="min-w-0 flex-1 truncate">New thread</span>
             </button>
             <button

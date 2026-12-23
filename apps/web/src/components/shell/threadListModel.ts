@@ -1,6 +1,7 @@
 import type {
   CloudThread,
   OrganizeThreadInput,
+  Project,
   UpdateCloudThreadRequest,
 } from "@scuttle/contracts";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
@@ -67,3 +68,44 @@ const cloudViewAfter = (thread: CloudThread, input: OrganizeThreadInput): Triage
 
 export const viewAfterSubject = (thread: ThreadSubject, input: OrganizeThreadInput): TriageView =>
   isCloudThread(thread) ? cloudViewAfter(thread, input) : viewAfter(thread, input);
+
+export interface ProjectThreadGroup {
+  readonly id: string;
+  readonly name: string;
+  readonly rows: ReadonlyArray<UnifiedThreadRow>;
+}
+
+export function groupRowsByProject(
+  rows: ReadonlyArray<UnifiedThreadRow>,
+  projects: ReadonlyArray<Project>,
+): ReadonlyArray<ProjectThreadGroup> {
+  const byProject = new Map<string, UnifiedThreadRow[]>();
+  const ungrouped: UnifiedThreadRow[] = [];
+  const projectById = new Map(projects.map((p) => [p.id, p]));
+
+  for (const row of rows) {
+    const projectId = row.kind === "live" ? row.thread.projectId : null;
+    const project = projectId !== null ? projectById.get(projectId) : undefined;
+    if (project !== undefined && !project.isScratch) {
+      const bucket = byProject.get(project.id);
+      if (bucket) bucket.push(row);
+      else byProject.set(project.id, [row]);
+    } else {
+      ungrouped.push(row);
+    }
+  }
+
+  const groups: ProjectThreadGroup[] = [];
+  for (const project of projects) {
+    if (project.isScratch) continue;
+    groups.push({
+      id: project.id,
+      name: project.name,
+      rows: byProject.get(project.id) ?? [],
+    });
+  }
+  if (ungrouped.length > 0) {
+    groups.push({ id: "general", name: "General", rows: ungrouped });
+  }
+  return groups;
+}

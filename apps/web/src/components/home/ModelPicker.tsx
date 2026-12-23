@@ -123,7 +123,7 @@ export function ModelPicker({
         {runtimeMode !== undefined && (
           <span className="sr-only">, approvals {RUNTIME_MODE_LABELS[runtimeMode]}</span>
         )}
-        <PillChevron />
+        {variant !== "bare" && <PillChevron />}
       </Popover.Trigger>
 
       {open && (

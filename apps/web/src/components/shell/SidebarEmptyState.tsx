@@ -1,17 +1,28 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 interface SidebarEmptyStateProps {
   readonly mark: ReactNode;
   readonly title: string;
   readonly action: string;
   readonly onAction: () => void;
+  readonly buttonRef?: Ref<HTMLButtonElement>;
+  readonly ariaLabel?: string;
 }
 
-export function SidebarEmptyState({ mark, title, action, onAction }: SidebarEmptyStateProps) {
+export function SidebarEmptyState({
+  mark,
+  title,
+  action,
+  onAction,
+  buttonRef,
+  ariaLabel,
+}: SidebarEmptyStateProps) {
   return (
     <button
+      ref={buttonRef}
       type="button"
       tabIndex={0}
+      aria-label={ariaLabel}
       data-sidebar-empty=""
       onClick={onAction}
       className="group/empty mt-0.5 flex w-full cursor-pointer items-center gap-2.5 rounded-card bg-fg/3 p-2 text-left outline-none transition-colors duration-100 ease-out hover:bg-fg/5 focus-visible:shadow-(--shadow-focus)"

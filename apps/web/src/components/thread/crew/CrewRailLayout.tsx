@@ -17,7 +17,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { WorkspaceHeaderActions } from "@/components/shell/WorkspaceHeaderContext.tsx";
+import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
 import { canvasFloor } from "@/components/thread/ComposerDock.tsx";
 import { rememberCrewRailOpen, setCrewRailOpen, useCrewRailOpen } from "@/lib/crewRail.ts";
 import { crossfade, spring } from "@/lib/motion.ts";
@@ -268,10 +268,12 @@ function RailSlot({
 export function CrewRailLayout({
   thread,
   headerMenu,
+  titleSlot,
   children,
 }: {
   readonly thread: Thread;
   readonly headerMenu: ReactNode;
+  readonly titleSlot?: ReactNode;
   readonly children: ReactNode;
 }) {
   const open = useCrewRailOpen();
@@ -299,16 +301,32 @@ export function CrewRailLayout({
         data-crew-rail-area=""
         className={cn("@container/panels relative flex min-h-0 flex-1 overflow-clip", RAIL_BOTTOM)}
       >
-        <WorkspaceHeaderActions>
-          <RailToggle ref={home} />
-          {headerMenu}
-        </WorkspaceHeaderActions>
         {/* Reduced motion's global transition rule would land a rewrap's width and shift a frame late. */}
         <motion.section
           ref={conversation}
           style={{ x, opacity: fade }}
           className="relative flex min-h-0 min-w-0 flex-1 flex-col transition-none [&_.max-w-composer]:transition-none"
         >
+          {titleSlot !== undefined ? (
+            <header className="desktop-drag flex h-12 shrink-0 items-center gap-2.5 px-4">
+              <ExpandSidebarButton />
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">{titleSlot}</div>
+              <div className="desktop-no-drag ml-auto flex shrink-0 items-center gap-1">
+                <RailToggle ref={home} />
+                {headerMenu}
+              </div>
+            </header>
+          ) : (
+            <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between px-3 pt-2.5">
+              <div className="pointer-events-auto">
+                <ExpandSidebarButton />
+              </div>
+              <div className="desktop-no-drag pointer-events-auto flex items-center gap-1">
+                <RailToggle ref={home} />
+                {headerMenu}
+              </div>
+            </header>
+          )}
           {children}
           {/* Inside the section, so the composer's palette (z-40) stays above the scrim. */}
           <AnimatePresence initial={false}>

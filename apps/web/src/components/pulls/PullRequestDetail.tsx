@@ -57,7 +57,7 @@ function PullFacts({ pull }: { readonly pull: PullRequest }) {
   const merge = MERGE_FACT[status.mergeable];
 
   return (
-    <dl className="grid grid-cols-1 divide-y divide-line rounded-card border border-edge bg-panel @md/pull:grid-cols-3 @md/pull:divide-x @md/pull:divide-y-0">
+    <dl className="grid grid-cols-1 divide-y divide-line rounded-card bg-panel @md/pull:grid-cols-3 @md/pull:divide-x @md/pull:divide-y-0">
       <Fact term="Review">
         <span className={review.tone}>{review.label}</span>
       </Fact>
@@ -93,7 +93,7 @@ function OriginCard({
   const relation = thread !== undefined ? "Opened from" : "Watched from";
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-card border border-edge bg-panel px-4 py-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-card bg-panel px-4 py-3">
       <div className="flex min-w-48 flex-1 flex-col gap-0.5">
         <p className="truncate text-body text-fg-secondary">
           {relation} <span className="font-medium text-fg">{linked.title}</span>
@@ -123,7 +123,7 @@ function StatePill({ entry }: { readonly entry: PullRequestEntry }) {
   const group = pullRequestGroupId(entry.pull);
 
   return (
-    <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-edge bg-panel pr-2.5 pl-2 text-meta font-medium text-fg-secondary">
+    <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-raised pr-2.5 pl-2 text-meta font-medium text-fg-secondary">
       <PullRequestStateIcon entry={entry} className="size-3.5" />
       {group === "drafts" ? "Draft" : PULL_REQUEST_GROUP_LABEL[group]}
     </span>
@@ -134,7 +134,7 @@ function BranchPill({ pull }: { readonly pull: PullRequest }) {
   return (
     <span
       title={`${pull.headBranch} → ${pull.baseBranch}`}
-      className="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-chip border border-edge bg-panel px-2 font-mono text-meta text-fg-secondary"
+      className="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-chip bg-raised px-2 font-mono text-meta text-fg-secondary"
     >
       <Icon icon={GitBranchIcon} className="size-3.5 shrink-0 text-fg-muted" />
       <span className="min-w-0 truncate">{pull.headBranch}</span>

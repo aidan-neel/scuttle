@@ -116,6 +116,8 @@ interface ComposerSurfaceProps {
   readonly screenFiles?: (files: ReadonlyArray<File>) => ScreenedFiles;
   readonly compact?: boolean;
   readonly history?: boolean;
+  readonly toolbarLeading?: ReactNode;
+  readonly toolbarTrailing?: ReactNode;
   readonly footer?: ReactNode;
   readonly takeover?: ReactNode;
 }
@@ -142,6 +144,8 @@ export function ComposerSurface({
   screenFiles,
   compact = false,
   history = true,
+  toolbarLeading,
+  toolbarTrailing,
   footer,
   takeover = null,
 }: ComposerSurfaceProps) {
@@ -391,105 +395,105 @@ export function ComposerSurface({
       : { listboxId: palette.listboxId, activeOptionId: palette.activeOptionId };
 
   return (
-    <div data-composer="" className={cn(takenOver && "flex min-h-0 shrink! flex-col")}>
-      <EditorRefPlugin editorRef={editorRef} />
-      <ComposerEditorPlugin
-        onKeyDown={onEditorKeyDown}
-        onPaste={onEditorPaste}
-        onUpdate={onEditorUpdate}
-      />
-      <HistoryPlugin />
-      <ComposerDraftPlugin draftKey={draftKey} adoptDraftKey={adoptDraftKey} />
-      <ComposerImageDiscardPlugin />
-      <form
-        ref={formRef}
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit();
-        }}
-        onKeyDown={onFormKeyDown}
-        {...(takenOver ? {} : ingest.dropHandlers)}
-        className={cn(
-          "relative rounded-composer bg-composer shadow-raised transition-[background-color] duration-150 ease-out",
-          takenOver && "flex min-h-0 flex-col",
-        )}
-      >
-        <AnimatePresence mode="popLayout">{takeover}</AnimatePresence>
-        {palette.menu && !takenOver && <ComposerPaletteMenu {...palette.menu} />}
-        <motion.div
-          data-composer-body=""
-          hidden={takenOver && !bodyLeaving}
-          inert={takenOver}
-          {...bodyFade}
+    <ComposerEditorContext value={{ element: rootRef, focus: () => editorRef.current?.focus() }}>
+      <div data-composer="" className={cn(takenOver && "flex min-h-0 shrink! flex-col")}>
+        <EditorRefPlugin editorRef={editorRef} />
+        <ComposerEditorPlugin
+          onKeyDown={onEditorKeyDown}
+          onPaste={onEditorPaste}
+          onUpdate={onEditorUpdate}
+        />
+        <HistoryPlugin />
+        <ComposerDraftPlugin draftKey={draftKey} adoptDraftKey={adoptDraftKey} />
+        <ComposerImageDiscardPlugin />
+        <form
+          ref={formRef}
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+          onKeyDown={onFormKeyDown}
+          {...(takenOver ? {} : ingest.dropHandlers)}
           className={cn(
-            "@container/composer flex flex-wrap items-end",
-            bodyLeaving && "pointer-events-none absolute inset-x-0 top-0",
+            "relative rounded-composer bg-composer shadow-raised transition-[background-color] duration-150 ease-out",
+            takenOver && "flex min-h-0 flex-col",
           )}
         >
-          <ComposerEditorField
-            inputRef={rootRef}
-            id={id}
-            ariaLabel={ariaLabel}
-            placeholder={placeholder}
-            compact={compact}
-            palette={paletteOpen}
-            onFocusChange={setFocused}
-            onPreviewEmbed={showPreview}
-            embeds={view.embeds}
+          <AnimatePresence mode="popLayout">{takeover}</AnimatePresence>
+          {palette.menu && !takenOver && <ComposerPaletteMenu {...palette.menu} />}
+          <motion.div
+            data-composer-body=""
+            hidden={takenOver && !bodyLeaving}
+            inert={takenOver}
+            {...bodyFade}
+            className={cn(
+              "@container/composer flex flex-col",
+              bodyLeaving && "pointer-events-none absolute inset-x-0 top-0",
+            )}
+          >
+            <ComposerEditorField
+              inputRef={rootRef}
+              id={id}
+              ariaLabel={ariaLabel}
+              placeholder={placeholder}
+              compact={compact}
+              palette={paletteOpen}
+              onFocusChange={setFocused}
+              onPreviewEmbed={showPreview}
+              embeds={view.embeds}
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              className="hidden"
+              onChange={(event) => void ingest.onFilesPicked(event)}
+            />
+            <ComposerVoiceNotice composerVoice={voice} />
+            <ComposerActionRow
+              compact={compact}
+              plusMenu={{
+                editorRef: rootRef,
+                filesAvailable: filesRoot !== undefined,
+                filesRoot,
+                onUpload: () => fileInputRef.current?.click(),
+                onMention: palette.openMentionCategory,
+                onSkills: slash === null || skills.length === 0 ? undefined : palette.openSlashMenu,
+              }}
+              toolbarLeading={toolbarLeading}
+              toolbarTrailing={toolbarTrailing}
+              onPlanOff={planPill ? () => onInteractionModeChange?.("default") : null}
+              uploadingCount={uploadingCount}
+              uploadError={uploadError}
+              onDismissUploadError={clearUploadError}
+              running={running}
+              stoppable={stoppable}
+              canSend={canSend}
+              hasDraft={view.hasDraft || voice.dictating}
+              onStop={onStop}
+              sendLabel={sendLabel}
+              dispatchMode={running ? activeTurnDispatch : undefined}
+              voice={<ComposerVoiceButton composerVoice={voice} disabled={disabled} />}
+              voicePill={<ComposerVoicePill composerVoice={voice} />}
+            />
+          </motion.div>
+          <ComposerDropOverlay active={dragging} />
+        </form>
+        <LazyMount when={previewEmbed !== null} onDismiss={() => showPreview(null)}>
+          <LazyComposerEmbedPreviewDialog
+            embed={previewEmbed}
+            returnFocusRef={rootRef}
+            onClose={() => showPreview(null)}
+            onRemove={() => previewKey !== null && edit(() => $removeEmbedNode(previewKey))}
+            onMoveToInput={() =>
+              previewKey !== null &&
+              previewEmbed?.kind === "snippet" &&
+              edit(() => $replaceEmbedWithText(previewKey, previewEmbed.content))
+            }
           />
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            className="hidden"
-            onChange={(event) => void ingest.onFilesPicked(event)}
-          />
-          <ComposerVoiceNotice composerVoice={voice} />
-          <ComposerActionRow
-            compact={compact}
-            plusMenu={{
-              editorRef: rootRef,
-              filesAvailable: filesRoot !== undefined,
-              filesRoot,
-              onUpload: () => fileInputRef.current?.click(),
-              onMention: palette.openMentionCategory,
-              onSkills: slash === null || skills.length === 0 ? undefined : palette.openSlashMenu,
-            }}
-            onPlanOff={planPill ? () => onInteractionModeChange?.("default") : null}
-            uploadingCount={uploadingCount}
-            uploadError={uploadError}
-            onDismissUploadError={clearUploadError}
-            running={running}
-            stoppable={stoppable}
-            canSend={canSend}
-            hasDraft={view.hasDraft || voice.dictating}
-            onStop={onStop}
-            sendLabel={sendLabel}
-            dispatchMode={running ? activeTurnDispatch : undefined}
-            voice={<ComposerVoiceButton composerVoice={voice} disabled={disabled} />}
-            voicePill={<ComposerVoicePill composerVoice={voice} />}
-          />
-        </motion.div>
-        <ComposerDropOverlay active={dragging} />
-      </form>
-      <LazyMount when={previewEmbed !== null} onDismiss={() => showPreview(null)}>
-        <LazyComposerEmbedPreviewDialog
-          embed={previewEmbed}
-          returnFocusRef={rootRef}
-          onClose={() => showPreview(null)}
-          onRemove={() => {
-            if (previewKey !== null) edit(() => $removeEmbedNode(previewKey));
-          }}
-          onMoveToInput={() => {
-            if (previewKey === null || previewEmbed?.kind !== "snippet") return;
-            const content = previewEmbed.content;
-            edit(() => $replaceEmbedWithText(previewKey, content));
-          }}
-        />
-      </LazyMount>
-      <ComposerEditorContext value={{ element: rootRef, focus: () => editorRef.current?.focus() }}>
+        </LazyMount>
         {footer}
-      </ComposerEditorContext>
-    </div>
+      </div>
+    </ComposerEditorContext>
   );
 }

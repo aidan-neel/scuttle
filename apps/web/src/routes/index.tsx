@@ -4,20 +4,21 @@ import {
   type InteractionMode,
   type RuntimeMode,
 } from "@scuttle/contracts";
-import { ChevronRight as ChevronRightIcon } from "@mynaui/icons-react";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { threadDestination } from "@/lib/workspaceScope.ts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useDeferredReady } from "@/components/ui/useDeferredReady.ts";
-import { Icon } from "@/components/ui/Icon.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import { Button } from "@/components/ui/Button.tsx";
 import {
   Composer,
   type ComposerHandle,
   type ComposerSubmitPayload,
 } from "@/components/home/Composer.tsx";
 import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
-import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
+import { HomeHero } from "@/components/home/HomeHero.tsx";
 import { NewThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
 import { warmHomeListing } from "@/components/home/useFolderListings.ts";
 import { useWarmListings } from "@/components/home/useWarmListings.ts";
@@ -192,9 +193,15 @@ export function HomePage() {
   const backdropReady = useDeferredReady(ditherBackground && renderMode === "hardware");
   const reducedMotion = useReducedMotion() === true;
   const agentByThread = new Map(agents.map((a) => [a.primaryThreadId, a] as const));
+  const leadAgent =
+    agents.find((a) => activeProject !== null && a.projectId === activeProject.id) ?? agents[0];
   const waitingThreads = threads
     .filter((t) => t.settledAt === undefined && t.status.kind === "needs-input")
     .slice(0, 4);
+  const homePlaceholder =
+    leadAgent !== undefined
+      ? `Ask ${leadAgent.name} to build, fix or investigate`
+      : "Ask anything, / for commands, @ for context";
 
   return (
     <div className="group/home relative flex min-h-0 flex-1 flex-col">
@@ -228,12 +235,25 @@ export function HomePage() {
               {submitError}
             </div>
           )}
-          <div className="-mt-4 mb-9 flex flex-col items-center gap-3 text-center">
-            <ScuttleLogo className="text-[1.625rem] text-fg" />
-          </div>
+          <HomeHero
+            leadAgent={leadAgent}
+            projects={environmentProjects}
+            activeProject={activeProject}
+            onSelectProject={(project) => {
+              setScratchChosen(false);
+              selectProject(project.id);
+            }}
+            onSelectScratch={() => {
+              const scratch = scratchProjectOn(projects, environment);
+              setScratchChosen(scratch === null);
+              if (scratch !== null) selectProject(scratch.id);
+            }}
+            onAddProject={openAddProject}
+          />
           <Composer
             ref={composerRef}
             draftKey="home"
+            placeholder={homePlaceholder}
             providers={providers}
             modelSelection={activeModelSelection}
             onModelSelectionChange={(selection) => {
@@ -248,20 +268,6 @@ export function HomePage() {
             onInteractionModeChange={setInteractionMode}
             runtimeMode={runtimeMode}
             onRuntimeModeChange={setRuntimeMode}
-            project={{
-              projects: environmentProjects,
-              activeProject,
-              onSelectProject: (project) => {
-                setScratchChosen(false);
-                selectProject(project.id);
-              },
-              onSelectScratch: () => {
-                const scratch = scratchProjectOn(projects, environment);
-                setScratchChosen(scratch === null);
-                if (scratch !== null) selectProject(scratch.id);
-              },
-              onAddProject: openAddProject,
-            }}
             environment={
               <NewThreadEnvironmentPill
                 value={environment}
@@ -273,34 +279,42 @@ export function HomePage() {
           {waitingThreads.length > 0 && (
             <div className="mt-6 flex flex-col gap-1">
               {waitingThreads.map((item) => {
-                const owner = agentByThread.get(item.id);
+                const owner = agentByThread.get(item.id) ?? leadAgent;
+                const openWaiting = () =>
+                  void navigate(
+                    owner !== undefined && owner.primaryThreadId === item.id
+                      ? { to: "/bots/$agentId", params: { agentId: owner.id } }
+                      : threadDestination(item),
+                  );
                 return (
-                  <button
+                  <div
                     key={item.id}
-                    type="button"
-                    tabIndex={0}
-                    onClick={() =>
-                      void navigate(
-                        owner !== undefined
-                          ? { to: "/bots/$agentId", params: { agentId: owner.id } }
-                          : threadDestination(item),
-                      )
-                    }
-                    className="group/wait flex h-10 w-full items-center gap-2.5 rounded-card bg-panel px-3.5 text-left outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-raised focus-visible:shadow-focus"
+                    className="flex min-h-11 items-center gap-3 rounded-card px-2 py-1.5 transition-colors duration-(--dur-hover) hover:bg-fg/4"
                   >
-                    <span
-                      aria-hidden
-                      className="size-2 shrink-0 rotate-45 rounded-[1px] bg-attention"
-                    />
-                    <span className="min-w-0 flex-1 truncate text-label font-medium text-fg">
-                      {owner !== undefined ? owner.name : item.title}
-                    </span>
-                    <span className="shrink-0 text-meta text-fg-muted">{item.projectName}</span>
-                    <Icon
-                      icon={ChevronRightIcon}
-                      className="size-3.5 shrink-0 text-fg-faint transition-colors group-hover/wait:text-fg-secondary"
-                    />
-                  </button>
+                    {owner !== undefined ? (
+                      <BotIdenticon
+                        avatar={botAvatarFor(owner)}
+                        size="sm"
+                        className="size-5 shrink-0"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden
+                        className="size-2 shrink-0 rotate-45 rounded-[1px] bg-attention"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      tabIndex={0}
+                      onClick={openWaiting}
+                      className="min-w-0 flex-1 truncate text-left text-[0.875rem] font-medium text-fg outline-none focus-visible:shadow-focus"
+                    >
+                      {item.title}
+                    </button>
+                    <Button type="button" variant="secondary" size="sm" onClick={openWaiting}>
+                      Review
+                    </Button>
+                  </div>
                 );
               })}
             </div>

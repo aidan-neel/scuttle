@@ -30,7 +30,7 @@ export function SettingsSidebarNav({ active }: { readonly active: SectionId }) {
         value={query}
         onChange={setQuery}
         placeholder="Search settings"
-        className="h-8 px-2"
+        className="h-8 bg-transparent px-2 hover:bg-(--wash) focus-within:bg-(--wash)"
         onEnter={() => {
           if (first === undefined) return;
           void navigate({

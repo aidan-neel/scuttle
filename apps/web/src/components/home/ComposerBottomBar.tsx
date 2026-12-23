@@ -14,6 +14,7 @@ import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { formatShortcut } from "@/lib/shortcutLabels.ts";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { cn } from "@/lib/utils";
+import { ComposerApprovalsMenu } from "./ComposerApprovalsMenu.tsx";
 import {
   type ComposerProjectControl,
   ProjectPicker,
@@ -79,7 +80,6 @@ export const queuedInsteadOfSteerNotice = (
     : null;
 
 export const COMPOSER_INLINE_EDITOR = "@lg/composer:order-1 @lg/composer:basis-0 @lg/composer:grow";
-const COMPOSER_INLINE_TRAILING = "@lg/composer:order-2";
 
 export function PlanModePill({ onPlanOff }: { readonly onPlanOff: () => void }) {
   return (
@@ -111,6 +111,8 @@ const sendHint = (mode: ActiveDispatchMode | undefined) => {
 interface ComposerActionRowProps {
   readonly compact: boolean;
   readonly plusMenu: ComponentProps<typeof ComposerPlusMenu>;
+  readonly toolbarLeading?: ReactNode;
+  readonly toolbarTrailing?: ReactNode;
   readonly onPlanOff: (() => void) | null;
   readonly uploadingCount: number;
   readonly uploadError: string | null;
@@ -127,8 +129,9 @@ interface ComposerActionRowProps {
 }
 
 export function ComposerActionRow({
-  compact,
   plusMenu,
+  toolbarLeading,
+  toolbarTrailing,
   onPlanOff,
   uploadingCount,
   uploadError,
@@ -144,9 +147,10 @@ export function ComposerActionRow({
   voicePill,
 }: ComposerActionRowProps) {
   return (
-    <>
-      <div className="flex max-w-1/2 min-w-0 items-center gap-1 pb-2 pl-2">
+    <div className="@container/tray flex w-full items-center gap-1.5 px-2.5 pt-0.5 pb-2.5">
+      <div className="flex min-w-0 items-center gap-0.5">
         <ComposerPlusMenu {...plusMenu} />
+        {toolbarLeading}
         {onPlanOff && <PlanModePill onPlanOff={onPlanOff} />}
         <ComposerUploadStatus
           uploadingCount={uploadingCount}
@@ -154,13 +158,8 @@ export function ComposerActionRow({
           onDismissError={onDismissUploadError}
         />
       </div>
-      <div
-        data-composer-actions=""
-        className={cn(
-          "ml-auto flex min-w-0 items-center gap-1.5 pr-2 pb-2",
-          compact && COMPOSER_INLINE_TRAILING,
-        )}
-      >
+      <div data-composer-actions="" className="ml-auto flex min-w-0 items-center gap-1.5">
+        {toolbarTrailing}
         <div className="flex min-w-0 items-center">
           {voicePill}
           {voice}
@@ -176,7 +175,85 @@ export function ComposerActionRow({
           />
         </div>
       </div>
+    </div>
+  );
+}
+
+export function ComposerInlineLeading({
+  project,
+  environment,
+  status,
+  runtimeMode,
+  onRuntimeModeChange,
+}: {
+  readonly project: ComposerProjectControl | undefined;
+  readonly environment?: ReactNode;
+  readonly status: ComposerStatus | undefined;
+  readonly runtimeMode?: RuntimeMode | undefined;
+  readonly onRuntimeModeChange?: ((mode: RuntimeMode) => void) | undefined;
+}) {
+  return (
+    <>
+      {runtimeMode !== undefined && onRuntimeModeChange !== undefined && (
+        <ComposerApprovalsMenu mode={runtimeMode} onChange={onRuntimeModeChange} />
+      )}
+      {project && (
+        <ProjectPicker
+          project={project}
+          side="top"
+          className={cn("[&>span]:max-w-28", TRAY_YIELDS_NEXT, TRAY_ICON_CHIP)}
+        />
+      )}
+      {environment}
+      {status && <ComposerTrayLocation status={status} />}
     </>
+  );
+}
+
+export function ComposerInlineTrailing({
+  contextUsage,
+  compacting,
+  threadCompactAtTokens,
+  onCompactAtChange,
+  providers,
+  modelSelection,
+  onModelSelectionChange,
+  runtimeMode,
+  onRuntimeModeChange,
+}: {
+  readonly contextUsage: ComposerContextUsage | undefined;
+  readonly compacting?: boolean | undefined;
+  readonly threadCompactAtTokens?: number | undefined;
+  readonly onCompactAtChange?: ((tokens: number | null) => Promise<void> | void) | undefined;
+  readonly providers: ReadonlyArray<ProviderSnapshot>;
+  readonly modelSelection: ModelSelection;
+  readonly onModelSelectionChange: (selection: ModelSelection) => void;
+  readonly runtimeMode?: RuntimeMode | undefined;
+  readonly onRuntimeModeChange?: ((mode: RuntimeMode) => void) | undefined;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      <ComposerQuotaChip selection={modelSelection} />
+      <div className="flex min-w-0">
+        <ModelPicker
+          providers={providers}
+          selection={modelSelection}
+          onChange={onModelSelectionChange}
+          align="end"
+          variant="bare"
+          runtimeMode={runtimeMode}
+          onRuntimeModeChange={onRuntimeModeChange}
+        />
+      </div>
+      {contextUsage && (
+        <ComposerContextPopover
+          usage={contextUsage}
+          compacting={compacting}
+          threadCompactAtTokens={threadCompactAtTokens}
+          onCompactAtChange={onCompactAtChange}
+        />
+      )}
+    </div>
   );
 }
 

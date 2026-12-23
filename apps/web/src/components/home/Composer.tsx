@@ -16,7 +16,8 @@ import { QuestionTakeover } from "@/components/thread/QuestionTakeover.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import {
   type ActiveDispatchMode,
-  ComposerBottomBar,
+  ComposerInlineLeading,
+  ComposerInlineTrailing,
   type ComposerStatus,
   type ComposerSubmitOutcome,
 } from "./ComposerBottomBar.tsx";
@@ -133,11 +134,17 @@ export function Composer({
             />
           )
         }
-        footer={
-          <ComposerBottomBar
+        toolbarLeading={
+          <ComposerInlineLeading
             project={project}
             environment={environment}
             status={status}
+            runtimeMode={runtimeMode}
+            onRuntimeModeChange={onRuntimeModeChange}
+          />
+        }
+        toolbarTrailing={
+          <ComposerInlineTrailing
             contextUsage={contextUsage}
             compacting={compacting}
             threadCompactAtTokens={threadCompactAtTokens}

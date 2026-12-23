@@ -7,7 +7,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { DEFAULT_SECTION, parseSectionId } from "@/components/settings/sections.ts";
@@ -41,7 +40,6 @@ import {
   useDesktopChrome,
   WindowControls,
 } from "./WindowControls.tsx";
-import { type WorkspaceTabActions, WorkspaceTabBar } from "./WorkspaceTabBar.tsx";
 
 // Narrow viewports only: a desktop session never loads `@base-ui/react/drawer` for the drawer.
 const LazySidebarDrawer = preloadableLazy(() =>
@@ -63,9 +61,7 @@ export function ShellLayout({
   const navigate = useNavigate();
   const location = useRouterState({ select: (state) => state.location });
   const isSettings = isSettingsPath(location.pathname);
-  const [tabBarVisible, setTabBarVisible] = useState(false);
   const hasRouteHeader =
-    tabBarVisible ||
     location.pathname.includes("/threads/") ||
     location.pathname.startsWith("/bots/") ||
     location.pathname.startsWith("/cloud/agents/") ||
@@ -103,8 +99,6 @@ export function ShellLayout({
     setDrawerOpen(false);
     setSearchOpen(true);
   }, []);
-
-  const tabActionsRef = useRef<WorkspaceTabActions | null>(null);
 
   const newThread = () => {
     void navigate({ ...homeLocation(), replace: location.pathname === "/" }).then(() =>
@@ -155,13 +149,8 @@ export function ShellLayout({
         }
         break;
       case "close-tab":
-        tabActionsRef.current?.closeActiveTab();
-        break;
       case "cycle-tab":
-        tabActionsRef.current?.cycleTab(action.delta);
-        break;
       case "select-tab":
-        tabActionsRef.current?.selectTab(action.index);
         break;
     }
   });
@@ -250,15 +239,8 @@ export function ShellLayout({
             data-workspace-canvas=""
             className={cn(
               "relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-canvas md:border md:border-canvas-edge",
-              tabBarVisible && "[--workspace-tab-bar-height:2.75rem]",
             )}
           >
-            <WorkspaceTabBar
-              pathname={location.pathname}
-              onNewThread={newThread}
-              onVisibilityChange={setTabBarVisible}
-              tabActionsRef={tabActionsRef}
-            />
             {desktopChrome.isDesktop && !hasRouteHeader && <DesktopDragStrip />}
             {!hasRouteHeader && <ExpandSidebarButton className="absolute top-2 left-2.5 z-30" />}
             {children}

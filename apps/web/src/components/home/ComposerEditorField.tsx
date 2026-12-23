@@ -3,7 +3,6 @@ import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { PlainTextPlugin } from "@lexical/react/LexicalPlainTextPlugin";
 import type { RefObject } from "react";
 import { cn } from "@/lib/utils";
-import { COMPOSER_INLINE_EDITOR } from "./ComposerBottomBar.tsx";
 import { EmbedTokenContext, numberImageEmbeds } from "./ComposerEmbedNode.tsx";
 import type { EditorContent } from "./ComposerLexicalPlugins.tsx";
 
@@ -45,7 +44,7 @@ export function ComposerEditorField({
     <EmbedTokenContext
       value={{ onPreview: onPreviewEmbed, imageNumbers: numberImageEmbeds(embeds) }}
     >
-      <div className={cn("relative min-w-0 basis-full", compact && COMPOSER_INLINE_EDITOR)}>
+      <div className="relative min-w-0 w-full">
         <PlainTextPlugin
           contentEditable={
             <ContentEditable
@@ -67,8 +66,8 @@ export function ComposerEditorField({
               className={cn(
                 "block w-full overflow-x-hidden overflow-y-auto px-4 text-prompt break-words whitespace-pre-wrap text-fg caret-fg outline-none",
                 compact
-                  ? "max-h-[12.5rem] min-h-11 pt-2.5 pb-1 @lg/composer:px-2 @lg/composer:py-[0.6875rem]"
-                  : "max-h-[13.75rem] min-h-[3.25rem] pt-3.5 pb-1",
+                  ? "max-h-[12.5rem] min-h-[2.75rem] pt-3 pb-1"
+                  : "max-h-[13.75rem] min-h-[3.25rem] pt-3.5 pb-1.5",
               )}
             />
           }
@@ -76,7 +75,7 @@ export function ComposerEditorField({
             <div
               className={cn(
                 "pointer-events-none absolute right-4 left-4 truncate text-prompt text-fg-muted select-none",
-                compact ? "top-2.5 @lg/composer:inset-x-2 @lg/composer:top-[0.6875rem]" : "top-3.5",
+                compact ? "top-3" : "top-3.5",
               )}
             >
               {placeholder}

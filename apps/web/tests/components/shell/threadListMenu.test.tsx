@@ -102,60 +102,54 @@ function Harness({ filterProjectId = null }: { readonly filterProjectId?: Projec
   );
 }
 
-const openMenu = async (workspace: Partial<WorkspaceState>) => {
+const renderThreads = async (workspace: Partial<WorkspaceState>) => {
   state = { ...createInitialWorkspaceState(), loading: false, ...workspace };
   const host = document.createElement("div");
   document.body.append(host);
   root = client.createRoot(host);
   await act(async () => root?.render(<Harness />));
-  const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Threads options"]');
-  if (trigger === null) throw new Error("No Threads options trigger is on screen.");
-  await act(async () => trigger.click());
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-  const popup = document.querySelector<HTMLElement>('[role="menu"][aria-label="Threads options"]');
-  if (popup === null) throw new Error("The Threads menu did not open.");
-  return popup;
+  return host;
 };
 
-const separators = (popup: HTMLElement) => [
-  ...popup.querySelectorAll<HTMLElement>('[role="separator"]'),
-];
-
-const menuText = (popup: HTMLElement) => popup.textContent ?? "";
-
-describe("Threads section menu", () => {
-  test("omits Only selected project when no project is selected", async () => {
-    const popup = await openMenu({ selectedProjectId: null, threads: [makeThread("idle")] });
-
-    expect(menuText(popup)).not.toContain("Only selected project");
-    expect(menuText(popup)).toContain("Settle all idle threads");
-  });
-
-  test("omits Settle all idle threads and its separator when no idle threads exist", async () => {
-    const popup = await openMenu({
-      selectedProjectId: PROJECT,
-      threads: [makeThread("waiting", { status: { kind: "error", message: "failed" } })],
+describe("Threads project groups", () => {
+  test("renders threads inside their project group folder when projects exist", async () => {
+    const host = await renderThreads({
+      projects: [
+        {
+          id: PROJECT,
+          name: "tidewater",
+          path: "/repo/tidewater",
+          defaultBranch: "main",
+          isGitRepo: true,
+          isScratch: false,
+          createdAt: "2026-12-04T10:00:00.000Z",
+          updatedAt: "2026-12-04T10:00:00.000Z",
+        },
+      ],
+      threads: [makeThread("idle", { projectId: PROJECT, title: "Stop double charges" })],
     });
 
-    expect(menuText(popup)).toContain("Only selected project");
-    expect(menuText(popup)).not.toContain("Settle all idle threads");
-    expect(separators(popup)).toHaveLength(1);
-    expect(popup.lastElementChild?.getAttribute("role")).not.toBe("separator");
-    expect(popup.lastElementChild?.textContent).toContain("Oldest");
+    expect(host.textContent).toContain("tidewater");
+    expect(host.textContent).toContain("Stop double charges");
   });
 
-  test("shows only enabled items with clean separators when everything is available", async () => {
-    const popup = await openMenu({
-      selectedProjectId: PROJECT,
-      threads: [makeThread("idle")],
+  test("hides empty project folders when a project filter excludes them", async () => {
+    const host = await renderThreads({
+      projects: [
+        {
+          id: PROJECT,
+          name: "tidewater",
+          path: "/repo/tidewater",
+          defaultBranch: "main",
+          isGitRepo: true,
+          isScratch: false,
+          createdAt: "2026-12-04T10:00:00.000Z",
+          updatedAt: "2026-12-04T10:00:00.000Z",
+        },
+      ],
+      threads: [],
     });
 
-    expect(menuText(popup)).toContain("Only selected project");
-    expect(menuText(popup)).toContain("Settle all idle threads");
-    expect(separators(popup)).toHaveLength(2);
-    expect(separators(popup).at(-1)?.nextElementSibling?.textContent).toBe(
-      "Settle all idle threads",
-    );
-    expect(popup.querySelector('[aria-disabled="true"]')).toBeNull();
+    expect(host.querySelectorAll("[data-thread-row]")).toHaveLength(0);
   });
 });

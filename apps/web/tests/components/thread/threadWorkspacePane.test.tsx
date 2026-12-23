@@ -203,9 +203,9 @@ describe("thread panels with the right sidebar turned off", () => {
     await mount(thread, panels.ThreadPanels);
     await openTab(thread);
 
-    const labels = [...document.querySelectorAll("header button")].map((b) =>
-      b.getAttribute("aria-label"),
-    );
+    const labels = [...document.querySelectorAll("header button")]
+      .map((b) => b.getAttribute("aria-label"))
+      .filter((label) => label !== "Expand sidebar");
     expect(labels).toEqual(["Show live crew rail"]);
     expect(workspace()).toBeNull();
     expect(document.querySelector("[data-side-pane]")).toBeNull();
@@ -268,9 +268,9 @@ describe("thread workspace pane", () => {
 
   test("keeps the crew rail toggle beside the workspace toggle in the header", async () => {
     await mount(BOT_THREAD);
-    const labels = [...document.querySelectorAll("header button")].map((b) =>
-      b.getAttribute("aria-label"),
-    );
+    const labels = [...document.querySelectorAll("header button")]
+      .map((b) => b.getAttribute("aria-label"))
+      .filter((label) => label !== "Expand sidebar");
     expect(labels).toEqual(["Show live crew rail", "Show workspace"]);
   });
 

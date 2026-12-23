@@ -131,29 +131,23 @@ const emptyState = (scope: HTMLElement) =>
 const settled = (thread: Thread): Thread => ({ ...thread, settledAt: thread.updatedAt });
 
 describe("sidebar empty states", () => {
-  test("keeps the Threads header and its controls with no threads, like Agents", async () => {
+  test("keeps accessible section headings for Threads and Agents", async () => {
     const host = await render({});
-    for (const [id, title, add] of [
-      ["threads-heading", "Threads", "New thread"],
-      ["agents-heading", "Agents", "New agent"],
+    for (const [id, title] of [
+      ["threads-heading", "Threads"],
+      ["agents-heading", "Agents"],
     ] as const) {
       const scope = section(host, id);
       expect(scope.hidden).toBe(false);
-      expect(scope.querySelector("h2")?.classList.contains("text-fg-muted")).toBe(true);
+      expect(scope.querySelector("h2")?.classList.contains("sr-only")).toBe(true);
       expect(scope.querySelector("h2")?.textContent).toBe(title);
-      expect(scope.querySelector(`button[aria-label="${add}"]`)).not.toBeNull();
-      expect(scope.querySelector(`button[aria-label="${title} options"]`)).not.toBeNull();
     }
   });
 
-  test("keeps only the Threads header when the last thread settles", async () => {
+  test("hides active thread rows once the last thread settles", async () => {
     const host = await render({ threads: [settled(makeThread("done"))] });
     const threads = section(host, "threads-heading");
-    expect(threads.textContent).toBe("Threads");
-
-    const add = threads.querySelector<HTMLButtonElement>('button[aria-label="New thread"]');
-    await act(async () => add?.click());
-    expect(onNewThread).toHaveBeenCalledTimes(1);
+    expect(threads.querySelectorAll("[data-thread-row]")).toHaveLength(0);
   });
 
   test("offers to create a bot when there are no bots", async () => {

@@ -54,11 +54,11 @@ describe("ThreadRow", () => {
     expect(open).toContain("focus-visible:shadow-(--shadow-focus)");
   });
 
-  test("renders the title, age and quick actions on a single line", () => {
+  test("renders the title and quick actions on a single clean line without timestamp clutter", () => {
     const markup = render(makeThread("a", { title: "Add rate limits", updatedAt: NOW_ISO }));
 
     expect(markup).toContain(">Add rate limits</span>");
-    expect(markup).toContain(">now</span>");
+    expect(markup).not.toContain(">now</span>");
     expect(markup).toContain('aria-label="Settle Add rate limits"');
     expect(markup).toContain('aria-label="Add rate limits options"');
     expect(markup).not.toContain("Scuttle");
@@ -108,12 +108,12 @@ describe("ThreadRow", () => {
     }
   });
 
-  test("shows the unread dot and a stronger title only when unread", () => {
+  test("shows a single finished dot and stronger title only when unread", () => {
     const thread = makeThread("a");
 
-    expect(render(thread, { unread: true })).toContain('aria-label="Unread"');
+    expect(render(thread, { unread: true })).toContain('aria-label="Finished"');
     expect(render(thread, { unread: true })).toContain("font-semibold");
-    expect(render(thread)).not.toContain('aria-label="Unread"');
+    expect(render(thread)).not.toContain('aria-label="Finished"');
     expect(render(thread)).not.toContain("font-semibold");
   });
 

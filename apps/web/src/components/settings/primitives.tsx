@@ -77,12 +77,7 @@ export function SettingsGroup({
       {(title !== undefined || action !== undefined) && (
         <SettingsGroupHeading title={title} description={description} action={action} />
       )}
-      <div
-        className={cn(
-          "divide-y divide-line overflow-hidden rounded-card bg-panel shadow-raised",
-          className,
-        )}
-      >
+      <div className={cn("divide-y divide-line overflow-hidden rounded-card bg-panel", className)}>
         {children}
       </div>
     </>

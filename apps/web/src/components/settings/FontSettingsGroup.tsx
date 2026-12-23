@@ -51,7 +51,7 @@ export function FontSettingsGroup() {
 
   return (
     <SettingsGroup
-      title="Typography"
+      title="Type"
       anchor={settingsGroupAnchor("appearance", "typography")}
       action={
         hasCustomFonts ? (
@@ -69,17 +69,8 @@ export function FontSettingsGroup() {
         ) : undefined
       }
     >
-      <div className="bg-fg/[0.015] px-4 py-3.5">
-        <div className="font-display text-[1.125rem] leading-6 font-medium tracking-tight text-fg">
-          The quick brown fox jumps over the lazy dog
-        </div>
-        <div className="mt-2 inline-flex items-center gap-2 rounded-chip bg-chrome/80 px-2.5 py-1 font-mono text-meta text-fg-secondary shadow-[inset_0_0_0_1px_var(--color-edge)]">
-          <span>const scuttle = await run(&quot;0123456789 =&gt; !=&quot;);</span>
-        </div>
-      </div>
-
       <PickerRow
-        title="UI font"
+        title="Interface font"
         value={sansFont}
         options={SANS_OPTIONS}
         variant="field"
@@ -105,7 +96,7 @@ export function FontSettingsGroup() {
       />
 
       <PickerRow
-        title="Monospace font"
+        title="Code font"
         value={monoFont}
         options={MONO_OPTIONS}
         variant="field"

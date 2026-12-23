@@ -226,28 +226,29 @@ const renderCrew = (first: Thread["status"], second: Thread["status"]) =>
 
 const rowText = (container: HTMLElement) => botRow(container, "Sivi").textContent ?? "";
 
-const attentionText = (container: HTMLElement) =>
-  [...botRow(container, "Sivi").querySelectorAll(".text-attention")].map((el) => el.textContent);
+const rowStatusMark = (container: HTMLElement) =>
+  botRow(container, "Sivi").querySelector<HTMLElement>("[data-row-status]");
+
+const rowStatusLabel = (container: HTMLElement) =>
+  rowStatusMark(container)?.querySelector<HTMLElement>("[aria-label]")?.getAttribute("aria-label");
 
 describe("AgentList needs-you status", () => {
   test("says the bot needs you when one worker waits on an approval", async () => {
     const container = await renderCrew(WAITING, RUNNING);
+    expect(rowStatusMark(container)?.getAttribute("data-row-status")).toBe("attention");
+    expect(rowStatusLabel(container)).toBe("Needs you");
     expect(rowText(container)).not.toContain("Working");
-    expect(attentionText(container)).toContain("Needs you");
-    expect(attentionText(container)).toContain("Task 1 needs your OK");
   });
 
   test("counts every worker that waits on an approval", async () => {
     const container = await renderCrew(WAITING, WAITING);
-    expect(rowText(container)).not.toContain("Working");
-    expect(attentionText(container)).toContain("Needs you · 2");
-    expect(attentionText(container)).toContain("Task 1 & Task 2 need your OK");
+    expect(rowStatusMark(container)?.getAttribute("data-row-status")).toBe("attention");
+    expect(rowStatusLabel(container)).toBe("Needs you · 2");
   });
 
   test("goes back to working once the workers are approved", async () => {
     const container = await renderCrew(RUNNING, RUNNING);
-    expect(rowText(container)).toContain("Working · 2");
-    expect(rowText(container)).not.toContain("Needs you");
-    expect(rowText(container)).not.toContain("your OK");
+    expect(rowStatusMark(container)?.getAttribute("data-row-status")).toBe("busy");
+    expect(rowStatusLabel(container)).toBe("Working · 2");
   });
 });

@@ -42,11 +42,8 @@ describe("home glyph backdrop", () => {
     expect(section.classes.filter((name) => /^(relative|absolute|group\/)/.test(name))).toEqual([]);
   });
 
-  test("renders in the canvas after the tab bar, so the frame starts below it", () => {
-    const tabBar = shellLayout.indexOf("<WorkspaceTabBar");
-    const routeContent = shellLayout.indexOf("{children}");
-
-    expect(tabBar).toBeGreaterThan(-1);
-    expect(tabBar).toBeLessThan(routeContent);
+  test("renders directly inside the shell canvas without a top tab strip", () => {
+    expect(shellLayout).not.toContain("<WorkspaceTabBar");
+    expect(shellLayout).toContain("{children}");
   });
 });

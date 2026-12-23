@@ -56,8 +56,6 @@ export const Route = createFileRoute("/issues")({
 
 const PRESET_TABS: ReadonlyArray<{ readonly id: IssuePresetFilter; readonly label: string }> = [
   { id: "for_you", label: "For you" },
-  { id: "assigned_to_me", label: "Assigned to me" },
-  { id: "created_by_me", label: "Created by me" },
   { id: "agents", label: "Assigned to Heads" },
   { id: "all", label: "All" },
 ];
@@ -179,14 +177,43 @@ function IssuesPage() {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <header
           onDoubleClick={handleDesktopDragDoubleClick}
-          className="desktop-drag flex h-12 shrink-0 items-center gap-2 border-b border-line pr-[calc(1rem+var(--desktop-controls-inset))] pl-4 @min-[46rem]/board:pr-[calc(1rem+var(--desktop-controls-inset)*(1-var(--issue-sheet-open)))]"
+          className="desktop-drag flex h-12 shrink-0 items-center gap-2 pr-[calc(1rem+var(--desktop-controls-inset))] pl-4 @min-[46rem]/board:pr-[calc(1rem+var(--desktop-controls-inset)*(1-var(--issue-sheet-open)))]"
         >
           <ExpandSidebarButton
-            className="-mr-2"
-            contentClassName="pr-2"
+            className="-mr-1"
+            contentClassName="pr-1"
             buttonClassName="-mr-0.5 ml-[max(-0.375rem,calc(var(--desktop-mac-canvas-inset)-1rem))]"
           />
-          <h1 className="font-display text-title font-medium tracking-tight text-fg">Issues</h1>
+          <h1 className="mr-1 shrink-0 text-[0.9375rem] font-medium tracking-[-0.01em] text-fg">
+            Issues
+          </h1>
+          <div
+            role="tablist"
+            aria-label="Issue filters"
+            className="desktop-no-drag flex items-center gap-0.5"
+          >
+            {PRESET_TABS.map((tab) => {
+              const active = preset === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  tabIndex={0}
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setPreset(tab.id)}
+                  className={cn(
+                    "cursor-pointer rounded-control px-2.5 py-1 text-label font-medium outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
+                    active
+                      ? "bg-raised text-fg"
+                      : "text-fg-muted hover:bg-fg/4 hover:text-fg-secondary",
+                  )}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
           <div className="flex-1" />
           {searchOpen ? (
             <IssueSearchField value={query} onChange={setQuery} onClose={closeSearch} />
@@ -201,6 +228,84 @@ function IssuesPage() {
               <Icon icon={SearchIcon} />
             </Button>
           )}
+          <Menu.Root modal={false}>
+            <Menu.Trigger
+              aria-label="Filter issues"
+              className={cn(
+                "desktop-no-drag inline-flex size-8 cursor-pointer items-center justify-center rounded-control text-fg-muted outline-none transition-colors hover:bg-fg/6 hover:text-fg focus-visible:shadow-focus",
+                (filterAgentId !== null || filterPriority !== null) && "bg-raised text-fg",
+              )}
+            >
+              <Icon icon={FilterIcon} className="size-[0.9375rem]" />
+            </Menu.Trigger>
+            <MenuPopup label="Filter issues" align="end" className="min-w-52">
+              <MenuGroup label="Scope">
+                <FilterMenuItem
+                  selected={preset === "assigned_to_me"}
+                  onClick={() => setPreset("assigned_to_me")}
+                >
+                  Assigned to me
+                </FilterMenuItem>
+                <FilterMenuItem
+                  selected={preset === "created_by_me"}
+                  onClick={() => setPreset("created_by_me")}
+                >
+                  Created by me
+                </FilterMenuItem>
+              </MenuGroup>
+              <MenuSeparator />
+              <MenuGroup label="Head">
+                <FilterMenuItem
+                  selected={filterAgentId === null}
+                  onClick={() => setFilterAgentId(null)}
+                >
+                  All Heads
+                </FilterMenuItem>
+                {agents.map((agent) => (
+                  <FilterMenuItem
+                    key={agent.id}
+                    selected={filterAgentId === agent.id}
+                    onClick={() => setFilterAgentId(agent.id)}
+                  >
+                    <BotIdenticon avatar={botAvatarFor(agent)} size="sm" />
+                    <span className="truncate">{agent.name}</span>
+                  </FilterMenuItem>
+                ))}
+              </MenuGroup>
+              <MenuSeparator />
+              <MenuGroup label="Priority">
+                <FilterMenuItem
+                  selected={filterPriority === null}
+                  onClick={() => setFilterPriority(null)}
+                >
+                  Any priority
+                </FilterMenuItem>
+                {ISSUE_PRIORITY_ORDER.map((p) => {
+                  const meta = ISSUE_PRIORITY_META[p];
+                  return (
+                    <FilterMenuItem
+                      key={p}
+                      selected={filterPriority === p}
+                      onClick={() => setFilterPriority(p)}
+                    >
+                      <Icon icon={meta.icon} className={cn("size-[0.9375rem]", meta.iconClass)} />
+                      <span>{meta.label}</span>
+                    </FilterMenuItem>
+                  );
+                })}
+              </MenuGroup>
+            </MenuPopup>
+          </Menu.Root>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Toggle Backlog, Done, and Canceled columns"
+            tooltip={showSecondaryColumns ? "Showing all columns" : "Show Backlog & Done"}
+            onClick={() => setShowSecondaryColumns((prev) => !prev)}
+            className={cn("desktop-no-drag", showSecondaryColumns && "bg-raised text-fg")}
+          >
+            <Icon icon={ConfigIcon} />
+          </Button>
           <Button
             variant="ghost"
             size="icon"
@@ -212,138 +317,38 @@ function IssuesPage() {
           </Button>
         </header>
 
-        <div className="shrink-0 space-y-2 border-b border-line px-4 py-2.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <div
-              role="tablist"
-              aria-label="Issue filters"
-              className="relative flex items-center gap-0.5 rounded-control bg-panel p-0.5"
+        {hasActiveFilters && (
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-4 pb-2 text-meta">
+            {filterAgent && (
+              <FilterChip label="Head" onClear={() => setFilterAgentId(null)}>
+                <BotIdenticon avatar={botAvatarFor(filterAgent)} size="sm" />
+                <span className="text-fg">{filterAgent.name}</span>
+              </FilterChip>
+            )}
+            {filterPriority && (
+              <FilterChip label="Priority" onClear={() => setFilterPriority(null)}>
+                <span className="text-fg">{ISSUE_PRIORITY_META[filterPriority].label}</span>
+              </FilterChip>
+            )}
+            {query.trim().length > 0 && (
+              <FilterChip label="Search" onClear={() => setQuery("")}>
+                <span className="text-fg">{query.trim()}</span>
+              </FilterChip>
+            )}
+            <button
+              type="button"
+              tabIndex={0}
+              onClick={() => {
+                setFilterAgentId(null);
+                setFilterPriority(null);
+                setQuery("");
+              }}
+              className="ml-auto cursor-pointer rounded-chip text-label text-fg-muted outline-none hover:text-fg focus-visible:shadow-focus"
             >
-              {PRESET_TABS.map((tab) => {
-                const active = preset === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    tabIndex={0}
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setPreset(tab.id)}
-                    className={cn(
-                      "relative cursor-pointer rounded-chip px-2.5 py-1 text-label font-medium outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
-                      active ? "bg-selected text-fg" : "text-fg-muted hover:text-fg-secondary",
-                    )}
-                  >
-                    <span className="relative z-10">{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex-1" />
-
-            <Menu.Root modal={false}>
-              <Menu.Trigger
-                className={cn(
-                  "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-control bg-panel px-2.5 text-label text-fg-secondary outline-none transition-colors hover:bg-raised hover:text-fg focus-visible:shadow-focus",
-                  (filterAgentId !== null || filterPriority !== null) && "bg-selected text-fg",
-                )}
-              >
-                <Icon icon={FilterIcon} className="size-[0.9375rem]" />
-                <span>Filter</span>
-              </Menu.Trigger>
-              <MenuPopup label="Filter issues" align="end" className="min-w-52">
-                <MenuGroup label="Head">
-                  <FilterMenuItem
-                    selected={filterAgentId === null}
-                    onClick={() => setFilterAgentId(null)}
-                  >
-                    All Heads
-                  </FilterMenuItem>
-                  {agents.map((agent) => (
-                    <FilterMenuItem
-                      key={agent.id}
-                      selected={filterAgentId === agent.id}
-                      onClick={() => setFilterAgentId(agent.id)}
-                    >
-                      <BotIdenticon avatar={botAvatarFor(agent)} size="sm" />
-                      <span className="truncate">{agent.name}</span>
-                    </FilterMenuItem>
-                  ))}
-                </MenuGroup>
-                <MenuSeparator />
-                <MenuGroup label="Priority">
-                  <FilterMenuItem
-                    selected={filterPriority === null}
-                    onClick={() => setFilterPriority(null)}
-                  >
-                    Any priority
-                  </FilterMenuItem>
-                  {ISSUE_PRIORITY_ORDER.map((p) => {
-                    const meta = ISSUE_PRIORITY_META[p];
-                    return (
-                      <FilterMenuItem
-                        key={p}
-                        selected={filterPriority === p}
-                        onClick={() => setFilterPriority(p)}
-                      >
-                        <Icon icon={meta.icon} className={cn("size-[0.9375rem]", meta.iconClass)} />
-                        <span>{meta.label}</span>
-                      </FilterMenuItem>
-                    );
-                  })}
-                </MenuGroup>
-              </MenuPopup>
-            </Menu.Root>
-
-            <Button
-              variant="secondary"
-              size="md"
-              aria-label="Toggle Backlog, Done, and Canceled columns"
-              onClick={() => setShowSecondaryColumns((prev) => !prev)}
-              className={cn(
-                "h-7 bg-panel px-2.5 text-label text-fg-secondary hover:bg-raised hover:text-fg",
-                showSecondaryColumns && "bg-selected text-fg",
-              )}
-            >
-              <Icon icon={ConfigIcon} className="size-[0.9375rem]" />
-              <span>{showSecondaryColumns ? "All columns" : "Active columns"}</span>
-            </Button>
+              Clear
+            </button>
           </div>
-
-          {hasActiveFilters && (
-            <div className="flex flex-wrap items-center gap-1.5 text-meta">
-              {filterAgent && (
-                <FilterChip label="Head" onClear={() => setFilterAgentId(null)}>
-                  <BotIdenticon avatar={botAvatarFor(filterAgent)} size="sm" />
-                  <span className="text-fg">{filterAgent.name}</span>
-                </FilterChip>
-              )}
-              {filterPriority && (
-                <FilterChip label="Priority" onClear={() => setFilterPriority(null)}>
-                  <span className="text-fg">{ISSUE_PRIORITY_META[filterPriority].label}</span>
-                </FilterChip>
-              )}
-              {query.trim().length > 0 && (
-                <FilterChip label="Search" onClear={() => setQuery("")}>
-                  <span className="text-fg">{query.trim()}</span>
-                </FilterChip>
-              )}
-              <button
-                type="button"
-                tabIndex={0}
-                onClick={() => {
-                  setFilterAgentId(null);
-                  setFilterPriority(null);
-                  setQuery("");
-                }}
-                className="ml-auto cursor-pointer rounded-chip text-label text-fg-muted outline-none hover:text-fg focus-visible:shadow-focus"
-              >
-                Clear
-              </button>
-            </div>
-          )}
-        </div>
+        )}
 
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
           <IssueCardMenuProvider

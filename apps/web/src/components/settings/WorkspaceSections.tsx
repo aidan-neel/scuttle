@@ -1,11 +1,9 @@
-import { Check as CheckIcon } from "@mynaui/icons-react";
 import { useEffect, useState } from "react";
 import { DitherBackdrop } from "@/components/backdrop/DitherBackdrop";
 import { PATTERN_OPTIONS } from "@/components/backdrop/patterns";
 import { isSoftwareRenderer } from "@/lib/renderMode";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import type { PickerOption } from "@/components/ui/Picker.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { usePrefersReducedMotion } from "@/lib/dither";
@@ -22,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { ActiveTurnDispatchRow } from "./ActiveTurnDispatchRow.tsx";
+import { AnchoredGroup } from "./AnchoredGroup.tsx";
 import { DictationShortcutGroup } from "./DictationShortcutGroup.tsx";
 import { FontSettingsGroup } from "./FontSettingsGroup.tsx";
 import { LensShortcutGroup } from "./LensShortcutGroup.tsx";
@@ -32,7 +31,14 @@ import {
   usePreferences,
   writePreference,
 } from "./preferences.ts";
-import { Kbd, PickerRow, SettingsGroup, SettingsRow, SwitchRow } from "./primitives.tsx";
+import {
+  Kbd,
+  PickerRow,
+  SettingsGroup,
+  SettingsGroupHeading,
+  SettingsRow,
+  SwitchRow,
+} from "./primitives.tsx";
 import { settingsGroupAnchor } from "./sections.ts";
 
 const BACKDROP_STYLE_OPTIONS: ReadonlyArray<PickerOption<BackdropStyle>> = [
@@ -157,78 +163,62 @@ function ThemeCard({
       onClick={onSelect}
       onMouseEnter={onPreview}
       onFocus={onPreview}
-      className={cn(
-        "group relative flex cursor-pointer flex-col gap-2 rounded-row p-2 text-left outline-none transition-[background-color,box-shadow] duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
-        active
-          ? "bg-fg/[0.05] shadow-[inset_0_0_0_1.5px_var(--color-primary)]"
-          : "bg-transparent shadow-[inset_0_0_0_1px_var(--color-edge)] hover:bg-fg/[0.03] hover:shadow-[inset_0_0_0_1px_var(--color-edge-strong)]",
-      )}
+      className="group flex cursor-pointer flex-col items-center gap-1.5 text-center outline-none focus-visible:[&>div]:shadow-focus"
     >
       <div
         aria-hidden="true"
-        className="flex h-16 w-full overflow-hidden rounded-chip border"
+        className={cn(
+          "flex h-16 w-full overflow-hidden rounded-[0.75rem] border transition-[box-shadow,transform] duration-(--dur-hover) ease-hover",
+          active
+            ? "ring-2 ring-fg ring-offset-0"
+            : "group-hover:ring-1 group-hover:ring-edge-strong",
+        )}
         style={{ backgroundColor: swatch.chrome, borderColor: swatch.line }}
       >
-        <div className="flex w-[30%] flex-col gap-1.5 p-2">
+        <div className="flex w-[28%] flex-col gap-1.5 p-2">
           <span
-            className="h-1.5 w-7 rounded-full opacity-80"
+            className="h-1 w-4 rounded-full opacity-75"
             style={{ backgroundColor: swatch.fg }}
           />
           <span
-            className="mt-0.5 h-1 w-9 rounded-full opacity-35"
+            className="mt-0.5 h-1 w-5 rounded-full opacity-35"
             style={{ backgroundColor: swatch.fgMuted }}
           />
           <span
-            className="h-1 w-6 rounded-full opacity-25"
+            className="h-1 w-4 rounded-full opacity-25"
             style={{ backgroundColor: swatch.fgMuted }}
           />
         </div>
         <div
-          className="my-1 mr-1 flex flex-1 flex-col justify-between rounded-[4px] border p-1.5"
-          style={{
-            backgroundColor: swatch.canvas,
-            borderColor: swatch.canvasEdge,
-          }}
+          className="my-1.5 mr-1.5 flex flex-1 flex-col justify-between rounded-[6px] p-1.5"
+          style={{ backgroundColor: swatch.canvas }}
         >
+          <div className="flex justify-end">
+            <span
+              className="block h-1.5 w-6 rounded-full"
+              style={{ backgroundColor: swatch.primary }}
+            />
+          </div>
           <div className="space-y-1">
             <span
-              className="block h-1.5 w-14 rounded-full opacity-80"
+              className="block h-1 w-11 rounded-full opacity-70"
               style={{ backgroundColor: swatch.fg }}
             />
             <span
-              className="block h-1 w-10 rounded-full opacity-35"
+              className="block h-1 w-8 rounded-full opacity-35"
               style={{ backgroundColor: swatch.fgMuted }}
             />
           </div>
-          <div
-            className="flex items-center justify-between rounded-[4px] border px-1.5 py-1"
-            style={{ backgroundColor: swatch.panel, borderColor: swatch.line }}
-          >
-            <span
-              className="h-1 w-8 rounded-full opacity-35"
-              style={{ backgroundColor: swatch.fgMuted }}
-            />
-            <span className="size-2.5 rounded-full" style={{ backgroundColor: swatch.primary }} />
-          </div>
         </div>
       </div>
-      <div className="flex items-center justify-between gap-2 px-0.5">
-        <div className="min-w-0">
-          <div className="truncate text-label font-medium text-fg">{theme.name}</div>
-          <div className="text-pretty text-meta text-fg-muted">{theme.description}</div>
-        </div>
-        <span
-          aria-hidden="true"
-          className={cn(
-            "grid size-4 shrink-0 place-items-center rounded-full transition-[opacity,transform] duration-150 ease-out-quint",
-            active
-              ? "scale-100 bg-primary text-on-primary opacity-100"
-              : "scale-75 bg-fg/8 text-transparent opacity-0",
-          )}
-        >
-          <Icon icon={CheckIcon} className="size-[0.6875rem]" />
-        </span>
-      </div>
+      <span
+        className={cn(
+          "truncate text-meta font-medium transition-colors",
+          active ? "text-fg" : "text-fg-secondary group-hover:text-fg",
+        )}
+      >
+        {theme.name}
+      </span>
     </button>
   );
 }
@@ -241,7 +231,11 @@ export function AppearanceSection() {
 
   return (
     <>
-      <SettingsGroup title="Theme" anchor={settingsGroupAnchor("appearance", "theme")}>
+      <AnchoredGroup
+        anchor={settingsGroupAnchor("appearance", "theme")}
+        className="flex flex-col gap-3"
+      >
+        <SettingsGroupHeading title="Theme" />
         <div
           role="radiogroup"
           aria-label="Theme"
@@ -251,7 +245,7 @@ export function AppearanceSection() {
               applyTheme(theme);
             }
           }}
-          className="grid grid-cols-2 gap-2.5 p-3 sm:grid-cols-3"
+          className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5"
         >
           {THEMES.map((entry) => (
             <ThemeCard
@@ -263,11 +257,11 @@ export function AppearanceSection() {
             />
           ))}
         </div>
-      </SettingsGroup>
+      </AnchoredGroup>
       <FontSettingsGroup />
-      <SettingsGroup title="Background" anchor={settingsGroupAnchor("appearance", "background")}>
+      <SettingsGroup title="Home" anchor={settingsGroupAnchor("appearance", "background")}>
         <SwitchRow
-          title="Home backdrop"
+          title="Backdrop"
           description="Show a pattern behind the home screen. When off, dithered accents hold still."
           checked={ditherBackground}
           onCheckedChange={(checked) => writePreference("ditherBackground", checked)}

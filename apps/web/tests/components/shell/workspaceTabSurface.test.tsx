@@ -49,11 +49,11 @@ describe("workspace tab bar surface", () => {
     }
   });
 
-  test("the Home backdrop reaches up behind the tab bar by its height", () => {
+  test("the Home backdrop reaches up cleanly without a tab bar inset", () => {
     const shell = read("../../../src/components/shell/ShellLayout.tsx");
     const home = read("../../../src/routes/index.tsx");
 
-    expect(shell).toContain('tabBarVisible && "[--workspace-tab-bar-height:2.75rem]"');
+    expect(shell).not.toContain("<WorkspaceTabBar");
     expect(home).toContain("-top-[var(--workspace-tab-bar-height,0px)]");
     expect(read("../../../src/components/shell/WorkspaceTabStrip.tsx")).toContain("h-11");
   });

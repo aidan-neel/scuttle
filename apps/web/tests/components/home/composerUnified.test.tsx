@@ -92,10 +92,8 @@ describe("composer voice control", () => {
 
 describe("composer layouts", () => {
   test("a full composer keeps the draft on its own row above the actions", () => {
-    expect(composerEditorField).toContain("min-h-[3.25rem] pt-3.5 pb-1");
-    expect(composerEditorField).toMatch(
-      /"relative min-w-0 basis-full", compact && COMPOSER_INLINE/,
-    );
+    expect(composerEditorField).toContain("min-h-[3.25rem] pt-3.5 pb-1.5");
+    expect(composerEditorField).toContain("relative min-w-0 w-full");
   });
 
   const composerOf = (mountSite: string) => mountSite.match(/<Composer\n[\s\S]*?\/>/)?.[0] ?? "";
