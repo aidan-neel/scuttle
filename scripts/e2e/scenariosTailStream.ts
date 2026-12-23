@@ -364,8 +364,9 @@ const focusSurvivesSummary: Scenario = {
     await checkInlineMotion(ctx, "needs-you in");
     const header = String(await page.text(`${ROW} > [data-crew-header]`));
     check(
-      "The open crew row counts both workers and offers the asking worker's answers on its line",
-      header.startsWith("2 workers on it") &&
+      "The open crew row counts the active worker and offers the asking worker's answers on its line",
+      header.startsWith("1 worker on it") &&
+        (await page.exists(workerLink(watcher.childThreadId))) &&
         (await page.exists(
           `${ROW} [data-crew-worker=${js(asker.childThreadId)}] button[aria-label^="Allow "]`,
         )),

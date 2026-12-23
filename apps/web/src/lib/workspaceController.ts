@@ -269,7 +269,8 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
         branchCacheMeta.delete(input.projectId);
       }
       wsSupervisor?.flush();
-      store.dispatch({ kind: "threadDetailLoaded", detail });
+      // Leave the detail epoch unmarked so ThreadPage reconciles any fast WS events that raced ahead.
+      store.dispatch({ kind: "threadDetailLoaded", detail, markLoaded: false });
       return detail;
     },
     sendTurn: (threadId, input) =>
