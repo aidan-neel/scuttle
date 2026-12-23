@@ -9,6 +9,8 @@ import {
   type CloudAgentIssue,
   CloudThread,
   CloudTurn,
+  type EnvironmentBinding,
+  isSshEnvironmentId,
   SYNC_AGENTS_MAX_BODY_BYTES,
   SYNC_THREADS_MAX_BODY_BYTES,
   type SyncCloudAgentsRequest,
@@ -74,6 +76,10 @@ const turnsFor = (db: Database, thread: CloudThread) => {
     })
     .filter(Schema.is(CloudTurn));
 };
+
+/** Connect doesn't know SSH hosts, so it sees work there as this machine's. */
+const linkedBinding = (binding: EnvironmentBinding | undefined) =>
+  isSshEnvironmentId(binding?.id) ? undefined : binding;
 
 const size = (value: unknown) => Buffer.byteLength(JSON.stringify(value)) + 1;
 
@@ -175,7 +181,8 @@ export const localFleet = (
 
     for (const a of listAgents(db)) {
       const bindingVersion = bindings.get(a.id) ?? 1;
-      if (a.environment && bindingVersion > 1) continue;
+      const environment = linkedBinding(a.environment);
+      if (environment && bindingVersion > 1) continue;
 
       const previous = cache.agents.get(a.id);
       const pad = readScratchpad(db, a.id);
@@ -219,8 +226,8 @@ export const localFleet = (
         cloudProjectId: projects.get(a.projectId) ?? previous?.cloudProjectId ?? null,
         projectName: a.projectName.slice(0, 200),
         cwd: a.projectPath,
-        environmentId: a.environment?.id ?? self,
-        environmentName: a.environment?.name ?? null,
+        environmentId: environment?.id ?? self,
+        environmentName: environment?.name ?? null,
         bindingVersion,
         createdAt: a.createdAt,
         updatedAt: a.updatedAt,
@@ -251,7 +258,8 @@ export const localFleet = (
     for (const t of listAllThreads(db)) {
       const agentId = primary.get(t.id) ?? null;
       const bindingVersion = bindings.get(t.id) ?? 1;
-      if (t.worker || (t.environment && bindingVersion > 1)) continue;
+      const environment = linkedBinding(t.environment);
+      if (t.worker || (environment && bindingVersion > 1)) continue;
 
       const thread = {
         id: t.id,
@@ -278,8 +286,8 @@ export const localFleet = (
           projects.get(t.projectId) ?? cache.threads.get(t.id)?.cloudProjectId ?? null,
         projectName: t.projectName.slice(0, 200),
         cwd: t.cwd,
-        environmentId: t.environment?.id ?? self,
-        environmentName: t.environment?.name ?? null,
+        environmentId: environment?.id ?? self,
+        environmentName: environment?.name ?? null,
         bindingVersion,
         createdAt: t.createdAt,
         updatedAt: t.updatedAt,

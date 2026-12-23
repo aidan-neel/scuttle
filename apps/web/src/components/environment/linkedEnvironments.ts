@@ -3,6 +3,7 @@ import type { EnvironmentId, LinkedEnvironment } from "@scuttle/contracts";
 import { getCloudApi } from "@/components/settings/cloudClient.ts";
 import { useEffect } from "react";
 import { createResourceCache, useResource } from "@/lib/resourceCache.ts";
+import { getSshEnvironmentApi } from "@/lib/sshEnvironments.ts";
 
 export type LinkedEnvironments =
   | { readonly kind: "loading" }
@@ -15,14 +16,36 @@ type LinkedSnapshot = Exclude<LinkedEnvironments, { readonly kind: "loading" | "
 const REFRESH_MS = 30_000;
 const KEY = "linked";
 
+const fetchConnectMachines = async (): Promise<LinkedSnapshot> => {
+  const cloud = await getCloudApi();
+  const status = await cloud.getStatus();
+  if (status.account.kind === "signed-out") return { kind: "signed-out" };
+  const { environments } = await cloud.listEnvironments();
+
+  return { kind: "ready", environments };
+};
+
+const fetchSshHosts = async (): Promise<ReadonlyArray<LinkedEnvironment>> => {
+  const api = await getSshEnvironmentApi();
+  const { environments } = await api.list();
+
+  return environments.map(({ environment }) => environment);
+};
+
 const linkedCache = createResourceCache<LinkedSnapshot>({
   fetch: async () => {
-    const cloud = await getCloudApi();
-    const status = await cloud.getStatus();
-    if (status.account.kind === "signed-out") return { kind: "signed-out" };
-    const { environments } = await cloud.listEnvironments();
+    const [connect, ssh] = await Promise.allSettled([fetchConnectMachines(), fetchSshHosts()]);
+    const hosts = ssh.status === "fulfilled" ? ssh.value : [];
+    if (hosts.length === 0) {
+      if (connect.status === "rejected") throw connect.reason;
+      return connect.value;
+    }
+    const machines =
+      connect.status === "fulfilled" && connect.value.kind === "ready"
+        ? connect.value.environments
+        : [];
 
-    return { kind: "ready", environments };
+    return { kind: "ready", environments: [...machines, ...hosts] };
   },
   describeError: (error) => describeApiError(error, "Couldn’t load linked machines."),
 });
@@ -53,10 +76,10 @@ const acquireTicker = () => {
 export const warmLinkedEnvironments = () => linkedCache.refresh(KEY);
 
 /**
- * Lists the machines linked to the Scuttle Connect account. The list is cached across pickers and
- * threads: a picker opens with the last list at once, refreshes it in the background when `active`
- * turns on, and every 30 seconds while it stays on. One timer serves every active reader. A failed
- * refresh keeps the last list.
+ * Lists the SSH hosts and the machines linked to the Scuttle Connect account. The list is cached
+ * across pickers and threads: a picker opens with the last list at once, refreshes it in the
+ * background when `active` turns on, and every 30 seconds while it stays on. One timer serves every
+ * active reader. A failed refresh keeps the last list.
  */
 export function useLinkedEnvironments(
   active: boolean,

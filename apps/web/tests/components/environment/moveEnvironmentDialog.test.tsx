@@ -13,6 +13,7 @@ import {
   setRoutes,
   SIGNED_IN,
   SIGNED_OUT,
+  SSH_HOST,
   typeInto,
   useCloudSettingsHarness,
   waitForText,
@@ -81,6 +82,7 @@ const signedIn = (environments: ReadonlyArray<unknown>) =>
 const renderDialog = async (
   environment?: EnvironmentBinding,
   mode: "move" | "finish" | "discard" = "move",
+  environmentId?: string,
 ) => {
   setLocalHealth(HEALTH);
   const thread = makeThread("t1", {
@@ -93,7 +95,7 @@ const renderDialog = async (
       <>
         <p>ready</p>
         <MoveEnvironmentDialog
-          subject={{ kind: "thread", thread }}
+          subject={{ kind: "thread", thread, ...(environmentId && { environmentId }) }}
           mode={mode}
           open
           onOpenChange={() => undefined}
@@ -287,6 +289,20 @@ describe("MoveEnvironmentDialog", () => {
     expect(route()).toContain("homeserver");
     await waitForText(document.body, "Matched by Git remote");
     expect(document.body.textContent).not.toContain("can’t start turns");
+  });
+
+  test("offers an SSH host to a thread from this machine", async () => {
+    signedIn([OFFLINE_BOX, SSH_HOST.environment]);
+    await renderDialog();
+    await waitForText(document.body, "macbook-pro");
+    expect(document.body.textContent).toContain("devbox");
+  });
+
+  test("hides SSH hosts from a thread that lives on another machine", async () => {
+    signedIn([BUILD_BOX, OFFLINE_BOX, SSH_HOST.environment]);
+    await renderDialog(undefined, "move", "env_1");
+    await waitForText(document.body, "macbook-pro");
+    expect(document.body.textContent).not.toContain("devbox");
   });
 
   test("points to Settings instead of an empty list when no other machine is linked", async () => {

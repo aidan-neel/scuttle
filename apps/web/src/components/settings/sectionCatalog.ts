@@ -98,9 +98,18 @@ export const SETTINGS_CATALOG: ReadonlyArray<SectionGroup> = [
       {
         id: "environments",
         label: "Environments",
-        description: "Remote machines linked to your Scuttle Connect account.",
+        description: "Machines linked to your Scuttle Connect account or reached over SSH.",
         icon: MonitorIcon,
-        keywords: ["pair", "pairing code", "link machine", "machine", "remote", "scuttle pair"],
+        keywords: [
+          "pair",
+          "pairing code",
+          "link machine",
+          "machine",
+          "remote",
+          "scuttle pair",
+          "ssh",
+          "server",
+        ],
       },
       {
         id: "devices",

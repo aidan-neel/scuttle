@@ -178,12 +178,12 @@ export const makeRemoteSocket = (options: {
     transition({ kind: "connecting" });
     const route = yield* options.route();
     const url =
-      route.route === "direct"
-        ? `${route.baseUrl.replace(/^http/, "ws")}/ws`
-        : access.relayWsUrl(id, yield* mintTicket(id, access, fetch));
+      route.route === "relay"
+        ? access.relayWsUrl(id, yield* mintTicket(id, access, fetch))
+        : `${route.baseUrl.replace(/^http/, "ws")}/ws`;
     const ws = yield* Effect.try({
       try: () =>
-        route.route === "direct" ? socketFactory(url, directOptions(route)) : socketFactory(url),
+        route.route === "relay" ? socketFactory(url) : socketFactory(url, directOptions(route)),
       catch: () => offline,
     });
 

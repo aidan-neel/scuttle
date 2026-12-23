@@ -1,10 +1,10 @@
 import * as Ids from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import { CloudSyncService } from "../cloud/CloudSyncService.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { formatThreadLink } from "../services/agent/agentLinks.ts";
 import { listQuestionsByDelegationId } from "../services/agent/agentWorkStore.ts";
 import * as AgentService from "../services/AgentService.ts";
+import { EnvironmentDirectory } from "../services/environment/EnvironmentDirectory.ts";
 import * as EventBus from "../services/EventBus.ts";
 import * as GitService from "../services/GitService.ts";
 import * as ProjectService from "../services/ProjectService.ts";
@@ -35,16 +35,18 @@ import {
 const run = Effect.runPromise;
 
 export const buildThreadMcpWiring = Effect.gen(function* () {
-  const [{ db }, eventBus, threadSvc, triage, projects, git, cloud, agents] = yield* Effect.all([
-    Sqlite.SqliteDatabase,
-    EventBus.EventBus,
-    ThreadService.ThreadService,
-    ThreadTriage.ThreadTriage,
-    ProjectService.ProjectService,
-    GitService.GitService,
-    CloudSyncService,
-    AgentService.AgentService,
-  ]);
+  const [{ db }, eventBus, threadSvc, triage, projects, git, directory, agents] = yield* Effect.all(
+    [
+      Sqlite.SqliteDatabase,
+      EventBus.EventBus,
+      ThreadService.ThreadService,
+      ThreadTriage.ThreadTriage,
+      ProjectService.ProjectService,
+      GitService.GitService,
+      EnvironmentDirectory,
+      AgentService.AgentService,
+    ],
+  );
 
   const orchestration: ThreadOrchestrationDeps = {
     db,
@@ -69,7 +71,7 @@ export const buildThreadMcpWiring = Effect.gen(function* () {
       ENVIRONMENT_MCP_TOOL_NAMES,
       (name, args, session) =>
         dispatchEnvironmentMcpTool(name, args, session, {
-          listEnvironments: () => run(cloud.listEnvironments()),
+          listEnvironments: () => run(directory.list()),
           moveThread: (threadId, input) => run(threadSvc.moveEnvironment(threadId, input)),
         }),
     ],

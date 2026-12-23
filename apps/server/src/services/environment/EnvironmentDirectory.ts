@@ -1,10 +1,17 @@
-import type { EnvironmentBinding, EnvironmentChoice } from "@scuttle/contracts";
+import {
+  type EnvironmentBinding,
+  type EnvironmentChoice,
+  type EnvironmentList,
+  isSshEnvironmentId,
+} from "@scuttle/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import type { CloudError } from "../../cloud/cloudErrors.ts";
 import { CloudSyncService } from "../../cloud/CloudSyncService.ts";
 import { EnvironmentTransport } from "./remote/EnvironmentTransport.ts";
+import { SshEnvironmentService } from "./ssh/SshEnvironmentService.ts";
 
 export class EnvironmentDirectoryError extends Schema.TaggedError<EnvironmentDirectoryError>()(
   "EnvironmentDirectoryError",
@@ -22,6 +29,8 @@ export class EnvironmentDirectory extends Context.Service<
     readonly resolve: (
       choice: EnvironmentChoice,
     ) => Effect.Effect<EnvironmentBinding | null, EnvironmentDirectoryError>;
+    /** Linked machines and SSH hosts. Works signed out as long as there is an SSH host. */
+    readonly list: () => Effect.Effect<EnvironmentList, CloudError>;
   }
 >()("scuttle/server/EnvironmentDirectory") {}
 
@@ -29,12 +38,25 @@ export const layer = Layer.effect(
   EnvironmentDirectory,
   Effect.gen(function* () {
     const cloud = yield* CloudSyncService;
+    const ssh = yield* SshEnvironmentService;
     const transport = yield* Effect.serviceOption(EnvironmentTransport);
 
     const resolve = Effect.fn("EnvironmentDirectory.resolve")(function* (
       choice: EnvironmentChoice,
     ) {
       if (choice === null) return null;
+      if (isSshEnvironmentId(choice)) {
+        const { environment } = yield* ssh
+          .get(choice)
+          .pipe(
+            Effect.mapError(
+              (error) =>
+                new EnvironmentDirectoryError({ reason: "not-linked", detail: error.detail }),
+            ),
+          );
+
+        return { id: environment.id, name: environment.name } satisfies EnvironmentBinding;
+      }
       if (transport._tag === "Some" && choice === (yield* transport.value.selfId())) return null;
 
       const { environments } = yield* cloud.listEnvironments().pipe(
@@ -57,7 +79,20 @@ export const layer = Layer.effect(
       return { id: found.id, name: found.name } satisfies EnvironmentBinding;
     });
 
-    return EnvironmentDirectory.of({ resolve });
+    const list = Effect.fn("EnvironmentDirectory.list")(function* () {
+      const hosts = (yield* ssh.list()).map(({ environment }) => environment);
+      const linked = yield* cloud
+        .listEnvironments()
+        .pipe(
+          Effect.catch((error) =>
+            hosts.length > 0 ? Effect.succeed({ environments: [] }) : Effect.fail(error),
+          ),
+        );
+
+      return { environments: [...linked.environments, ...hosts] };
+    });
+
+    return EnvironmentDirectory.of({ resolve, list });
   }),
 );
 

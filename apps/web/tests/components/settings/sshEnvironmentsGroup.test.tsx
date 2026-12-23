@@ -1,0 +1,107 @@
+import { describe, expect, test } from "bun:test";
+import { act } from "react";
+import { SshEnvironmentsGroup } from "../../../src/components/settings/SshEnvironmentsGroup.tsx";
+import {
+  buttonByText,
+  buttonNamed,
+  nextTask,
+  renderComponent,
+  requests,
+  setRoutes,
+  SSH_HOST,
+  typeInto,
+  useCloudSettingsHarness,
+  waitForText,
+} from "../../support/cloudSettingsHarness.tsx";
+
+useCloudSettingsHarness();
+
+const LIST = "/api/ssh-environments";
+const ONE = `${LIST}/ssh_1`;
+const listing = (...environments: ReadonlyArray<unknown>) => ({
+  status: 200,
+  body: { environments },
+});
+const FAILED = {
+  ...SSH_HOST,
+  environment: { ...SSH_HOST.environment, status: "offline" },
+  state: { kind: "failed", reason: "auth", message: "SSH login to dev@devbox failed." },
+};
+
+const field = (label: string) => {
+  const input = document.querySelector(`input[aria-label="${label}"]`);
+  if (!(input instanceof HTMLInputElement)) throw new Error(`No ${label} field.`);
+
+  return input;
+};
+const press = async (button: HTMLButtonElement | null | undefined) => {
+  await act(async () => button?.click());
+  await nextTask();
+};
+const bodiesSentTo = (url: string) =>
+  requests.filter((entry) => entry.url === url && entry.body !== undefined).map((r) => r.body);
+
+describe("SshEnvironmentsGroup", () => {
+  test("adds a host from the form and keeps the form open when the login fails", async () => {
+    setRoutes({ [LIST]: listing() });
+    const host = await renderComponent(SshEnvironmentsGroup, "Run agents on a Linux or macOS");
+    await press(buttonByText(host, "Add SSH host"));
+
+    await press(buttonByText(host, "Add host"));
+    expect(host.textContent).toContain("Enter a host");
+    expect(bodiesSentTo(LIST)).toEqual([]);
+
+    await typeInto(field("SSH target"), "dev@devbox");
+    setRoutes({ [LIST]: { status: 502, body: { error: "Permission denied (publickey)." } } });
+    await press(buttonByText(host, "Add host"));
+    await waitForText(host, "Permission denied (publickey).");
+    expect(field("SSH target").value).toBe("dev@devbox");
+    expect(bodiesSentTo(LIST)).toEqual([{ label: "dev@devbox", target: "dev@devbox" }]);
+  });
+
+  test("shows the address and platform, and edits the saved host in place", async () => {
+    setRoutes({ [LIST]: listing(SSH_HOST), [ONE]: { status: 200, body: SSH_HOST } });
+    const host = await renderComponent(SshEnvironmentsGroup, "devbox");
+    expect(host.textContent).toContain("dev@devbox:2222 · Linux · x64 · v0.2.0");
+    expect(host.textContent).toContain("Online");
+    expect(buttonNamed(host, "Reconnect devbox")).toBeNull();
+
+    await press(buttonNamed(host, "Edit devbox"));
+    expect(field("Port (optional)").value).toBe("2222");
+    await typeInto(field("Name"), "Build server");
+    await press(buttonByText(host, "Save"));
+    expect(bodiesSentTo(ONE)).toEqual([
+      { label: "Build server", target: "dev@devbox", port: 2222 },
+    ]);
+  });
+
+  test("explains a failed connection and reconnects on request", async () => {
+    setRoutes({
+      [LIST]: listing(FAILED),
+      [`${ONE}/reconnect`]: { status: 200, body: SSH_HOST },
+    });
+    const host = await renderComponent(SshEnvironmentsGroup, "SSH login to dev@devbox failed.");
+    setRoutes({
+      [LIST]: listing(SSH_HOST),
+      [`${ONE}/reconnect`]: { status: 200, body: SSH_HOST },
+    });
+    await press(buttonNamed(host, "Reconnect devbox"));
+    await waitForText(host, "Online");
+    expect(host.textContent).not.toContain("SSH login to dev@devbox failed.");
+  });
+
+  test("asks before removing a host", async () => {
+    setRoutes({ [LIST]: listing(SSH_HOST), [ONE]: { status: 204 } });
+    const host = await renderComponent(SshEnvironmentsGroup, "devbox");
+    await press(buttonNamed(host, "Remove devbox"));
+    await waitForText(document.body, "Remove devbox?");
+    expect(requests.some((entry) => entry.url === ONE)).toBe(false);
+
+    setRoutes({ [LIST]: listing(), [ONE]: { status: 204 } });
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]');
+    if (dialog === null) throw new Error("The confirmation did not open.");
+    await press(buttonByText(dialog, "Remove"));
+    await waitForText(host, "Run agents on a Linux or macOS");
+    expect(requests.some((entry) => entry.url === ONE)).toBe(true);
+  });
+});
