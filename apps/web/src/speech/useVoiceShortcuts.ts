@@ -1,95 +1,29 @@
 import type { SpeechSettings } from "@scuttle/contracts";
-import { matchesKeyChord, toDesktopAccelerator } from "@scuttle/shared/speech";
+import { toDesktopAccelerator } from "@scuttle/shared/speech";
 import { useEffect } from "react";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import type { VoiceController } from "./voiceController.ts";
-import {
-  isActivePhase,
-  isChordRelease,
-  type ShortcutDecision,
-  type ShortcutPress,
-  shortcutDownDecision,
-  shortcutUpDecision,
-  shouldHandleBridgeTrigger,
-} from "./voiceModel.ts";
+import { createVoiceShortcuts } from "./voiceShortcuts.ts";
 
 const BRIDGE_SETTLE_MS = 60;
 
-export function useVoiceShortcuts(
-  controller: VoiceController,
-  settings: Pick<SpeechSettings, "shortcutChord" | "shortcutMode">,
-  isMac: boolean,
-) {
-  const { shortcutChord: chord, shortcutMode: mode } = settings;
-
+export function useVoiceShortcuts(controller: VoiceController, isMac: boolean) {
   useEffect(() => {
-    let press: ShortcutPress | null = null;
-    let lastKeyTriggerAt: number | null = null;
-
-    const run = (decision: ShortcutDecision) => {
-      if (decision === "start") void controller.start(controller.originNow());
-      else if (decision === "stop") void controller.stop();
-    };
-
-    const release = () => {
-      if (press === null) return;
-      const decision = shortcutUpDecision(mode, press, performance.now());
-      press = null;
-      run(decision);
-    };
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.target instanceof Element && event.target.closest("[data-shortcut-recorder]")) {
-        return;
-      }
-      const phase = controller.getSnapshot().phase;
-      const inMenu = event.target instanceof Element && event.target.closest('[role="menu"]');
-      if (event.key === "Escape" && isActivePhase(phase) && !inMenu) {
-        event.preventDefault();
-        event.stopPropagation();
-        controller.cancel();
-        return;
-      }
-      if (event.isComposing || !matchesKeyChord(event, chord, isMac)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (event.repeat) return;
-      lastKeyTriggerAt = performance.now();
-      const active = phase.kind === "preparing" || phase.kind === "recording";
-      const decision = shortcutDownDecision(mode, active);
-      press = { pressedAt: lastKeyTriggerAt, started: decision === "start" };
-      run(decision);
-    };
-
-    const onKeyUp = (event: KeyboardEvent) => {
-      if (press !== null && isChordRelease(event, chord, isMac)) release();
-    };
-
+    const { onKeyDown, onKeyUp, onBlur, onHotkey } = createVoiceShortcuts(controller, isMac);
     const bridgeOff = getDesktopBridge()?.onVoiceHotkey?.((event) => {
-      setTimeout(() => {
-        if (
-          !shouldHandleBridgeTrigger({
-            focused: event.focused,
-            now: performance.now(),
-            lastKeyTriggerAt,
-          })
-        ) {
-          return;
-        }
-        void controller.toggle(controller.originNow());
-      }, BRIDGE_SETTLE_MS);
+      setTimeout(() => onHotkey(event.focused), BRIDGE_SETTLE_MS);
     });
 
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("keyup", onKeyUp, true);
-    window.addEventListener("blur", release);
+    window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("keyup", onKeyUp, true);
-      window.removeEventListener("blur", release);
+      window.removeEventListener("blur", onBlur);
       bridgeOff?.();
     };
-  }, [controller, chord, mode, isMac]);
+  }, [controller, isMac]);
 }
 
 export function useDesktopVoiceShortcut(

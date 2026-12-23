@@ -18,6 +18,7 @@ import { COMPOSER_ID } from "@/components/shell/AppShell.tsx";
 import { LazyComposerEmbedPreviewDialog } from "@/components/shell/lazyDialogs.ts";
 import { useComposerTakeover } from "@/components/thread/QuestionTakeover.tsx";
 import { ComposerDictationBar } from "@/components/speech/ComposerDictationBar.tsx";
+import { ComposerDictationDraft } from "@/components/speech/ComposerDictationDraft.tsx";
 import { ComposerVoiceButton } from "@/components/speech/ComposerVoiceButton.tsx";
 import { ComposerVoiceNotice } from "@/components/speech/ComposerVoiceNotice.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
@@ -285,7 +286,8 @@ export function ComposerSurface({
 
   const voice = useComposerVoice({ targetId: draftKey, editorRef, submit: () => submit() });
   const ready = !disabled && uploadingCount === 0;
-  const canSend = (view.hasDraft || voice.dictating) && ready;
+  const canSend = (view.hasDraft || voice.listening) && ready;
+  const room = tray.kind === "inside" ? "tall" : "inline";
 
   const submit = (flip = false) => {
     const editor = editorRef.current;
@@ -432,50 +434,49 @@ export function ComposerSurface({
               onChange={(event) => void ingest.onFilesPicked(event)}
             />
             <ComposerVoiceNotice composerVoice={voice} />
-            <div className="grid grid-cols-[minmax(0,1fr)]">
-              <ComposerInputRow
-                tray={tray}
-                presence={voice.dictating ? (view.hasDraft ? "draft-only" : "hidden") : "shown"}
-                plusMenu={{
-                  editorRef: rootRef,
-                  filesAvailable: filesRoot !== undefined,
-                  filesRoot,
-                  onUpload: () => fileInputRef.current?.click(),
-                  onMention: palette.openMentionCategory,
-                  onCompact: slash?.compactBusy ? "busy" : slash?.onCompact,
-                  onSkills:
-                    slash === null || skills.length === 0 ? undefined : palette.openSlashMenu,
-                }}
-                onPlanOff={planPill ? () => onInteractionModeChange?.("default") : null}
-                uploadingCount={uploadingCount}
-                uploadError={uploadError}
-                onDismissUploadError={clearUploadError}
-                running={running}
-                stoppable={stoppable}
-                canSend={canSend}
-                hasDraft={view.hasDraft || voice.dictating}
-                onStop={onStop}
-                sendLabel={sendLabel}
-                dispatchMode={running ? activeTurnDispatch : undefined}
-                voice={<ComposerVoiceButton composerVoice={voice} disabled={disabled} />}
-              >
+            <ComposerInputRow
+              tray={tray}
+              dictation={
+                voice.dictating ? (
+                  <ComposerDictationBar composerVoice={voice} hasDraft={view.hasDraft} />
+                ) : null
+              }
+              plusMenu={{
+                editorRef: rootRef,
+                filesAvailable: filesRoot !== undefined,
+                filesRoot,
+                onUpload: () => fileInputRef.current?.click(),
+                onMention: palette.openMentionCategory,
+                onCompact: slash?.compactBusy ? "busy" : slash?.onCompact,
+                onSkills: slash === null || skills.length === 0 ? undefined : palette.openSlashMenu,
+              }}
+              onPlanOff={planPill ? () => onInteractionModeChange?.("default") : null}
+              uploadingCount={uploadingCount}
+              uploadError={uploadError}
+              onDismissUploadError={clearUploadError}
+              running={running}
+              stoppable={stoppable}
+              canSend={canSend}
+              hasDraft={view.hasDraft || voice.listening}
+              onStop={onStop}
+              sendLabel={sendLabel}
+              dispatchMode={running ? activeTurnDispatch : undefined}
+              voice={<ComposerVoiceButton composerVoice={voice} disabled={disabled} />}
+            >
+              <ComposerDictationDraft composerVoice={voice} room={room} hasDraft={view.hasDraft}>
                 <ComposerEditorField
                   inputRef={rootRef}
                   id={id}
                   ariaLabel={ariaLabel}
                   placeholder={placeholder}
-                  room={tray.kind === "inside" ? "tall" : "inline"}
+                  room={room}
                   palette={paletteOpen}
                   onFocusChange={setFocused}
                   onPreviewEmbed={showPreview}
                   embeds={view.embeds}
                 />
-              </ComposerInputRow>
-              <ComposerDictationBar
-                composerVoice={voice}
-                className={view.hasDraft ? undefined : "col-start-1 row-start-1"}
-              />
-            </div>
+              </ComposerDictationDraft>
+            </ComposerInputRow>
           </motion.div>
           <ComposerDropOverlay active={dragging} />
         </form>

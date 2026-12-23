@@ -1,27 +1,22 @@
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { cn } from "@/lib/utils";
 import { describeFallback } from "@/speech/microphoneModel.ts";
 import { useMicrophoneInventory } from "@/speech/microphones.ts";
 import type { ComposerVoice } from "@/speech/useComposerVoice.ts";
 import { VoiceNotice, VoiceProblemNotice } from "./VoiceNotice.tsx";
 import { useVoiceNoticeSlot } from "./VoiceNoticeStack.tsx";
 
+const ROW =
+  "mb-2 rounded-card bg-composer py-2.5 pr-[0.6875rem] pl-3.5 transition-opacity duration-150 ease-out-quint starting:opacity-0";
+
 function NoticeFrame({ children }: { readonly children: ReactNode }) {
   const slot = useVoiceNoticeSlot();
   if (slot.kind === "floating") {
-    return (
-      <div className="absolute right-0 bottom-full z-30 mb-2 w-[min(26rem,100%)] rounded-card bg-menu px-3 py-2.5 shadow-menu transition-[opacity,translate] duration-150 ease-out-quint starting:translate-y-1 starting:opacity-0">
-        {children}
-      </div>
-    );
+    return <div className={cn(ROW, "absolute inset-x-0 bottom-full z-30")}>{children}</div>;
   }
   if (slot.element === null) return null;
-  return createPortal(
-    <div className="mb-2 rounded-card bg-composer px-3 py-2.5 transition-opacity duration-150 ease-out-quint starting:opacity-0">
-      {children}
-    </div>,
-    slot.element,
-  );
+  return createPortal(<div className={ROW}>{children}</div>, slot.element);
 }
 
 export function ComposerVoiceNotice({ composerVoice }: { readonly composerVoice: ComposerVoice }) {

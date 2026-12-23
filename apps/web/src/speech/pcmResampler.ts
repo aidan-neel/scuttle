@@ -63,7 +63,11 @@ export function rmsLevel(samples: Float32Array): number {
   if (samples.length === 0) return 0;
   let sum = 0;
   for (const sample of samples) sum += sample * sample;
-  const rms = Math.sqrt(sum / samples.length);
+  return loudness(Math.sqrt(sum / samples.length));
+}
+
+/** How loud an RMS amplitude sounds, from 0 to 1. Speech sits near 0.1, so a linear bar barely moves. */
+export function loudness(rms: number): number {
   if (rms <= 0) return 0;
   const db = 20 * Math.log10(rms);
   return Math.min(1, Math.max(0, (db + 60) / 50));

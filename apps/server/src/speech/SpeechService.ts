@@ -296,6 +296,7 @@ const make = (options: SpeechServiceOptions = {}) =>
         Effect.tapError(logSpeechFailure),
       ),
       transcribe: Effect.fn("SpeechService.transcribe")(function* (pcmBytes, options) {
+        yield* runtime.waitUntilFree("transcription");
         const settings = yield* readSettings("transcription");
         return yield* runtime
           .exclusive(

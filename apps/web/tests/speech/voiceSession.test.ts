@@ -77,3 +77,120 @@ describe("finishing while the microphone switches", () => {
     expect(await session.finish()).toBe("heard");
   });
 });
+
+describe("live transcription", () => {
+  const INPUT = {
+    options: DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+    microphoneId: "yeti",
+    stream: true,
+    onLevel: () => undefined,
+    onPreview: () => undefined,
+    onLimit: () => undefined,
+    onMicrophone: () => undefined,
+    onMicrophoneGone: () => undefined,
+  };
+  const streamRig = () => {
+    const log: string[] = [];
+    const sent: number[] = [];
+    const microphone = Promise.withResolvers<void>();
+    const finished = Promise.withResolvers<string>();
+    let capture: PcmCaptureOptions | null = null;
+    const session = startVoiceSession(INPUT, {
+      startCapture: async (options) => {
+        capture = options;
+        await microphone.promise;
+        log.push("microphone");
+        return { microphoneId: "yeti", stop: async () => undefined, cancel: () => undefined };
+      },
+      openStream: async () => {
+        log.push("stream");
+        return {
+          ready: Promise.resolve(),
+          sendPcm: (pcm) => sent.push(pcm.length),
+          finish: () => finished.promise,
+          cancel: () => {
+            log.push("stream canceled");
+            finished.reject(new Error("Speech stream cancelled."));
+          },
+        };
+      },
+      speechApi: async () => ({
+        transcribe: async () => {
+          log.push("batch");
+          return { text: "batched" };
+        },
+      }),
+    });
+    return {
+      log,
+      sent,
+      microphone,
+      session,
+      speak: () => capture?.onChunk(new Float32Array(SPOKEN)),
+    };
+  };
+
+  test("does not hold the speech engine while the microphone waits for permission", async () => {
+    const { log, microphone, session } = streamRig();
+    await Bun.sleep(0);
+    expect(log).toEqual([]);
+
+    microphone.resolve();
+    await session;
+    await Bun.sleep(0);
+
+    expect(log).toEqual(["microphone", "stream"]);
+  });
+
+  test("sends the words spoken before the stream opened", async () => {
+    const { sent, microphone, session, speak } = streamRig();
+    speak();
+    microphone.resolve();
+    await session;
+    await Bun.sleep(0);
+
+    expect(sent).toEqual([SPOKEN]);
+  });
+
+  test("canceling while it finishes closes the stream and does not transcribe again", async () => {
+    const { log, microphone, session, speak } = streamRig();
+    microphone.resolve();
+    const { finish, cancel } = await session;
+    speak();
+    await Bun.sleep(0);
+
+    const finishing = finish();
+    await Bun.sleep(0);
+    cancel();
+
+    expect(await finishing).toBe("");
+    expect(log).toEqual(["microphone", "stream", "stream canceled"]);
+  });
+});
+
+test("gives up on a speech engine that never answers", async () => {
+  const options: PcmCaptureOptions[] = [];
+  const session = await startVoiceSession(
+    {
+      options: DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+      microphoneId: "yeti",
+      stream: false,
+      onLevel: () => undefined,
+      onPreview: () => undefined,
+      onLimit: () => undefined,
+      onMicrophone: () => undefined,
+      onMicrophoneGone: () => undefined,
+    },
+    {
+      startCapture: async (capture) => {
+        options.push(capture);
+        return { microphoneId: "yeti", stop: async () => undefined, cancel: () => undefined };
+      },
+      speechApi: async () => ({ transcribe: () => new Promise(() => undefined) }),
+      transcribeGraceMs: -500,
+    },
+  );
+  options[0]?.onChunk(new Float32Array(SPOKEN));
+
+  await expect(session.finish()).rejects.toThrow("The speech engine took too long.");
+});

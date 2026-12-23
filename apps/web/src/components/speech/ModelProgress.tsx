@@ -19,7 +19,7 @@ export function ModelProgress({ model }: { readonly model: SpeechModelInfo }) {
           style={{ width: `${verifying ? 100 : Math.round(progress * 100)}%` }}
         />
       </div>
-      <span className="shrink-0 font-mono text-meta text-fg-muted tabular-nums">
+      <span className="shrink-0 text-meta text-fg-muted tabular-nums">
         {verifying
           ? "Verifying…"
           : `${formatModelSize(model.downloaded ?? 0)} / ${formatModelSize(model.size)}`}

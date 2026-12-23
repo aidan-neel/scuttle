@@ -1,5 +1,6 @@
 import { DEFAULT_SPEECH_SETTINGS, type SpeechStatus } from "@scuttle/contracts";
-import { createVoiceController, type VoiceSpeechApi } from "@/speech/voiceController.ts";
+import { createVoiceController } from "@/speech/voiceController.ts";
+import type { VoiceSpeechApi } from "@/speech/voicePreferences.ts";
 
 type VoiceControllerDeps = Parameters<typeof createVoiceController>[0];
 

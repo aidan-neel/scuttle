@@ -1,5 +1,6 @@
 import { Lamp as LampIcon } from "@mynaui/icons-react";
 import type { ComponentProps, ReactNode } from "react";
+import { DICTATION_METER_ROOM } from "@/components/speech/ComposerDictationBar.tsx";
 import { COMPOSER_CONTROL } from "@/components/ui/composerControl.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
@@ -41,9 +42,6 @@ const sendHint = (mode: ActiveDispatchMode | undefined) => {
     : `Queue message, or ${alternateSend} to steer`;
 };
 
-/** How the row shares the composer with dictation: its text stays put, or the whole row gives way. */
-export type InputRowPresence = "shown" | "draft-only" | "hidden";
-
 /**
  * Where a composer keeps its place and model controls: on a bar beneath the surface, or on a second
  * row inside it, which also moves the draft onto a taller row of its own.
@@ -66,54 +64,52 @@ interface ComposerInputRowProps {
   readonly sendLabel?: string;
   readonly dispatchMode?: ActiveDispatchMode | undefined;
   readonly voice?: ReactNode;
-  readonly presence?: InputRowPresence;
+  /** Dictation's controls, which stand over the row's own while it runs. */
+  readonly dictation?: ReactNode;
   readonly tray: ComposerTray;
   readonly children?: ReactNode;
 }
 
 /** The draft and its controls, on one row or two depending on where the tray sits. */
 export function ComposerInputRow({
-  presence = "shown",
+  dictation = null,
   tray,
   children,
   ...controls
 }: ComposerInputRowProps) {
-  const controlsHidden = presence !== "shown";
-  // Opacity rather than visibility: a hidden editor would lose focus and its shortcuts.
-  const draftClass = cn("min-w-0 flex-1", presence === "hidden" && "opacity-0");
+  const dictating = dictation !== null;
+  const covered = dictating && "invisible";
 
   return (
-    <div data-composer-row="" className="col-start-1 row-start-1 min-w-0">
+    <div data-composer-row="" className="min-w-0">
       {tray.kind === "beneath" ? (
-        <div className="flex items-end">
-          <AddControls
-            {...controls}
-            className={cn("py-[0.4375rem] pl-[0.4375rem]", controlsHidden && "invisible")}
-          />
-          <div className={draftClass}>{children}</div>
+        <div className="relative flex items-end">
+          <AddControls {...controls} className={cn("py-[0.4375rem] pl-[0.4375rem]", covered)} />
+          <div className={cn("min-w-0 flex-1", dictating && DICTATION_METER_ROOM)}>{children}</div>
           <SendControls
             {...controls}
-            className={cn("py-[0.4375rem] pr-[0.4375rem]", controlsHidden && "invisible")}
+            dictating={dictating}
+            className="py-[0.4375rem] pr-[0.4375rem]"
           />
+          {dictating && (
+            <div className="pointer-events-none absolute inset-x-[0.4375rem] bottom-[0.4375rem] h-[1.875rem]">
+              {dictation}
+            </div>
+          )}
         </div>
       ) : (
         <>
-          <div className={draftClass}>{children}</div>
-          <div
-            data-composer-tray=""
-            className={cn(
-              "@container/tray px-2 pb-2",
-              controlsHidden && "invisible",
-              // The dictation bar takes this row's place beneath a draft.
-              presence === "draft-only" && "hidden",
-            )}
-          >
-            <div className="flex items-center gap-0.5">
-              <AddControls {...controls} />
-              {tray.place}
-              <span className="min-w-2 flex-1" />
-              {tray.model}
-              <SendControls {...controls} />
+          <div className="min-w-0">{children}</div>
+          <div data-composer-tray="" className="@container/tray px-2 pb-2">
+            <div className="relative flex items-center gap-0.5">
+              <div className={cn("contents", covered)}>
+                <AddControls {...controls} />
+                {tray.place}
+                <span className="min-w-2 flex-1" />
+                {tray.model}
+              </div>
+              <SendControls {...controls} dictating={dictating} />
+              {dictation}
             </div>
           </div>
         </>
@@ -132,7 +128,7 @@ export function ComposerInputRow({
   );
 }
 
-type RowControls = Omit<ComposerInputRowProps, "presence" | "tray" | "children"> & {
+type RowControls = Omit<ComposerInputRowProps, "dictation" | "tray" | "children"> & {
   readonly className?: string;
 };
 
@@ -146,6 +142,7 @@ function AddControls({ plusMenu, onPlanOff, className }: RowControls) {
 }
 
 function SendControls({
+  dictating,
   uploadingCount,
   onDismissUploadError,
   running,
@@ -157,18 +154,20 @@ function SendControls({
   dispatchMode,
   voice,
   className,
-}: RowControls) {
+}: RowControls & { readonly dictating: boolean }) {
   return (
     <div
       data-composer-actions=""
       className={cn("ml-auto flex shrink-0 items-center gap-1 pointer-coarse:gap-4", className)}
     >
-      <ComposerUploadStatus
-        uploadingCount={uploadingCount}
-        uploadError={null}
-        onDismissError={onDismissUploadError}
-      />
-      {voice}
+      <div className={cn("contents", dictating && "invisible")}>
+        <ComposerUploadStatus
+          uploadingCount={uploadingCount}
+          uploadError={null}
+          onDismissError={onDismissUploadError}
+        />
+        {voice}
+      </div>
       <ComposerPrimaryAction
         label={sendLabel}
         hint={hasDraft ? sendHint(dispatchMode) : undefined}

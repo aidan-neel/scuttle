@@ -1,37 +1,61 @@
 import { useReducedMotion } from "motion/react";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { useEffect, useRef } from "react";
+import { useSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
 import { LEVEL_HISTORY } from "@/speech/voiceModel.ts";
-import { waveformHeights } from "@/speech/voiceWaveform.ts";
+import { createWaveformMotion, WAVEFORM_REST, waveformHeights } from "@/speech/voiceWaveform.ts";
 
-const STILL_LEVELS = Array.from({ length: LEVEL_HISTORY }, () => 0.5);
+const BARS = 14;
+const STILL_HEIGHTS = waveformHeights(
+  Array.from({ length: LEVEL_HISTORY }, () => 0.5),
+  BARS,
+);
+const RESTING_HEIGHTS = Array.from({ length: BARS }, () => WAVEFORM_REST);
+
+const scale = (height: number) => `scaleY(${height.toFixed(3)})`;
 
 /** With motion off, the bars hold one shape and only their opacity follows the voice. */
 export function VoiceLevelBars({
   levels,
-  bars = 12,
   className,
 }: {
   readonly levels: ReadonlyArray<number>;
-  readonly bars?: number;
   readonly className?: string;
 }) {
-  const still = useReducedMotion() === true || isSoftwareRenderer();
-  const heights = waveformHeights(still ? STILL_LEVELS : levels, bars);
-  const level = levels.at(-1) ?? 0;
+  const reduced = useReducedMotion() === true;
+  const still = useSoftwareRenderer() || reduced;
+  const barsRef = useRef<HTMLSpanElement>(null);
+  const motionRef = useRef<ReturnType<typeof createWaveformMotion> | null>(null);
+
+  useEffect(() => {
+    if (still) return;
+    const motion = createWaveformMotion(BARS, (heights) => {
+      for (const [index, bar] of [...(barsRef.current?.children ?? [])].entries()) {
+        if (bar instanceof HTMLElement) bar.style.transform = scale(heights[index] ?? 0);
+      }
+    });
+    motionRef.current = motion;
+    return () => {
+      motion.stop();
+      motionRef.current = null;
+    };
+  }, [still]);
+
+  useEffect(() => motionRef.current?.follow(levels), [levels]);
 
   return (
     <span
+      ref={barsRef}
       aria-hidden
       data-voice-waveform=""
-      className={cn("flex h-4 items-center gap-[2px]", className)}
-      style={still ? { opacity: 0.4 + level * 0.6 } : undefined}
+      className={cn("flex h-4 shrink-0 items-center gap-[2px]", className)}
+      style={still ? { opacity: 0.4 + (levels.at(-1) ?? 0) * 0.6 } : undefined}
     >
-      {heights.map((height, index) => (
+      {(still ? STILL_HEIGHTS : RESTING_HEIGHTS).map((height, index) => (
         <span
           key={index}
-          className="h-full w-[2px] shrink-0 rounded-full bg-current transition-transform duration-120 ease-linear motion-reduce:transition-none"
-          style={{ transform: `scaleY(${height.toFixed(3)})` }}
+          className="h-full w-[2px] rounded-full bg-current"
+          style={{ transform: scale(height) }}
         />
       ))}
     </span>

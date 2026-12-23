@@ -18,7 +18,8 @@ export const COMPOSER_TYPING_PROPS = {
 /** The draft beside its controls, or on a taller row of its own above them. */
 export type EditorRoom = "inline" | "tall";
 
-const FIELD: Readonly<Record<EditorRoom, string>> = {
+/** The type and padding of the draft in each room. */
+export const EDITOR_ROOM: Readonly<Record<EditorRoom, string>> = {
   inline: "min-h-11 px-2 py-[0.6875rem] text-prompt",
   tall: "min-h-16 px-4 pt-3.5 pb-2 text-[0.9375rem] leading-[1.375rem]",
 };
@@ -77,7 +78,7 @@ export function ComposerEditorField({
               // the caret of an editable that sits on one.
               className={cn(
                 "block max-h-[12.5rem] w-full overflow-x-hidden overflow-y-auto break-words whitespace-pre-wrap text-fg caret-fg outline-none",
-                FIELD[room],
+                EDITOR_ROOM[room],
               )}
             />
           }

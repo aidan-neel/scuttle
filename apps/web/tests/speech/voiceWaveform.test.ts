@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { WAVEFORM_REST, waveformHeights } from "../../src/speech/voiceWaveform.ts";
+import {
+  createWaveformMotion,
+  WAVEFORM_REST,
+  type WaveformFrames,
+  waveformHeights,
+} from "../../src/speech/voiceWaveform.ts";
 
 const BARS = 21;
 const CENTRE = 10;
@@ -36,5 +41,75 @@ describe("waveformHeights", () => {
       expect(height).toBeGreaterThanOrEqual(WAVEFORM_REST);
       expect(height).toBeLessThanOrEqual(1);
     }
+  });
+});
+
+describe("createWaveformMotion", () => {
+  const manualFrames = () => {
+    let now = 0;
+    let pending: ((now: number) => void) | null = null;
+    const frames: WaveformFrames = {
+      now: () => now,
+      request: (step) => {
+        pending = step;
+        return 1;
+      },
+      cancel: () => {
+        pending = null;
+      },
+    };
+    const run = (milliseconds = 16) => {
+      const step = pending;
+      pending = null;
+      now += milliseconds;
+      step?.(now);
+      return step !== null;
+    };
+    return { frames, run };
+  };
+
+  const middle = (heights: ReadonlyArray<number>) => heights[Math.floor(BARS / 2)] ?? 0;
+
+  test("rises faster than it falls and never overshoots", () => {
+    const { frames, run } = manualFrames();
+    const painted: Array<number> = [];
+    const motion = createWaveformMotion(BARS, (heights) => painted.push(middle(heights)), frames);
+    const loud = middle(waveformHeights([1, 1, 1], BARS));
+
+    motion.follow([1, 1, 1]);
+    run();
+    const rise = (painted.at(-1) ?? 0) - WAVEFORM_REST;
+    while (run()) expect(painted.at(-1)).toBeLessThanOrEqual(loud);
+    motion.follow([0, 0, 0]);
+    run();
+    const fall = loud - (painted.at(-1) ?? 0);
+
+    expect(rise).toBeGreaterThan(fall);
+    expect(fall).toBeGreaterThan(0);
+  });
+
+  test("stops asking for frames once the bars arrive, and after it is stopped", () => {
+    const { frames, run } = manualFrames();
+    const motion = createWaveformMotion(BARS, () => undefined, frames);
+
+    motion.follow([0.6]);
+    let steps = 0;
+    while (run() && steps < 1_000) steps += 1;
+    expect(steps).toBeLessThan(200);
+
+    motion.follow([1]);
+    motion.stop();
+    expect(run()).toBe(false);
+  });
+
+  test("a long pause between frames does not snap the bars to their target", () => {
+    const { frames, run } = manualFrames();
+    let height = 0;
+    const motion = createWaveformMotion(BARS, (heights) => (height = middle(heights)), frames);
+
+    motion.follow([1, 1, 1]);
+    run(5_000);
+
+    expect(height).toBeLessThan(middle(waveformHeights([1, 1, 1], BARS)) * 0.8);
   });
 });

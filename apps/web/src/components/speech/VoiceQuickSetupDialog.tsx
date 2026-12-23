@@ -32,7 +32,7 @@ const CONFIRM_POLL_MS = 1_000;
 const CONFIRM_ATTEMPTS = 8;
 const READY_HOLD_MS = 700;
 const STALLED_MESSAGE = "The model is installed but speech isn't ready. Try More models.";
-const CARD = "rounded-row bg-fg/[0.04] p-3 shadow-[inset_0_0_0_1px_var(--color-edge)]";
+const CARD = "rounded-row bg-fg/[0.04] p-3";
 
 type SetupStep =
   | { readonly kind: "download"; readonly model: SpeechModelInfo }
@@ -207,7 +207,13 @@ function SetupBody({
         </div>
       </div>
       <DialogFooter>
-        <Button ref={moreModelsRef} variant="ghost" size="dialog" onClick={openSettings}>
+        <Button
+          ref={moreModelsRef}
+          tabIndex={0}
+          variant="ghost"
+          size="dialog"
+          onClick={openSettings}
+        >
           More models
         </Button>
         <span className="flex-1" />
@@ -234,7 +240,7 @@ function StepStatus({
     return (
       <>
         <ModelProgress model={step.model} />
-        <Button variant="ghost" size="sm" onClick={() => onCancel(step.model.id)}>
+        <Button tabIndex={0} variant="ghost" size="sm" onClick={() => onCancel(step.model.id)}>
           Cancel
         </Button>
       </>
@@ -270,7 +276,12 @@ function SetupAction({
 }) {
   if (step.kind === "download") {
     return (
-      <Button variant="primary" size="dialog" onClick={() => onDownload(step.model.id)}>
+      <Button
+        tabIndex={0}
+        variant="primary"
+        size="dialog"
+        onClick={() => onDownload(step.model.id)}
+      >
         <Icon icon={DownloadIcon} />
         Download {formatModelSize(step.model.size)}
       </Button>
@@ -278,7 +289,7 @@ function SetupAction({
   }
   if (step.kind === "ready") {
     return (
-      <Button variant="primary" size="dialog" onClick={onClose}>
+      <Button tabIndex={0} variant="primary" size="dialog" onClick={onClose}>
         <Icon icon={CheckIcon} />
         Ready
       </Button>

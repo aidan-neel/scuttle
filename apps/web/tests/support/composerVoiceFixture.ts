@@ -13,6 +13,7 @@ export const composerVoiceFixture = (): ComposerVoice => {
     focusEditor: () => undefined,
     mine: false,
     dictating: false,
+    listening: false,
     interceptSubmit: () => false,
   };
 };

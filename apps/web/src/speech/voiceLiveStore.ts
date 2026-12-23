@@ -25,3 +25,11 @@ export function createVoiceLiveStore(): VoiceLiveStore {
 
 export const useVoiceLive = (store: VoiceLiveStore): VoiceLive =>
   useSyncExternalStore(store.subscribe, store.get, store.get);
+
+/** Only the words, for text that would otherwise render again with every meter level. */
+export const useVoicePreview = (store: VoiceLiveStore): string =>
+  useSyncExternalStore(
+    store.subscribe,
+    () => store.get().preview,
+    () => store.get().preview,
+  );

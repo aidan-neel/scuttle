@@ -12,7 +12,6 @@ import {
 import {
   ComposerInputRow,
   type ComposerTray,
-  type InputRowPresence,
 } from "../../../src/components/home/ComposerInputRow.tsx";
 import { NewThreadCheckoutPicker } from "../../../src/components/home/NewThreadCheckoutPicker.tsx";
 import { ComposerVoiceButton } from "../../../src/components/speech/ComposerVoiceButton.tsx";
@@ -90,12 +89,12 @@ const find = (container: Element, selector: string) => {
 const mountActions = (state: {
   readonly running: boolean;
   readonly hasDraft: boolean;
-  readonly presence?: InputRowPresence;
+  readonly dictation?: ReactNode;
   readonly tray?: ComposerTray;
 }) =>
   mount(
     <ComposerInputRow
-      presence={state.presence ?? "shown"}
+      dictation={state.dictation ?? null}
       tray={state.tray ?? { kind: "beneath", bar: null }}
       plusMenu={{
         editorRef: { current: null },
@@ -247,19 +246,25 @@ describe("composer send controls", () => {
     ).toEqual(["Add context", "Machine", "Model", "Dictate", "Send message"]);
   });
 
-  test("dictation hides the controls and keeps a draft visible, or clears an empty row", async () => {
-    const withDraft = await mountActions({
-      running: false,
-      hasDraft: true,
-      presence: "draft-only",
-    });
-    expect(find(withDraft, SEND).closest(".invisible")).not.toBeNull();
-    expect(find(withDraft, "[data-draft]").closest(".opacity-0, .invisible")).toBeNull();
-    await act(async () => root?.unmount());
+  test("dictation covers every control but Send, which stays where it was", async () => {
+    for (const tray of [
+      { kind: "beneath", bar: null },
+      { kind: "inside", place: <button aria-label="Machine" />, model: null },
+    ] as const) {
+      const container = await mountActions({
+        running: false,
+        hasDraft: true,
+        dictation: <span data-dictation="" />,
+        tray,
+      });
 
-    const empty = await mountActions({ running: false, hasDraft: false, presence: "hidden" });
-    expect(find(empty, SEND).closest(".invisible")).not.toBeNull();
-    expect(find(empty, "[data-draft]").closest(".opacity-0")).not.toBeNull();
+      expect(find(container, '[aria-label="Add context"]').closest(".invisible")).not.toBeNull();
+      expect(find(container, '[aria-label="Dictate"]').closest(".invisible")).not.toBeNull();
+      expect(find(container, SEND).closest(".invisible")).toBeNull();
+      expect(find(container, "[data-draft]").closest(".invisible")).toBeNull();
+      expect(find(container, "[data-dictation]").closest(".invisible")).toBeNull();
+      await act(async () => root?.unmount());
+    }
   });
 });
 
