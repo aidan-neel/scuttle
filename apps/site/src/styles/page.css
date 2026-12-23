@@ -1,0 +1,107 @@
+.page {
+  --gutter: clamp(1rem, 3.5vw, 5rem);
+
+  display: flex;
+  flex-direction: column;
+  height: 100svh;
+  min-height: fit-content;
+  overflow-x: clip;
+}
+
+.masthead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: 5rem;
+  padding-inline: var(--gutter);
+}
+.masthead nav {
+  display: flex;
+  gap: 2rem;
+}
+.masthead nav a {
+  padding-block: 0.75rem;
+  color: var(--ink-link);
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+.masthead nav a:hover {
+  color: var(--ink);
+}
+
+.logo::before {
+  content: "";
+  display: block;
+  width: 6.75rem;
+  aspect-ratio: 294.69 / 68.16;
+  background: var(--ink);
+  mask: url("../../../../design/logo/lockup.svg") center / contain no-repeat;
+}
+
+main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.hero {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-block: auto;
+  padding: 1.25rem var(--gutter) 0;
+}
+.hero h1 {
+  font-size: clamp(2.5rem, min(6.875vw - 1.875rem, 8.9svh), 7.5rem);
+  line-height: 1.05;
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+
+.pitch {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding-bottom: 1.125rem;
+}
+.pitch > p {
+  color: var(--ink-soft);
+  font-size: 1.125rem;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+}
+
+@media (max-width: 69.99rem), (orientation: portrait) {
+  .hero {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+    padding-top: 0;
+  }
+  .hero h1 {
+    font-size: clamp(1.5rem, min(8.4vw, 8.9svh), 7.5rem);
+  }
+}
+
+@media (max-width: 43.74rem) {
+  .masthead {
+    height: 4rem;
+  }
+  .masthead nav {
+    gap: 1.25rem;
+  }
+  .pitch {
+    gap: 1rem;
+    width: 100%;
+    padding-bottom: 1rem;
+  }
+  .pitch > p {
+    font-size: min(0.9375rem, 3.9vw);
+  }
+}

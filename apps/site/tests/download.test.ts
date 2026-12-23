@@ -64,9 +64,9 @@ describe("install commands", () => {
     expect(INSTALL_COMMANDS.unix.command).toBe("curl -fsSL https://usescuttle.com/install.sh | sh");
   });
 
-  test("labels every install target and every download platform", () => {
+  test("names the shell for every install target and labels every download platform", () => {
     for (const target of INSTALL_TARGETS)
-      expect(INSTALL_COMMANDS[target].label.length).toBeGreaterThan(0);
+      expect(INSTALL_COMMANDS[target].shell.length).toBeGreaterThan(0);
     for (const platform of PLATFORMS) expect(INSTALLERS[platform].label.length).toBeGreaterThan(0);
   });
 
