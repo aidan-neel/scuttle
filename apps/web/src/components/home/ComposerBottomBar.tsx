@@ -189,8 +189,7 @@ export interface ComposerStatus {
   readonly locationSlot?: ReactNode;
 }
 
-export const COMPOSER_SHELF =
-  "mx-4 bg-[color-mix(in_oklch,var(--color-panel),var(--color-canvas))] shadow-[inset_0_0_0_1px_var(--color-edge)]";
+export const COMPOSER_SHELF = "mx-4 bg-panel";
 
 // One truncating row; a tray too narrow for that wraps each group onto its own row.
 const TRAY_GROUP =

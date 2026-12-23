@@ -139,7 +139,7 @@ describe("sidebar empty states", () => {
     ] as const) {
       const scope = section(host, id);
       expect(scope.hidden).toBe(false);
-      expect(scope.querySelector("h2")?.classList.contains("text-fg")).toBe(true);
+      expect(scope.querySelector("h2")?.classList.contains("text-fg-muted")).toBe(true);
       expect(scope.querySelector("h2")?.textContent).toBe(title);
       expect(scope.querySelector(`button[aria-label="${add}"]`)).not.toBeNull();
       expect(scope.querySelector(`button[aria-label="${title} options"]`)).not.toBeNull();

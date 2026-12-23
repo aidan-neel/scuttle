@@ -37,7 +37,7 @@ export function ResultRow({ id, active, tall, onHover, onChoose, children }: Res
       onMouseMove={() => !active && onHover()}
       onClick={onChoose}
       className={cn(
-        "flex cursor-pointer items-center gap-2.5 rounded-chip px-2 transition-colors duration-(--dur-hover)",
+        "flex cursor-pointer items-center gap-2.5 rounded-row px-2.5 transition-colors duration-(--dur-hover)",
         tall ? "py-1.5" : "h-8",
         active && "bg-selected",
       )}

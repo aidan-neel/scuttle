@@ -47,7 +47,7 @@ export function SegmentedControl<Value extends string>({
           key={option.value}
           value={option.value}
           title={option.hint}
-          className="relative z-10 flex h-6 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[calc(var(--segment-radius)-2px)] px-2 text-meta whitespace-nowrap text-fg-muted outline-none transition-colors duration-(--dur-hover) select-none hover:text-fg-secondary focus-visible:shadow-focus data-checked:bg-menu data-checked:text-fg data-checked:not-focus-visible:shadow-[inset_0_0_0_1px_var(--color-edge)] data-disabled:cursor-default data-disabled:opacity-40 [&_svg]:size-3 [&_svg]:shrink-0"
+          className="relative z-10 flex h-6 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[calc(var(--segment-radius)-2px)] px-2 text-meta whitespace-nowrap text-fg-muted outline-none transition-colors duration-(--dur-hover) select-none hover:text-fg-secondary focus-visible:shadow-focus data-checked:bg-selected data-checked:text-fg data-disabled:cursor-default data-disabled:opacity-40 [&_svg]:size-3 [&_svg]:shrink-0"
         >
           {option.icon}
           <span>{option.label}</span>

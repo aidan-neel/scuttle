@@ -5,11 +5,11 @@
 [data-assistant-messages] .response-prose > div > :is(p, [data-message-bubble]),
 [data-typing-bubble] {
   width: fit-content;
-  max-width: min(100%, 38rem);
-  padding: 0.5rem 0.8125rem;
-  border-radius: 0.875rem;
+  max-width: min(100%, 33.75rem);
+  padding: 0.625rem 0.9375rem;
+  border-radius: 1.125rem;
   background: var(--color-bubble);
-  line-height: 1.5;
+  line-height: 1.48;
   margin-block: 0;
 }
 

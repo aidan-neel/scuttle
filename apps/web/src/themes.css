@@ -1,19 +1,18 @@
 :root {
-  --shadow-raised:
-    inset 0 0 0 1px var(--color-edge), inset 0 1px 0 var(--color-edge-highlight),
-    0 1px 2px rgb(0 0 0 / 22%);
-  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 32%), 0 1px 2px rgb(0 0 0 / 28%);
-  --shadow-composer:
-    inset 0 0 0 1px var(--color-edge), 0 3px 8px rgb(0 0 0 / 9%), 0 2px 5px rgb(0 0 0 / 9%),
-    0 1px 1px rgb(0 0 0 / 10%);
-  --shadow-composer-focus: inset 0 0 0 1px var(--color-edge-strong), 0 4px 12px rgb(0 0 0 / 14%);
+  --shadow-raised: 0 0 transparent;
+  --shadow-primary: 0 0 transparent;
+  --shadow-composer: 0 0 transparent;
+  --shadow-composer-focus: 0 0 transparent;
   --shadow-focus: 0 0 0 2px color-mix(in oklch, var(--color-primary) 52%, transparent);
-  --shadow-dialog:
-    inset 0 0 0 1px var(--color-edge), inset 0 1px 0 var(--color-edge-highlight),
-    0 20px 48px -14px rgb(0 0 0 / 62%), 0 6px 14px rgb(0 0 0 / 30%);
-  --shadow-menu:
-    inset 0 0 0 1px var(--color-edge), inset 0 1px 0 var(--color-edge-highlight),
-    0 10px 28px -6px rgb(0 0 0 / 48%), 0 3px 8px rgb(0 0 0 / 22%);
+  --shadow-dialog: inset 0 0 0 1px rgb(255 255 255 / 8%), 0 24px 64px rgb(0 0 0 / 55%);
+  --shadow-menu: inset 0 0 0 1px rgb(255 255 255 / 8%), 0 16px 40px rgb(0 0 0 / 48%);
+  --keycap-bg: linear-gradient(180deg, #fafafa 0%, #eaeaea 100%);
+  --keycap-bg-hover: linear-gradient(180deg, #ffffff 0%, #f1f1f1 100%);
+  --keycap-bg-press: linear-gradient(180deg, #e5e5e5 0%, #dcdcdc 100%);
+  --keycap-fg: #111111;
+  --keycap-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 95%), inset 0 -1px 0 rgb(0 0 0 / 12%),
+    0 1px 2px rgb(0 0 0 / 35%);
   --code-pill-bg: rgb(255 255 255 / 8%);
   --diff-add-fg: #73e37c;
   --diff-add-bg: rgb(115 227 124 / 10%);
@@ -117,6 +116,11 @@ html[data-appearance="light"] {
   --shadow-focus: 0 0 0 2px color-mix(in oklab, var(--color-primary) 42%, transparent);
   --shadow-dialog: inset 0 0 0 1px var(--color-edge-strong);
   --shadow-menu: inset 0 0 0 1px var(--color-edge-strong);
+  --keycap-bg: linear-gradient(180deg, #222226 0%, #141416 100%);
+  --keycap-bg-hover: linear-gradient(180deg, #2d2d32 0%, #1c1c20 100%);
+  --keycap-bg-press: linear-gradient(180deg, #141416 0%, #141416 100%);
+  --keycap-fg: #ffffff;
+  --keycap-shadow: inset 0 1px 0 rgb(255 255 255 / 16%), 0 1px 2px rgb(15 23 42 / 18%);
   --scrim-bg: rgb(15 23 42 / 32%);
   --brand-mark-eye: #ffffff;
 }
@@ -126,6 +130,7 @@ html[data-theme="obsidian-paper"] {
   --color-sidebar: #10100f;
   --color-canvas: #161615;
   --color-panel: #1e1e1c;
+  --color-composer: #262624;
   --color-raised: #242422;
   --color-hover: #292927;
   --color-menu: #262624;
@@ -161,6 +166,7 @@ html[data-theme="midnight"] {
   --color-sidebar: #0c111b;
   --color-canvas: #101622;
   --color-panel: #151d2c;
+  --color-composer: #1c2638;
   --color-raised: #1a2436;
   --color-hover: #202c40;
   --color-menu: #1c2638;
@@ -189,6 +195,7 @@ html[data-theme="nord"] {
   --color-sidebar: #272c36;
   --color-canvas: #2e3440;
   --color-panel: #353c4a;
+  --color-composer: #3b4252;
   --color-raised: #3b4252;
   --color-hover: #434c5e;
   --color-menu: #3b4252;
@@ -220,6 +227,7 @@ html[data-theme="espresso"] {
   --color-sidebar: #14110f;
   --color-canvas: #181512;
   --color-panel: #1f1b17;
+  --color-composer: #26211c;
   --color-raised: #26211c;
   --color-hover: #2d2721;
   --color-menu: #25201b;
@@ -251,6 +259,7 @@ html[data-theme="charcoal"] {
   --color-sidebar: #1c1c1c;
   --color-canvas: #161616;
   --color-panel: #1e1e1e;
+  --color-composer: #262626;
   --color-raised: #262626;
   --color-hover: #292929;
   --color-menu: #222222;
@@ -302,6 +311,7 @@ html[data-theme="github-dark"] {
   --color-sidebar: #010409;
   --color-canvas: #0d1117;
   --color-panel: #151b23;
+  --color-composer: #212830;
   --color-raised: #212830;
   --color-hover: #262c36;
   --color-menu: #151b23;
@@ -338,6 +348,7 @@ html[data-theme="one-dark"] {
   --color-sidebar: #21252b;
   --color-canvas: #282c34;
   --color-panel: #2c313a;
+  --color-composer: #333842;
   --color-raised: #2f343d;
   --color-hover: #333842;
   --color-menu: #2c313a;
@@ -378,6 +389,7 @@ html[data-theme="daylight"] {
   --color-sidebar: #efeff3;
   --color-canvas: #ffffff;
   --color-panel: #f7f7f9;
+  --color-composer: #f2f2f5;
   --color-raised: #ffffff;
   --color-bubble: #f2f2f5;
   --color-hover: #ededf1;
@@ -410,6 +422,7 @@ html[data-theme="paper"] {
   --color-sidebar: #eeeae1;
   --color-canvas: #f8f5ef;
   --color-panel: #fdfbf7;
+  --color-composer: #f2ede4;
   --color-raised: #ffffff;
   --color-hover: #ede7dc;
   --color-menu: #fdfbf7;

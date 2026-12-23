@@ -197,7 +197,7 @@ export function TextField({
       spellCheck={false}
       autoComplete="off"
       className={cn(
-        "h-8 w-full rounded-control bg-chrome px-2.5 text-label text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus sm:w-60",
+        "h-8 w-full rounded-control bg-composer px-2.5 text-label text-fg outline-none placeholder:text-fg-faint focus:shadow-focus sm:w-60",
         mono && "font-mono",
         className,
       )}
@@ -221,7 +221,7 @@ export function SearchField({
   return (
     <label
       className={cn(
-        "flex h-8.5 items-center gap-2 rounded-row bg-fg/[0.05] px-2.5 shadow-[inset_0_0_0_1px_var(--color-edge)] transition-shadow duration-(--dur-hover) focus-within:shadow-[inset_0_0_0_1px_var(--color-edge-strong)]",
+        "flex h-8.5 items-center gap-2 rounded-row bg-composer px-2.5 transition-colors duration-(--dur-hover) focus-within:bg-raised",
         className,
       )}
     >
@@ -319,7 +319,7 @@ export function StatusPill({
 
 export function Kbd({ children }: { readonly children: ReactNode }) {
   return (
-    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-chip bg-fg/6 px-1.5 font-mono text-meta text-fg-secondary shadow-[inset_0_0_0_1px_var(--color-edge)]">
+    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-chip bg-fg/6 px-1.5 font-mono text-meta text-fg-secondary">
       {children}
     </kbd>
   );

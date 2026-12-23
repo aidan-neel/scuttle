@@ -63,7 +63,7 @@ function SkillsWorkspacePage() {
     <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <header
         onDoubleClick={handleDesktopDragDoubleClick}
-        className="desktop-drag flex h-11 shrink-0 items-center justify-between gap-2 border-b border-line pr-[calc(1rem+var(--desktop-controls-inset))] pl-4"
+        className="desktop-drag flex h-12 shrink-0 items-center justify-between gap-2 border-b border-line pr-[calc(1rem+var(--desktop-controls-inset))] pl-4"
       >
         <div className="flex items-center gap-2">
           <ExpandSidebarButton
@@ -136,7 +136,7 @@ function SkillsWorkspacePage() {
               )}
             </button>
           </div>
-          <Button variant="primary" size="md" onClick={() => setCreateOpen(true)}>
+          <Button variant="keycap" size="md" onClick={() => setCreateOpen(true)}>
             <Icon icon={PlusIcon} />
             New skill
           </Button>

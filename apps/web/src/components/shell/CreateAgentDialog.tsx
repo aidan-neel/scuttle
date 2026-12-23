@@ -267,14 +267,17 @@ export function CreateAgentDialog({
           </Button>
           <Button
             type="submit"
-            variant="primary"
+            variant="keycap"
             size="dialog"
             disabled={phase.kind === "creating"}
             className="px-3.5"
           >
             {phase.kind === "created" ? (
               <>
-                <Icon icon={CheckIcon} className="text-on-primary motion-safe:animate-check-pop" />
+                <Icon
+                  icon={CheckIcon}
+                  className="text-(--keycap-fg) motion-safe:animate-check-pop"
+                />
                 Created
               </>
             ) : (

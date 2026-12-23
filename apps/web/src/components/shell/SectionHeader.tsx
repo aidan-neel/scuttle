@@ -112,8 +112,8 @@ export function SectionHeader({ id, title, addLabel, onAdd, addRef, menu }: Sect
   const normalizedMenu = menu === undefined ? undefined : normalizeSectionMenu(menu);
 
   return (
-    <div className="group/header flex h-8 items-center gap-0.5 pr-1 pl-2">
-      <h2 id={id} className="flex-1 text-button font-medium text-fg">
+    <div className="group/header flex h-7 items-center gap-0.5 pr-1 pl-2">
+      <h2 id={id} className="flex-1 text-meta font-medium text-fg-muted">
         {title}
       </h2>
       <Button ref={addRef} variant="ghost" size="icon-sm" aria-label={addLabel} onClick={onAdd}>

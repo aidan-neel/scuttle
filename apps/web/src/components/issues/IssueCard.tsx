@@ -61,7 +61,7 @@ export const IssueCard = memo(function IssueCard({
       className={cn(
         "group/card flex w-full cursor-pointer flex-col items-stretch gap-2 overflow-hidden rounded-card bg-panel p-3 text-left shadow-raised outline-none transition-[background-color,box-shadow] duration-(--dur-hover) ease-hover hover:bg-raised focus-visible:shadow-focus",
         hasFooter ? "h-[7.625rem]" : "h-[5.625rem]",
-        selected && "bg-raised ring-1 ring-primary/60",
+        selected && "bg-selected",
       )}
     >
       <div className="flex items-center gap-1.5">

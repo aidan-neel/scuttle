@@ -37,8 +37,7 @@ const REVEAL_GAP = {
 type RevealGap = keyof typeof REVEAL_GAP;
 
 /** The frame a teammate asks through, the same for the Lead and for each worker. */
-export const ASK_CARD =
-  "rounded-composer border border-edge bg-panel p-1 transition-[border-color] duration-150 ease-out focus-within:border-edge-strong";
+export const ASK_CARD = "rounded-composer bg-panel p-1.5";
 
 /** Who asks and what they need, over the ask itself. */
 export function AskHeader({

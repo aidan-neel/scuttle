@@ -20,15 +20,14 @@ export const permissionLabel = (approval: PendingApproval, asker: string | null)
     ? `Input needed: ${approvalTitle(approval)}`
     : `${asker} needs approval: ${approvalTitle(approval)}`;
 
-const BUTTON_VARIANT = { approve: "primary", broader: "secondary", deny: "destructive" } as const;
+const BUTTON_VARIANT = { approve: "keycap", broader: "secondary", deny: "ghost" } as const;
 
 const KEY_GLYPH = { Enter: "↵", Escape: "Esc" } as const;
 
 /** Elements that answer Enter themselves, so the card leaves it to them. */
 const ANSWERS_ENTER = "button, a, input, select, textarea, [contenteditable]";
 
-const KEYCAP =
-  "rounded-chip px-1 font-mono text-[0.6875rem] leading-4 text-fg-muted shadow-[inset_0_0_0_1px_var(--color-edge-strong)]";
+const KEYCAP = "rounded-chip bg-(--wash) px-1.5 font-mono text-[0.6875rem] leading-4 text-fg-muted";
 
 /**
  * The card's keys, in the free end of the action row. It shows only while keyboard focus is in
@@ -136,7 +135,7 @@ export function PermissionBody({
         <pre
           tabIndex={0}
           aria-label="Command"
-          className="max-h-40 overflow-auto rounded-control bg-chrome px-3 py-2 font-mono text-[0.8125rem] leading-5 whitespace-pre-wrap text-fg outline-none [overflow-wrap:anywhere] focus-visible:shadow-focus"
+          className="max-h-40 overflow-auto rounded-card bg-chrome px-3.5 py-2.5 font-mono text-[0.8125rem] leading-5 whitespace-pre-wrap text-fg outline-none [overflow-wrap:anywhere] focus-visible:shadow-focus"
         >
           {approval.command}
         </pre>

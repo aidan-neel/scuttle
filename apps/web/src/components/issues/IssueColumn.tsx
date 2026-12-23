@@ -153,7 +153,7 @@ export const IssueColumn = memo(function IssueColumn({
         isDropTarget && "bg-primary/[0.06] ring-1 ring-primary/40",
       )}
     >
-      <div className="mb-2 flex h-8 shrink-0 items-center gap-2 rounded-row bg-panel/70 px-2.5">
+      <div className="mb-2 flex h-8 shrink-0 items-center gap-2 px-2">
         <Icon icon={meta.icon} className={cn("size-[0.9375rem] shrink-0", meta.iconClass)} />
         <span className="text-label font-medium text-fg">{meta.label}</span>
         <span className="font-mono text-meta text-fg-muted">{items.length}</span>

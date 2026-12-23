@@ -111,7 +111,7 @@ function PullRequestsPage() {
     <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <header
         onDoubleClick={handleDesktopDragDoubleClick}
-        className="desktop-drag flex h-11 shrink-0 items-center gap-2 border-b border-line pr-[calc(1rem+var(--desktop-controls-inset))] pl-4"
+        className="desktop-drag flex h-12 shrink-0 items-center gap-2 border-b border-line pr-[calc(1rem+var(--desktop-controls-inset))] pl-4"
       >
         <ExpandSidebarButton
           className="-mr-2"
@@ -150,7 +150,7 @@ function PullRequestsPage() {
               />
               <div className="flex-1" />
               <Menu.Root modal={false}>
-                <Menu.Trigger className="inline-flex h-7 max-w-48 cursor-pointer items-center gap-1.5 rounded-control border border-edge bg-panel px-2.5 text-label text-fg-secondary outline-none hover:border-edge-strong hover:text-fg focus-visible:shadow-focus">
+                <Menu.Trigger className="inline-flex h-7 max-w-48 cursor-pointer items-center gap-1.5 rounded-control bg-panel px-2.5 text-label text-fg-secondary outline-none transition-colors hover:bg-raised hover:text-fg focus-visible:shadow-focus">
                   <span className="truncate">
                     {projects.find((project) => project.id === projectFilter)?.name ??
                       "All projects"}

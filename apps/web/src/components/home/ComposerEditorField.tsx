@@ -65,20 +65,18 @@ export function ComposerEditorField({
               // Never promote this editable to its own compositing layer: WebKit stops painting
               // the caret of an editable that sits on one.
               className={cn(
-                "block w-full overflow-x-hidden overflow-y-auto px-3.5 text-prompt break-words whitespace-pre-wrap text-fg caret-fg outline-none",
+                "block w-full overflow-x-hidden overflow-y-auto px-4 text-prompt break-words whitespace-pre-wrap text-fg caret-fg outline-none",
                 compact
-                  ? "max-h-[12.5rem] min-h-11 pt-2.5 pb-1 @lg/composer:px-1.5 @lg/composer:py-[0.6875rem]"
-                  : "max-h-[13.75rem] min-h-[4.3125rem] pt-[0.9375rem] pb-1.5",
+                  ? "max-h-[12.5rem] min-h-11 pt-2.5 pb-1 @lg/composer:px-2 @lg/composer:py-[0.6875rem]"
+                  : "max-h-[13.75rem] min-h-[3.25rem] pt-3.5 pb-1",
               )}
             />
           }
           placeholder={
             <div
               className={cn(
-                "pointer-events-none absolute right-3.5 left-3.5 truncate text-prompt text-fg-muted select-none",
-                compact
-                  ? "top-2.5 @lg/composer:inset-x-1.5 @lg/composer:top-[0.6875rem]"
-                  : "top-[0.9375rem]",
+                "pointer-events-none absolute right-4 left-4 truncate text-prompt text-fg-muted select-none",
+                compact ? "top-2.5 @lg/composer:inset-x-2 @lg/composer:top-[0.6875rem]" : "top-3.5",
               )}
             >
               {placeholder}

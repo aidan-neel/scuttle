@@ -1,10 +1,12 @@
 import {
   ArrowLeft as ArrowLeftIcon,
-  ListCheck as ListCheckIcon,
-  EditOne as EditOneIcon,
-  Search as SearchIcon,
   Cog as CogIcon,
+  EditOne as EditOneIcon,
+  GitPullRequest as GitPullRequestIcon,
+  ListCheck as ListCheckIcon,
   PanelLeftSolid as PanelLeftSolidIcon,
+  Search as SearchIcon,
+  Sparkles as SparklesIcon,
 } from "@mynaui/icons-react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { motion, type MotionValue, useTransform } from "motion/react";
@@ -12,13 +14,14 @@ import { memo, type RefObject, useEffect, useRef, useState } from "react";
 import { SkeletonSuspense } from "skullet/react";
 import { SidebarAccount } from "@/components/account/SidebarAccount.tsx";
 import type { SectionId } from "@/components/settings/sections.ts";
-import { Button, buttonClass } from "@/components/ui/Button.tsx";
+import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { preloadableLazy, preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { SettingsSidebarSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
+import { cn } from "@/lib/utils";
 import { formatShortcut } from "@/lib/shortcutLabels.ts";
 import { SIDEBAR_CONTENT_FADE_START, sidebarContentOpacity } from "@/lib/sidebarMotion.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
@@ -74,8 +77,9 @@ const SidebarBody = memo(function SidebarBody({
   const needsYouCount = useWorkspaceSelector((s) => s.needsYouIssueCount);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const isIssues = pathname === "/issues";
+  const isPulls = pathname === "/pulls";
+  const isSkills = pathname === "/skills";
   const { settleThread } = useWorkspaceActions();
-  const leaveSettings = useLeaveSettings();
   const { projectId: filterProjectId, setProjectId: setProjectFilter } = useThreadFilter();
   const [notice, setNotice] = useState<SettledNotice | null>(null);
   const [createAgentOpen, setCreateAgentOpen] = useState(false);
@@ -148,60 +152,79 @@ const SidebarBody = memo(function SidebarBody({
 
       {!isSettings && <SkillsOptInPrompt />}
 
-      <SidebarAccount
-        actions={
-          <>
-            <SidebarUpdateBadge />
-            <Tooltip content={needsYouCount > 0 ? `Issues (${needsYouCount} need you)` : "Issues"}>
-              <Link
-                to="/issues"
-                aria-label="Issues"
-                tabIndex={0}
-                className={buttonClass(
-                  "ghost",
-                  "icon",
-                  isIssues ? "relative bg-fg/7 text-fg" : "relative",
-                )}
-              >
-                <Icon icon={ListCheckIcon} />
-                {needsYouCount > 0 && (
-                  <span className="absolute top-0.5 right-0.5 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-danger px-0.5 font-mono text-[0.5625rem] leading-none font-semibold text-white">
-                    {needsYouCount > 9 ? "9+" : needsYouCount}
-                  </span>
-                )}
-              </Link>
-            </Tooltip>
-            {isSettings ? (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Close settings"
-                onClick={leaveSettings}
-                className="bg-fg/7 text-fg"
-              >
-                <Icon icon={CogIcon} />
-              </Button>
-            ) : (
-              <Tooltip content="Settings">
-                <Link
-                  to="/settings/$section"
-                  params={{ section: "general" }}
-                  aria-label="Settings"
-                  tabIndex={0}
-                  onMouseEnter={prefetchSettingsNav}
-                  onFocus={prefetchSettingsNav}
-                  className={buttonClass("ghost", "icon", "group/settings")}
-                >
-                  <Icon
-                    icon={CogIcon}
-                    className="transition-transform duration-500 ease-out-quint group-hover/settings:rotate-45"
-                  />
-                </Link>
-              </Tooltip>
+      {!isSettings && (
+        <nav aria-label="Pages" className="mt-1 flex shrink-0 flex-col gap-0.5 pt-1">
+          <Tooltip content={needsYouCount > 0 ? `${needsYouCount} need you` : undefined}>
+            <Link
+              to="/issues"
+              aria-label="Issues"
+              aria-current={isIssues ? "page" : undefined}
+              tabIndex={0}
+              className={cn(
+                "flex h-[1.875rem] items-center gap-2 rounded-row px-2 text-label outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
+                isIssues ? "bg-fg/6 text-fg" : "text-fg-secondary hover:bg-fg/4 hover:text-fg",
+              )}
+            >
+              <Icon
+                icon={ListCheckIcon}
+                className={cn("size-[0.9375rem] shrink-0", isIssues ? "text-fg" : "text-fg-muted")}
+              />
+              <span className="min-w-0 flex-1 truncate">Issues</span>
+              {needsYouCount > 0 && (
+                <span className="shrink-0 text-meta text-fg-muted tabular-nums">
+                  {needsYouCount}
+                </span>
+              )}
+            </Link>
+          </Tooltip>
+          <Link
+            to="/pulls"
+            aria-label="Pull requests"
+            aria-current={isPulls ? "page" : undefined}
+            tabIndex={0}
+            className={cn(
+              "flex h-[1.875rem] items-center gap-2 rounded-row px-2 text-label outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
+              isPulls ? "bg-fg/6 text-fg" : "text-fg-secondary hover:bg-fg/4 hover:text-fg",
             )}
-          </>
-        }
-      />
+          >
+            <Icon
+              icon={GitPullRequestIcon}
+              className={cn("size-[0.9375rem] shrink-0", isPulls ? "text-fg" : "text-fg-muted")}
+            />
+            <span className="min-w-0 flex-1 truncate">Pull requests</span>
+          </Link>
+          <Link
+            to="/skills"
+            aria-label="Skills"
+            aria-current={isSkills ? "page" : undefined}
+            tabIndex={0}
+            className={cn(
+              "flex h-[1.875rem] items-center gap-2 rounded-row px-2 text-label outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
+              isSkills ? "bg-fg/6 text-fg" : "text-fg-secondary hover:bg-fg/4 hover:text-fg",
+            )}
+          >
+            <Icon
+              icon={SparklesIcon}
+              className={cn("size-[0.9375rem] shrink-0", isSkills ? "text-fg" : "text-fg-muted")}
+            />
+            <span className="min-w-0 flex-1 truncate">Skills</span>
+          </Link>
+          <Link
+            to="/settings/$section"
+            params={{ section: "general" }}
+            aria-label="Settings"
+            tabIndex={0}
+            onMouseEnter={prefetchSettingsNav}
+            onFocus={prefetchSettingsNav}
+            className="flex h-[1.875rem] items-center gap-2 rounded-row px-2 text-label text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg focus-visible:shadow-focus"
+          >
+            <Icon icon={CogIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
+            <span className="min-w-0 flex-1 truncate">Settings</span>
+          </Link>
+        </nav>
+      )}
+
+      <SidebarAccount actions={<SidebarUpdateBadge />} />
 
       <LazyMount when={createAgentOpen} onDismiss={() => setCreateAgentOpen(false)}>
         <LazyCreateAgentDialog open={createAgentOpen} onOpenChange={setCreateAgentOpen} />
@@ -247,10 +270,10 @@ export function Sidebar({
             type="button"
             tabIndex={0}
             onClick={leaveSettings}
-            className="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-row px-2 text-left text-[0.9375rem] font-medium tracking-tight text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
+            className="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-row px-2 text-left text-label font-medium text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg focus-visible:shadow-focus"
           >
-            <Icon icon={ArrowLeftIcon} className="size-[1.0625rem] shrink-0" />
-            <span className="truncate">Settings</span>
+            <Icon icon={ArrowLeftIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
+            <span className="truncate">Back to workspace</span>
           </button>
           <Button
             variant="ghost"
@@ -263,47 +286,58 @@ export function Sidebar({
           </Button>
         </div>
       ) : (
-        <div
-          onDoubleClick={handleDesktopDragDoubleClick}
-          className="desktop-drag flex h-11 shrink-0 items-center gap-1 pr-1 pl-[max(0.5rem,calc(var(--desktop-mac-left-inset)-0.5rem))]"
-        >
-          {showLogo && (
-            <Link
-              {...homeLocation()}
-              tabIndex={0}
-              className="flex items-center rounded-control outline-none focus-visible:shadow-focus"
+        <>
+          <div
+            onDoubleClick={handleDesktopDragDoubleClick}
+            className="desktop-drag flex h-10 shrink-0 items-center gap-1 pr-1 pl-[max(0.5rem,calc(var(--desktop-mac-left-inset)-0.5rem))]"
+          >
+            {showLogo && (
+              <Link
+                {...homeLocation()}
+                tabIndex={0}
+                className="flex items-center rounded-control outline-none focus-visible:shadow-focus"
+              >
+                <ScuttleLogo className="text-fg" wordmark={false} />
+              </Link>
+            )}
+            <div className="flex-1" />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Collapse sidebar"
+              data-sidebar-toggle="collapse"
+              onClick={onCollapse}
             >
-              <ScuttleLogo className="text-fg" wordmark={false} />
-            </Link>
-          )}
-          <div className="flex-1" />
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`Search (${formatShortcut(IS_MAC, ["mod"], "K")})`}
-            onClick={onSearch}
-          >
-            <Icon icon={SearchIcon} />
-          </Button>
-          <Button
-            ref={newThreadRef}
-            variant="ghost"
-            size="icon"
-            aria-label="New thread"
-            onClick={onNewThread}
-          >
-            <Icon icon={EditOneIcon} />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Collapse sidebar"
-            data-sidebar-toggle="collapse"
-            onClick={onCollapse}
-          >
-            <Icon icon={PanelLeftSolidIcon} />
-          </Button>
-        </div>
+              <Icon icon={PanelLeftSolidIcon} />
+            </Button>
+          </div>
+          <div className="mb-1.5 flex shrink-0 flex-col gap-0.5">
+            <button
+              ref={newThreadRef}
+              type="button"
+              tabIndex={0}
+              aria-label="New thread"
+              onClick={onNewThread}
+              className="flex h-[1.875rem] w-full items-center gap-2 rounded-row px-2 text-left text-label text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg focus-visible:shadow-focus"
+            >
+              <Icon icon={EditOneIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
+              <span className="min-w-0 flex-1 truncate">New thread</span>
+            </button>
+            <button
+              type="button"
+              tabIndex={0}
+              aria-label={`Search (${formatShortcut(IS_MAC, ["mod"], "K")})`}
+              onClick={onSearch}
+              className="group/search flex h-[1.875rem] w-full items-center gap-2 rounded-row px-2 text-left text-label text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg focus-visible:shadow-focus"
+            >
+              <Icon icon={SearchIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
+              <span className="min-w-0 flex-1 truncate">Search</span>
+              <span className="shrink-0 text-meta text-fg-faint opacity-0 transition-opacity duration-(--dur-hover) group-hover/search:opacity-100 group-focus-visible/search:opacity-100">
+                {formatShortcut(IS_MAC, ["mod"], "K")}
+              </span>
+            </button>
+          </div>
+        </>
       )}
 
       <SidebarBody

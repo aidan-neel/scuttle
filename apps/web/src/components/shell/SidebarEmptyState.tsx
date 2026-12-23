@@ -14,7 +14,7 @@ export function SidebarEmptyState({ mark, title, action, onAction }: SidebarEmpt
       tabIndex={0}
       data-sidebar-empty=""
       onClick={onAction}
-      className="group/empty mt-0.5 flex w-full cursor-pointer items-center gap-2.5 rounded-row border border-dashed border-line p-2 text-left outline-none transition-colors duration-100 ease-out hover:border-edge-strong hover:bg-fg/4 focus-visible:shadow-(--shadow-focus)"
+      className="group/empty mt-0.5 flex w-full cursor-pointer items-center gap-2.5 rounded-card bg-fg/3 p-2 text-left outline-none transition-colors duration-100 ease-out hover:bg-fg/5 focus-visible:shadow-(--shadow-focus)"
     >
       <span
         aria-hidden

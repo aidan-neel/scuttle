@@ -4,11 +4,13 @@ import {
   type InteractionMode,
   type RuntimeMode,
 } from "@scuttle/contracts";
+import { ChevronRight as ChevronRightIcon } from "@mynaui/icons-react";
 import { threadDestination } from "@/lib/workspaceScope.ts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useDeferredReady } from "@/components/ui/useDeferredReady.ts";
+import { Icon } from "@/components/ui/Icon.tsx";
 import {
   Composer,
   type ComposerHandle,
@@ -55,6 +57,8 @@ export const Route = createFileRoute("/")({ component: HomePage });
 export function HomePage() {
   const navigate = useNavigate();
   const projects = useWorkspaceSelector((s) => s.projects);
+  const threads = useWorkspaceSelector((s) => s.threads);
+  const agents = useWorkspaceSelector((s) => s.agents);
   const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
   const branchesByProject = useWorkspaceSelector((s) => s.branchesByProject);
   const {
@@ -187,6 +191,10 @@ export function HomePage() {
   const software = renderMode === "software";
   const backdropReady = useDeferredReady(ditherBackground && renderMode === "hardware");
   const reducedMotion = useReducedMotion() === true;
+  const agentByThread = new Map(agents.map((a) => [a.primaryThreadId, a] as const));
+  const waitingThreads = threads
+    .filter((t) => t.settledAt === undefined && t.status.kind === "needs-input")
+    .slice(0, 4);
 
   return (
     <div className="group/home relative flex min-h-0 flex-1 flex-col">
@@ -213,15 +221,15 @@ export function HomePage() {
           transition={
             software ? { duration: 0 } : { duration: reducedMotion ? 0.16 : 0.36, ease: easeOut }
           }
-          className="my-auto w-full max-w-[50rem] shrink-0"
+          className="my-auto w-full max-w-[46rem] shrink-0"
         >
           {submitError && (
-            <div className="mb-2 rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-label text-danger">
+            <div className="mb-3 rounded-card bg-danger/12 px-3.5 py-2.5 text-label text-danger">
               {submitError}
             </div>
           )}
-          <div className="-mt-6 mb-12 flex justify-center">
-            <ScuttleLogo className="text-[1.75rem] text-fg" />
+          <div className="-mt-4 mb-9 flex flex-col items-center gap-3 text-center">
+            <ScuttleLogo className="text-[1.625rem] text-fg" />
           </div>
           <Composer
             ref={composerRef}
@@ -262,6 +270,41 @@ export function HomePage() {
             }
             filesRoot={filesRoot}
           />
+          {waitingThreads.length > 0 && (
+            <div className="mt-6 flex flex-col gap-1">
+              {waitingThreads.map((item) => {
+                const owner = agentByThread.get(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    tabIndex={0}
+                    onClick={() =>
+                      void navigate(
+                        owner !== undefined
+                          ? { to: "/bots/$agentId", params: { agentId: owner.id } }
+                          : threadDestination(item),
+                      )
+                    }
+                    className="group/wait flex h-10 w-full items-center gap-2.5 rounded-card bg-panel px-3.5 text-left outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-raised focus-visible:shadow-focus"
+                  >
+                    <span
+                      aria-hidden
+                      className="size-2 shrink-0 rotate-45 rounded-[1px] bg-attention"
+                    />
+                    <span className="min-w-0 flex-1 truncate text-label font-medium text-fg">
+                      {owner !== undefined ? owner.name : item.title}
+                    </span>
+                    <span className="shrink-0 text-meta text-fg-muted">{item.projectName}</span>
+                    <Icon
+                      icon={ChevronRightIcon}
+                      className="size-3.5 shrink-0 text-fg-faint transition-colors group-hover/wait:text-fg-secondary"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </motion.div>
         <LazyMount when={addProjectOpen} onDismiss={() => setAddProjectOpen(false)}>
           <LazyAddProjectDialog open={addProjectOpen} onOpenChange={setAddProjectOpen} />

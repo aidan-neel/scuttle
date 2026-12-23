@@ -179,7 +179,7 @@ function IssuesPage() {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <header
           onDoubleClick={handleDesktopDragDoubleClick}
-          className="desktop-drag flex h-11 shrink-0 items-center gap-2 border-b border-line pr-[calc(1rem+var(--desktop-controls-inset))] pl-4 @min-[46rem]/board:pr-[calc(1rem+var(--desktop-controls-inset)*(1-var(--issue-sheet-open)))]"
+          className="desktop-drag flex h-12 shrink-0 items-center gap-2 border-b border-line pr-[calc(1rem+var(--desktop-controls-inset))] pl-4 @min-[46rem]/board:pr-[calc(1rem+var(--desktop-controls-inset)*(1-var(--issue-sheet-open)))]"
         >
           <ExpandSidebarButton
             className="-mr-2"
@@ -217,7 +217,7 @@ function IssuesPage() {
             <div
               role="tablist"
               aria-label="Issue filters"
-              className="relative flex items-center gap-0.5 rounded-control border border-edge bg-panel p-0.5"
+              className="relative flex items-center gap-0.5 rounded-control bg-panel p-0.5"
             >
               {PRESET_TABS.map((tab) => {
                 const active = preset === tab.id;
@@ -231,9 +231,7 @@ function IssuesPage() {
                     onClick={() => setPreset(tab.id)}
                     className={cn(
                       "relative cursor-pointer rounded-chip px-2.5 py-1 text-label font-medium outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
-                      active
-                        ? "bg-selected text-fg not-focus-visible:shadow-[inset_0_0_0_1px_var(--color-edge)]"
-                        : "text-fg-muted hover:text-fg-secondary",
+                      active ? "bg-selected text-fg" : "text-fg-muted hover:text-fg-secondary",
                     )}
                   >
                     <span className="relative z-10">{tab.label}</span>
@@ -247,9 +245,8 @@ function IssuesPage() {
             <Menu.Root modal={false}>
               <Menu.Trigger
                 className={cn(
-                  "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-control border border-edge bg-panel px-2.5 text-label text-fg-secondary outline-none hover:border-edge-strong hover:text-fg",
-                  (filterAgentId !== null || filterPriority !== null) &&
-                    "border-primary/40 text-fg",
+                  "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-control bg-panel px-2.5 text-label text-fg-secondary outline-none transition-colors hover:bg-raised hover:text-fg focus-visible:shadow-focus",
+                  (filterAgentId !== null || filterPriority !== null) && "bg-selected text-fg",
                 )}
               >
                 <Icon icon={FilterIcon} className="size-[0.9375rem]" />
@@ -300,12 +297,12 @@ function IssuesPage() {
             </Menu.Root>
 
             <Button
-              variant="outline"
+              variant="secondary"
               size="md"
               aria-label="Toggle Backlog, Done, and Canceled columns"
               onClick={() => setShowSecondaryColumns((prev) => !prev)}
               className={cn(
-                "h-7 border-edge bg-panel px-2.5 text-label text-fg-secondary",
+                "h-7 bg-panel px-2.5 text-label text-fg-secondary hover:bg-raised hover:text-fg",
                 showSecondaryColumns && "bg-selected text-fg",
               )}
             >
@@ -427,7 +424,7 @@ function FilterChip({
   readonly children: ReactNode;
 }) {
   return (
-    <span className="inline-flex h-6 items-center gap-1.5 rounded-chip border border-edge bg-panel pr-1 pl-2 text-fg-secondary">
+    <span className="inline-flex h-6 items-center gap-1.5 rounded-chip bg-panel pr-1 pl-2 text-fg-secondary">
       <span className="text-fg-muted">{label}</span>
       {children}
       <button

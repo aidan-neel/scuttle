@@ -1,3 +1,4 @@
+import { Plus as PlusIcon } from "@mynaui/icons-react";
 import type { Agent, CloudAgent, Thread } from "@scuttle/contracts";
 import type { BotAvatar } from "@scuttle/shared/botAvatar";
 import type { ProjectId } from "@scuttle/shared/ids";
@@ -6,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import { Icon } from "@/components/ui/Icon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { SidebarAgentListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
@@ -218,7 +220,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
       ) : (
         <h2
           id="agents-heading"
-          className="flex h-8 items-center pl-2 text-button font-medium text-fg"
+          className="flex h-7 items-center pl-2 text-meta font-medium text-fg-muted"
         >
           Agents
         </h2>
@@ -236,22 +238,35 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           onAction={onCreateAgent}
         />
       ) : (
-        <ul ref={listRef} className="mt-0.5 flex flex-col gap-px">
-          {orderedRows.map((row) => (
-            <AgentRow
-              key={`${row.kind}:${row.agent.id}`}
-              row={row}
-              isCurrent={pathname === `/bots/${row.agent.id}`}
-              isFiltered={
-                row.kind === "live" && filterProjectId !== null
-                  ? filterProjectId === row.agent.projectId
-                  : false
-              }
-              showHost={hasMultipleEnvironments}
-              actions={rowActions}
-            />
-          ))}
-        </ul>
+        <>
+          <ul ref={listRef} className="mt-0.5 flex flex-col gap-px">
+            {orderedRows.map((row) => (
+              <AgentRow
+                key={`${row.kind}:${row.agent.id}`}
+                row={row}
+                isCurrent={pathname === `/bots/${row.agent.id}`}
+                isFiltered={
+                  row.kind === "live" && filterProjectId !== null
+                    ? filterProjectId === row.agent.projectId
+                    : false
+                }
+                showHost={hasMultipleEnvironments}
+                actions={rowActions}
+              />
+            ))}
+          </ul>
+          {onCreateAgent !== undefined && orderedRows.length > 0 && (
+            <button
+              type="button"
+              tabIndex={0}
+              onClick={onCreateAgent}
+              className="mt-0.5 flex h-[1.875rem] w-full items-center gap-2 rounded-row px-2 text-left text-label text-fg-muted outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg focus-visible:shadow-focus"
+            >
+              <Icon icon={PlusIcon} className="size-[0.9375rem] shrink-0" />
+              <span>New agent</span>
+            </button>
+          )}
+        </>
       )}
 
       {liveProfileAgent !== null && profileRow !== null && (

@@ -133,7 +133,7 @@ export function IssueSheetBody({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <div className="mx-auto w-full max-w-[48rem] px-5 pt-4 pb-6">
+        <div className="mx-auto w-full max-w-[48rem] px-6 pt-5 pb-8">
           <IssueSheetTitle
             id={titleId}
             issueId={issue.id}
@@ -185,7 +185,7 @@ export function IssueSheetBody({
             role="tablist"
             aria-label="Issue sections"
             onKeyDown={onTabKeyDown}
-            className="sticky top-0 z-10 -mx-5 mt-4 mb-4 flex gap-5 border-b border-line bg-canvas px-5"
+            className="sticky top-0 z-10 -mx-6 mt-5 mb-5 flex gap-5 border-b border-line bg-canvas px-6"
           >
             {TABS.map(([value, label]) => (
               <button

@@ -13,11 +13,11 @@ const TILE = cn(
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-input focus-visible:outline-solid focus-visible:[--shadow-focus:0_0_transparent]",
 );
 
-const GLASS = "bg-(--wash) [--button-shadow:inset_0_0_0_1px_var(--color-edge)]";
+const GLASS = "bg-(--wash) [--button-shadow:0_0_transparent]";
 
 const STOP_TONE = cn(
   GLASS,
-  "text-danger hover:bg-danger/14 hover:[--button-shadow:inset_0_0_0_1px_color-mix(in_oklch,var(--color-danger)_36%,transparent)] active:scale-[0.97] active:bg-danger/20",
+  "text-danger hover:bg-danger/14 active:scale-[0.97] active:bg-danger/20",
 );
 
 export const STOP_SLOT_HOLD_MS = 400;

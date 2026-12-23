@@ -383,8 +383,8 @@ export const ThreadTurnView = memo(function ThreadTurnView({
                 className={cn(
                   "min-w-0 break-words whitespace-pre-wrap",
                   lead
-                    ? "rounded-[9px] bg-primary px-3 py-1.5 text-sm leading-5 text-on-primary"
-                    : "rounded-canvas bg-bubble px-3.5 py-2 text-[0.90625rem] leading-[1.5] text-fg",
+                    ? "rounded-[1.125rem] bg-primary px-3.5 py-2 text-[0.9375rem] leading-[1.45] text-on-primary"
+                    : "rounded-[1.125rem] bg-primary/14 px-4 py-2.5 text-[0.9375rem] leading-[1.5] text-fg",
                 )}
               >
                 <UserPromptText turn={turn} />

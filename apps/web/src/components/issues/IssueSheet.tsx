@@ -136,7 +136,7 @@ export function IssueSheet({
         className="pointer-events-auto flex h-full flex-col bg-canvas @min-[46rem]/board:border-l @min-[46rem]/board:border-line"
       >
         <motion.div style={{ opacity: contentOpacity }} className="flex min-h-0 flex-1 flex-col">
-          <header className="desktop-drag flex h-11 shrink-0 items-center gap-1 border-b border-line pr-[calc(0.5rem+var(--desktop-controls-inset))] pl-5">
+          <header className="desktop-drag flex h-12 shrink-0 items-center gap-1 border-b border-line pr-[calc(0.75rem+var(--desktop-controls-inset))] pl-6">
             {issue ? (
               <>
                 <span className="shrink-0 font-mono text-label font-medium text-fg-muted">
