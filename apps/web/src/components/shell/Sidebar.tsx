@@ -1,5 +1,6 @@
 import {
   ArrowLeft as ArrowLeftIcon,
+  ClockCircle as ClockCircleIcon,
   Cog as CogIcon,
   EditOne as EditOneIcon,
   GitPullRequest as GitPullRequestIcon,
@@ -21,12 +22,12 @@ import { preloadableLazy, preloadWhenIdle } from "@/components/ui/preloadableLaz
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { SettingsSidebarSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
-import { cn } from "@/lib/utils";
 import { formatShortcut } from "@/lib/shortcutLabels.ts";
 import { SIDEBAR_CONTENT_FADE_START, sidebarContentOpacity } from "@/lib/sidebarMotion.ts";
+import { cn } from "@/lib/utils.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { homeLocation } from "@/lib/workspaceScope.ts";
+import { masterHomeLocation } from "@/lib/workspaceScope.ts";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { useFleet } from "@/lib/fleet.tsx";
 import { AgentList } from "./AgentList.tsx";
@@ -45,6 +46,7 @@ const LazySettingsSidebarNav = preloadableLazy(() =>
 );
 
 interface SidebarProps {
+  readonly belowTitleBar?: boolean;
   readonly open: boolean;
   readonly contentWidth: MotionValue<number>;
   readonly collapseProgress: MotionValue<number>;
@@ -78,6 +80,7 @@ const SidebarBody = memo(function SidebarBody({
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const isIssues = pathname === "/issues";
   const isPulls = pathname === "/pulls";
+  const isAutomations = pathname === "/automations";
   const isSkills = pathname === "/skills";
   const { settleThread } = useWorkspaceActions();
   const { projectId: filterProjectId, setProjectId: setProjectFilter } = useThreadFilter();
@@ -110,7 +113,7 @@ const SidebarBody = memo(function SidebarBody({
           <nav
             ref={navRef}
             aria-label="Workspace"
-            className="scrollbar-none scroll-fade-y -mx-2 flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-2 pt-0.5 pb-4"
+            className="scrollbar-none -mx-2 flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-2 pt-0.5 pb-6"
           >
             <AgentList
               filterProjectId={filterProjectId}
@@ -126,6 +129,11 @@ const SidebarBody = memo(function SidebarBody({
               newThreadRef={newThreadRef}
             />
           </nav>
+          {/* Masking the scroll container costs the entire list subpixel text rendering. */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -inset-x-2 bottom-0 h-[20px] bg-linear-to-t from-sidebar to-transparent md:from-chrome"
+          />
         </div>
       )}
 
@@ -194,6 +202,25 @@ const SidebarBody = memo(function SidebarBody({
             <span className="min-w-0 flex-1 truncate">Pull requests</span>
           </Link>
           <Link
+            to="/automations"
+            aria-label="Automations"
+            aria-current={isAutomations ? "page" : undefined}
+            tabIndex={0}
+            className={cn(
+              "flex h-[1.875rem] items-center gap-2 rounded-row px-2 text-label outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
+              isAutomations ? "bg-fg/6 text-fg" : "text-fg-secondary hover:bg-fg/4 hover:text-fg",
+            )}
+          >
+            <Icon
+              icon={ClockCircleIcon}
+              className={cn(
+                "size-[0.9375rem] shrink-0",
+                isAutomations ? "text-fg" : "text-fg-muted",
+              )}
+            />
+            <span className="min-w-0 flex-1 truncate">Automations</span>
+          </Link>
+          <Link
             to="/skills"
             aria-label="Skills"
             aria-current={isSkills ? "page" : undefined}
@@ -234,6 +261,7 @@ const SidebarBody = memo(function SidebarBody({
 });
 
 export function Sidebar({
+  belowTitleBar = false,
   open,
   contentWidth,
   collapseProgress,
@@ -261,7 +289,10 @@ export function Sidebar({
         x: contentX,
         visibility: open ? "visible" : restVisibility,
       }}
-      className="flex h-full shrink-0 flex-col px-2 pt-[calc(0.5rem+1px)] pb-2"
+      className={cn(
+        "flex h-full shrink-0 flex-col px-2 pb-2",
+        belowTitleBar ? "pt-1.5" : "pt-[calc(0.5rem+1px)]",
+      )}
     >
       {isSettings ? (
         <div
@@ -296,7 +327,7 @@ export function Sidebar({
           >
             {showLogo && (
               <Link
-                {...homeLocation()}
+                {...masterHomeLocation()}
                 tabIndex={0}
                 className="flex items-center rounded-control outline-none focus-visible:shadow-focus"
               >

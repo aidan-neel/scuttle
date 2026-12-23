@@ -11,6 +11,7 @@ import {
   ThreadId,
   TurnId,
 } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { CustomRoleKey, TASK_ROLES } from "./astack.ts";
 import { AgentIssue } from "./agentIssue.ts";
@@ -68,6 +69,7 @@ export const AgentModelStack = Schema.Struct({
 export type AgentModelStack = typeof AgentModelStack.Type;
 
 export const Agent = Schema.Struct({
+  isDefault: Schema.optionalKey(Schema.Boolean),
   id: AgentId,
   projectId: ProjectId,
   projectName: Schema.String,
@@ -146,7 +148,21 @@ export const ACTIVE_DELEGATION_STATUSES = [
 export const isActiveDelegationStatus = (status: string): boolean =>
   (ACTIVE_DELEGATION_STATUSES as ReadonlyArray<string>).includes(status);
 
+export const WorkerLimit = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 }));
+export const UpdateWorkerSettings = Schema.Struct({ maxWorkers: Schema.NullOr(WorkerLimit) });
+export const WorkerSettings = Schema.Struct({
+  ...UpdateWorkerSettings.fields,
+  defaultMaxWorkers: WorkerLimit,
+  automaticLimit: Schema.NullOr(WorkerLimit),
+});
+export type WorkerSettings = typeof WorkerSettings.Type;
+export const QueueReason = Schema.Literals(["cap", "cpu", "memory", "restart"]);
+export type QueueReason = typeof QueueReason.Type;
+export const WorkerQueue = Schema.Struct({ position: Schema.Int, reason: QueueReason });
+export type WorkerQueue = typeof WorkerQueue.Type;
 export const AgentDelegation = Schema.Struct({
+  queue: Schema.optionalKey(WorkerQueue),
+  starting: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   id: AgentDelegationId,
   agentId: Schema.optionalKey(AgentId),
   parentThreadId: ThreadId,
@@ -293,6 +309,7 @@ export const UpdateMemoryInput = Schema.Struct({
 export type UpdateMemoryInput = typeof UpdateMemoryInput.Type;
 
 export const DelegateAgentTaskInput = Schema.Struct({
+  projectId: Schema.optionalKey(ProjectId),
   role: AgentModelRole,
   kind: AgentDelegationKind,
   title: NonEmpty,
@@ -313,6 +330,7 @@ export const DelegateAgentTaskInput = Schema.Struct({
 export type DelegateAgentTaskInput = typeof DelegateAgentTaskInput.Type;
 
 export const CreateThreadDelegationInput = Schema.Struct({
+  projectId: Schema.optionalKey(ProjectId),
   title: NonEmpty,
   brief: NonEmpty,
   kind: Schema.optionalKey(AgentDelegationKind),
@@ -344,6 +362,8 @@ export const CrewApproval = Schema.Struct({
 export type CrewApproval = typeof CrewApproval.Type;
 
 export const DelegationLink = Schema.Struct({
+  queue: Schema.optionalKey(WorkerQueue),
+  starting: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   delegationId: AgentDelegationId,
   parentThreadId: ThreadId,
   childThreadId: ThreadId,

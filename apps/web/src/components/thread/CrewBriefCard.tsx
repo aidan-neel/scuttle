@@ -2,7 +2,6 @@ import { GitBranch as GitBranchIcon, Monitor as MonitorIcon } from "@mynaui/icon
 import type { AgentDelegation, Thread, ThreadTurn } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import {
   briefNeedsCollapse,
   crewKeyLabel,
@@ -13,7 +12,6 @@ import {
 } from "@/components/agents/crewModel.ts";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { formatClockTime } from "@/lib/format.ts";
 import { modelLabel } from "@/lib/modelName.ts";
 import { cn } from "@/lib/utils";
@@ -108,16 +106,13 @@ export function CrewBriefCard({
             onClick={() => void navigate({ to: "/bots/$agentId", params: { agentId: parent.id } })}
             className="inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-chip outline-none focus-visible:shadow-focus"
           >
-            <BotIdenticon avatar={botAvatarFor(parent)} size="md" />
             <span className="truncate font-medium text-fg hover:underline">{parent.name}</span>
           </button>
         )}
         <span className="shrink-0 text-meta text-fg-muted tabular-nums">
           {formatClockTime(delegation.createdAt)}
         </span>
-        <span className="ml-auto shrink-0 font-mono text-meta text-fg-muted">
-          {crewKeyLabel(delegation)}
-        </span>
+        <span className="ml-auto shrink-0 text-meta text-fg-muted">{crewKeyLabel(delegation)}</span>
       </div>
       <div className="rounded-canvas bg-bubble px-3.5 py-3">
         <h2 className="text-body leading-snug font-semibold text-fg">{delegation.title}</h2>
@@ -132,7 +127,7 @@ export function CrewBriefCard({
               className="size-[0.8125rem] shrink-0"
             />
             {formatLocation(thread.runtime)}
-            <span className="truncate font-mono text-[0.6875rem]">{thread.branch}</span>
+            <span className="truncate text-[0.6875rem]">{thread.branch}</span>
           </span>
           <WorkerMachine remote={delegation.remote} />
           {spend !== null && (

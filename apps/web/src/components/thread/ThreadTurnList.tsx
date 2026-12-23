@@ -1,18 +1,28 @@
 import type {
+  ProviderSnapshot,
   RespondApprovalInput,
   ThreadCheckpoint,
   ThreadTurn,
   ThreadVisualization,
 } from "@scuttle/contracts";
 import { AnimatePresence, useReducedMotion } from "motion/react";
-import { memo, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
+import {
+  memo,
+  use,
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
 import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.ts";
 import { FollowTravelContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
 import { ViewportRootContext } from "@/lib/useNearViewport.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { CheckoutFileProvider } from "./CheckoutFileViewer.tsx";
-import { SessionEpochDivider } from "./ContextClearedDivider.tsx";
+import { ContextBoundaryDivider, contextTurnBoundary } from "./ContextClearedDivider.tsx";
 import { DeferredVizCard } from "./DeferredPanels.tsx";
 import { SecretRequestCards, useSecretRequests } from "./SecretRequestCard.tsx";
 import { TurnGroup, TurnReveal } from "./TurnReveal.tsx";
@@ -180,6 +190,7 @@ const sameTurns = (track: TurnKeys, threadId: string, turns: ReadonlyArray<Keyed
   track.turns.every((turn, index) => turn.id === turns[index]?.id);
 
 interface ThreadTurnListProps {
+  readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly turns: ReadonlyArray<ThreadTurn>;
   /** Every turn of the thread. Rewind targets and visualization links also involve hidden turns. */
   readonly allTurns: ReadonlyArray<ThreadTurn>;
@@ -212,6 +223,7 @@ interface ThreadTurnListProps {
 }
 
 export function ThreadTurnList({
+  providers,
   turns,
   allTurns,
   threadId,
@@ -275,7 +287,7 @@ export function ThreadTurnList({
   });
   const rewindTurn = (turnId: string) => rewindRef.current?.(turnId);
 
-  const latestReply = latestReplyTurn(turns);
+  const latestReply = use(LeadIdentityContext) ? latestReplyTurn(turns) : undefined;
   const reducedMotion = useReducedMotion() === true;
   const changes = new Map(
     checkpoints.filter((cp) => cp.filesChanged > 0).map((cp) => [cp.turnId, cp]),
@@ -332,20 +344,13 @@ export function ThreadTurnList({
                 >
                   {(opening) => {
                     const prevTurn = index > 0 ? turns[index - 1] : undefined;
-                    const epochChanged =
-                      prevTurn !== undefined &&
-                      (turn.sessionEpoch ?? 0) > (prevTurn.sessionEpoch ?? 0);
-                    const sameModel =
-                      prevTurn !== undefined &&
-                      turn.modelSelection.providerId === prevTurn.modelSelection.providerId &&
-                      turn.modelSelection.model === prevTurn.modelSelection.model;
                     return (
                       <>
-                        {epochChanged && (
-                          <SessionEpochDivider
-                            label={sameModel ? "Context compacted" : "New context session"}
-                          />
-                        )}
+                        <ContextBoundaryDivider
+                          placement="turn"
+                          boundary={contextTurnBoundary(prevTurn, turn)}
+                          providers={providers}
+                        />
                         <ThreadTurnView
                           turn={turn}
                           pendingSecret={

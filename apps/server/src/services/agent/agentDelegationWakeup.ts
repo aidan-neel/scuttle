@@ -37,12 +37,22 @@ const DEFAULT_WAKEUP_DEBOUNCE_MS = 250;
 // While other workers run, a longer wait lets results that land close together share one wakeup.
 const PARTIAL_DEBOUNCE_FACTOR = 12;
 
-export const DELEGATION_WAKEUP_PROMPT = [
-  "Scuttle woke you: every worker you delegated has settled. Review the new results in the Scuttle delta against the user's full request. Call scuttle_thread_read with compact: true only if a summary lacks needed detail.",
-  "Verify work marked needs_review before relying on it. Leave canceled work alone unless repeated server restarts interrupted it and it is still needed. In that case, resume it with scuttle_task_message.",
-  "Check for fixes, follow-ups, verification, and other requested items or PRs still left. Continue right away without asking again. Work inline or, if the workflow calls for it, start a fresh worker. Reuse a settled worker only for uncommitted worktree state or a live process.",
-  "Give the user a concise final update only when the entire request is complete or genuinely blocked on a user decision or irreversible action.",
-].join("\n");
+const delegationWakeupPrompt = (nextWorkerStep: string): string =>
+  [
+    "Scuttle woke you: every worker you delegated has settled. Review the new results in the Scuttle delta against the user's full request. Call scuttle_thread_read with compact: true only if a summary lacks needed detail.",
+    "Verify work marked needs_review before relying on it. Leave canceled work alone unless repeated server restarts interrupted it and it is still needed. In that case, resume it with scuttle_task_message.",
+    `Check for fixes, follow-ups, verification, and other requested items or PRs still left. Continue right away without asking again. ${nextWorkerStep} Reuse a settled worker only for uncommitted worktree state or a live process.`,
+    "Give the user a concise final update only when the entire request is complete or genuinely blocked on a user decision or irreversible action.",
+  ].join("\n");
+
+export const DELEGATION_WAKEUP_PROMPT = delegationWakeupPrompt(
+  "Start a fresh worker, sized to the task, for each item left.",
+);
+
+// Wakeup turns persisted before delegation became the default still carry this prompt.
+const INLINE_DEFAULT_WAKEUP_PROMPT = delegationWakeupPrompt(
+  "Work inline or, if the workflow calls for it, start a fresh worker.",
+);
 
 export const PARTIAL_WAKEUP_PROMPT = [
   "Scuttle woke you: a worker you delegated has settled while others still run. Review the new results in the Scuttle delta. Call scuttle_thread_read with compact: true only if a summary lacks needed detail.",
@@ -73,6 +83,7 @@ const LEGACY_PARTIAL_WAKEUP_PROMPT = [
 const PARTIAL_WAKEUP_PROMPTS = new Set([PARTIAL_WAKEUP_PROMPT, LEGACY_PARTIAL_WAKEUP_PROMPT]);
 const WAKEUP_PROMPTS: ReadonlySet<string> = new Set([
   DELEGATION_WAKEUP_PROMPT,
+  INLINE_DEFAULT_WAKEUP_PROMPT,
   LEGACY_DELEGATION_WAKEUP_PROMPT,
   ...PARTIAL_WAKEUP_PROMPTS,
 ]);

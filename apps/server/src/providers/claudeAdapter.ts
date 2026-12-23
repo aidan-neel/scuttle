@@ -1,5 +1,5 @@
 import { omitUndefined } from "@scuttle/shared/object";
-import type { ProviderSnapshot, TurnUsage } from "@scuttle/contracts";
+import type { ProviderConfig, ProviderSnapshot, TurnUsage } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import { parseClaudeRateLimitEvent } from "../services/usage/limits/claudeLimits.ts";
 import { reportRateLimits } from "../services/usage/limits/rateLimitFeed.ts";
@@ -8,7 +8,7 @@ import {
   activityStarted,
   buildProviderRuntime,
   type ProbeableAdapter,
-  runCliProbe,
+  type ProbeOptions,
   startFirstTokenClock,
   startProbe,
 } from "./adapterSupport.ts";
@@ -26,10 +26,13 @@ import {
   hasClaudeAuthHints,
   writeClaudeMcpConfigFile,
 } from "./claudeMcpAndSteer.ts";
+import { readClaudeModels } from "./claudeModels.ts";
 import { handleClaudeControlRequest } from "./claudePermissions.ts";
+import { claudeCli } from "./claudeProbeCli.ts";
 import { countLiveBackgroundTasks, makeClaudeStdin } from "./claudeStdin.ts";
 import { claudeDuplicateBuiltIns, mergeDisallowedTools } from "./claudeToolGate.ts";
-import { asString, isObject } from "./guards.ts";
+import { asString, errorMessage, isObject } from "./guards.ts";
+import { safeErrorLine } from "./loginOutput.ts";
 import { terminateProcess } from "./processTermination.ts";
 import { readLines } from "./stdioJsonRpc.ts";
 import { presentToolActivity } from "./toolLabel.ts";
@@ -43,6 +46,7 @@ import {
   parseClaudeTurnTotals,
   parseClaudeUsage,
   promptTokens,
+  toolResultChars,
 } from "./usageParsing.ts";
 
 const claudePermissionMode = (input: HarnessTurnInput): string =>
@@ -74,32 +78,56 @@ export const buildClaudeArgs = (input: HarnessTurnInput): string[] => {
   return args;
 };
 
-const probeClaude: ProbeableAdapter["probe"] = (config, options) =>
-  Effect.promise(async (): Promise<ProviderSnapshot> => {
-    const spec = getBuiltInProviderSpec("claude");
-    const { base, unavailable, buildRuntime } = startProbe("claude", config, spec, options);
-    if (!config.enabled) return { ...base, status: "disabled" };
+export const probeClaude = Effect.fn("Claude.probe")(function* (
+  config: ProviderConfig,
+  options?: ProbeOptions,
+  cli: typeof claudeCli = claudeCli,
+): Effect.fn.Return<ProviderSnapshot> {
+  const spec = getBuiltInProviderSpec("claude");
+  const { base, unavailable, buildRuntime } = startProbe("claude", config, spec, options);
+  if (!config.enabled) return { ...base, status: "disabled" };
 
-    const resolvedPath = resolveExecutable(config.binaryPath, spec.defaultBinary);
-    if (!resolvedPath) return unavailable("Claude CLI not found on PATH.");
+  const warn = (reason: string) =>
+    Effect.logWarning(
+      `Claude model discovery failed for ${config.id}, using fallback models: ${safeErrorLine(reason)}`,
+    );
+  const failed = (reason: string, path?: string) =>
+    warn(reason).pipe(Effect.as(unavailable(reason, path)));
+  const resolvedPath = resolveExecutable(config.binaryPath, spec.defaultBinary);
+  if (!resolvedPath) return yield* failed("Claude CLI not found on PATH.");
 
-    const built = buildRuntime();
-    if (!built.ok) return unavailable(built.message, resolvedPath);
-
-    const probe = await runCliProbe(resolvedPath, ["--version"], built.runtime.env);
-    if (!probe.ok)
-      return unavailable(probe.stderr || "Failed to execute Claude CLI.", resolvedPath);
-
-    const version = parseVersionNumber(probe.stdout || probe.stderr);
-    const authed = await hasClaudeAuthHints(built.runtime);
-    return {
-      ...base,
+  const built = buildRuntime();
+  if (!built.ok) return yield* failed(built.message, resolvedPath);
+  const { env } = built.runtime;
+  const probe = yield* Effect.promise(() => cli.version(resolvedPath, ["--version"], env));
+  if (!probe.ok)
+    return yield* failed(
+      safeErrorLine(probe.stderr) || "Failed to execute Claude CLI.",
       resolvedPath,
-      ...(version ? { version } : {}),
-      status: authed ? "ready" : "unauthenticated",
-      ...(authed ? {} : { message: "Run `claude login` to authenticate Claude Code." }),
-    };
-  });
+    );
+
+  const version = parseVersionNumber(probe.stdout || probe.stderr);
+  const installed = { ...base, resolvedPath, ...omitUndefined({ version }) };
+  const discovery = yield* Effect.tryPromise({
+    try: async (signal) => readClaudeModels(await cli.initialize(resolvedPath, env, signal)),
+    catch: errorMessage,
+  }).pipe(Effect.timeout("5 seconds"), Effect.result);
+  if (discovery._tag === "Failure") {
+    const cause = discovery.failure;
+    yield* warn(typeof cause === "string" ? cause : "Timed out after 5 seconds");
+    if (yield* Effect.promise(() => hasClaudeAuthHints(built.runtime)))
+      return { ...installed, status: "ready" };
+  } else if (discovery.success) {
+    return { ...installed, status: "ready", models: discovery.success };
+  } else {
+    yield* warn("Claude Code is not signed in.");
+  }
+  return {
+    ...installed,
+    status: "unauthenticated",
+    message: "Run `claude login` to authenticate Claude Code.",
+  };
+});
 
 // Claude Code marks the frames it writes itself, such as API errors, with this model.
 const isSynthetic = (message: Record<string, unknown>) => message.model === "<synthetic>";
@@ -241,7 +269,11 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
         if (call) {
           startContextTokens ??= promptTokens(call);
           turnTotals = addTurnUsage(currentCall.priorTotals, call);
-          input.emit({ kind: "usage", usage: call, turnTotals });
+          input.emit({
+            kind: "usage",
+            usage: { ...call, ...omitUndefined({ startContextTokens }) },
+            turnTotals,
+          });
         }
       } else if (innerType === "message_delta") {
         const call = parseClaudeStreamedCall(inner, currentCall?.usage);
@@ -250,7 +282,11 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
           if (currentCall) currentCall.usage = call;
           lastCallUsage = call;
           turnTotals = addTurnUsage(priorTotals, call);
-          input.emit({ kind: "usage", usage: call, turnTotals });
+          input.emit({
+            kind: "usage",
+            usage: { ...call, ...omitUndefined({ startContextTokens }) },
+            turnTotals,
+          });
         }
       } else if (innerType === "message_stop") {
         currentCall = undefined;
@@ -290,6 +326,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
         input.emit({
           kind: "activity.updated",
           key: toolUseId,
+          ...omitUndefined({ resultChars: toolResultChars(block.content) }),
           status: block.is_error === true ? "failed" : "completed",
         });
       }

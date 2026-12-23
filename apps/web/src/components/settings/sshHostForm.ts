@@ -1,4 +1,4 @@
-import { SshDeviceHostInput, type SshFailureReason } from "@scuttle/contracts";
+import { type SshFailureReason, SshHostInput } from "@scuttle/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -13,14 +13,21 @@ export type SshFormField = keyof SshFormValues;
 
 export const EMPTY_SSH_FORM: SshFormValues = { label: "", target: "", port: "", identityFile: "" };
 
+export const toSshFormValues = (input: SshHostInput): SshFormValues => ({
+  label: input.label,
+  target: input.target,
+  port: input.port === undefined ? "" : String(input.port),
+  identityFile: input.identityFile ?? "",
+});
+
 export type SshFormResult =
-  | { readonly kind: "ok"; readonly input: SshDeviceHostInput }
+  | { readonly kind: "ok"; readonly input: SshHostInput }
   | {
       readonly kind: "invalid";
       readonly errors: Partial<Record<SshFormField, string>>;
     };
 
-const decodeInput = Schema.decodeUnknownOption(SshDeviceHostInput);
+const decodeInput = Schema.decodeUnknownOption(SshHostInput);
 const TARGET = /^(?:[A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 
 export const parseSshForm = (values: SshFormValues): SshFormResult => {

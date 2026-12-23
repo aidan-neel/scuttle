@@ -9,7 +9,7 @@ import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { handleScheduleApiRequest } from "../../src/scheduleRoutes.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as ScheduledTaskService from "../../src/services/ScheduledTaskService.ts";
-import { computeNextCronRun } from "../../src/services/schedule/cronParser.ts";
+import { computeNextCronRun } from "@scuttle/shared/nextCronRun";
 import { makeScheduleHarness } from "../support/scheduleHarness.ts";
 
 describe("cronParser", () => {
@@ -245,7 +245,7 @@ describe("ScheduledTaskService", () => {
         expect((yield* callRoute("DELETE", `/api/schedules/${createdId}`))?.status).toBe(204);
         expect((yield* callRoute("GET", `/api/schedules/${createdId}`))?.status).toBe(404);
 
-        expect(SCHEDULE_MCP_TOOLS).toHaveLength(5);
+        expect(SCHEDULE_MCP_TOOLS).toHaveLength(6);
         const reg = makeMcpSessionRegistry();
         const sessionCtx = reg.verifyAuthorization(
           reg.issueToken({ threadId: existingThread.id, projectId: h.project.id })

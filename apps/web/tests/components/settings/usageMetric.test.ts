@@ -43,7 +43,7 @@ describe("formatAxisUsd", () => {
     [0, "$0"],
     [20, "$20"],
     [0.5, "$0.50"],
-    [1_500, "$1.5K"],
+    [1_500, "$1.5k"],
   ])("labels a %p tick as %p", (amount, label) => {
     expect(formatAxisUsd(amount)).toBe(label);
   });

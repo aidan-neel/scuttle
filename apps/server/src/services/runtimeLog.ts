@@ -33,6 +33,7 @@ const RuntimeEvent = Schema.Union([
     delegationIds: Schema.Array(Id),
   }),
   Schema.Struct({ event: Schema.Literal("worker.resumed"), threadId: Id, delegationId: Id }),
+  Schema.Struct({ event: Schema.Literal("thread.resumed"), threadId: Id, queued: Schema.Boolean }),
   Schema.Struct({
     event: Schema.Literal("worker.reconciled"),
     threadId: Id,

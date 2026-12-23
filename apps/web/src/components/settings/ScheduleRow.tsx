@@ -185,9 +185,16 @@ export function ScheduleRow({
             <Icon icon={PlayIcon} />
             Run now
           </Button>
-          <Button variant="ghost" size="icon-sm" aria-label={`Edit ${task.name}`} onClick={onEdit}>
-            <Icon icon={EditOneIcon} />
-          </Button>
+          {!task.automation && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Edit ${task.name}`}
+              onClick={onEdit}
+            >
+              <Icon icon={EditOneIcon} />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon-sm"

@@ -19,6 +19,7 @@ export const spawnSshProcess: SpawnSsh = (args) => {
     stdin: "ignore",
     stdout: "ignore",
     stderr: "pipe",
+    windowsHide: true,
   });
   let stderr = "";
   const drained = (async () => {

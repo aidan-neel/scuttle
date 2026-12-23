@@ -221,6 +221,14 @@ const renderDialog = async (workers: ReadonlyArray<AgentWorker>) => {
 const workerRows = () => [...document.body.querySelectorAll("button[data-worker-thread-id]")];
 
 describe("AgentWorkersDialog", () => {
+  test("shows queued positions without counting queued workers as active", async () => {
+    await renderDialog([
+      worker(1, { status: "running" }),
+      worker(2, { status: "queued", queue: { reason: "cap", position: 3 } }),
+    ]);
+    expect(document.body.textContent).toContain("Queued #3");
+    expect(document.body.textContent).toContain("1 active");
+  });
   test("shows each worker's title, status, model, and cost", async () => {
     await renderDialog([
       worker(52, { status: "running", costUsd: 1.234 }),

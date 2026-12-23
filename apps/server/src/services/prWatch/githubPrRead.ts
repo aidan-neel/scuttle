@@ -15,7 +15,7 @@ import type { CiLogSource, PrTarget } from "./prPolling.ts";
 import type { PrPollingError } from "./prPollingError.ts";
 import { CheckContext, type GhPr, githubSnapshotFrom, ns, RawNote } from "./prSnapshotModel.ts";
 
-const SNAPSHOT_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){number title url state isDraft headRefOid headRefName baseRefName mergeable reviewDecision updatedAt commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{... on CheckRun{name status conclusion detailsUrl} ... on StatusContext{context state targetUrl}}}}}}} comments(last:100){nodes{id author{login} body createdAt url}} reviews(last:100){nodes{id author{login} body state submittedAt}}}}}`;
+const SNAPSHOT_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){number author{login} title url state isDraft headRefOid headRefName baseRefName mergeable reviewDecision updatedAt commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{... on CheckRun{name status conclusion detailsUrl} ... on StatusContext{context state targetUrl}}}}}}} comments(last:100){nodes{id author{login} body createdAt url}} reviews(last:100){nodes{id author{login} body state submittedAt}}}}}`;
 
 const nodes = <S extends Schema.Top>(item: S) => Schema.Struct({ nodes: Schema.Array(item) });
 
@@ -24,6 +24,7 @@ const GraphqlPr = Schema.Struct({
     repository: Schema.Struct({
       pullRequest: Schema.Struct({
         number: Schema.Number,
+        author: RawNote.fields.author,
         title: Schema.String,
         url: Schema.String,
         state: Schema.String,

@@ -111,7 +111,6 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
         issues: snapshot.issues,
         skills: snapshot.skills,
         skillSettings: snapshot.skillSettings,
-        modelTiers: snapshot.modelTiers,
         globalAgentContext: snapshot.globalAgentContext,
       });
       liveStore.seed(snapshot.live ?? []);
@@ -289,6 +288,7 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
     },
     getRewindPreflight: (threadId, checkpointOrdinal) =>
       api.getRewindPreflight(threadId, checkpointOrdinal),
+    getAgentTokens: (agentId) => api.getAgentTokens(agentId),
     getPerformanceSummary: (query) => api.getPerformanceSummary(query),
     updatePerformanceSettings: (input) => api.updatePerformanceSettings(input),
     rateModelRun: (input) => api.rateModelRun(input),
@@ -327,16 +327,6 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
         dispatchPush,
         run: () => api.updateSkillSettings(input),
       }),
-    updateModelTiers: async (scope, config) => {
-      const modelTiers = await api.updateModelTiers(scope, config);
-      dispatchPush({ kind: "modelTiers.updated", modelTiers });
-      return modelTiers;
-    },
-    setModelStackEnabled: async (enabled) => {
-      const modelTiers = await api.setModelStackEnabled(enabled);
-      dispatchPush({ kind: "modelTiers.updated", modelTiers });
-      return modelTiers;
-    },
     updateGlobalAgentContext: async (input) => {
       const context = await globalContextApi.updateGlobalAgentContext(input);
       dispatchPush({ kind: "globalAgentContext.updated", context });

@@ -130,6 +130,7 @@ const stageThreadTurn = (input: {
   insertTurnRow(db, seq, turn);
 
   const wrapped = wrapPromptForThread({
+    workerContext: runnerDeps.workerContext,
     db,
     thread,
     userPrompt: prompt.trim().length > 0 ? prompt : ATTACHMENT_ONLY_PROMPT,
@@ -156,6 +157,11 @@ const stageThreadTurn = (input: {
     ...agentDeviceEnv(db),
   };
   const externalMcpServers = listEnabledExternalMcpServers(db, thread.projectId);
+  const claims = omitUndefined({
+    agentId: wrapped.agentId || undefined,
+    isDefaultAgent: wrapped.isDefaultAgent || undefined,
+    delegationId: wrapped.delegationId || undefined,
+  });
   const contextBudget = measurePreTurnBudget({
     db,
     thread,
@@ -164,10 +170,7 @@ const stageThreadTurn = (input: {
     prompt,
     textAttachments: attachments.textOnly,
     imageAttachmentCount: attachments.images.length,
-    mcpSession:
-      runnerMcpRegistry(runnerDeps) !== undefined
-        ? { agentId: wrapped.agentId, delegationId: wrapped.delegationId }
-        : null,
+    mcpSession: runnerMcpRegistry(runnerDeps) !== undefined ? claims : null,
     externalServerCount: externalMcpServers.length,
   });
 
@@ -179,10 +182,7 @@ const stageThreadTurn = (input: {
     const mcpServer = scuttleMcpServer(runnerMcpRegistry(runnerDeps), apiBaseUrl, {
       threadId: thread.id,
       projectId: thread.projectId,
-      ...omitUndefined({
-        agentId: wrapped.agentId || undefined,
-        delegationId: wrapped.delegationId || undefined,
-      }),
+      ...claims,
       providerId: providerConfig.id,
     });
 
@@ -302,6 +302,7 @@ export const buildTurnRunnerDeps = (deps: {
   readonly skillsRoot?: string | undefined;
   readonly personalSkillsDir?: string | undefined;
   readonly dataDir?: string | undefined;
+  readonly workerContext?: () => string;
   readonly maxTurnMs: number | null;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly isDisposed: () => boolean;
@@ -402,6 +403,7 @@ export const buildTurnRunnerDeps = (deps: {
         void Effect.runPromise(deps.projects.touchActivity(thread.projectId, summary));
       }
     },
+    ...omitUndefined({ workerContext: deps.workerContext }),
     maxTurnMs: deps.maxTurnMs,
     dataDir: deps.dataDir,
     isDisposed: deps.isDisposed,

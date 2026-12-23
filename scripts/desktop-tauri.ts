@@ -3,7 +3,11 @@ import * as NodePath from "node:path";
 import { DESKTOP_DIR, log, REPO_ROOT, rmWithRetry, runChecked } from "./compile-desktop-shared.ts";
 import type { DesktopChannelMeta } from "./desktop-compile-args.ts";
 import { tauriIconConfig } from "./desktop-icon-flavors.ts";
-import { buildWebInto, bundleServerEntrypoint } from "./desktop-payload.ts";
+import {
+  buildWebInto,
+  bundleServerEntrypoint,
+  bundleServerEntrypointForWindowsFromWsl,
+} from "./desktop-payload.ts";
 import {
   capture,
   isWslHost,
@@ -145,7 +149,12 @@ const stagePayload = async (
   }
 
   await buildWebInto(NodePath.join(resourcesDir, "web"));
-  await bundleServerEntrypoint(NodePath.join(resourcesDir, "server"), meta);
+  const serverDir = NodePath.join(resourcesDir, "server");
+  if (triple.includes("-windows-") && process.platform !== "win32") {
+    await bundleServerEntrypointForWindowsFromWsl(serverDir, meta, runChecked);
+  } else {
+    await bundleServerEntrypoint(serverDir, meta, runChecked);
+  }
   NodeFS.cpSync(VENDORED_SKILLS_DIR, NodePath.join(resourcesDir, "astack/skills"), {
     recursive: true,
   });

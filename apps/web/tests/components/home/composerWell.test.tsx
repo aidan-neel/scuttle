@@ -4,10 +4,7 @@ import type { GitBranchInfo, ModelSelection, Project } from "@scuttle/contracts"
 import { ProjectId, ProviderId } from "@scuttle/shared/ids";
 import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
-import {
-  COMPOSER_SHELF,
-  ComposerBottomBar,
-} from "../../../src/components/home/ComposerBottomBar.tsx";
+import { ComposerBottomBar } from "../../../src/components/home/ComposerBottomBar.tsx";
 import {
   TRAY_YIELDS_FIRST,
   TRAY_YIELDS_NEXT,
@@ -299,8 +296,10 @@ const mountTray = () =>
 describe("composer tray", () => {
   test("sits under the composer on a transparent background with no shelf box", async () => {
     const tray = classesOf(find(await mountTray(), "[data-composer-tray]"));
-    const box = [...COMPOSER_SHELF.split(" "), "-mt-2", "overflow-hidden"];
-    expect(tray.filter((name) => box.includes(name) || name.startsWith("rounded"))).toEqual([]);
+    const box = ["mx-4", "-mt-2", "overflow-hidden"];
+    expect(
+      tray.filter((name) => box.includes(name) || /^(rounded|bg-|shadow-)/.test(name)),
+    ).toEqual([]);
     expect(tray.some((name) => name.includes("font-mono"))).toBe(false);
   });
 

@@ -89,7 +89,9 @@ const gzipJsonResponse = (bytes: Uint8Array): Response => {
 const isUncacheablePath = (key: string): boolean =>
   key === "/api/environments" ||
   key.startsWith("/api/environments/") ||
-  key.startsWith("/api/environments?");
+  key.startsWith("/api/environments?") ||
+  key === "/api/ssh-environments" ||
+  key.startsWith("/api/ssh-environments/");
 
 export const makeResponseCache = (
   db: Database,

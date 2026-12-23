@@ -1,10 +1,15 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import type { AgentDelegation, CrewApproval, RespondApprovalInput } from "@scuttle/contracts";
+import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import type { CrewAsks } from "../../../src/components/agents/CrewRowWorkers.tsx";
+import {
+  type LeadIdentity,
+  LeadIdentityContext,
+} from "../../../src/components/agents/leadIdentity.ts";
 import { type CrewMember, toCrewMember } from "../../../src/components/thread/crew/useCrew.ts";
 import type { WorkspaceState } from "../../../src/lib/workspace.tsx";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
@@ -28,6 +33,7 @@ let motion: typeof import("motion/react");
 let crewRow: CrewRowModule;
 let inlineLink: InlineLinkModule;
 let root: Root | null = null;
+const cancelThreadDelegation = mock(async () => null);
 const navigations: Array<unknown> = [];
 
 beforeAll(async () => {
@@ -39,6 +45,7 @@ beforeAll(async () => {
   await mock.module(ISO_LAYOUT_EFFECT, () => ({ useIsoLayoutEffect: useLayoutEffect }));
   await mock.module(WORKSPACE, () => ({
     ...originals.workspace,
+    useWorkspaceActions: () => ({ cancelThreadDelegation }),
     useWorkspaceSelector: <T,>(selector: (s: WorkspaceState) => T) => selector(state),
   }));
   await mock.module(ROUTER, () => ({
@@ -87,6 +94,8 @@ const crew = (count: number) => Array.from({ length: count }, (_, i) => worker(`
 
 const NO_ASKS: CrewAsks = { members: [], respond: async () => undefined };
 
+const BOT: LeadIdentity = { name: "Scout", avatar: deriveBotAvatar("scout"), face: null };
+
 const mount = async (
   delegations: ReadonlyArray<AgentDelegation>,
   { asks = NO_ASKS, leadWorking = false }: { asks?: CrewAsks; leadWorking?: boolean } = {},
@@ -96,7 +105,9 @@ const mount = async (
   await act(async () => {
     root = client.createRoot(host);
     root.render(
-      <crewRow.CrewRow delegations={delegations} crew={asks} leadWorking={leadWorking} />,
+      <LeadIdentityContext value={BOT}>
+        <crewRow.CrewRow delegations={delegations} crew={asks} leadWorking={leadWorking} />
+      </LeadIdentityContext>,
     );
   });
 
@@ -150,6 +161,20 @@ describe("CrewRow", () => {
 
     expect(header(host)?.textContent).toBe("2 workers on it");
     expect(host.querySelector("[data-crew-clock]")).toBeNull();
+  });
+
+  test("offers cancellation for queued workers in the open roster", async () => {
+    const host = await mount([
+      worker("SCUT-9"),
+      worker("SCUT-10", { status: "queued", queue: { reason: "cpu", position: 1 } }),
+    ]);
+    await act(async () => toggle(host)?.click());
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>('button[aria-label="Cancel queued worker SCUT-10"]')
+        ?.click(),
+    );
+    expect(cancelThreadDelegation).toHaveBeenCalledWith("d-SCUT-10");
   });
 
   test("opens into one row per worker with its task and status", async () => {

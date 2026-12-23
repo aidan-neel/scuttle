@@ -9,37 +9,22 @@ const classesAfter = (source: string, marker: string) => {
   const start = source.indexOf(marker);
   if (start === -1) throw new Error(`Missing ${marker}`);
 
-  const className = source.slice(start).match(/className="([^"]+)"/)?.[1];
+  const match = source.slice(start).match(/className=(?:"([^"]+)"|\{cn\(\s*"([^"]+)")/);
+  const className = match?.[1] ?? match?.[2];
   if (className === undefined) throw new Error(`No className after ${marker}`);
 
   return { start, classes: className.split(/\s+/) };
 };
 
-describe("home glyph backdrop", () => {
-  test("is anchored to a positioned home frame and reaches up behind the tab bar", () => {
-    const frame = classesAfter(homeRoute, "return (\n    <div");
-    const backdrop = classesAfter(homeRoute, "<motion.div");
-
-    expect(frame.classes).toEqual(expect.arrayContaining(["group/home", "relative", "flex-1"]));
-    expect(frame.start).toBeLessThan(backdrop.start);
-    expect(backdrop.classes).toEqual(
-      expect.arrayContaining([
-        "absolute",
-        "inset-x-0",
-        "bottom-0",
-        "-top-[var(--workspace-tab-bar-height,0px)]",
-        "-z-10",
-      ]),
-    );
-  });
-
-  test("sits beside the scrolling section, not inside it", () => {
-    const backdrop = classesAfter(homeRoute, "<motion.div");
+describe("home backdrop", () => {
+  test("shares the canvas focus group with the home form and stays outside its scroller", () => {
+    const frame = classesAfter(shellLayout, "data-workspace-canvas");
     const section = classesAfter(homeRoute, "<section");
-
-    expect(backdrop.start).toBeLessThan(section.start);
+    expect(frame.classes).toEqual(
+      expect.arrayContaining(["group/home", "relative", "flex-1", "isolate"]),
+    );
     expect(section.classes).toContain("overflow-y-auto");
-    expect(section.classes.filter((name) => /^(relative|absolute|group\/)/.test(name))).toEqual([]);
+    expect(homeRoute).not.toContain("LazyHomeBackdrop");
   });
 
   test("renders directly inside the shell canvas without a top tab strip", () => {

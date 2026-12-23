@@ -6,25 +6,11 @@ import * as NodePath from "node:path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
 import type { SpeechModel } from "./model.ts";
+import { SpeechModelDownloadError } from "./speechErrors.ts";
 
 export type ModelFile = Pick<SpeechModel, "id" | "filename" | "revision" | "size" | "sha256">;
-
-class SpeechModelDownloadError extends Schema.TaggedError<SpeechModelDownloadError>()(
-  "SpeechModelDownloadError",
-  {
-    modelId: Schema.String,
-    reason: Schema.Literals(["status", "range", "size", "verification", "io"]),
-    status: Schema.optional(Schema.Number),
-    detail: Schema.optional(Schema.String),
-  },
-) {
-  override get message(): string {
-    return `Speech model download failed: ${this.reason}${this.status === undefined ? "" : ` ${this.status}`}.`;
-  }
-}
 
 interface SpeechModelDownloadProgress {
   readonly onProgress?: (downloaded: number) => void;
@@ -48,7 +34,9 @@ export class SpeechModelStore extends Context.Service<
     /** Cheap size check for status polls; never hashes the file. */
     readonly isReady: (model: ModelFile) => Effect.Effect<boolean>;
     /** The installed file once its SHA-256 has been verified, hashing it on first use. */
-    readonly installedPath: (model: ModelFile) => Effect.Effect<string | undefined>;
+    readonly installedPath: (
+      model: ModelFile,
+    ) => Effect.Effect<string | undefined, SpeechModelDownloadError>;
     /** Links an existing verified copy or fetches from Hugging Face with resume support. */
     readonly download: (
       model: ModelFile,
@@ -105,18 +93,14 @@ const expectedFile = async (model: ModelFile, file: string): Promise<NodeFS.Stat
 };
 
 const digestMatches = async (model: ModelFile, file: string): Promise<boolean> => {
-  try {
-    const hash = NodeCrypto.createHash("sha256");
-    await new Promise<void>((resolve, reject) => {
-      const stream = NodeFS.createReadStream(file);
-      stream.on("data", (chunk) => hash.update(chunk));
-      stream.on("end", () => resolve());
-      stream.on("error", (err) => reject(err));
-    });
-    return hash.digest("hex") === model.sha256;
-  } catch {
-    return false;
-  }
+  const hash = NodeCrypto.createHash("sha256");
+  await new Promise<void>((resolve, reject) => {
+    const stream = NodeFS.createReadStream(file);
+    stream.on("data", (chunk) => hash.update(chunk));
+    stream.on("end", () => resolve());
+    stream.on("error", (err) => reject(err));
+  });
+  return hash.digest("hex") === model.sha256;
 };
 
 const walkFilesUnder = async (
@@ -374,7 +358,8 @@ const make = (options: SpeechModelStoreOptions = {}) =>
 
         progress.onVerificationStart?.();
         const complete = await expectedFile(model, partialPath);
-        if (!complete || !(await digestMatches(model, partialPath))) {
+        if (!complete) throw new SpeechModelDownloadError({ modelId: model.id, reason: "size" });
+        if (!(await digestMatches(model, partialPath))) {
           throw new SpeechModelDownloadError({ modelId: model.id, reason: "verification" });
         }
 
@@ -437,7 +422,25 @@ const make = (options: SpeechModelStoreOptions = {}) =>
         }),
       ),
       installedPath: Effect.fn("SpeechModelStore.installedPath")((model) =>
-        Effect.promise(() => verifiedPath(model, modelPath(model))),
+        Effect.tryPromise({
+          try: async () => {
+            const file = modelPath(model);
+            const verified = await verifiedPath(model, file);
+            if (verified) return verified;
+            const info = await NodeFSPromises.stat(file).catch((cause: unknown) => {
+              if (cause instanceof Error && "code" in cause && cause.code === "ENOENT")
+                return undefined;
+              throw cause;
+            });
+            if (!info) return undefined;
+            throw new SpeechModelDownloadError({
+              modelId: model.id,
+              reason: info.size === model.size ? "verification" : "size",
+            });
+          },
+          catch: (cause) =>
+            cause instanceof SpeechModelDownloadError ? cause : ioError(model.id, cause),
+        }),
       ),
       download,
       remove: Effect.fn("SpeechModelStore.remove")((model) =>

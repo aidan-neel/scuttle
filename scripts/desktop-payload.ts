@@ -3,6 +3,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { log, REPO_ROOT, rmWithRetry, runChecked } from "./compile-desktop-shared.ts";
 import type { DesktopChannelMeta } from "./desktop-compile-args.ts";
+import { stageSpeechRuntime } from "./desktop-speech.ts";
 
 export type RunCommand = (
   cmd: readonly string[],
@@ -84,10 +85,10 @@ const bundleServerEntry = (
     { cwd: REPO_ROOT },
   );
 
-export const bundleServerEntrypoint = async (
+const bundleServerFiles = async (
   outDir: string,
   meta: DesktopChannelMeta,
-  run: RunCommand = runChecked,
+  run: RunCommand,
 ): Promise<void> => {
   log("Bundling @scuttle/server entrypoint and MCP bridge...");
   recreateDir(outDir);
@@ -98,4 +99,50 @@ export const bundleServerEntrypoint = async (
     meta,
     run,
   );
+};
+
+// The speech subprocess resolves its native packages at runtime, outside Bun's import graph.
+export const bundleServerEntrypoint = async (
+  outDir: string,
+  meta: DesktopChannelMeta,
+  run: RunCommand = runChecked,
+): Promise<void> => {
+  await bundleServerFiles(outDir, meta, run);
+  stageSpeechRuntime(REPO_ROOT, outDir, process.platform, process.arch);
+};
+
+export const bundleServerEntrypointForWindowsFromWsl = async (
+  outDir: string,
+  meta: DesktopChannelMeta,
+  run: RunCommand = runChecked,
+): Promise<void> => {
+  await bundleServerFiles(outDir, meta, run);
+  await withPrivateTempDir("scuttle-speech-", async (root) => {
+    for (const pattern of [
+      "package.json",
+      "bun.lock",
+      "apps/*/package.json",
+      "packages/*/package.json",
+    ]) {
+      for (const file of new Bun.Glob(pattern).scanSync({ cwd: REPO_ROOT })) {
+        const dest = NodePath.join(root, file);
+        NodeFS.mkdirSync(NodePath.dirname(dest), { recursive: true });
+        NodeFS.copyFileSync(NodePath.join(REPO_ROOT, file), dest);
+      }
+    }
+    await run(
+      [
+        "bun",
+        "install",
+        "--frozen-lockfile",
+        "--ignore-scripts",
+        "--os=win32",
+        "--cpu=x64",
+        "--filter",
+        "@scuttle/server",
+      ],
+      { cwd: root },
+    );
+    stageSpeechRuntime(root, outDir, "win32", "x64");
+  });
 };

@@ -6,7 +6,7 @@ export const prWorkflowSection = (kind: AgentDelegationKind): ReadonlyArray<stri
     ? [
         "",
         "## E2E PR Workflow",
-        "1. Work cleanly in this branch/worktree, make focused edits, and run the project's verification checks (tests, lint, typecheck).",
+        '1. Work cleanly in this branch/worktree, make focused edits, and verify them as described in "Before You Reply".',
         "2. Commit your changes with a clear commit message and push the branch.",
         "3. Open a pull request (e.g. via `gh pr create` or Scuttle's git PR endpoint): a draft if the brief asks for one, otherwise ready for review. Include the final PR URL and verification output in your response.",
       ]
@@ -15,7 +15,7 @@ export const prWorkflowSection = (kind: AgentDelegationKind): ReadonlyArray<stri
 export const finishBeforeReplySection: ReadonlyArray<string> = [
   "",
   "## Before You Reply",
-  "Wait for verification commands (tests, lint, typecheck, builds) to finish before your final reply: run them in the foreground, and never end your reply while a `run_in_background` command is still running.",
+  "Run the narrowest tests that cover your change, plus the project's type checker and linter on what you changed. Use the test runner's failure-only or quiet output if it has one, and search long logs for failures instead of printing them. Run the full suite at most once, and leave it to CI if CI runs it on the pull request. When a command is slow, wait with the longest blocking call your command tool allows instead of checking on it repeatedly. Never send your final reply while a verification or background command is still running.",
 ];
 
 export const worktreeBoundarySection = (

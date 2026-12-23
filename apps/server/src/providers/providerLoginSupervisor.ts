@@ -11,6 +11,7 @@ import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import type * as ProviderService from "../services/ProviderService.ts";
 import { buildProviderRuntime, runCliProbe } from "./adapterSupport.ts";
+import { ANTIGRAVITY_STARTUP_MS } from "./antigravityPolicy.ts";
 import { getBuiltInProviderSpec, resolveExecutable } from "./catalog.ts";
 import { errorMessage } from "./guards.ts";
 import { lastMeaningfulLine, parseLoginOutput, safeErrorLine } from "./loginOutput.ts";
@@ -37,7 +38,7 @@ export interface LoginSupervisorDeps {
   readonly now: () => number;
   readonly loginTimeoutMs: number;
   readonly retentionMs: number;
-  readonly verifyTimeoutMs: number;
+  readonly verifyTimeoutMs: number | undefined;
   readonly clearHint: (id: ProviderId) => void;
 }
 
@@ -170,7 +171,10 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
       getBuiltInProviderSpec(config.kind).defaultBinary,
     );
     if (executable === undefined) return false;
-    const timeoutMs = Math.min(STATUS_CHECK_TIMEOUT_MS, deps.verifyTimeoutMs);
+    const timeoutMs = Math.min(
+      config.kind === "antigravity" ? ANTIGRAVITY_STARTUP_MS : STATUS_CHECK_TIMEOUT_MS,
+      deps.verifyTimeoutMs ?? Infinity,
+    );
     try {
       const result = await runCliProbe(executable, check.args, runtime.env, timeoutMs);
       return result.ok && check.isSignedIn(result.stdout || result.stderr);
@@ -182,10 +186,22 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
   const verifyLogin = (config: ProviderConfig) =>
     Effect.gen(function* () {
       const checked = yield* Effect.promise(() => statusCheckPasses(config));
-      const snapshot = yield* providers.refreshOne(config.id).pipe(Effect.option);
-      if (checked !== null) return checked;
-      return Option.isSome(snapshot) && snapshot.value.status === "ready";
-    }).pipe(Effect.timeoutOption(deps.verifyTimeoutMs));
+      const refresh = providers.refreshOne(config.id).pipe(Effect.option);
+      const snapshot = yield* refresh;
+      if (config.kind !== "antigravity" && checked !== null) return checked;
+      if (checked === false || Option.isNone(snapshot)) return false;
+      if (config.kind !== "antigravity" || snapshot.value.status !== "unauthenticated")
+        return snapshot.value.status === "ready";
+
+      // The CLI can finish before the ACP session sees the new credentials.
+      yield* Effect.sleep("500 millis");
+      const retried = yield* refresh;
+      return Option.isSome(retried) && retried.value.status === "ready";
+    }).pipe(
+      Effect.timeoutOption(
+        deps.verifyTimeoutMs ?? (config.kind === "antigravity" ? 180_000 : 20_000),
+      ),
+    );
 
   const superviseLogin = (live: LiveLogin, config: ProviderConfig) =>
     Effect.gen(function* () {
@@ -289,7 +305,12 @@ export const makeLoginSupervisor = (deps: LoginSupervisorDeps) => {
       const live = yield* requireLive(id, sessionId);
       const proc = live.process;
       const cleaned = code.replace(/[\r\n]+/g, "").trim();
-      if (live.state.kind !== "awaiting_user" || proc === null || cleaned.length === 0)
+      if (
+        live.state.kind !== "awaiting_user" ||
+        !live.state.acceptsCode ||
+        proc === null ||
+        cleaned.length === 0
+      )
         return yield* new ProviderAuthError({
           reason: "conflict",
           detail: "This sign-in isn't waiting for a code. Start it again.",

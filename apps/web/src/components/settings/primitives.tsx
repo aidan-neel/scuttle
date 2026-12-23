@@ -15,26 +15,12 @@ import { AnchoredGroup } from "./AnchoredGroup.tsx";
 
 export const SETTINGS_STACK = "flex flex-col gap-9";
 
-export function SettingsHeader({
-  title,
-  description,
-  action,
-}: {
-  readonly title: string;
-  readonly description?: ReactNode;
-  readonly action?: ReactNode;
-}) {
+export function SettingsHeader({ title }: { readonly title: string }) {
   return (
-    <header className="flex flex-col gap-1.5">
-      <div className="flex min-h-7 items-center justify-between gap-4">
-        <h1 className="font-display text-[1.375rem] leading-7 font-medium tracking-tight text-fg">
-          {title}
-        </h1>
-        {action}
-      </div>
-      {description !== undefined && (
-        <p className="max-w-[42rem] text-body text-pretty text-fg-muted">{description}</p>
-      )}
+    <header className="flex min-h-7 items-center">
+      <h1 className="font-display text-[1.375rem] leading-7 font-medium tracking-tight text-fg">
+        {title}
+      </h1>
     </header>
   );
 }

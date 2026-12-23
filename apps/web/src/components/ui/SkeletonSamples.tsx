@@ -150,7 +150,7 @@ export function SidebarAgentListSkeleton({ count = 2 }: { readonly count?: numbe
 const SAMPLE_THREAD_ROWS = [
   { title: "Optimistic skeleton loading across views", age: "3m" },
   { title: "Fix streaming turn scroll anchoring", age: "24m" },
-  { title: "Add model tier overrides per project", age: "2h" },
+  { title: "Add setup scripts for new projects", age: "2h" },
   { title: "Polish keyboard shortcuts in search", age: "5h" },
   { title: "Refactor git status polling interval", age: "1d" },
   { title: "Update desktop window inset handling", age: "2d" },

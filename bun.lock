@@ -16,7 +16,7 @@
     },
     "apps/cli": {
       "name": "@scuttle/cli",
-      "version": "0.9.3",
+      "version": "0.9.7",
       "bin": {
         "scuttle": "./src/main.ts",
       },
@@ -29,26 +29,27 @@
     },
     "apps/desktop": {
       "name": "@scuttle/desktop",
-      "version": "0.9.3",
+      "version": "0.9.7",
       "devDependencies": {
         "@tauri-apps/cli": "^2.13.0",
       },
     },
     "apps/server": {
       "name": "@scuttle/server",
-      "version": "0.9.3",
+      "version": "0.9.7",
       "dependencies": {
         "@effect/platform-bun": "^4.1.5",
         "@scuttle/contracts": "workspace:*",
         "@scuttle/shared": "workspace:*",
         "effect": "^4.1.5",
         "marked": "^18.3.0",
+        "ssh-config": "5.3.2",
         "transcribe-cpp": "0.4.1",
       },
     },
     "apps/site": {
       "name": "@scuttle/site",
-      "version": "0.9.3",
+      "version": "0.9.7",
       "dependencies": {
         "@base-ui/react": "^1.9.0",
         "@fontsource-variable/inter": "^5.3.0",
@@ -70,7 +71,7 @@
     },
     "apps/web": {
       "name": "@scuttle/web",
-      "version": "0.9.3",
+      "version": "0.9.7",
       "dependencies": {
         "@base-ui/react": "^1.9.0",
         "@fontsource-variable/inter": "^5.3.0",
@@ -126,7 +127,7 @@
     },
     "packages/client-runtime": {
       "name": "@scuttle/client-runtime",
-      "version": "0.9.3",
+      "version": "0.9.7",
       "dependencies": {
         "@scuttle/contracts": "workspace:*",
         "@scuttle/shared": "workspace:*",
@@ -135,7 +136,7 @@
     },
     "packages/contracts": {
       "name": "@scuttle/contracts",
-      "version": "0.9.3",
+      "version": "0.9.7",
       "dependencies": {
         "@scuttle/shared": "workspace:*",
         "effect": "^4.1.5",
@@ -143,7 +144,7 @@
     },
     "packages/shared": {
       "name": "@scuttle/shared",
-      "version": "0.9.3",
+      "version": "0.9.7",
       "dependencies": {
         "@noble/hashes": "^2.4.0",
         "effect": "^4.1.5",
@@ -905,6 +906,8 @@
     "source-map-js": ["source-map-js@1.2.4", "", {}, "sha512-J7ZjMvHd9O1fcT/5V09QWaaSl2BbWx3F6O08spde82Namf9UB0GxRVIPiNbVsdKkoizHiSpTodo3vp2bAy91MA=="],
 
     "space-separated-tokens": ["space-separated-tokens@2.0.2", "", {}, "sha512-PEGlAwrG8yXGXRjW32fGbg66JAlOAwbObuqVoJpv/mRgoWDQfgH1wDPvtzWyUSNAXBGSk8h755YDbbcEy3SH2Q=="],
+
+    "ssh-config": ["ssh-config@5.3.2", "", {}, "sha512-yChZWSPB4rD4RkOLZ1MKCEv7+q25+PlnqvowTonARAdoCQKH2aMi8wt5QteXHorsqQWpqFWXpV0Y245PjULnzg=="],
 
     "stringify-entities": ["stringify-entities@4.0.5", "", { "dependencies": { "character-entities-html4": "^2.0.0", "character-entities-legacy": "^3.0.0" } }, "sha512-jNuI2fNNw5ecxrWmgm90R3iH0Kc/94AQwoQWoSUYphWzvmUA2pjFG34H56Z7Z3FkvH3FpYwwewKAa97oQnPFhw=="],
 

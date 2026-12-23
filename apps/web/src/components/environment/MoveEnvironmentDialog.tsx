@@ -6,6 +6,7 @@ import {
   type CloudAgent,
   type CloudThread,
   EnvironmentId,
+  isSshEnvironmentId,
   type Thread,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
@@ -115,15 +116,20 @@ export function MoveEnvironmentDialog({
     ? `Continues from the last sync at ${label}. Newer work stays on ${sourceName}.`
     : MOVE_COPY;
 
+  /** Only this server knows its SSH hosts, so moves made by Connect or another machine skip them. */
+  const canTarget = (id: EnvironmentId) =>
+    !isSshEnvironmentId(id) || (!offline && source.kind === "local");
   const environments = machines.length
-    ? machines.map((m) => ({
-        ...m.environment,
-        status:
-          isReachable(m) || m.environment.status === "online"
-            ? ("online" as const)
-            : ("offline" as const),
-      }))
-    : linkedList(linked);
+    ? machines
+        .filter((m) => canTarget(m.environment.id))
+        .map((m) => ({
+          ...m.environment,
+          status:
+            isReachable(m) || m.environment.status === "online"
+              ? ("online" as const)
+              : ("offline" as const),
+        }))
+    : linkedList(linked).filter(({ id }) => canTarget(id));
   const destinations = moveDestinations(machine, environments, currentId);
   const onlyLocal = destinations.every((d) => d.kind === "local");
   const target = finishing
@@ -231,6 +237,7 @@ export function MoveEnvironmentDialog({
         !record ||
         record.environmentId !== currentId ||
         recovery ||
+        isSshEnvironmentId(targetEnvironmentId) ||
         !(proxyOffline || pointerOffline)
       )
         throw cause;

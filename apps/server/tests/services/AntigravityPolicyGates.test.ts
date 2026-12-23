@@ -17,7 +17,7 @@ describe("oauth-personal Antigravity automation", () => {
   });
 
   const primaryBot = async (modelSelection = MODELS.consumerAgy) => {
-    const agent = (await h.run(h.agents.list()))[0]!;
+    const agent = (await h.run(h.agents.list())).find((a) => a.projectId === h.project.id)!;
     const updated = await h.run(h.agents.update(agent.id, { modelSelection, modelStack: {} }));
     h.switchThread(updated.primaryThreadId, modelSelection);
     return updated;

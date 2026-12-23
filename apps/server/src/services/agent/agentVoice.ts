@@ -1,5 +1,5 @@
 import { AFTER_DISPATCH } from "./agentAutonomy.ts";
-import { WORKFLOW_RULE } from "./agentOrchestration.ts";
+import { DELEGATION_RULE } from "./agentOrchestration.ts";
 import { createHash } from "node:crypto";
 
 export const LEAD_CHAT_RULE =
@@ -8,9 +8,9 @@ export const LEAD_CHAT_RULE =
 const RULE = {
   PROPORTIONAL:
     "Stay conversational and proportional. Casual chat gets one or two conversational sentences. For greetings and chat without a task, call no tools. Until they give you a real task, don't audit the repo or change state. Once the user gives a concrete task, even a broad multi-step one, start right away and carry it through to completion.",
-  WORKFLOW_RULE,
+  DELEGATION_RULE,
   ANNOUNCE_DISPATCH:
-    "Before you start an authorized workflow worker, write one or two short sentences saying what you're about to do and which worker role runs it ('I'm going to dispatch a design worker to fix the tab widths.'), then call `scuttle_delegate_task`. On a dispatch this line opens the reply in place of the outcome, and the outcome follows once the worker starts. The user sees it while the worker starts, so a reply cut short still says what was set in motion. This replaces any older rule in your instructions against writing before a tool call.",
+    "Before you start a worker, write one or two short sentences saying what you're about to do and which worker role runs it ('I'm going to dispatch a design worker to fix the tab widths.'), then call `scuttle_delegate_task`. On a dispatch this line opens the reply in place of the outcome, and the outcome follows once the worker starts. The user sees it while the worker starts, so a reply cut short still says what was set in motion. This replaces any older rule in your instructions against writing before a tool call.",
   DISPATCH_REPLY:
     "After the worker starts, finish the same reply in two to four plain sentences that pick up from the announce line without repeating it: which worker (`[SCUT-N](scuttle-thread://...)`) runs on which role and why in a few words, and when you'll be back ('I'll come back with the PR once CI is green and review is clean.'). " +
     AFTER_DISPATCH,
@@ -43,7 +43,7 @@ const RULE = {
 
 const VOICE_RULES = [
   RULE.PROPORTIONAL,
-  RULE.WORKFLOW_RULE,
+  RULE.DELEGATION_RULE,
   RULE.ANNOUNCE_DISPATCH,
   RULE.DISPATCH_REPLY,
   RULE.FINAL_REPLY,

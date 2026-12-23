@@ -115,6 +115,7 @@ interface HostInfo {
 const hostInfoOf = (row: UnifiedAgentRow, showHost: boolean): HostInfo | null => {
   if (!showHost) return null;
   const local = row.kind === "live" ? row.location === "local" : row.environment === null;
+  if (local && row.agent.isDefault) return { name: "This machine", offline: false };
   if (local || row.hostName === null) return null;
 
   return {

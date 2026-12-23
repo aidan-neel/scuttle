@@ -133,7 +133,7 @@ export const openSpeechStreamSession = (
     let correct = speechTextCorrector(vocabulary, undefined);
 
     const modelPath = yield* deps.installedModelPath(definition);
-    let streamModel = yield* attempt(operation, () =>
+    let streamModel = yield* attempt("model preparation", () =>
       deps.loadModel(modelPath, definition, signal, settings.acceleration),
     );
     loaded = streamModel;

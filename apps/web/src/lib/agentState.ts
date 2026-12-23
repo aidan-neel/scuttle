@@ -88,6 +88,8 @@ const toDelegationLink = (delegation: AgentDelegation): DelegationLink => ({
   parentThreadId: delegation.parentThreadId,
   childThreadId: delegation.childThreadId,
   status: delegation.status,
+  ...(delegation.queue ? { queue: delegation.queue } : {}),
+  starting: delegation.starting,
   ...(delegation.key !== undefined ? { key: delegation.key } : {}),
   title: delegation.title,
   role: delegation.role,
@@ -112,6 +114,8 @@ const mergeDelegation = (
     if (incoming.completedAt === undefined) return existing;
     return existing.completedAt > incoming.completedAt ? existing : incoming;
   }
+  if (incoming.status === "queued" && existing.status !== "queued") return existing;
+  if (existing.status !== "queued" && incoming.starting && !existing.starting) return existing;
   if (existing.bounceCount > incoming.bounceCount) return existing;
   if (incoming.bounceCount > existing.bounceCount) return incoming;
   if (existing.status === "running" && incoming.status === "waiting_parent") return existing;
@@ -222,14 +226,27 @@ const removeAgents = (slice: AgentSlice, predicate: (agent: Agent) => boolean): 
 
 const withLinkStatuses = (
   delegations: ReadonlyArray<AgentDelegation>,
-  statuses: ReadonlyMap<string, AgentDelegation["status"]>,
+  statuses: ReadonlyMap<string, DelegationLink>,
 ): ReadonlyArray<AgentDelegation> => {
   let changed = false;
   const next = delegations.map((delegation) => {
-    const status = statuses.get(delegation.id);
-    if (status === undefined || status === delegation.status) return delegation;
+    const link = statuses.get(delegation.id);
+    if (
+      !link ||
+      (link.status === delegation.status &&
+        link.starting === delegation.starting &&
+        link.queue?.position === delegation.queue?.position &&
+        link.queue?.reason === delegation.queue?.reason)
+    )
+      return delegation;
     changed = true;
-    return { ...delegation, status };
+    const { queue: _queue, ...rest } = delegation;
+    return {
+      ...rest,
+      status: link.status,
+      starting: link.starting,
+      ...(link.queue ? { queue: link.queue } : {}),
+    };
   });
   return changed ? next : delegations;
 };
@@ -249,8 +266,8 @@ export const delegationLinksLoaded = (
     (link) => link.delegationId,
     mergeDelegationLink,
   );
-  const statuses = new Map<string, AgentDelegation["status"]>(
-    delegationLinks.map((link) => [link.delegationId, link.status]),
+  const statuses = new Map<string, DelegationLink>(
+    delegationLinks.map((link) => [link.delegationId, link]),
   );
   return {
     delegationLinks,

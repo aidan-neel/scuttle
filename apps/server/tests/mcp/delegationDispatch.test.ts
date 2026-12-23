@@ -21,7 +21,9 @@ describe("delegating from an agent", () => {
       NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-dd-")),
     );
     const gate = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
     const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(async () => {
+      started.resolve();
       await gate.promise;
       return { finalText: "Done." };
     });
@@ -63,6 +65,10 @@ describe("delegating from an agent", () => {
               headBranch: "dogfood/named",
             }),
           );
+          yield* Effect.promise(() => started.promise);
+          const status = yield* Effect.promise(async () =>
+            deps.getTaskStatus(ctx, { delegationId: delegated.delegationId }),
+          );
           const child = { ...ctx, threadId: delegated.childThreadId };
           const call = (name: string, args: Record<string, unknown>, as: typeof ctx) =>
             Effect.promise(async () => (await deps.dispatchExtension(name, args, as)).result);
@@ -81,14 +87,21 @@ describe("delegating from an agent", () => {
           );
           const answer = yield* Effect.promise(() => asked);
           const worker = yield* threads.getDetail(ThreadId.make(delegated.childThreadId));
-          return { primary, delegated, notAWorker, answer, brief: worker.turns[0]?.userMessage };
+          return {
+            primary,
+            status,
+            delegated,
+            notAWorker,
+            answer,
+            brief: worker.turns[0]?.userMessage,
+          };
         }),
       );
       expect(result.primary.worktreePath).toBeDefined();
       expect(result.primary.cwd).not.toBe(NodePath.join(root, "dispatch"));
       expect(result.delegated.branch).toBe("dogfood/named");
       expect(
-        result.delegated.warnings?.find((w) => w.code === "brief_files_missing")?.message,
+        result.status.warnings?.find((w) => w.code === "brief_files_missing")?.message,
       ).toContain("src/private.ts");
       expect(String(result.notAWorker)).toContain("Only a delegated worker");
       expect(result.answer).toMatchObject({ status: "canceled", answer: "Out of scope." });

@@ -1,5 +1,11 @@
 import { omitUndefined } from "@scuttle/shared/object";
-import { EffortLevel, ModelSelection, ProviderKind, ThreadRuntime } from "@scuttle/contracts";
+import {
+  ReportOutcome,
+  EffortLevel,
+  ModelSelection,
+  ProviderKind,
+  ThreadRuntime,
+} from "@scuttle/contracts";
 import { ProjectId, ProviderId, ScheduledTaskId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -84,6 +90,44 @@ const MODEL_SELECTION_SCHEMA = {
 };
 
 export const SCHEDULE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
+  {
+    name: "scuttle_automation_report",
+    title: "Report an automation outcome",
+    description:
+      "Report an issue in the active scheduled batch. For fixed, include the worker thread ID, HTTPS PR, CI and evidence for every required check. For needs-info, include an HTTPS comment link if available.",
+    inputSchema: {
+      type: "object",
+      required: ["runId", "issueId", "outcome"],
+      properties: {
+        runId: { type: "string" },
+        issueId: { type: "string" },
+        outcome: {
+          type: "object",
+          required: ["kind", "reason"],
+          properties: {
+            kind: { type: "string", enum: ["fixed", "needs-info", "triaged", "skipped", "failed"] },
+            reason: { type: "string" },
+            comment: { type: "string" },
+            worker: { type: "string" },
+            pr: { type: "string" },
+            ci: { type: "string", enum: ["passed", "failed", "pending", "unknown"] },
+            evidence: {
+              type: "array",
+              items: {
+                type: "object",
+                required: ["check", "summary"],
+                properties: {
+                  check: { type: "string", enum: ["tests", "typecheck", "screenshot"] },
+                  summary: { type: "string" },
+                  url: { type: "string" },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
   {
     name: "scuttle_schedule_task",
     title: "Create Scheduled Task",
@@ -196,6 +240,11 @@ export const dispatchScheduleMcpTool = async (
   guard: AntigravityGuard,
 ): Promise<unknown> => {
   switch (name) {
+    case "scuttle_automation_report":
+      await Effect.runPromise(
+        service.report(session.threadId, Schema.decodeUnknownSync(ReportOutcome)(args)),
+      );
+      return { recorded: true };
     case "scuttle_schedule_task": {
       const parsed = Schema.decodeUnknownSync(ScheduleTaskArgsSchema)(args);
       const threadId = parsed.threadId

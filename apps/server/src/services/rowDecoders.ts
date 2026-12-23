@@ -153,7 +153,7 @@ const isNonNegativeNumber = (value: unknown): value is number =>
 
 const parseContextBreakdown = (raw: unknown): ContextBreakdown | undefined => {
   if (!isRecord(raw)) return undefined;
-  const { system, tools, rules, skills, mcp, environment, conversation } = raw;
+  const { system, tools, rules, skills, mcp, environment, conversation, unattributed } = raw;
   if (
     !isNonNegativeNumber(system) ||
     !isNonNegativeNumber(tools) ||
@@ -161,12 +161,23 @@ const parseContextBreakdown = (raw: unknown): ContextBreakdown | undefined => {
     !isNonNegativeNumber(skills) ||
     !isNonNegativeNumber(mcp) ||
     !isNonNegativeNumber(environment) ||
-    !isNonNegativeNumber(conversation)
+    !isNonNegativeNumber(conversation) ||
+    (unattributed !== undefined && !isNonNegativeNumber(unattributed))
   ) {
     return undefined;
   }
 
-  return { system, tools, rules, skills, mcp, environment, conversation };
+  // Legacy rows folded unknown context into system and cannot separate the two.
+  return {
+    system: unattributed === undefined ? 0 : system,
+    tools,
+    rules,
+    skills,
+    mcp,
+    environment,
+    conversation,
+    unattributed: unattributed ?? system,
+  };
 };
 
 export const parseTurnUsage = (raw: string | null | undefined): TurnUsage | undefined => {

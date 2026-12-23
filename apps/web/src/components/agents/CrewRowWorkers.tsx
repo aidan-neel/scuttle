@@ -1,3 +1,4 @@
+import { XCircle as XCircleIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { AgentDelegation, RespondApprovalInput } from "@scuttle/contracts";
 import { AnimatePresence } from "motion/react";
@@ -9,10 +10,11 @@ import { WorkerHoverCard } from "@/components/thread/WorkerHoverCard.tsx";
 import { useWorkerLink } from "@/components/thread/workerLink.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
+import { Icon } from "@/components/ui/Icon.tsx";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
-import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { STATUS_TONE, workerMood, workerStatus } from "./crewStatus.ts";
 import { findParentAgent } from "./crewModel.ts";
 import { SwapText } from "./InlineMotion.tsx";
@@ -84,6 +86,31 @@ function InlineApproval({
   );
 }
 
+function CancelQueuedWorker({ delegation }: { readonly delegation: AgentDelegation }) {
+  const { cancelThreadDelegation } = useWorkspaceActions();
+  const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
+  const cancel = async () => {
+    setState("saving");
+    if (!(await cancelThreadDelegation(delegation.id))) setState("failed");
+  };
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      tabIndex={0}
+      aria-label={
+        state === "failed"
+          ? "Cancel failed. Retry"
+          : `Cancel queued worker ${delegation.key ?? delegation.title}`
+      }
+      disabled={state === "saving"}
+      onClick={() => void cancel()}
+    >
+      <Icon icon={XCircleIcon} className={state === "failed" ? "text-danger" : "text-fg-muted"} />
+    </Button>
+  );
+}
+
 function CrewRowWorker({
   delegation,
   crew,
@@ -145,6 +172,7 @@ function CrewRowWorker({
             </a>
           }
         />
+        {delegation.status === "queued" && <CancelQueuedWorker delegation={delegation} />}
         {member !== undefined && permission !== undefined && (
           <InlineApproval
             key={permission.id}

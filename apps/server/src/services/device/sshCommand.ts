@@ -1,4 +1,4 @@
-import type { SshDeviceHostConfig, SshFailureReason } from "@scuttle/contracts";
+import type { SshConnectFailureReason, SshConnection, SshFailureReason } from "@scuttle/contracts";
 import type { DeviceCommandResult } from "./DeviceHost.ts";
 import {
   NODE_MISSING_MESSAGE,
@@ -11,7 +11,7 @@ export interface SshFailure {
   readonly message: string;
 }
 
-export const sshOptionArgs = (config: Pick<SshDeviceHostConfig, "port" | "identityFile">) => [
+export const sshOptionArgs = (config: Omit<SshConnection, "target">) => [
   "-o",
   "BatchMode=yes",
   "-o",
@@ -22,7 +22,7 @@ export const sshOptionArgs = (config: Pick<SshDeviceHostConfig, "port" | "identi
     : ["-i", config.identityFile, "-o", "IdentitiesOnly=yes"]),
 ];
 
-export const sshCommandArgs = (config: SshDeviceHostConfig, remoteCommand: string) => [
+export const sshCommandArgs = (config: SshConnection, remoteCommand: string) => [
   ...sshOptionArgs(config),
   "-T",
   "--",
@@ -31,7 +31,7 @@ export const sshCommandArgs = (config: SshDeviceHostConfig, remoteCommand: strin
 ];
 
 export const sshForwardArgs = (
-  config: SshDeviceHostConfig,
+  config: SshConnection,
   forwards: ReadonlyArray<{ readonly localPort: number; readonly remotePort: number }>,
 ) => [
   ...sshOptionArgs(config),
@@ -62,7 +62,7 @@ export const remoteExec = (owner: string, command: string, args: ReadonlyArray<s
     `mkdir -p "$HOME/.scuttle/device/hosts/${owner}" && cd "$HOME/.scuttle/device/hosts/${owner}" && exec ${[command, ...args].map(quoteRemoteArg).join(" ")}`,
   );
 
-const CONNECT_FAILURES: ReadonlyArray<readonly [SshFailureReason, RegExp]> = [
+const CONNECT_FAILURES: ReadonlyArray<readonly [SshConnectFailureReason, RegExp]> = [
   ["host_key_changed", /REMOTE HOST IDENTIFICATION HAS CHANGED/],
   ["host_key_unknown", /^Host key verification failed\.?$/],
   ["host_key_unknown", /^No (?:ED25519|RSA|ECDSA)? ?host key is known for /],
@@ -82,19 +82,29 @@ const WINDOWS_SIGNS = [
 
 const here = "the machine running this Scuttle server";
 
-export const sshFailureMessage = (reason: SshFailureReason, target: string, detail: string) => {
+export const sshConnectFailureMessage = (
+  reason: Exclude<SshConnectFailureReason, "windows_host">,
+  target: string,
+  detail: string,
+) => {
   const trimmed = detail.replace(/\.$/, "");
   switch (reason) {
     case "host_key_unknown":
-      return `SSH does not trust the host key of ${target} yet. From ${here}, run \`ssh ${target}\` once, verify the fingerprint, and accept it. Then test again.`;
+      return `SSH does not trust the host key of ${target} yet. From ${here}, run \`ssh ${target}\` once, verify the fingerprint, and accept it. Then try again.`;
     case "host_key_changed":
-      return `The host key of ${target} changed. If that is expected, run \`ssh-keygen -R ${target}\` on ${here}, connect once with ssh to verify and accept the new key, then test again.`;
+      return `The host key of ${target} changed. If that is expected, run \`ssh-keygen -R ${target}\` on ${here}, connect once with ssh to verify and accept the new key, then try again.`;
     case "auth":
       return `SSH login to ${target} failed: ${trimmed}. The machine running this Scuttle server must log in without a password prompt; add its public key to the host's authorized_keys or set an identity file.`;
     case "resolve":
       return `Could not resolve the host name in ${target}: ${trimmed}. Check the spelling, or use its IP address or Tailscale name.`;
     case "connect":
       return `Could not reach ${target}: ${trimmed}. Check that the host is on, its SSH server is running, and the port is right.`;
+  }
+};
+
+export const sshFailureMessage = (reason: SshFailureReason, target: string, detail: string) => {
+  const trimmed = detail.replace(/\.$/, "");
+  switch (reason) {
     case "windows_host":
       return `${target} runs Windows. SSH device hosts need macOS (for iOS Simulators) or Linux (for Android emulators). Run Scuttle on that machine instead.`;
     case "node_missing":
@@ -103,29 +113,46 @@ export const sshFailureMessage = (reason: SshFailureReason, target: string, deta
       return `${target} has no usable device platform: ${trimmed}`;
     case "failed":
       return `The device host ${target} failed: ${trimmed}`;
+    default:
+      return sshConnectFailureMessage(reason, target, detail);
   }
 };
 
-/** Explains why an ssh call failed; ssh exits 255 for its own failures. */
-export const classifySshFailure = (target: string, result: DeviceCommandResult): SshFailure => {
-  const lines = result.stderr
+export const outputLines = (output: string): ReadonlyArray<string> =>
+  output
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
+
+/** Finds a failure that happened before our command ran; ssh exits 255 for its own failures. */
+export const findConnectFailure = (
+  result: DeviceCommandResult,
+): { readonly reason: SshConnectFailureReason; readonly detail: string } | null => {
+  const lines = outputLines(result.stderr);
+
+  if (result.code === 255) {
+    for (const [reason, pattern] of CONNECT_FAILURES) {
+      const detail = lines.find((line) => pattern.test(line));
+      if (detail !== undefined) return { reason, detail };
+    }
+  }
+  if (result.code === 9009 || lines.some((line) => WINDOWS_SIGNS.some((sign) => sign.test(line)))) {
+    return { reason: "windows_host", detail: "" };
+  }
+
+  return null;
+};
+
+/** Explains why an ssh call to a device host failed. */
+export const classifySshFailure = (target: string, result: DeviceCommandResult): SshFailure => {
+  const lines = outputLines(result.stderr);
   const failure = (reason: SshFailureReason, detail: string): SshFailure => ({
     reason,
     message: sshFailureMessage(reason, target, detail),
   });
 
-  if (result.code === 255) {
-    for (const [reason, pattern] of CONNECT_FAILURES) {
-      const detail = lines.find((line) => pattern.test(line));
-      if (detail !== undefined) return failure(reason, detail);
-    }
-  }
-  if (result.code === 9009 || lines.some((line) => WINDOWS_SIGNS.some((sign) => sign.test(line)))) {
-    return failure("windows_host", "");
-  }
+  const connect = findConnectFailure(result);
+  if (connect !== null) return failure(connect.reason, connect.detail);
   if (lines.some((line) => line.includes(NODE_MISSING_MESSAGE))) return failure("node_missing", "");
   const last = lines.at(-1) ?? `ssh exited with code ${result.code}`;
   if (last.startsWith("No device platform is available")) return failure("unsupported_host", last);

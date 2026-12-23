@@ -1,14 +1,9 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import {
-  Chat as ChatIcon,
-  GitMerge as GitMergeIcon,
-  Minimize as MinimizeIcon,
-} from "@mynaui/icons-react";
+import { Chat as ChatIcon, Minimize as MinimizeIcon } from "@mynaui/icons-react";
 import { type Agent, isLiveActive, type Thread } from "@scuttle/contracts";
-import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { type ReactNode, type Ref, useRef } from "react";
 import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import type { AgentActivityStatus } from "@/lib/agentStatus.ts";
@@ -52,7 +47,13 @@ const CUE_DOT = {
   attention: { label: "Needs attention", className: "bg-attention" },
 } as const;
 
-export function TabLiveElapsed({ threadId }: { readonly threadId: string }) {
+export function TabLiveElapsed({
+  threadId,
+  active,
+}: {
+  readonly threadId: string;
+  readonly active: boolean;
+}) {
   const live = useThreadLive(threadId);
   if (!isLiveActive(live) || live.activity.kind === "blocked") return null;
   if (isLiveCompacting(live)) {
@@ -71,10 +72,19 @@ export function TabLiveElapsed({ threadId }: { readonly threadId: string }) {
     );
   }
   return (
-    <LiveElapsed
-      since={live.roundStartedAt}
-      className="min-w-6 shrink-0 text-right text-meta text-fg-muted"
-    />
+    <span className="inline-flex shrink-0 items-center gap-1.25 text-meta text-fg-secondary">
+      {active && (
+        <span className="inline-flex items-center gap-1.25 border-l border-edge pl-2 font-medium text-input">
+          <DotSpinner
+            variant={live.activity.kind === "thinking" ? "thinking" : "working"}
+            label="Working"
+            className="size-3.5"
+          />
+          <span className="@max-[36rem]/header:sr-only">Working</span>
+        </span>
+      )}
+      <LiveElapsed since={live.roundStartedAt} />
+    </span>
   );
 }
 
@@ -107,8 +117,10 @@ const inactiveSizing = (label: string) =>
 
 export const tabClass = (active: boolean, label: string) =>
   cn(
-    "desktop-no-drag relative flex h-8 items-center gap-2 rounded-row px-2.5 text-label data-[fade-cut=whole]:pointer-events-none data-[fade-cut=whole]:opacity-0 [&[data-fade-cut=lead]>:first-child]:invisible",
-    active ? "shrink-0 bg-fg/7" : inactiveSizing(label),
+    "desktop-no-drag relative flex h-7 items-center rounded-row text-label tracking-[-0.014em] data-[fade-cut=whole]:pointer-events-none data-[fade-cut=whole]:opacity-0 [&[data-fade-cut=lead]>:first-child]:invisible",
+    active
+      ? "max-w-[max(6rem,calc(100cqw-17.5rem))] @max-[24rem]/header:max-w-[max(6rem,calc(100cqw-13.5rem))] shrink-0 gap-1.75 bg-selected px-2.25 font-[550]"
+      : cn("gap-1.5 px-2 font-[450]", inactiveSizing(label)),
   );
 
 export function WorkspaceTabButton({
@@ -143,6 +155,7 @@ export function WorkspaceTabButton({
             role="tab"
             aria-selected={active}
             title={label}
+            aria-label={label}
             data-tab-key={tabKey}
             onClick={(event) => {
               if (event.button === 0) onSelect();
@@ -205,22 +218,16 @@ export function ThreadTabLeading({
   readonly workerParent: Agent | undefined;
   readonly active: boolean;
 }) {
-  if (workerParent === undefined) {
-    return (
-      <Icon
-        icon={ChatIcon}
-        className={cn("size-[0.9375rem] shrink-0", active ? "text-fg-secondary" : "text-fg-muted")}
-      />
-    );
-  }
-
+  const icon = (
+    <Icon
+      icon={ChatIcon}
+      className={cn("size-[0.9375rem] shrink-0", active ? "text-fg-secondary" : "text-fg-muted")}
+    />
+  );
+  if (!workerParent) return icon;
   return (
-    <span
-      title={`${thread.title}\nSubagent of ${workerParent.name}`}
-      className="flex shrink-0 items-center gap-1 text-fg-muted"
-    >
-      <BotIdenticon avatar={botAvatarFor(workerParent)} size="sm" className="size-[1.125rem]" />
-      <Icon icon={GitMergeIcon} className="size-[0.8125rem]" />
+    <span title={`${thread.title}\nSubagent of ${workerParent.name}`} className="shrink-0">
+      {icon}
     </span>
   );
 }
@@ -259,8 +266,8 @@ export function ThreadTab({
       onPrefetch={onPrefetch}
     >
       {children}
-      <span className="max-w-[11rem] truncate font-medium">{title}</span>
-      <TabLiveElapsed threadId={threadId} />
+      <span className="max-w-[11rem] truncate">{title}</span>
+      <TabLiveElapsed threadId={threadId} active={active} />
       <TabStatus cue={cue} />
     </WorkspaceTabButton>
   );

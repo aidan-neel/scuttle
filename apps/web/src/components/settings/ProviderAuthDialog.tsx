@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/DialogShell.tsx";
 import { MorphHeight } from "@/components/ui/MorphHeight.tsx";
 import { crossfade, easeOut } from "@/lib/motion.ts";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { useSoftwareRenderer } from "@/lib/renderMode.ts";
 import { ProviderAuthStep } from "./ProviderAuthSteps.tsx";
 import {
   isLoginCancellable,
@@ -57,7 +57,7 @@ function LoginFlow({
   readonly authApi: ScuttleProviderAuthApi;
   readonly remote: boolean;
   readonly cancelRef: RefObject<HTMLButtonElement | null>;
-  readonly onRetry: () => void;
+  readonly onRetry: (manual: boolean) => void;
   readonly onClose: () => void;
   readonly onStatusChange: () => void;
   readonly pollMs: number;
@@ -72,7 +72,11 @@ function LoginFlow({
     const wasConnected = latest.current?.state.kind === "connected";
     latest.current = session;
     setView(state);
-    if (state.kind === "awaiting_user" && !openedUrl.current) {
+    if (
+      state.kind === "awaiting_user" &&
+      !openedUrl.current &&
+      (provider.kind !== "antigravity" || (remote && state.acceptsCode))
+    ) {
       const href = externalHref(state.url);
       if (href !== null) {
         openedUrl.current = true;
@@ -85,7 +89,8 @@ function LoginFlow({
   const submitCode = async (code: string) => {
     const session = latest.current;
     if (session === null) return;
-    observe(await authApi.submitLoginCode(provider.id, session.id, code));
+    // Polling owns the session state. A delayed submission response can predate a completed poll.
+    await authApi.submitLoginCode(provider.id, session.id, code);
   };
 
   const observeFromEffect = useEffectEvent(observe);
@@ -147,7 +152,8 @@ function LoginFlow({
     return () => clearTimeout(timer);
   }, [view.kind, closeAfterConnectedMs]);
 
-  const still = useReducedMotion() === true || isSoftwareRenderer();
+  const software = useSoftwareRenderer();
+  const still = useReducedMotion() === true || software;
   const retryable = isLoginRetryable(view);
 
   return (
@@ -164,7 +170,7 @@ function LoginFlow({
         </div>
       </div>
       <DialogCloseButton />
-      <MorphHeight className="px-5 pt-4 pb-5">
+      <MorphHeight innerClassName="px-5 pt-4 pb-5">
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div key={view.kind} {...(still ? STILL_STEP : STEP)}>
             <ProviderAuthStep view={view} provider={provider} onSubmitCode={submitCode} />
@@ -175,6 +181,14 @@ function LoginFlow({
         {loginAnnouncement(view, provider.name)}
       </p>
       <DialogFooter>
+        {provider.kind === "antigravity" &&
+          !remote &&
+          view.kind === "awaiting_user" &&
+          !view.acceptsCode && (
+            <Button variant="ghost" size="dialog" className="mr-auto" onClick={() => onRetry(true)}>
+              Use a code instead
+            </Button>
+          )}
         <span className="flex-1" />
         {view.kind === "connected" ? (
           <Button variant="primary" size="dialog" onClick={onClose}>
@@ -186,7 +200,7 @@ function LoginFlow({
               {retryable ? "Close" : "Cancel"}
             </Button>
             {retryable && (
-              <Button variant="primary" size="dialog" onClick={onRetry}>
+              <Button variant="primary" size="dialog" onClick={() => onRetry(remote)}>
                 Try again
               </Button>
             )}
@@ -218,22 +232,27 @@ export function ProviderAuthDialog({
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const [attempt, setAttempt] = useState(0);
+  const [manual, setManual] = useState(false);
 
   return (
     <DialogShell
       open={open}
       onOpenChange={onOpenChange}
       initialFocus={cancelRef}
-      className="top-[18vh] w-[min(26rem,calc(100vw-2rem))]"
+      onExitComplete={() => setManual(false)}
+      className="top-[min(18dvh,8rem)] max-h-[80dvh] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto"
     >
       {provider !== null && (
         <LoginFlow
           key={`${provider.id}:${attempt}`}
           provider={provider}
           authApi={authApi}
-          remote={remote}
+          remote={remote || manual}
           cancelRef={cancelRef}
-          onRetry={() => setAttempt((current) => current + 1)}
+          onRetry={(useCode) => {
+            setManual(useCode);
+            setAttempt((current) => current + 1);
+          }}
           onClose={() => onOpenChange(false)}
           onStatusChange={onStatusChange}
           pollMs={pollMs}

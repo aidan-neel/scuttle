@@ -104,6 +104,7 @@ export interface TurnRunnerDeps {
   readonly onTurnFailed?: (threadId: ThreadId, turn: ThreadTurn) => void;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly onProjectActivity: (thread: Thread, summary: string) => void;
+  readonly workerContext?: () => string;
   readonly maxTurnMs: number | null;
   readonly dataDir?: string | undefined;
   readonly isDisposed?: () => boolean;
@@ -250,11 +251,12 @@ export const launchTurnExecution = (
     const trimmedReport = (report ?? result?.finalText)?.trim();
     const finalReport =
       trimmedReport !== undefined && trimmedReport.length > 0 ? trimmedReport : undefined;
-    const { assistantText, thinkingText, turnTotals, firstTokenMs } = recorder.output();
+    const { assistantText, thinkingText, turnTotals, firstTokenMs, toolChars } = recorder.output();
     const budgetedUsage = withContextBreakdown(
       outcome.usage,
       launchOptions?.contextBudget,
       assistantText.length + thinkingText.length,
+      toolChars,
     );
     const reportedUsage = result?.turnTotals ?? turnTotals ?? outcome.usage;
     const interrupted = outcome.status === "interrupted";
@@ -406,7 +408,7 @@ export const launchTurnExecution = (
     return adapter.runTurn({
       ...buildHarnessTurnInput({
         db,
-        thread: activeThread,
+        thread: { ...activeThread, modelSelection: turn.modelSelection },
         providerConfig,
         prompt: fullPrompt,
         providerSessionId: activeThread.providerSessionId,

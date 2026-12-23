@@ -75,7 +75,6 @@ export interface ComposerStatus {
 }
 
 export const COMPOSER_SHELF = "mx-4 bg-panel";
-
 // One truncating row; a tray too narrow for that wraps each group onto its own row.
 const TRAY_GROUP =
   "contents @max-sm/tray:flex @max-sm/tray:min-w-0 @max-sm/tray:items-center @max-sm/tray:gap-0.5";

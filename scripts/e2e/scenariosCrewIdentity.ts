@@ -36,21 +36,22 @@ const crewIdentity: Scenario = {
     await Bun.sleep(500);
     await page.click(menuButton);
     await page.waitForSelector(menu, 5_000);
-    const cost = await page.text(`${menu} [role="menuitem"]`);
+    await page.waitFor(`document.querySelector(${js(menu)})?.textContent.includes("42.6k")`, 5_000);
+    const tokens = await page.text(`${menu} [role="menuitem"]`);
     check(
-      "Agent menu says cost is pending instead of $0.00 during a first run",
-      cost?.replace(/\s+/g, "") === "CostPending",
-      cost,
+      "Agent menu shows the completed lead turn while a worker runs",
+      tokens?.replace(/\s+/g, "") === "Tokens42.6k",
+      tokens,
     );
     await Bun.sleep(300);
-    await ctx.shot("captain-cost-pending");
+    await ctx.shot("captain-tokens-menu");
     await page.click(`${menu} [role="menuitem"]`);
     const breakdown = await succeeds(
-      page.waitForSelector('[aria-label="Agent cost breakdown"]', 5_000),
+      page.waitForSelector('[aria-label="Agent token breakdown"]', 5_000),
     );
-    check("Choosing Cost opens the cost breakdown", breakdown);
+    check("Choosing Tokens opens the token breakdown", breakdown);
     await Bun.sleep(400);
-    await ctx.shot("captain-cost-breakdown");
+    await ctx.shot("captain-tokens-breakdown");
     await page.press("Escape");
 
     await workerPage(ctx, seed);

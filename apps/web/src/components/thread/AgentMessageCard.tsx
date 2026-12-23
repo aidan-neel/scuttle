@@ -57,7 +57,7 @@ function useSelf(
   directory: AgentDirectory,
 ): Pick<Counterparty, "name" | "look"> | undefined {
   const lead = use(LeadIdentityContext);
-  if (lead !== null) return { name: lead.name, look: { kind: "bot", avatar: lead.avatar } };
+  if (lead != null) return { name: lead.name, look: { kind: "bot", avatar: lead.avatar } };
 
   return resolveThreadSelf(threadId, directory);
 }

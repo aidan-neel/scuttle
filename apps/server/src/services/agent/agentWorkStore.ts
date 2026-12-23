@@ -1,3 +1,4 @@
+import { queueDetails } from "./workerQueueStore.ts";
 import { omitUndefined } from "@scuttle/shared/object";
 import { AgentModelRole, RemoteWorkerRef, RemoteSyncState } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
@@ -10,6 +11,7 @@ import type {
 } from "@scuttle/contracts";
 import { AgentDelegationId, AgentId, AgentIssueId, ThreadId } from "@scuttle/shared/ids";
 import { FALLBACK_MODEL, lookupEnum, parseModelSelection } from "../rowDecoders.ts";
+import { decodeWorktreeStart } from "./workerWorktreeStore.ts";
 import { formatThreadLink } from "./agentLinks.ts";
 import { ACTIVE_STATUS_SQL, ensureDelegationSchema, SLOT_STATUS_SQL } from "./delegationSchema.ts";
 
@@ -45,6 +47,7 @@ export {
 export { ACTIVE_STATUS_SQL, ensureDelegationSchema } from "./delegationSchema.ts";
 
 interface DelegationRow {
+  readonly worktree_start_json: string | null;
   readonly environment_id: string | null;
   readonly environment_name: string | null;
   readonly remote_thread_id: string | null;
@@ -126,6 +129,7 @@ const remoteRef = (db: Database, row: DelegationRow) => {
 };
 
 const rowToDelegation = (db: Database, row: DelegationRow): AgentDelegation => ({
+  ...(row.status === "queued" ? queueDetails(db, row.id) : {}),
   ...omitUndefined({ remote: remoteRef(db, row) }),
   id: AgentDelegationId.make(row.id),
   ...(row.agent_id !== null ? { agentId: AgentId.make(row.agent_id) } : {}),
@@ -138,6 +142,10 @@ const rowToDelegation = (db: Database, row: DelegationRow): AgentDelegation => (
   title: row.title,
   brief: row.brief,
   modelSelection: parseModelSelection(row.model_selection_json, FALLBACK_MODEL),
+  starting:
+    row.status === "running" &&
+    !!row.worktree_start_json &&
+    decodeWorktreeStart(row.worktree_start_json).kind === "preparing",
   status: lookupEnum(DELEGATION_STATUSES, row.status) ?? "running",
   bounceCount: row.bounce_count ?? 0,
   maxBounces: row.max_bounces ?? 3,
@@ -232,7 +240,7 @@ export const listActiveDelegations = (db: Database): ReadonlyArray<AgentDelegati
 export const listQueuedDelegations = (db: Database): ReadonlyArray<AgentDelegation> =>
   queryDelegations(
     db,
-    "SELECT * FROM agent_delegations WHERE environment_id IS NULL AND status = 'queued' ORDER BY created_at ASC",
+    "SELECT * FROM agent_delegations WHERE environment_id IS NULL AND status = 'queued' ORDER BY rowid",
   );
 
 export const countActiveDelegations = (db: Database): number =>
@@ -269,7 +277,8 @@ export const listActiveDelegationLinks = (db: Database): ReadonlyArray<Delegatio
     parentThreadId: del.parentThreadId,
     childThreadId: del.childThreadId,
     status: del.status,
-    ...omitUndefined({ key: del.key, remote: del.remote }),
+    starting: del.starting,
+    ...omitUndefined({ queue: del.queue, key: del.key, remote: del.remote }),
     title: del.title,
     role: del.role,
     providerId: del.modelSelection.providerId,

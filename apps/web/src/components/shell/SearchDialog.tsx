@@ -17,6 +17,7 @@ import { useEditorReturnFocus } from "@/lib/editorReturnFocus.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { agentChoices, useUnifiedAgents } from "@/lib/useFleetThreads.ts";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import { focusComposerWhenNavigated } from "./composerIds.ts";
 import { messageDestination } from "./searchDestination.ts";
@@ -104,7 +105,8 @@ function SearchDialogContent({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   const workspaceLoading = useWorkspaceSelector((s) => s.loading);
-  const agents = useWorkspaceSelector((s) => s.agents);
+  const workspaceAgents = useWorkspaceSelector((s) => s.agents);
+  const agents = agentChoices(workspaceAgents, useUnifiedAgents().master?.agent);
   const projects = useWorkspaceSelector((s) => s.projects);
   const threads = useWorkspaceSelector((s) => s.threads);
   const agentThreadIds = useWorkspaceSelector((s) => s.agentThreadIds);
@@ -228,7 +230,7 @@ function SearchDialogContent({
     document.getElementById(rowId(index))?.scrollIntoView({ block: "nearest" });
   };
 
-  const agentByPrimaryThread = new Map(agents.map((a) => [a.primaryThreadId, a] as const));
+  const agentByPrimaryThread = new Map(workspaceAgents.map((a) => [a.primaryThreadId, a] as const));
 
   const choose = (result: Result) => {
     onOpenChange(false);

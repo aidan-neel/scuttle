@@ -28,9 +28,10 @@ import { threadDestination, threadLocation } from "@/lib/workspaceScope.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import type { DeleteThreadOptions } from "./DeleteThreadDialog.tsx";
 import type { RenameThreadTarget } from "./RenameThreadDialog.tsx";
+import { SectionHeader } from "./SectionHeader.tsx";
+import { EmptyThreads } from "./SidebarEmptyState.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
 import type { SnoozeTarget } from "./SnoozeDialog.tsx";
-import { SectionHeader } from "./SectionHeader.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
 import { useLiveThreads } from "./useLiveThreads.ts";
 import { useStableThreadRowActions } from "./useStableThreadRowActions.ts";
@@ -94,7 +95,12 @@ interface ThreadListProps {
   readonly newThreadRef: RefObject<HTMLButtonElement | null>;
 }
 
-export function ThreadList({ filterProjectId, onSettled, newThreadRef }: ThreadListProps) {
+export function ThreadList({
+  filterProjectId,
+  onNewThread,
+  onSettled,
+  newThreadRef,
+}: ThreadListProps) {
   const unified = useUnifiedThreads();
   const { cloud, hasMultipleEnvironments } = useFleet();
   const workspaceLoading = useWorkspaceSelector((s) => s.loading);
@@ -210,7 +216,6 @@ export function ThreadList({ filterProjectId, onSettled, newThreadRef }: ThreadL
     rows,
     filterProjectId === null ? projects : projects.filter((p) => p.id === filterProjectId),
   );
-  const headerOnly = isEmpty && filterProjectId === null && view === "active";
 
   useEffect(() => {
     if (loading || filterProjectId !== null || view !== "active") return;
@@ -390,7 +395,9 @@ export function ThreadList({ filterProjectId, onSettled, newThreadRef }: ThreadL
         <Skeleton loading label="Loading threads">
           <SidebarThreadListSkeleton count={skeletonHints.openThreads} />
         </Skeleton>
-      ) : headerOnly ? null : (
+      ) : isEmpty && filterProjectId === null && view === "active" ? (
+        <EmptyThreads onNewThread={onNewThread} />
+      ) : (
         <ContextMenu.Root onOpenChange={rowMenu.onOpenChange}>
           <ContextMenu.Trigger className="block" {...rowMenu.triggerProps}>
             <div ref={listRef} className="flex flex-col gap-1.5">

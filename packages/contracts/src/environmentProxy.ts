@@ -5,7 +5,7 @@ import { RemoteFailureReason } from "./remoteWorker.ts";
 export const EnvironmentConnection = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("connected"),
-    route: Schema.Literals(["direct", "relay"]),
+    route: Schema.Literals(["direct", "relay", "ssh"]),
     rttMs: Schema.Number,
   }),
   Schema.Struct({ kind: Schema.Literal("idle") }),

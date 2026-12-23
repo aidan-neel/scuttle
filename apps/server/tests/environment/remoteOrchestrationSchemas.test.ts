@@ -160,7 +160,7 @@ describe("remote orchestration SQLite schema", () => {
     expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
   });
 
-  it("is idempotent when a v9 database is reopened", () => {
+  it("is idempotent when a v12 database is reopened", () => {
     const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-remote-schema-"));
     const path = NodePath.join(dir, "state.sqlite");
     try {
@@ -175,7 +175,7 @@ describe("remote orchestration SQLite schema", () => {
       expect(
         reopened.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()
           ?.user_version,
-      ).toBe(9);
+      ).toBe(15);
       reopened.close();
     } finally {
       NodeFS.rmSync(dir, { recursive: true, force: true });

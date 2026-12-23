@@ -223,7 +223,7 @@ describe("agent voice", () => {
     expect(AGENT_VOICE_GUIDELINES).toContain(
       "Fixed the tab widths across all three views.\n\nThe layout tests passed",
     );
-    expect(AGENT_VOICE_GUIDELINES).toContain("Work inline by default.");
+    expect(AGENT_VOICE_GUIDELINES).toContain("Delegate every concrete task to workers");
     expect(AGENT_VOICE_GUIDELINES).toContain("scuttle-issue://<issueId>");
     expect(AGENT_VOICE_GUIDELINES).not.toMatch(
       /claude|anthropic|codex|openai|gpt|gemini|antigravity|opencode|copilot/i,

@@ -17,6 +17,7 @@ const ISO_LAYOUT_EFFECT = Bun.resolveSync(
 );
 
 const WORKER: CrewMember = {
+  starting: false,
   delegationId: "delegation-scut-3",
   childThreadId: ThreadId.make("scut-3"),
   name: "SCUT-3",

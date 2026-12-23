@@ -1,57 +1,77 @@
-import { contextWindowFor, type GitBranchInfo, type InteractionMode } from "@scuttle/contracts";
-import { threadDestination } from "@/lib/workspaceScope.ts";
-import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
+import { describeApiError } from "@scuttle/client-runtime";
+import {
+  contextWindowFor,
+  type GitBranchInfo,
+  type InteractionMode,
+  type Project,
+} from "@scuttle/contracts";
+import { createFileRoute, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { useDeferredReady } from "@/components/ui/useDeferredReady.ts";
+import { useEffect, useRef, useState } from "react";
 import {
   Composer,
   type ComposerHandle,
   type ComposerSubmitPayload,
 } from "@/components/home/Composer.tsx";
 import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
+import { NewThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
 import { HomeHero } from "@/components/home/HomeHero.tsx";
 import { HomeWaitingList } from "@/components/home/HomeWaitingList.tsx";
-import { NewThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
-import { warmHomeListing } from "@/components/home/useFolderListings.ts";
-import { useWarmListings } from "@/components/home/useWarmListings.ts";
 import { useNewThreadCheckout } from "@/components/home/NewThreadCheckout.tsx";
 import {
   type EnvironmentPick,
   FOLLOW_PROJECT,
+  type HomeTargetOverride,
   newThreadEnvironment,
   projectsOn,
+  resolveHomeTargetMode,
   resolveNewThreadTarget,
   scratchProjectOn,
 } from "@/components/home/newThreadTarget.ts";
 import { useComposerFocusRetention } from "@/components/home/useComposerFocusRetention.ts";
-import {
-  readCompactAtOverride,
-  useDitherBackground,
-  usePreferences,
-} from "@/components/settings/preferences.ts";
+import { warmHomeListing } from "@/components/home/useFolderListings.ts";
+import { useWarmListings } from "@/components/home/useWarmListings.ts";
+import { readCompactAtOverride, usePreferences } from "@/components/settings/preferences.ts";
 import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
 import { LazyAddProjectDialog } from "@/components/shell/lazyDialogs.ts";
-import { LazyMount } from "@/components/ui/LazyMount.tsx";
-import { COMPOSER_SURFACE } from "@/components/thread/threadArrival.ts";
 import { offerComposerHandoff } from "@/components/thread/composerHandoff.ts";
+import { COMPOSER_SURFACE } from "@/components/thread/threadArrival.ts";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
+import { registerHomeComposer } from "@/lens/homeDraftBridge.ts";
 import { easeOut, spring } from "@/lib/motion.ts";
 import { useRenderMode } from "@/lib/renderMode.ts";
-import { registerHomeComposer } from "@/lens/homeDraftBridge.ts";
 import { useEnvironmentProviders } from "@/lib/useEnvironmentProviders.ts";
-import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-
-const LazyHomeBackdrop = lazy(() =>
-  import("@/components/backdrop/HomeBackdrop.tsx").then((m) => ({
-    default: m.HomeBackdrop,
-  })),
-);
+import { useUnifiedAgents } from "@/lib/useFleetThreads.ts";
+import { useActiveWorkspace, useWorkspaceSelector, WorkspaceBoundary } from "@/lib/workspace.tsx";
+import { agentLocation, threadDestination } from "@/lib/workspaceScope.ts";
 
 export const Route = createFileRoute("/")({ component: HomePage });
 
 export function HomePage() {
   const navigate = useNavigate();
   const router = useRouter();
+  const isExplicitNewThread = useRouterState({
+    select: (s) => s.location.state.newThread === true,
+  });
+  const [override, setOverride] = useState<HomeTargetOverride>("auto");
+  // Re-selecting Home or New thread can reuse the same history key.
+  useEffect(
+    () =>
+      router.subscribe("onBeforeNavigate", ({ toLocation }) => {
+        if (toLocation.pathname === "/") setOverride("auto");
+      }),
+    [router],
+  );
+  const { master: defaultRow } = useUnifiedAgents();
+  const defaultAgent = defaultRow?.agent ?? null;
+  const master =
+    resolveHomeTargetMode(defaultAgent, isExplicitNewThread, override) === "master-agent"
+      ? defaultAgent
+      : null;
+  const remote = master && defaultRow?.location === "remote" ? defaultRow.controller : null;
+  const localWorkspace = useActiveWorkspace();
+  const localActions = localWorkspace.actions;
+  const { updateAgent, updateThread, sendTurn } = remote?.actions ?? localActions;
   const projects = useWorkspaceSelector((s) => s.projects);
   const agents = useWorkspaceSelector((s) => s.agents);
   const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
@@ -63,9 +83,8 @@ export function HomePage() {
     createThread,
     ensureScratchProject,
     listDirectory,
-  } = useWorkspaceActions();
+  } = localActions;
 
-  const ditherBackground = useDitherBackground();
   const [interactionMode, setInteractionMode] = useState<InteractionMode>("default");
   const runtimeMode = usePreferences().newThreadRuntimeMode;
   const [branch, setBranch] = useState<string>("main");
@@ -85,13 +104,24 @@ export function HomePage() {
     return registerHomeComposer(handle);
   }, []);
 
+  const chooseProject = (project: Project) => {
+    setOverride("project");
+    setEnvironmentPick(FOLLOW_PROJECT);
+    setScratchChosen(false);
+    selectProject(project.id);
+  };
+
   const openAddProject = () => {
     warmHomeListing(listDirectory);
     setAddProjectOpen(true);
   };
 
-  const environment = newThreadEnvironment(environmentPick, projects, selectedProjectId);
-  const { providers, defaultModelSelection } = useEnvironmentProviders(environment?.id ?? null);
+  const environment = master
+    ? null
+    : newThreadEnvironment(environmentPick, projects, selectedProjectId);
+  const { providers, defaultModelSelection } = useEnvironmentProviders(
+    (master ? defaultRow?.environment : environment)?.id ?? null,
+  );
   const [remoteModelOverride, setRemoteModelOverride] = useState<{
     readonly envId: string;
     readonly selection: typeof defaultModelSelection;
@@ -106,10 +136,10 @@ export function HomePage() {
     selectedProjectId,
     scratchChosen,
   });
-  const activeProject = target.kind === "project" ? target.project : null;
+  const activeProject = !master && target.kind === "project" ? target.project : null;
   const checkout = useNewThreadCheckout(activeProject);
 
-  const filesRoot = target.project?.path;
+  const filesRoot = master?.projectPath ?? target.project?.path;
 
   useWarmListings(listDirectory, filesRoot);
 
@@ -160,22 +190,39 @@ export function HomePage() {
     setSubmitError(null);
     setLeaving(true);
     try {
+      const turn = {
+        prompt: payload.prompt,
+        modelSelection: payload.modelSelection,
+        ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
+        ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
+      };
+      if (master) {
+        const primaryThread = defaultRow?.controller?.store
+          .getState()
+          .threads.find((thread) => thread.id === master.primaryThreadId);
+        if (
+          primaryThread?.interactionMode !== interactionMode ||
+          primaryThread.runtimeMode !== runtimeMode
+        ) {
+          await updateThread(master.primaryThreadId, { interactionMode, runtimeMode });
+        }
+        await sendTurn(master.primaryThreadId, turn);
+        await navigate(agentLocation(master.id));
+        return;
+      }
       const project = target.project ?? (await ensureScratchProject(environment?.id ?? null));
       if (activeProject === null) selectProject(project.id);
       const compactAtTokens = readCompactAtOverride(contextWindowFor(payload.modelSelection.model));
       const detail = await createThread({
         projectId: project.id,
-        prompt: payload.prompt,
+        ...turn,
         ...(activeProject === null
           ? { runtime: "local", branch: project.defaultBranch }
           : checkout.fields(effectiveBranch)),
-        modelSelection: payload.modelSelection,
         runtimeMode,
         interactionMode,
         ...(compactAtTokens === null ? {} : { compactAtTokens }),
         ...(environment === null ? {} : { environmentId: environment.id }),
-        ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
-        ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
       });
       const destination = threadDestination(detail.thread);
       // Home stays up until the thread's code is here, or a placeholder flashes mid-glide.
@@ -194,7 +241,6 @@ export function HomePage() {
 
   const renderMode = useRenderMode();
   const software = renderMode === "software";
-  const backdropReady = useDeferredReady(ditherBackground && renderMode === "hardware");
   const reducedMotion = useReducedMotion() === true;
   const leavingFade = {
     inert: leaving,
@@ -203,6 +249,7 @@ export function HomePage() {
     transition: software ? { duration: 0 } : spring.snappy,
   };
   const leadAgent =
+    master ??
     (selectedLeadId !== null ? agents.find((a) => a.id === selectedLeadId) : undefined) ??
     agents.find((a) => activeProject !== null && a.projectId === activeProject.id) ??
     agents[0];
@@ -212,24 +259,13 @@ export function HomePage() {
       : "Ask anything, / for commands, @ for context";
 
   return (
-    <div className="group/home relative flex min-h-0 flex-1 flex-col">
-      {backdropReady && (
-        <motion.div
-          initial={reducedMotion ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.48, ease: easeOut }}
-          className="pointer-events-none absolute inset-x-0 -top-[var(--workspace-tab-bar-height,0px)] bottom-0 -z-10 overflow-hidden"
-        >
-          <Suspense fallback={null}>
-            <LazyHomeBackdrop />
-          </Suspense>
-        </motion.div>
-      )}
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <section
         ref={canvasRef}
         className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-12"
       >
         <motion.div
+          data-home-hero=""
           initial={software ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={
@@ -249,52 +285,73 @@ export function HomePage() {
               onSelectLead={(agent) => setSelectedLeadId(agent.id)}
             />
           </motion.div>
-          <Composer
-            ref={composerRef}
-            layout="tall"
-            draftKey="home"
-            placeholder={homePlaceholder}
-            providers={providers}
-            modelSelection={activeModelSelection}
-            onModelSelectionChange={(selection) => {
-              if (environment !== null) {
-                setRemoteModelOverride({ envId: environment.id, selection });
-              } else {
-                setDefaultModelSelection(selection);
+          <WorkspaceBoundary controller={remote ?? localWorkspace}>
+            <Composer
+              ref={composerRef}
+              layout="tall"
+              draftKey="home"
+              placeholder={homePlaceholder}
+              providers={providers}
+              modelSelection={master?.modelSelection ?? activeModelSelection}
+              onModelSelectionChange={(selection) => {
+                if (master) {
+                  setSubmitError(null);
+                  void updateAgent(master.id, { modelSelection: selection }).catch(
+                    (error: unknown) => {
+                      setSubmitError(describeApiError(error, "Could not update model."));
+                    },
+                  );
+                } else if (environment !== null) {
+                  setRemoteModelOverride({ envId: environment.id, selection });
+                } else {
+                  setDefaultModelSelection(selection);
+                }
+              }}
+              onSubmit={handleSubmit}
+              interactionMode={interactionMode}
+              onInteractionModeChange={setInteractionMode}
+              project={{
+                masterAgent: defaultAgent
+                  ? {
+                      agent: defaultAgent,
+                      selected: master !== null,
+                      onSelect: () => setOverride("master"),
+                    }
+                  : undefined,
+                projects: environmentProjects,
+                activeProject,
+                checkout,
+                onSelectProject: chooseProject,
+                onSelectScratch: () => {
+                  setOverride("project");
+                  setEnvironmentPick({ kind: "chosen", binding: environment });
+                  const scratch = scratchProjectOn(projects, environment);
+                  setScratchChosen(scratch === null);
+                  if (scratch !== null) selectProject(scratch.id);
+                },
+                onAddProject: openAddProject,
+              }}
+              environment={
+                master ? undefined : (
+                  <NewThreadEnvironmentPill
+                    value={environment}
+                    onValueChange={(binding) => setEnvironmentPick({ kind: "chosen", binding })}
+                  />
+                )
               }
-            }}
-            onSubmit={handleSubmit}
-            interactionMode={interactionMode}
-            onInteractionModeChange={setInteractionMode}
-            project={{
-              projects: environmentProjects,
-              activeProject,
-              checkout,
-              onSelectProject: (project) => {
-                setScratchChosen(false);
-                selectProject(project.id);
-              },
-              onSelectScratch: () => {
-                const scratch = scratchProjectOn(projects, environment);
-                setScratchChosen(scratch === null);
-                if (scratch !== null) selectProject(scratch.id);
-              },
-              onAddProject: openAddProject,
-            }}
-            environment={
-              <NewThreadEnvironmentPill
-                value={environment}
-                onValueChange={(binding) => setEnvironmentPick({ kind: "chosen", binding })}
-              />
-            }
-            filesRoot={filesRoot}
-          />
+              filesRoot={filesRoot}
+            />
+          </WorkspaceBoundary>
           <motion.div {...leavingFade}>
             <HomeWaitingList leadAgent={leadAgent} />
           </motion.div>
         </motion.div>
         <LazyMount when={addProjectOpen} onDismiss={() => setAddProjectOpen(false)}>
-          <LazyAddProjectDialog open={addProjectOpen} onOpenChange={setAddProjectOpen} />
+          <LazyAddProjectDialog
+            onAdded={chooseProject}
+            open={addProjectOpen}
+            onOpenChange={setAddProjectOpen}
+          />
         </LazyMount>
       </section>
     </div>

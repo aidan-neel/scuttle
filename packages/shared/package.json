@@ -1,6 +1,6 @@
 {
   "name": "@scuttle/shared",
-  "version": "0.9.3",
+  "version": "0.9.7",
   "private": true,
   "type": "module",
   "exports": {
@@ -15,6 +15,10 @@
     "./botAvatar": {
       "types": "./src/botAvatar.ts",
       "default": "./src/botAvatar.ts"
+    },
+    "./nextCronRun": {
+      "types": "./src/nextCronRun.ts",
+      "default": "./src/nextCronRun.ts"
     },
     "./cron": {
       "types": "./src/cron.ts",

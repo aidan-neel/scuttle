@@ -3,15 +3,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { deviceApi } from "@/lib/device/deviceApi.ts";
-import { cn } from "@/lib/utils";
-import { TextField } from "./primitives.tsx";
-import {
-  EMPTY_SSH_FORM,
-  parseSshForm,
-  SSH_FAILURE_GUIDANCE,
-  type SshFormField,
-  type SshFormValues,
-} from "./sshHostForm.ts";
+import { SshHostFields, useSshHostFields } from "./SshHostFields.tsx";
+import { EMPTY_SSH_FORM, SSH_FAILURE_GUIDANCE } from "./sshHostForm.ts";
 
 export type SshTestState =
   | { readonly kind: "idle" }
@@ -69,23 +62,6 @@ export function SshTestOutcome({ state }: { readonly state: SshTestState }) {
   );
 }
 
-const FIELDS: ReadonlyArray<{
-  readonly field: SshFormField;
-  readonly label: string;
-  readonly placeholder: string;
-  readonly mono: boolean;
-}> = [
-  { field: "label", label: "Name", placeholder: "MacBook Air", mono: false },
-  { field: "target", label: "SSH target", placeholder: "aidan@aidans-macbook-air", mono: true },
-  { field: "port", label: "Port (optional)", placeholder: "22", mono: true },
-  {
-    field: "identityFile",
-    label: "Key file (optional)",
-    placeholder: "~/.ssh/id_ed25519",
-    mono: true,
-  },
-];
-
 interface SshHostFormProps {
   readonly onAdd: (input: SshDeviceHostInput) => Promise<string | null>;
   readonly onCancel: () => void;
@@ -93,17 +69,11 @@ interface SshHostFormProps {
 
 /** Adds a Mac over SSH. Testing only probes the machine; it installs nothing. */
 export function SshHostForm({ onAdd, onCancel }: SshHostFormProps) {
-  const [values, setValues] = useState<SshFormValues>(EMPTY_SSH_FORM);
-  const [errors, setErrors] = useState<Partial<Record<SshFormField, string>>>({});
+  const { fields, validated } = useSshHostFields(EMPTY_SSH_FORM);
   const [test, setTest] = useState<SshTestState>({ kind: "idle" });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const validated = () => {
-    const parsed = parseSshForm(values);
-    setErrors(parsed.kind === "invalid" ? parsed.errors : {});
-    return parsed.kind === "ok" ? parsed.input : null;
-  };
   const testConnection = async () => {
     const input = validated();
     if (input === null) return;
@@ -127,27 +97,10 @@ export function SshHostForm({ onAdd, onCancel }: SshHostFormProps) {
         void add();
       }}
     >
-      <div className="grid gap-2.5 sm:grid-cols-2">
-        {FIELDS.map(({ field, label, placeholder, mono }) => (
-          <label key={field} className="space-y-1">
-            <span className="text-meta text-fg-muted">{label}</span>
-            <TextField
-              label={label}
-              placeholder={placeholder}
-              value={values[field]}
-              mono={mono}
-              onChange={(value) => setValues((current) => ({ ...current, [field]: value }))}
-              className={cn(
-                "sm:w-full",
-                errors[field] !== undefined && "shadow-[inset_0_0_0_1px_var(--color-danger)]",
-              )}
-            />
-            {errors[field] !== undefined && (
-              <span className="block text-meta text-danger">{errors[field]}</span>
-            )}
-          </label>
-        ))}
-      </div>
+      <SshHostFields
+        {...fields}
+        examples={{ label: "MacBook Air", target: "aidan@aidans-macbook-air" }}
+      />
       <SshTestOutcome state={test} />
       {saveError !== null && (
         <p role="alert" className="text-meta text-danger">

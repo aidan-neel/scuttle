@@ -184,6 +184,16 @@ export const addTurnUsage = (total: TurnUsage | undefined, call: TurnUsage): Tur
   });
 };
 
+export const toolResultChars = (content: unknown): number | undefined => {
+  if (typeof content === "string") return content.length;
+  if (!Array.isArray(content)) return undefined;
+  let chars = 0;
+  for (const part of content) {
+    if (isObject(part) && typeof part.text === "string") chars += part.text.length;
+  }
+  return chars;
+};
+
 export const promptTokens = (usage: TurnUsage): number =>
   usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheCreationTokens ?? 0);
 

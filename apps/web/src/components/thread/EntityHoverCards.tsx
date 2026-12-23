@@ -7,6 +7,8 @@ import {
 import type { AgentIssue, PrSnapshot } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { type MouseEvent, type ReactNode, useContext, useSyncExternalStore } from "react";
+import { PrRailContext } from "./prRail.ts";
+import { PrDetails } from "./PrDetails.tsx";
 import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { ISSUE_PRIORITY_META, ISSUE_STATE_META } from "@/components/issues/issueMeta.ts";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
@@ -157,7 +159,7 @@ function PrCardBody({ pr, entry }: { readonly pr: PrRef; readonly entry: PrEntry
             {snapshot.title}
           </p>
           <div className="flex items-center gap-2 text-meta text-fg-muted">
-            <span className="inline-flex min-w-0 items-center gap-1 font-mono text-[0.6875rem]">
+            <span className="inline-flex min-w-0 items-center gap-1 tabular-nums text-[0.6875rem]">
               <Icon icon={GitBranchIcon} className="size-[0.8125rem] shrink-0" />
               <span className="truncate">{snapshot.headBranch}</span>
               <span className="shrink-0 text-fg-faint">→</span>
@@ -180,14 +182,20 @@ function PrCardBody({ pr, entry }: { readonly pr: PrRef; readonly entry: PrEntry
 }
 
 function PrInlineLink({ pr, label }: { readonly pr: PrRef; readonly label?: ReactNode }) {
+  const inThread = useContext(BareKeyProjectContext) !== null;
   const target = useWorkspaceTarget();
   const key = scopedKey(target, pr.canonicalUrl);
   const entry = usePrEntry(key);
   const snapshot = entry?.status === "ready" ? entry.snapshot : null;
   const meta = snapshot === null ? null : PR_STATE_META[prVisualState(snapshot)];
-  const open = (event: MouseEvent) => {
+  const rail = useContext(PrRailContext);
+  const open = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.defaultPrevented || event.button !== 0) return;
     event.preventDefault();
-    openExternalUrl(pr.url);
+    if (!inThread || !rail || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return openExternalUrl(pr.url);
+    loadPr(key, pr.canonicalUrl, target);
+    rail.select(rail.pr?.canonicalUrl === pr.canonicalUrl ? null : pr, event.currentTarget);
   };
   return (
     <HoverCard
@@ -204,6 +212,30 @@ function PrInlineLink({ pr, label }: { readonly pr: PrRef; readonly label?: Reac
     >
       <PrCardBody pr={pr} entry={entry} />
     </HoverCard>
+  );
+}
+
+export function PrRail({ pr, className }: { readonly pr: PrRef; readonly className: string }) {
+  const target = useWorkspaceTarget();
+  const entry = usePrEntry(scopedKey(target, pr.canonicalUrl));
+  const snapshot = entry?.status === "ready" ? entry.snapshot : null;
+  const meta = snapshot === null ? null : PR_STATE_META[prVisualState(snapshot)];
+  return (
+    <PrDetails
+      pr={pr}
+      snapshot={snapshot}
+      failed={entry?.status === "error"}
+      className={className}
+      state={
+        meta && (
+          <span className={cn(PILL_CLASS, meta.pill)}>
+            <Icon icon={meta.icon} className="mr-1 size-3" />
+            {meta.label}
+          </span>
+        )
+      }
+      renderIssue={(issue) => <IssueInlineLink issueKey={issue.key} issueId={issue.id} />}
+    />
   );
 }
 

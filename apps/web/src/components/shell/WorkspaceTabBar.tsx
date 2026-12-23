@@ -6,9 +6,14 @@ import { Skeleton } from "skullet/react";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { mapWorkerParents } from "@/components/agents/crewModel.ts";
-import { findWorkersNeedingYou, resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
+import {
+  countWorkingWorkers,
+  findWorkersNeedingYou,
+  resolveAgentActivityStatus,
+} from "@/lib/agentStatus.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { agentChoices, useUnifiedAgents } from "@/lib/useFleetThreads.ts";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { createWorkspaceTabRestore, storedTabsForRoute } from "@/lib/workspaceTabRestore.ts";
 import {
@@ -21,7 +26,6 @@ import {
   shortcutTabIndex,
   showsWorkspaceTabBar,
   syncTabLabels,
-  tabBarSurface,
   tabFromPathname,
   tabKey,
   tabPath,
@@ -49,7 +53,8 @@ import {
   WorkspaceTabButton,
 } from "./WorkspaceTabParts.tsx";
 import { WorkspaceTabOverflow, type OverflowTabItem } from "./WorkspaceTabOverflow.tsx";
-import { WorkspaceTabStrip } from "./WorkspaceTabStrip.tsx";
+import { WorkspaceNavigation, type WorkspaceNavigationProps } from "./WorkspaceNavigation.tsx";
+import { WorkspaceTabStrip, type TitleBarProps } from "./WorkspaceTabStrip.tsx";
 
 const cachedIndexById = <T extends { readonly id: string }>() => {
   const cache = new WeakMap<ReadonlyArray<T>, ReadonlyMap<string, T>>();
@@ -87,25 +92,32 @@ export interface WorkspaceTabActions {
   readonly selectTab: (index: number) => void;
 }
 
-interface WorkspaceTabBarProps {
+interface WorkspaceTabBarProps extends TitleBarProps, WorkspaceNavigationProps {
   readonly pathname: string;
   readonly onNewThread: () => void;
-  readonly onVisibilityChange: (visible: boolean) => void;
   readonly tabActionsRef: RefObject<WorkspaceTabActions | null>;
 }
 
 export function WorkspaceTabBar({
   pathname,
   onNewThread,
-  onVisibilityChange,
+  titleBarRef,
+  chrome,
+  sidebar,
+  onToggleSidebar,
   tabActionsRef,
 }: WorkspaceTabBarProps) {
   const navigate = useNavigate();
   const router = useRouter();
   const { setSlot } = useWorkspaceHeaderSlot();
-  const loading = useWorkspaceSelector((s) => s.loading);
+  const workspaceLoading = useWorkspaceSelector((s) => s.loading);
   const error = useWorkspaceSelector((s) => s.error);
-  const agents = useWorkspaceSelector((s) => s.agents);
+  const workspaceAgents = useWorkspaceSelector((s) => s.agents);
+  const { master, defaults, loading: fleetLoading } = useUnifiedAgents();
+  const loading = workspaceLoading || fleetLoading;
+  const activeDefault = defaults.find((row) => pathname === `/bots/${row.agent.id}`);
+  const shown = activeDefault?.kind === "live" ? activeDefault : master;
+  const agents = agentChoices(workspaceAgents, shown?.agent);
   const threads = useWorkspaceSelector((s) => s.threads);
   const agentWork = useWorkspaceSelector((s) => s.agentWork);
   const delegationLinks = useWorkspaceSelector((s) => s.delegationLinks);
@@ -137,7 +149,7 @@ export function WorkspaceTabBar({
     const agentLabels = new Map(agents.map((agent) => [agent.id, agent.name]));
     const threadLabels = new Map(threads.map((thread) => [thread.id, thread.title]));
     const agentIds = new Set(agentLabels.keys());
-    const threadIds = threadTabIds(threads, agents);
+    const threadIds = threadTabIds(threads, workspaceAgents);
 
     setStored((prev) => {
       const converted = convertPromotedThreadTabs(prev, agents);
@@ -146,7 +158,7 @@ export function WorkspaceTabBar({
 
       return updateStoredTabs(converted, labeled);
     });
-  }, [loading, error, agents, threads, activeKey]);
+  }, [loading, error, agents, threads, workspaceAgents, activeKey]);
 
   useEffect(() => {
     writeStoredTabs(stored);
@@ -218,10 +230,6 @@ export function WorkspaceTabBar({
     };
   });
 
-  useEffect(() => {
-    onVisibilityChange(visible);
-  }, [visible, onVisibilityChange]);
-
   if (!visible) return null;
 
   const workerParents = mapWorkerParents(agents, delegationLinks, agentWork);
@@ -234,7 +242,11 @@ export function WorkspaceTabBar({
       [...delegationLinks, ...(delegations ?? [])],
       threadMap,
     );
-    const status = resolveAgentActivityStatus(agent, thread, delegations, needingYou.length);
+    const status = resolveAgentActivityStatus(
+      thread,
+      countWorkingWorkers(agent, delegations ?? delegationLinks, threadMap),
+      needingYou.length,
+    );
 
     return { thread, status };
   };
@@ -245,7 +257,7 @@ export function WorkspaceTabBar({
       status={activity.status}
       thread={activity.thread}
       size="sm"
-      className="size-[1.125rem]"
+      className="size-4.5 [[aria-selected=true]_&]:size-4.75"
     />
   );
 
@@ -283,7 +295,9 @@ export function WorkspaceTabBar({
         listRef={setTabList}
         slotRef={setSlot}
         onNewThread={onNewThread}
-        surface={tabBarSurface(pathname)}
+        titleBarRef={titleBarRef}
+        chrome={chrome}
+        navigation={<WorkspaceNavigation sidebar={sidebar} onToggleSidebar={onToggleSidebar} />}
         overflow={
           <WorkspaceTabOverflow
             list={tabList}
@@ -321,11 +335,17 @@ export function WorkspaceTabBar({
                 onSelect={() =>
                   void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } })
                 }
-                onPrefetch={() => void loadAgentDetail(agent.id).catch(() => undefined)}
+                onPrefetch={() => {
+                  const load =
+                    agent.isDefault && shown?.controller
+                      ? shown.controller.actions.loadAgentDetail
+                      : loadAgentDetail;
+                  void load(agent.id).catch(() => undefined);
+                }}
               >
                 {agentIcon(agent, activity)}
-                <span className="max-w-[10.5rem] truncate font-medium">{agent.name}</span>
-                <TabLiveElapsed threadId={agent.primaryThreadId} />
+                <span className="max-w-[10.5rem] truncate">{agent.name}</span>
+                <TabLiveElapsed threadId={agent.primaryThreadId} active={isActive} />
                 <TabStatus cue={cue} />
               </WorkspaceTabButton>
             );

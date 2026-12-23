@@ -75,14 +75,14 @@ const runningStep: ActivityItem = {
   startedAt: ago(0),
 };
 
-const render = async (turn: ThreadTurn) => {
+const render = async (turn: ThreadTurn, sender?: string) => {
   if (root === null) {
     const host = document.createElement("div");
     document.body.append(host);
     root = client.createRoot(host);
   }
   const next = root;
-  await act(async () => next.render(<work.WorkProgress turn={turn} />));
+  await act(async () => next.render(<work.WorkProgress turn={turn} sender={sender} />));
 };
 
 const advance = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
@@ -140,14 +140,17 @@ describe("WorkProgress reveal delay", () => {
     expect(row?.hasAttribute("aria-hidden")).toBe(false);
   });
 
-  test("never shows when the reply's first words arrive within 500ms", async () => {
+  test.each([
+    ["agent", "Pip", "hidden"],
+    ["plain thread", undefined, "fade"],
+  ] as const)("handles a reply that starts within 500ms in a %s", async (_, sender, expected) => {
     const turn = makeTurn();
-    await render(turn);
+    await render(turn, sender);
     await advance(200);
-    await render({ ...turn, assistantMessage: "Done already." });
+    await render({ ...turn, assistantMessage: "Done already." }, sender);
     await advance(2_000);
 
-    expect(reveal()).toBe("hidden");
+    expect(reveal()).toBe(expected);
   });
 
   test("shows at once for a turn that was already running before it mounted", async () => {

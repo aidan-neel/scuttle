@@ -70,6 +70,7 @@ export const githubPr = (overrides: Record<string, unknown> = {}) => ({
     repository: {
       pullRequest: {
         number: 42,
+        author: { login: "octo" },
         title: "feat: add PR watch",
         url: PR_URL,
         state: "OPEN",

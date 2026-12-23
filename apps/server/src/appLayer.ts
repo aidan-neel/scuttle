@@ -10,6 +10,7 @@ import * as EnvironmentTransport from "./services/environment/remote/Environment
 import * as RemoteDelegationSupervisor from "./services/environment/remote/RemoteDelegationSupervisor.ts";
 import * as RemoteEnvironmentClient from "./services/environment/remote/RemoteEnvironmentClient.ts";
 import * as EnvironmentDirectory from "./services/environment/EnvironmentDirectory.ts";
+import * as SshEnvironmentService from "./services/environment/ssh/SshEnvironmentService.ts";
 import * as ConnectTunnel from "./cloud/ConnectTunnel.ts";
 import { makeCredsSignal } from "./cloud/machineCreds.ts";
 import * as MachineHeartbeat from "./cloud/MachineHeartbeat.ts";
@@ -99,6 +100,7 @@ export const makeAppLayer = (
     readonly modelStackSyncOptions?: ModelStackSyncService.ModelStackSyncServiceOptions;
     readonly machineHeartbeatCredsPath?: string | null;
     readonly deviceOptions?: DeviceService.DeviceServiceOptions;
+    readonly sshEnvironmentOptions?: SshEnvironmentService.SshEnvironmentServiceOptions;
   },
 ) => {
   const resolvedConfig = ServerConfig.defaultServerConfig(overrides);
@@ -165,6 +167,9 @@ export const makeAppLayer = (
     fetch: platformOptions?.cloudFetch,
     now: platformOptions?.cloudNow,
   }).pipe(Layer.provide(configLayer), Layer.provide(cloudStateLayer));
+  const sshEnvironmentLayer = SshEnvironmentService.layer(
+    platformOptions?.sshEnvironmentOptions,
+  ).pipe(Layer.provide(sqliteLayer));
   const transportLayer = EnvironmentTransport.layer({
     credsPath: platformOptions?.modelStackSyncOptions?.credsPath ?? credsPath,
     remoteFetch:
@@ -177,10 +182,12 @@ export const makeAppLayer = (
     Layer.provide(configLayer),
     Layer.provide(cloudStateLayer),
     Layer.provide(cloudSyncLayer),
+    Layer.provide(sshEnvironmentLayer),
   );
   const remoteClientLayer = RemoteEnvironmentClient.layer.pipe(Layer.provide(transportLayer));
   const environmentDirectoryLayer = EnvironmentDirectory.layer.pipe(
     Layer.provide(cloudSyncLayer),
+    Layer.provide(sshEnvironmentLayer),
     Layer.provide(transportLayer),
   );
   const modelStackSyncLayer = ModelStackSyncService.layer({
@@ -231,7 +238,16 @@ export const makeAppLayer = (
     Layer.provide(sqliteLayer),
     Layer.provide(projectLayer),
   );
+  const previewLayer = PreviewService.layer(sharedBrowser).pipe(
+    Layer.provide(configLayer),
+    Layer.provide(eventBusLayer),
+  );
+  const resourceLayer = ResourceWatcher.layer(
+    sharedBrowser,
+    platformOptions?.enableResourceWatcher ?? false,
+  ).pipe(Layer.provide(configLayer), Layer.provide(previewLayer), Layer.provide(sqliteLayer));
   const threadLayer = ThreadService.layer.pipe(
+    Layer.provide(resourceLayer),
     Layer.provide(
       platformOptions?.enableRemoteHandoffs === false ? Layer.empty : remoteClientLayer,
     ),
@@ -265,14 +281,6 @@ export const makeAppLayer = (
     Layer.provide(projectLayer),
     Layer.provide(threadLayer),
   );
-  const previewLayer = PreviewService.layer(sharedBrowser).pipe(
-    Layer.provide(configLayer),
-    Layer.provide(eventBusLayer),
-  );
-  const resourceLayer = ResourceWatcher.layer(
-    sharedBrowser,
-    platformOptions?.enableResourceWatcher ?? false,
-  ).pipe(Layer.provide(previewLayer), Layer.provide(sqliteLayer));
   const supervisorLayer = RemoteDelegationSupervisor.layer.pipe(
     Layer.provide(transportLayer),
     Layer.provide(remoteClientLayer),
@@ -285,6 +293,7 @@ export const makeAppLayer = (
     ...agentOptions,
   }).pipe(
     Layer.provide(resourceLayer),
+    Layer.provide(worktreeLayer),
     Layer.provide(supervisorLayer),
     Layer.provide(environmentDirectoryLayer),
     Layer.provide(configLayer),
@@ -322,6 +331,7 @@ export const makeAppLayer = (
   const scheduleLayer = ScheduledTaskService.layer({
     enableScheduler: platformOptions?.enableTaskScheduler ?? false,
   }).pipe(
+    Layer.provide(githubIssueSyncLayer),
     Layer.provide(sqliteLayer),
     Layer.provide(eventBusLayer),
     Layer.provide(threadLayer),
@@ -396,6 +406,7 @@ export const makeAppLayer = (
     Layer.provide(eventBusLayer),
     Layer.provide(devServerLayer),
     Layer.provide(cloudSyncLayer),
+    Layer.provide(sshEnvironmentLayer),
     Layer.provide(deviceLayer),
   );
   const speechModelStoreLayer = SpeechModelStore.layer.pipe(Layer.provide(configLayer));
@@ -460,6 +471,7 @@ export const makeAppLayer = (
     transportLayer,
     remoteClientLayer,
     supervisorLayer,
+    sshEnvironmentLayer,
     environmentDirectoryLayer,
     cloudFleetLayer,
     pushNotifierLayer,

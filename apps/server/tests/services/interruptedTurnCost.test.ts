@@ -222,7 +222,7 @@ describe("settling a streamed Claude reply", () => {
 
       expectFinalUsage(db, status, usage, costUsd, totals);
       expect(readThreadById(db, threadId)?.lastUsage).toEqual(
-        status === "interrupted" ? streamedUsage : usage,
+        status === "interrupted" ? { ...streamedUsage, startContextTokens: 3_800 } : usage,
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });

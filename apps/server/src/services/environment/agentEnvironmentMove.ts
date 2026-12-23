@@ -23,6 +23,12 @@ export const makeAgentEnvironmentMove = (deps: {
       });
     }
 
+    if (agent.isDefault === true) {
+      return yield* new EnvironmentMoveError({
+        reason: "invalid",
+        detail: `${agent.name} stays on this machine and orchestrates across all linked environments.`,
+      });
+    }
     const { thread, handoff } = yield* deps.threads.moveEnvironment(agent.primaryThreadId, input);
 
     return {

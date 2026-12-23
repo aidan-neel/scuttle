@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import type { EnvironmentTransport } from "./services/environment/remote/EnvironmentTransport.ts";
+import type { SshEnvironmentService } from "./services/environment/ssh/SshEnvironmentService.ts";
 import { handleAgentApiRequest } from "./agentRoutes.ts";
 import type { CloudFleetStateService } from "./cloud/CloudFleetStateService.ts";
 import type { CloudProjectsService } from "./cloud/CloudProjectsService.ts";
@@ -90,6 +91,7 @@ type ApiServices =
   | SkillService.SkillService
   | SkillsHubService.SkillsHubService
   | SpeechService.SpeechService
+  | SshEnvironmentService
   | Sqlite.SqliteDatabase
   | ThreadService.ThreadService
   | ThreadTriage.ThreadTriage
@@ -164,6 +166,10 @@ const handleFleetApiRequest = lazyRoute(
 const handleEnvironmentApiRequest = lazyRoute(
   () => import("./environmentRoutes.ts"),
   "handleEnvironmentApiRequest",
+);
+const handleSshEnvironmentApiRequest = lazyRoute(
+  () => import("./sshEnvironmentRoutes.ts"),
+  "handleSshEnvironmentApiRequest",
 );
 const handleGitApiRequest = lazyRoute(() => import("./gitRoutes.ts"), "handleGitApiRequest");
 const handleGithubIssueApiRequest = lazyRoute(
@@ -255,6 +261,7 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
     ],
   ],
   ["environments", [handleFleetApiRequest]],
+  ["ssh-environments", [handleSshEnvironmentApiRequest]],
   ["capabilities", [handleCapabilityApiRequest]],
   ["github-issues", [handleGithubIssueApiRequest]],
   ["git", [handleGitApiRequest]],

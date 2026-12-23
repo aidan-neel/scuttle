@@ -32,14 +32,12 @@ interface ExpandSidebarButtonProps {
   readonly className?: string;
   readonly contentClassName?: string;
   readonly buttonClassName?: string;
-  readonly divider?: boolean;
 }
 
 export function ExpandSidebarButton({
   className,
   contentClassName,
   buttonClassName,
-  divider = false,
 }: ExpandSidebarButtonProps) {
   const { collapsed, progress, onExpand } = use(SidebarChromeContext);
   const slotFraction = useTransform(progress, expandSlotFraction);
@@ -75,7 +73,6 @@ export function ExpandSidebarButton({
         >
           <Icon icon={PanelLeftSolidIcon} />
         </Button>
-        {divider && <span aria-hidden className="mr-0.5 ml-2 h-4 w-px bg-line" />}
       </div>
     </motion.div>
   );

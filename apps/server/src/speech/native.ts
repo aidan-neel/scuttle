@@ -2,6 +2,7 @@ import * as NodeChildProcess from "node:child_process";
 import { SpeechGpuDevice, type SpeechStreamText } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import { createSpeechAudio } from "./audio.ts";
+import { SpeechOperationError } from "./speechErrors.ts";
 
 const entry = `
 const createSpeechAudio = ${createSpeechAudio.toString()};
@@ -176,7 +177,8 @@ process.on("message", async (message) => {
     }
   } catch (error) {
     process.send({ type: "scuttle-speech-reply", ok: false,
-      error: error instanceof Error ? error.stack ?? error.message : String(error) });
+      engineUnavailable: message.kind === "load" && !speech,
+      error: error instanceof Error ? error.message : String(error) });
   }
 });
 // Exit teardown under in-flight native inference can segfault, so terminate directly.
@@ -188,6 +190,7 @@ interface Reply {
   readonly ok: boolean;
   readonly text?: string;
   readonly error?: string;
+  readonly engineUnavailable?: boolean;
   readonly supportsStreaming?: boolean;
   readonly supportsLongForm?: boolean;
   readonly supportsTranslation?: boolean;
@@ -204,14 +207,15 @@ const loaderEntry = `
   const { pathToFileURL } = await import("node:url");
   const loadSpeechModule = async (moduleUrl) => {
     if (moduleUrl) return await import(moduleUrl);
+    let firstError;
     for (const anchor of [baseUrl, pathToFileURL(join(process.cwd(), "package.json")).href]) {
       try {
         const req = createRequire(anchor);
         const packagePath = req.resolve("transcribe-cpp/package.json");
         return req(join(dirname(packagePath), "dist/index.js"));
-      } catch {}
+      } catch (error) { firstError ??= error; }
     }
-    throw new Error("The native speech package is unavailable.");
+    throw firstError;
   };
 `;
 
@@ -336,7 +340,11 @@ async function loadNativeSpeechModelOnce(
     const request = pending;
     pending = undefined;
     if (reply.ok) request?.resolve(reply);
-    else request?.reject(new Error(reply.error ?? "Native speech failed."));
+    else if (reply.engineUnavailable === true) {
+      request?.reject(
+        new SpeechOperationError({ operation: "native engine startup", cause: reply.error }),
+      );
+    } else request?.reject(new Error(reply.error ?? "Native speech failed."));
   });
   function stop() {
     fail(new Error("Speech process stopped."));

@@ -161,14 +161,10 @@ export const updateThreadState = Effect.fn("threadLocationUpdate.updateThreadSta
       git,
       worktrees,
     });
-    const selectionChanged =
-      nextSelection.providerId !== existing.modelSelection.providerId ||
-      nextSelection.model !== existing.modelSelection.model;
-    const shouldRollover = location.resetSession || selectionChanged;
-    const { thread: rolledThread, rolledOver } = maybeRolloverThreadSession({
+    const { thread: rolledThread } = maybeRolloverThreadSession({
       db,
       thread: existing,
-      shouldRollover,
+      shouldRollover: location.resetSession,
     });
     const keepsPendingBranch =
       pendingRuntime !== null && input.runtime === undefined && !location.resetSession;
@@ -180,8 +176,7 @@ export const updateThreadState = Effect.fn("threadLocationUpdate.updateThreadSta
       branch: location.branch,
       worktreePath: location.worktreePath,
       cwd: location.cwd,
-      providerSessionId:
-        rolledOver || shouldRollover ? null : (rolledThread.providerSessionId ?? null),
+      providerSessionId: location.resetSession ? null : (rolledThread.providerSessionId ?? null),
       compactAtTokens: normalizeCompactAt(input.compactAtTokens, rolledThread.compactAtTokens),
     });
     if (!updated) return yield* Effect.fail(`Thread "${existing.id}" was not found.`);

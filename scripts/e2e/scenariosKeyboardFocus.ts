@@ -4,10 +4,10 @@ import { asArray, asRecord, asString, getArray, getNumber, optString, records } 
 import { bodyIncludes, js, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
 
 const ACTIVE = "document.activeElement?.outerHTML.slice(0, 160)";
-const COLLAPSE = 'aside [data-sidebar-toggle="collapse"]';
+const COLLAPSE = '[data-sidebar-toggle="collapse"]';
 const EXPAND = '[data-sidebar-toggle="expand"]';
 const NEW_BOT = 'button[aria-label="New agent"]';
-const SIDEBAR_NEW_THREAD = 'aside .desktop-drag button[aria-label="New thread"]';
+const SIDEBAR_NEW_THREAD = 'aside [data-sidebar-actions] button[aria-label="New thread"]';
 const BOT_NAME = 'input[aria-label="Agent name"]';
 const SETTINGS_LINKS = 'nav[aria-label="Settings"] a';
 const PROVIDER_ROWS = "button[aria-pressed]:has(> .sr-only)";

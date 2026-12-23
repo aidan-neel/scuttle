@@ -135,6 +135,7 @@ function TurnListConversation({
         }}
       >
         <ThreadTurnList
+          providers={[]}
           turns={turns}
           allTurns={turns}
           threadId="thread-1"

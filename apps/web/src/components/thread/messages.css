@@ -20,7 +20,7 @@
 [data-message-bubbles]
   .response-prose:has(+ [data-typing-bubble])
   > div
-  > :is(p, [data-message-bubble]):last-child {
+  > [data-message-bubble]:last-child {
   border-bottom-left-radius: 0.3125rem;
 }
 

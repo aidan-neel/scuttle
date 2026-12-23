@@ -23,9 +23,8 @@ describe("flat navigation surfaces", () => {
 
   test("active tab uses a flat fill with no tab shadow", () => {
     const active = tabClass(true, "Pip");
-    expect(active).toContain("bg-fg/7");
+    expect(active).toContain("bg-selected");
     expect(active).not.toContain("shadow-");
-    expect(active).not.toContain("bg-selected");
     expect(active).not.toContain("linear-gradient");
   });
 });

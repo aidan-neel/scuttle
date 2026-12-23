@@ -7,7 +7,7 @@ import type {
   CreateIssueInput,
   UploadedAttachment,
 } from "@scuttle/contracts";
-import { type AgentId, AgentIssueId } from "@scuttle/shared/ids";
+import { type AgentId, AgentIssueId, ProjectId } from "@scuttle/shared/ids";
 import { $getRoot, $getSelection, $isRangeSelection, type LexicalEditor } from "lexical";
 import { act, useLayoutEffect, useState } from "react";
 import type { Root } from "react-dom/client";
@@ -19,7 +19,6 @@ type ClientModule = typeof import("react-dom/client");
 type DialogModule = typeof import("../../src/components/issues/CreateIssueDialog.tsx");
 
 const WORKSPACE = Bun.resolveSync("../../src/lib/workspace.tsx", import.meta.dir);
-const ROUTER = Bun.resolveSync("@tanstack/react-router", import.meta.dir);
 const EMBEDS = Bun.resolveSync("../../src/components/home/composerEmbeds.ts", import.meta.dir);
 // Base UI picks its layout-effect hook when first imported; another test file may have loaded it without a DOM.
 const ISO_LAYOUT_EFFECT = Bun.resolveSync(
@@ -28,7 +27,20 @@ const ISO_LAYOUT_EFFECT = Bun.resolveSync(
 );
 
 export const SIVI = makeAgent("sivi", "t-sivi", { name: "Sivi" });
-export const ORLA = makeAgent("orla", "t-orla", { name: "Orla" });
+export const ORLA = makeAgent("orla", "t-orla", {
+  name: "Orla",
+  projectId: ProjectId.make("proj-2"),
+  projectName: "Atlas",
+});
+
+const workspace = {
+  projects: [
+    { id: SIVI.projectId, name: SIVI.projectName },
+    { id: ORLA.projectId, name: ORLA.projectName },
+    { id: ProjectId.make("empty"), name: "Empty" },
+  ],
+  selectedProjectId: null,
+};
 
 export const createIssue = mock(
   async (agentId: AgentId, input: CreateIssueInput): Promise<AgentIssue> => ({
@@ -56,7 +68,7 @@ export const uploadImage = mock(async (file: File): Promise<UploadedAttachment> 
 }));
 export const deleteImage = mock(async (_id: string) => undefined);
 
-let originals: { workspace: object; router: object; embeds: object; isoLayoutEffect: object };
+let originals: { workspace: object; embeds: object; isoLayoutEffect: object };
 let client: ClientModule;
 let motion: typeof import("motion/react");
 let dialogModule: DialogModule;
@@ -66,18 +78,14 @@ export function installCreateIssueDialogHarness() {
   beforeAll(async () => {
     originals = {
       workspace: { ...(await import(WORKSPACE)) },
-      router: { ...(await import(ROUTER)) },
       embeds: { ...(await import(EMBEDS)) },
       isoLayoutEffect: { ...(await import(ISO_LAYOUT_EFFECT)) },
     };
     await mock.module(ISO_LAYOUT_EFFECT, () => ({ useIsoLayoutEffect: useLayoutEffect }));
     await mock.module(WORKSPACE, () => ({
       ...originals.workspace,
+      useWorkspaceSelector: (select: (state: typeof workspace) => unknown) => select(workspace),
       useWorkspaceActions: () => ({ createIssue }),
-    }));
-    await mock.module(ROUTER, () => ({
-      ...originals.router,
-      useNavigate: () => () => Promise.resolve(),
     }));
     await mock.module(EMBEDS, () => ({
       ...originals.embeds,
@@ -110,7 +118,6 @@ export function installCreateIssueDialogHarness() {
 
   afterAll(async () => {
     await mock.module(WORKSPACE, () => originals.workspace);
-    await mock.module(ROUTER, () => originals.router);
     await mock.module(EMBEDS, () => originals.embeds);
     await mock.module(ISO_LAYOUT_EFFECT, () => originals.isoLayoutEffect);
     motion.MotionGlobalConfig.skipAnimations = false;
@@ -121,12 +128,12 @@ export function installCreateIssueDialogHarness() {
 }
 
 export interface PageProps {
-  readonly defaultAgentId?: AgentId;
+  readonly defaultProjectId?: ProjectId;
   readonly initialState?: AgentIssueState;
 }
 
 // Mirrors the issues page: the dialog stays mounted and the page only flips `open`.
-function IssuesPage({ defaultAgentId, initialState = "todo" }: PageProps) {
+function IssuesPage({ defaultProjectId, initialState = "todo" }: PageProps) {
   const [open, setOpen] = useState(false);
   const { rememberOpener, returnFocus } = useOpenerReturnFocus();
   const { CreateIssueDialog } = dialogModule;
@@ -147,7 +154,7 @@ function IssuesPage({ defaultAgentId, initialState = "todo" }: PageProps) {
         onOpenChange={setOpen}
         agents={[SIVI, ORLA] satisfies ReadonlyArray<Agent>}
         initialState={initialState}
-        defaultAgentId={defaultAgentId}
+        defaultProjectId={defaultProjectId}
         returnFocus={returnFocus}
       />
     </>
@@ -227,11 +234,11 @@ export const typeDescription = (text: string) =>
   });
 
 export const attachImage = async () => {
-  const input = document.querySelector<HTMLInputElement>('input[aria-label="Attach images"]');
-  if (input === null) throw new Error("The image picker is not on screen.");
-  const file = new File(["png"], "shot.png", { type: "image/png" });
-  Object.defineProperty(input, "files", { value: [file], configurable: true });
-  await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+  const event = new Event("drop", { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "dataTransfer", {
+    value: { types: ["Files"], files: [new File(["png"], "shot.png", { type: "image/png" })] },
+  });
+  await act(async () => titleInput().dispatchEvent(event));
   await settle();
 };
 

@@ -8,13 +8,18 @@ import type * as EventBus from "../EventBus.ts";
 import type * as GitService from "../GitService.ts";
 import type * as ProviderService from "../ProviderService.ts";
 import type * as ThreadService from "../ThreadService.ts";
-import { defaultInstructionsMd, pickDefaultModelSelection } from "./agentPrompts.ts";
+import {
+  defaultInstructionsMd,
+  defaultMasterInstructionsMd,
+  pickDefaultModelSelection,
+} from "./agentPrompts.ts";
 import { supportedRuntime } from "./agentRuntime.ts";
 import { insertAgent } from "./agentStore.ts";
 import { toRejectedError } from "./errors.ts";
 
 export interface CreateAgentForProjectInput {
   readonly project: Project;
+  readonly isDefault?: boolean;
   readonly name: string;
   readonly avatar?: Agent["avatar"];
   readonly purpose?: string;
@@ -66,6 +71,7 @@ export const makeAgentCreator = (deps: {
     const id = AgentId.make(crypto.randomUUID());
     const agent: Agent = {
       id,
+      ...(input.isDefault ? { isDefault: true } : {}),
       projectId: input.project.id,
       projectName: input.project.name,
       projectPath: input.project.path,
@@ -79,18 +85,32 @@ export const makeAgentCreator = (deps: {
       instructionsMd:
         input.instructionsMd !== undefined
           ? input.instructionsMd
-          : defaultInstructionsMd(input.name, input.project.name, input.project.path),
+          : input.isDefault
+            ? defaultMasterInstructionsMd(input.name)
+            : defaultInstructionsMd(input.name, input.project.name, input.project.path),
       useGlobalContext: input.useGlobalContext ?? true,
       ...omitUndefined({
         checkInIntervalMinutes: input.checkInIntervalMinutes,
         environment: environment ?? undefined,
       }),
-      pinned: false,
+      pinned: input.isDefault === true,
       needsAttention: false,
       createdAt: now,
       updatedAt: now,
     };
-    insertAgent(db, agent);
+    try {
+      insertAgent(db, agent);
+    } catch (error) {
+      if (
+        !input.isDefault ||
+        !(error instanceof Error) ||
+        !("code" in error) ||
+        error.code !== "SQLITE_CONSTRAINT_UNIQUE"
+      )
+        throw error;
+      yield* threads.remove(primaryThread.id).pipe(Effect.mapError(toRejectedError));
+      return yield* toRejectedError(error);
+    }
     eventBus.publishSync({ kind: "agent.upserted", agent });
     return agent;
   });

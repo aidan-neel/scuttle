@@ -15,6 +15,8 @@
 
 - Move an idle thread to a linked machine with its summary and queued messages. Moving back brings the latest work into the original thread.
 
+- Run agents on a Linux or macOS machine over SSH, with no Scuttle Connect account. Add it under **Settings → Environments → SSH hosts**, where Scuttle suggests the hosts in your `~/.ssh/config`. See [docs/ssh.md](docs/ssh.md).
+
 - Turn on **Keep this machine online** in Backend or Environments to keep bots and remote access available after quitting Desktop. The service starts again at sign-in.
 
 - Desktop and web refresh shared preferences when you return to the app or reconnect.
@@ -51,7 +53,7 @@
 ### Model stack
 
 - Choose models and effort by task role, add custom roles, and order Review and Council seats. Existing size assignments still work.
-- Bots work inline by default. An explicit workflow command enables delegation for the current task.
+- Lead bots delegate every concrete task to workers by default, sending simple tasks to the `medium` tier and complex ones to `high`. No workflow command is needed.
 
 ### Bot conversations
 

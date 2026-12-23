@@ -1,12 +1,16 @@
 import { type Agent, isLiveActive } from "@scuttle/contracts";
 import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
 import { activityPresence, workersNeedYouPhrase } from "@/lib/livePresence.ts";
+import { queuedLabel } from "@/lib/agentStatus.ts";
+import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
 import { markdownToPlainText } from "./agentSubtitleText.ts";
 
 export const agentSubtitle = (agent: Agent) =>
-  markdownToPlainText(agent.lastSummary ?? "") || agent.purpose.trim() || agent.projectName;
+  markdownToPlainText(agent.lastSummary ?? "") ||
+  agent.purpose.trim() ||
+  (agent.isDefault ? "All projects & machines" : agent.projectName);
 
 interface AgentLiveSubtitleProps {
   readonly agent: Agent;
@@ -15,6 +19,13 @@ interface AgentLiveSubtitleProps {
 }
 
 export function AgentLiveSubtitle({ agent, workersNeedingYou, offline }: AgentLiveSubtitleProps) {
+  const queue = useWorkspaceSelector((s) =>
+    s.delegationLinks
+      .filter((d) => d.parentThreadId === agent.primaryThreadId && d.status === "queued")
+      .sort((a, b) => (a.queue?.position ?? 0) - (b.queue?.position ?? 0))
+      .map((d) => queuedLabel(d.queue?.position))
+      .join(", "),
+  );
   const live = useThreadLive(agent.primaryThreadId);
   if (offline === true) {
     return <span className="min-w-0 flex-1 truncate text-fg-faint">{agentSubtitle(agent)}</span>;
@@ -57,7 +68,7 @@ export function AgentLiveSubtitle({ agent, workersNeedingYou, offline }: AgentLi
         agent.needsAttention ? "text-attention" : "text-fg-muted",
       )}
     >
-      {agentSubtitle(agent)}
+      {queue || agentSubtitle(agent)}
     </span>
   );
 }

@@ -13,6 +13,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as SpeechService from "./SpeechService.ts";
+import { logSpeechFailure } from "./speechErrors.ts";
 
 const IDLE_TIMEOUT_MS = 15_000;
 const MAX_SESSION_TIMEOUT_MS = 10 * 60_000;
@@ -135,9 +136,10 @@ export const createVoiceSocketSession = (runtime: SpeechSocketRuntime): VoiceSoc
               send({ type: "update", ...update });
             }).pipe(
               Effect.catch((cause) =>
-                Effect.logError("live transcription operation failed", { cause }).pipe(
-                  Effect.andThen(Effect.sync(() => fail(streamErrorMessage(cause)))),
-                ),
+                (cause instanceof SpeechService.SpeechOperationError
+                  ? logSpeechFailure(cause)
+                  : Effect.logError("live transcription operation failed", { cause })
+                ).pipe(Effect.andThen(Effect.sync(() => fail(streamErrorMessage(cause))))),
               ),
             );
           };

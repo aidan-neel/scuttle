@@ -66,12 +66,13 @@ const breakdownUsage = estimateContextUsage({
       mcp: 2_500,
       environment: 900,
       conversation: 100,
+      unattributed: 0,
     },
   },
 });
 
 describe("ContextSegments", () => {
-  test("lists all seven categories with their token counts from the server breakdown", async () => {
+  test("lists all eight categories with their token counts from the server breakdown", async () => {
     const { rows } = await render(breakdownUsage);
 
     expect(rows).toEqual([
@@ -82,6 +83,7 @@ describe("ContextSegments", () => {
       "MCP tools2.5K",
       "Environment900",
       "Conversation100",
+      "Unattributed0",
     ]);
   });
 
@@ -94,7 +96,7 @@ describe("ContextSegments", () => {
     });
 
     expect(rows).toContain("Skills0");
-    expect(rows).toHaveLength(7);
+    expect(rows).toHaveLength(8);
   });
 
   test("falls back to the three estimated categories for usage stored without a breakdown", async () => {
@@ -113,7 +115,7 @@ describe("ContextSegments", () => {
     ]);
   });
 
-  test("draws one bar slice per category, sized against the compact budget", async () => {
+  test("draws one bar slice per non-zero category, sized against the compact budget", async () => {
     const { bars } = await render(breakdownUsage);
 
     expect(bars).toHaveLength(7);

@@ -62,7 +62,8 @@ rl.on("line", (line) => {
         binaryPath,
         launchArgs: "",
       },
-      cwd: dir,
+      // Windows can keep the child working directory locked through fixture cleanup.
+      cwd: NodeOS.tmpdir(),
       prompt: "Go",
       model: "gpt-6.2-sol",
       runtimeMode: "full-access",
@@ -73,12 +74,49 @@ rl.on("line", (line) => {
     const textOf = (kind: "assistant.delta" | "thinking.delta") =>
       events.map((e) => (e.kind === kind ? e.text : "")).join("");
     return {
+      ...(result.usage ? { usage: result.usage, events } : {}),
       finalText: result.finalText,
       assistant: textOf("assistant.delta"),
       thinking: textOf("thinking.delta"),
       replaced: events.some((e) => e.kind === "assistant.replace"),
     };
   };
+
+  it("keeps the initial prompt across calls and counts tool text without image data", async () => {
+    const usage = (inputTokens: number, cachedInputTokens: number) => ({
+      method: "thread/tokenUsage/updated",
+      params: { tokenUsage: { last: { inputTokens, cachedInputTokens, outputTokens: 50 } } },
+    });
+    const item = { id: "m", type: "mcpToolCall", tool: "read" };
+    const turn = await runTurn([
+      usage(20_000, 10_000),
+      { method: "item/started", params: { item } },
+      {
+        method: "item/completed",
+        params: {
+          item: {
+            ...item,
+            result: {
+              content: [
+                { type: "text", text: "line" },
+                { type: "image", data: "abc" },
+              ],
+            },
+          },
+        },
+      },
+      usage(171_000, 170_000),
+      ...message("m1", "Done.", "final_answer"),
+    ]);
+    expect(turn.usage).toMatchObject({
+      inputTokens: 1_000,
+      cacheReadTokens: 170_000,
+      startContextTokens: 20_000,
+    });
+    expect(turn.events?.find((event) => event.kind === "activity.updated")).toMatchObject({
+      resultChars: 4,
+    });
+  });
 
   it("keeps pre-tool narration out of the reply and shows it as thinking", async () => {
     const turn = await runTurn([

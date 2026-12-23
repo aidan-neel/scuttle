@@ -24,6 +24,7 @@ import {
   ProviderRowStatus,
 } from "./ProviderAuthControls.tsx";
 import { isRemovableProviderInstance, ProviderDetail } from "./ProviderDetail.tsx";
+import { WorkerSettingsGroup } from "./WorkerSettingsGroup.tsx";
 import { ProvidersListSkeleton } from "./SettingsSkeletons.tsx";
 
 const LOCAL_ENV = "local";
@@ -164,14 +165,19 @@ function ProvidersForEnvironment({ environmentPicker }: { readonly environmentPi
           ) : providers.length === 0 ? (
             <div className="px-3 py-4 text-body text-fg-muted">No agent harnesses detected.</div>
           ) : (
-            providers.map((provider) => (
-              <ProviderRow
-                key={provider.id}
-                provider={provider}
-                selected={active?.id === provider.id}
-                onSelect={() => setSelectedId(provider.id)}
-              />
-            ))
+            <>
+              {providers.map((provider) => (
+                <ProviderRow
+                  key={provider.id}
+                  provider={provider}
+                  selected={active?.id === provider.id}
+                  onSelect={() => setSelectedId(provider.id)}
+                />
+              ))}
+              <div className="mt-4 px-1">
+                <WorkerSettingsGroup />
+              </div>
+            </>
           )}
         </div>
 

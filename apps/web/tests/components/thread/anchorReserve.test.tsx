@@ -70,6 +70,7 @@ async function renderList(
   const { ThreadTurnList } = listModule;
   const list = (
     <ThreadTurnList
+      providers={[]}
       turns={turns}
       allTurns={turns}
       threadId={THREAD}

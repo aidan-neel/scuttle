@@ -1,3 +1,4 @@
+import { readWorktreeStart } from "./workerWorktreeStore.ts";
 import { promptIssueTitle } from "./agentIssuePromptText.ts";
 import { formatGlobalAgentContext } from "./agentGlobalContext.ts";
 import type { Database } from "bun:sqlite";
@@ -70,10 +71,7 @@ const selectPinnedMemories = (db: Database, agentId: string): ReadonlyArray<Agen
 const formatPinnedInvariants = (pinned: ReadonlyArray<AgentMemory>): string =>
   pinned.length > 0 ? pinned.map(formatMemoryLine).join("\n") : "(none yet)";
 
-/**
- * `pinned: null` leaves pinned memories out, for a system prompt that must stay byte-identical
- * across a session; they then travel in the turn message instead.
- */
+// Null moves pinned memories to the turn so the session system prompt stays byte-identical.
 const buildStableContext = (input: {
   readonly db: Database;
   readonly agent: Agent;
@@ -92,7 +90,9 @@ const buildStableContext = (input: {
   return [
     "<scuttle_agent_context>",
     `Agent: ${agent.name} (${agent.id})`,
-    `Project: ${agent.projectName} (${agent.projectPath})`,
+    agent.isDefault
+      ? "Scope: Master orchestrator (all projects, agents, and linked machines)"
+      : `Project: ${agent.projectName} (${agent.projectPath})`,
     ...(agent.purpose.trim().length > 0 ? [`Purpose: ${truncate(agent.purpose, 400)}`] : []),
     "",
     "Messaging & Link Rules (always apply unless explicitly changed by the user):",
@@ -120,7 +120,7 @@ const buildStableContext = (input: {
             ? [`- List vendored /scuttle:* skills: curl -sS "${apiBaseUrl}/api/skills"`]
             : []),
           `- Scoped model tiers (prefer scuttle_model_stack_get and scuttle_model_stack_update, change only on explicit user request): GET/PUT "${apiBaseUrl}/api/model-tiers"`,
-          `- Delegate worker (workflow role: coding|worker|exploration|verification|debugging|design|kernel|ml|hard|escalation|review or a configured custom key; panel and council need the scuttle_delegate_task MCP tool): curl -sS -X POST "${agentBase}/delegations" -H "Content-Type: application/json" -d '{"role":"medium","kind":"pr","title":"...","brief":"...","runtime":"worktree"}' (returns a short "key" like ${keyPrefix}-42, shared with issue keys, and a ready "link"; put the "link" in your reply verbatim)`,
+          `- Delegate worker (role: coding|worker|exploration|verification|debugging|design|kernel|ml|hard|escalation|review or a configured custom key; panel and council need the scuttle_delegate_task MCP tool): curl -sS -X POST "${agentBase}/delegations" -H "Content-Type: application/json" -d '{"role":"medium","kind":"pr","title":"...","brief":"...","runtime":"worktree"}' (returns a short "key" like ${keyPrefix}-42, shared with issue keys, and a ready "link"; put the "link" in your reply verbatim)`,
           `- Delegation status or follow-up (prefer the scuttle_task_status / scuttle_task_answer / scuttle_task_message MCP tools): GET "${apiBaseUrl}/api/delegations/<delegationId>" returns id, key, status, title, childThreadId, modelSelection, resultSummary; POST "${apiBaseUrl}/api/delegations/<delegationId>/messages" with '{"message":"..."}' reopens a settled or canceled worker (only when it holds uncommitted state or a live process). Don't poll: Scuttle starts a turn here as workers settle`,
           `- REST fallback for issues and memories (always send "actor":"agent" / "source":"agent"): GET/POST ${agentBase}/issues, PATCH/DELETE ${agentBase}/issues/<issueId>, POST ${agentBase}/issues/<issueId>/comments, GET ${agentBase}/issues/<issueId>/activities (comments and state history; <issueId> is the id, not the key), GET ${agentBase}/memories?q=<query>, scratchpad GET/PUT ${agentBase}/scratchpad with '{"content":"...","mode":"replace"}'`,
           `- Trigger check-in: POST "${agentBase}/checkins"`,
@@ -152,21 +152,25 @@ const formatSettledDelegation = (db: Database, d: AgentDelegation): string => {
   const entry = `- [${d.status}] ${formatDelegationMention(d)} (delegation ${d.id})${d.prUrl ? ` PR ${formatPrLink(d.prUrl)}` : ""}${d.resultSummary ? `: ${truncate(d.resultSummary, 240)}` : ""}`;
   const approvals = formatResolvedApprovals(listResolvedPermissionApprovals(db, d.childThreadId));
 
-  return approvals ? `${entry}\n${approvals}` : entry;
+  const start = readWorktreeStart(db, d.id);
+  const warnings =
+    start?.kind === "ready" ? start.warnings.map((w) => w.code + ": " + w.message) : [];
+  return [entry, ...warnings, approvals].filter(Boolean).join("\n");
 };
 
 const seenResults = (surfaced: ReadonlyArray<AgentDelegation>): ReadonlyArray<SeenResult> =>
   surfaced.map((d) => ({ delegationId: d.id, completedAt: d.completedAt ?? null }));
 
 export const assembleAgentDelta = (input: {
+  readonly workerContext?: (() => string) | undefined;
   readonly db: Database;
   readonly agentId: string;
   readonly profileHash: string;
 }): { readonly header: string; readonly surfacedDelegations: ReadonlyArray<AgentDelegation> } => {
   const { db, agentId, profileHash } = input;
   const unnotified = listUnnotifiedSettledDelegations(db, agentId);
-  const runningCount = listDelegations(db, agentId, 100).filter((d) =>
-    isActiveDelegationStatus(d.status),
+  const runningCount = listDelegations(db, agentId, 100).filter(
+    (d) => d.status !== "queued" && isActiveDelegationStatus(d.status),
   ).length;
   const openIssues = listIssuesAssignedToAgent(db, agentId).filter(
     (i) => i.state !== "done" && i.state !== "canceled",
@@ -176,13 +180,14 @@ export const assembleAgentDelta = (input: {
   );
   const needsYouIssues = openIssues.filter((i) => i.state === "needs_you");
   const recentUserUpdates = listRecentUserIssueActivities(db, agentId, 4);
-  if (unnotified.length === 0 && runningCount === 0 && openIssues.length === 0)
-    return { header: "", surfacedDelegations: [] };
+  const empty = !unnotified.length && !runningCount && !openIssues.length;
+  if (empty) return { header: input.workerContext?.() ?? "", surfacedDelegations: [] };
   const lines: string[] = [`<scuttle_agent_delta profileHash="${profileHash}">`];
   if (unnotified.length > 0) {
     lines.push("Newly settled delegations:");
     for (const d of unnotified) lines.push(formatSettledDelegation(db, d));
   }
+  if (input.workerContext) lines.push(input.workerContext());
   lines.push(`Running delegations: ${runningCount}`, `Open issues: ${openIssues.length}`);
   if (assignedToMe.length > 0) {
     lines.push("Issues assigned to you:");
@@ -264,11 +269,17 @@ interface WrappedThreadPrompt {
   /** Byte-identical on every turn of a session, so the provider's prefix cache survives. */
   readonly systemPromptAppend?: string;
   readonly agentId?: string;
+  readonly isDefaultAgent?: boolean;
   readonly delegationId?: string;
   readonly pendingEffects: PendingContextEffects;
   /** What the turn's own sections weigh, whether or not this turn re-sends them. */
   readonly sectionTokens: SectionTokens;
 }
+
+const stackSeen = (
+  notice: { readonly throughSeq: number } | null,
+  target: { kind: "thread"; threadId: string } | { kind: "agent"; agentId: string },
+) => (notice ? { modelStackSeen: { ...target, throughSeq: notice.throughSeq } } : {});
 
 const packSections = (
   systemAppend: string,
@@ -285,6 +296,7 @@ const packSections = (
 });
 
 export const wrapPromptForThread = (input: {
+  readonly workerContext?: (() => string) | undefined;
   readonly db: Database;
   readonly thread: Thread;
   readonly userPrompt: string;
@@ -393,15 +405,7 @@ export const wrapPromptForThread = (input: {
         results: seenResults(threadDelta.surfacedDelegations),
         memoryIds: [],
         shownItems: notes.shown,
-        ...(stackNotice
-          ? {
-              modelStackSeen: {
-                kind: "thread" as const,
-                threadId: thread.id,
-                throughSeq: stackNotice.throughSeq,
-              },
-            }
-          : {}),
+        ...stackSeen(stackNotice, { kind: "thread", threadId: thread.id }),
       },
     };
   }
@@ -415,18 +419,21 @@ export const wrapPromptForThread = (input: {
     pinned: useSystemAppend ? null : pinned,
     includeRestBridge: !useSystemAppend,
   });
-  const checkout = formatCheckoutContext(thread);
+  const checkout = agent.isDefault ? "" : formatCheckoutContext(thread);
   const instructionsChars = agentInstructions(agent).length;
   const pinnedChars = formatPinnedInvariants(pinned).length;
   const stablePinnedChars = useSystemAppend ? 0 : pinnedChars;
   const globalContext = formatGlobalAgentContext(db, agent);
-  const baseSections = useSystemAppend
-    ? [checkout, formatPinnedContext(pinned), ...ifPresent(globalContext)]
-    : [checkout, stable, ...ifPresent(globalContext)];
+  const baseSections = [
+    checkout,
+    useSystemAppend ? formatPinnedContext(pinned) : stable,
+    globalContext,
+  ].filter(Boolean);
   const profileSections = [...baseSections, ...repo.sections];
   const profileHash = composeContextHash(hashContext(baseSections.join("\n")), repo.hash);
   const needsFullContext = isFreshProviderSession || storedHash !== profileHash;
-  const delta = assembleAgentDelta({ db, agentId: agent.id, profileHash });
+  const { workerContext } = input;
+  const delta = assembleAgentDelta({ db, agentId: agent.id, profileHash, workerContext });
   const stackNotice = readPendingModelStackNotice(db, agent);
   const notes = assembleTurnNotes(
     db,
@@ -461,6 +468,7 @@ export const wrapPromptForThread = (input: {
       isResumedSession,
     ),
     agentId: agent.id,
+    isDefaultAgent: agent.isDefault === true,
     sectionTokens: addRepoTokens(
       sectionTokensFromChars({
         system: stable.length - instructionsChars - stablePinnedChars + planNotice.length,
@@ -469,7 +477,7 @@ export const wrapPromptForThread = (input: {
         environment:
           pinnedChars +
           joinedChars([
-            checkout,
+            ...ifPresent(checkout),
             handoff,
             ...notes.fresh,
             delta.header,
@@ -484,15 +492,7 @@ export const wrapPromptForThread = (input: {
       results: seenResults(delta.surfacedDelegations),
       memoryIds: [...(needsFullContext ? pinnedIds : []), ...notes.newMemoryIds],
       shownItems: notes.shown,
-      ...(stackNotice
-        ? {
-            modelStackSeen: {
-              kind: "agent" as const,
-              agentId: agent.id,
-              throughSeq: stackNotice.throughSeq,
-            },
-          }
-        : {}),
+      ...stackSeen(stackNotice, { kind: "agent", agentId: agent.id }),
     },
   };
 };

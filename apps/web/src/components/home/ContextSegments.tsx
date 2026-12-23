@@ -9,6 +9,7 @@ const SEGMENT_COLOR: Record<ContextSegmentKey, string> = {
   mcp: "bg-success",
   environment: "bg-[color-mix(in_oklch,var(--color-success),var(--color-primary))]",
   conversation: "bg-primary",
+  unattributed: "bg-fg-muted/50",
 };
 
 const widthPercent = (tokens: number, budgetTokens: number) =>

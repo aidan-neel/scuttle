@@ -442,6 +442,7 @@ export function ComposerSurface({
                   filesRoot,
                   onUpload: () => fileInputRef.current?.click(),
                   onMention: palette.openMentionCategory,
+                  onCompact: slash?.compactBusy ? "busy" : slash?.onCompact,
                   onSkills:
                     slash === null || skills.length === 0 ? undefined : palette.openSlashMenu,
                 }}

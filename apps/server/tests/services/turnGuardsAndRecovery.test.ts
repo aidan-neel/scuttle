@@ -21,6 +21,14 @@ import {
   startThread,
 } from "../support/appRun.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
+import {
+  insertRunningTurn,
+  makeDb,
+  MODEL,
+  runFakeClaudeTurn,
+  threadId,
+  turnId,
+} from "../support/turnCostHarness.ts";
 
 const quietWakeups = () =>
   makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 });
@@ -28,6 +36,28 @@ const quietWakeups = () =>
 describe("turn guards and deferred commit", () => {
   const temp = useTempDirs();
   afterEach(() => mock.restore());
+
+  it("keeps the staged model when the selection changes before the adapter starts", async () => {
+    const dir = temp.make("scuttle-staged-model-");
+    const db = makeDb(null, dir);
+    const adapter = spyOn(claudeAdapter, "runTurn").mockResolvedValue({ finalText: "Done" });
+    try {
+      insertRunningTurn(db, {});
+      await runFakeClaudeTurn({
+        db,
+        dir,
+        turnId,
+        lines: [],
+        onRun: () => {
+          db.query("UPDATE threads SET model = ? WHERE id = ?").run(SONNET_4_5.model, threadId);
+        },
+      });
+      expect(adapter.mock.calls[0]?.[0].model).toBe(MODEL);
+      expect(readThreadById(db, threadId)?.modelSelection.model).toBe(SONNET_4_5.model);
+    } finally {
+      db.close();
+    }
+  });
 
   it("defers mid-run model updates without rollover and guards stale epoch writes in turnRunner", async () => {
     const { repo } = temp.gitRepo("scuttle-guard-test-");

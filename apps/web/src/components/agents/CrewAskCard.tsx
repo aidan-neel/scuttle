@@ -1,3 +1,5 @@
+import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
+import { use } from "react";
 import type { RespondApprovalInput } from "@scuttle/contracts";
 import { ASK_CARD, AskHeader, PermissionCard } from "@/components/thread/ApprovalCard.tsx";
 import type { CrewMember } from "@/components/thread/crew/useCrew.ts";
@@ -15,13 +17,14 @@ export function CrewAskCard({
   readonly returnFocusId: string;
   readonly onRespond: (approvalId: string, input: RespondApprovalInput) => Promise<void>;
 }) {
+  const lead = use(LeadIdentityContext);
   const approval = member.approval?.approval;
   if (approval === undefined) return null;
   const question = isQuestionApproval(approval);
 
   return (
     <div data-crew-ask={approval.id} className={ASK_CARD}>
-      <AskHeader face={<WorkerFace look={member.look} size="row" mood="waiting" />}>
+      <AskHeader face={lead && <WorkerFace look={member.look} size="row" mood="waiting" />}>
         <SubagentInlineLink
           threadId={member.childThreadId}
           label={<span className="font-medium">{member.name}</span>}

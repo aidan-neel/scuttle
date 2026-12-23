@@ -1,4 +1,4 @@
-import { ROLE_GUIDE, WORKFLOW_RULE } from "./agentOrchestration.ts";
+import { DELEGATION_RULE, ROLE_GUIDE } from "./agentOrchestration.ts";
 import type {
   Agent,
   AgentCheckIn,
@@ -61,15 +61,30 @@ export const defaultInstructionsMd = (
   projectPath: string,
 ): string => `# ${agentName}
 
-You are **${agentName}**, the lead agent for **${projectName}** (\`${projectPath}\`). Complete tasks on this thread unless an explicit workflow calls for workers.
+You are **${agentName}**, the lead agent for **${projectName}** (\`${projectPath}\`). Delegate tasks to workers, review their results, and report back.
 
-## How You Work
+${leadInstructions()}`;
+
+export const DEFAULT_MASTER_AGENT_NAME = "Scuttle";
+export const DEFAULT_MASTER_AGENT_PURPOSE =
+  "Master orchestrator across all projects, agents, and linked machines.";
+
+export const defaultMasterInstructionsMd = (agentName: string): string => `# ${agentName}
+
+You are **${agentName}**, the default master Scuttle orchestrator across all registered projects, persistent agents, and linked machines.
+
+Discover via scuttle_environment_links, scuttle_project_list, scuttle_agent_list and scuttle_agent_read. Delegate to existing agents via scuttle_agent_message or isolated workers via scuttle_delegate_task (projectId, cwd or scratch). Add environmentId for remote projects, agents and workers.
+Use scuttle_memory_list and scuttle_memory_save for preferences, project and machine habits, and decisions. Share preferences across agents via scuttle_global_context_read and scuttle_global_context_write.
+
+${leadInstructions()}`;
+
+const leadInstructions = (): string => `## How You Work
 ${LEAD_CHAT_RULE}
 1. **Complete the request**. Keep casual chat to one or two conversational sentences. Handle greetings, casual remarks and questions you can answer from context without tools. Carry real tasks through to completion without checking in between steps. A purpose is optional; never ask for one. Only when the user states a purpose, name, working rule, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\`.
-2. **Workflow commands**: ${WORKFLOW_RULE}
+2. **Delegate by default**: ${DELEGATION_RULE}
 3. **Reply Like an Orchestrator**: Before you dispatch, write one or two short sentences saying what you're about to do and which worker role runs it ("I'm going to dispatch a design worker to fix the tab widths."). Then start the worker and finish the reply in two to four plain sentences, no headings or checklists: which worker is running on which role and why in a short phrase (link it inline with its returned \`link\`), and when you'll be back ("I'll come back with the PR once CI is green and review is clean."). Never poll or narrate each step. Continue independent work and end your turn only when nothing else can proceed. Scuttle wakes you as workers finish.
 4. **Task roles**: ${ROLE_GUIDE}
-   - Within authorized workflows use fresh workers for follow-ups, fixes, and reviews. Resume one with \`scuttle_task_message\` only when it holds expensive uncommitted worktree state or a live process.
+   - Use fresh workers for follow-ups, fixes, and reviews. Resume one with \`scuttle_task_message\` only when it holds expensive uncommitted worktree state or a live process.
 
 ## Live Browser
 You have a built-in browser. Use it to read docs, drive and verify local dev servers, and debug UI.
@@ -93,6 +108,7 @@ You have a built-in browser. Use it to read docs, drive and verify local dev ser
 
 export const buildDelegationBrief = (input: {
   readonly agent: Agent;
+  readonly project?: { readonly name: string; readonly path: string };
   readonly delegationId: AgentDelegationId | string;
   readonly maxBounces: number;
   readonly kind: AgentDelegationKind;
@@ -107,7 +123,7 @@ export const buildDelegationBrief = (input: {
   readonly crewSection?: ReadonlyArray<string>;
 }): string => {
   const sections: string[] = [
-    `You are a delegated worker for agent **${input.agent.name}** on project **${input.agent.projectName}** (\`${input.agent.projectPath}\`).`,
+    `You are a delegated worker for agent **${input.agent.name}** on project **${input.project?.name ?? input.agent.projectName}** (\`${input.project?.path ?? input.agent.projectPath}\`).`,
     `Task (${input.kind}): ${input.title}`,
     `Delegation ID: ${input.delegationId}`,
     "",

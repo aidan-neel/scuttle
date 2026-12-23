@@ -49,7 +49,20 @@ describe("context breakdown on a settled turn", () => {
     spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
         input.emit({ kind: "session", providerSessionId: "s-1" });
+        input.emit({
+          kind: "activity.started",
+          key: "read",
+          activityKind: "command",
+          label: "read",
+          activeLabel: "reading",
+        });
         input.emit({ kind: "usage", usage: liveUsage });
+        input.emit({
+          kind: "activity.updated",
+          key: "read",
+          status: "completed",
+          resultChars: 20400,
+        });
         return { finalText: "Done", providerSessionId: "s-1", usage: finalUsage };
       },
     );
@@ -72,7 +85,8 @@ describe("context breakdown on a settled turn", () => {
     expect(sum(breakdown)).toBe(contextOccupancyTokens(finalUsage));
     expect(breakdown.mcp).toBeGreaterThan(0);
     expect(breakdown.system).toBeGreaterThan(0);
-    expect(breakdown.tools).toBeGreaterThan(5_000);
+    expect(breakdown.tools).toBe(5_101);
+    expect(breakdown.unattributed).toBeGreaterThan(0);
     expect(settled?.usage).toMatchObject(finalUsage);
     expect(lastThreadUsage(events)?.contextBreakdown).toEqual(breakdown);
   });
@@ -86,6 +100,16 @@ describe("context breakdown on a settled turn", () => {
     };
     spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
+        input.emit({
+          kind: "activity.started",
+          key: "read",
+          activityKind: "command",
+          label: "read",
+          activeLabel: "reading",
+        });
+        input.emit({ kind: "activity.output", key: "read", mode: "append", text: "abcdef" });
+        input.emit({ kind: "activity.updated", key: "read", status: "completed" });
+        input.emit({ kind: "activity.output", key: "read", mode: "replace", text: "abcd" });
         input.emit({ kind: "usage", usage: liveUsage });
         return { finalText: "Done", providerSessionId: "s-1", usage: liveUsage };
       },
@@ -105,7 +129,9 @@ describe("context breakdown on a settled turn", () => {
     const running = events.find(
       (event) => event.kind === "turn.upserted" && event.turn.usage?.contextBreakdown !== undefined,
     );
-    expect(running?.kind === "turn.upserted" && running.turn.usage?.contextBreakdown).toBeTruthy();
+    expect(running?.kind === "turn.upserted" && running.turn.usage?.contextBreakdown?.tools).toBe(
+      2,
+    );
   });
 
   it("counts a later turn's earlier turns as conversation", async () => {

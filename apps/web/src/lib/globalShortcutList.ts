@@ -121,16 +121,22 @@ const NEW_THREAD = { kind: "new-thread" } as const;
 
 const CLOSE_TAB = { kind: "close-tab" } as const;
 
-const newThreadSpec = (isDesktop: boolean): HandledSpec => ({
-  action: "New thread",
-  modifiers: isDesktop ? ["mod"] : ["mod", "shift"],
-  keys: ["N"],
-  chords: [
-    ...(isDesktop ? [chord(["mod"], "N", NEW_THREAD)] : []),
-    chord(["mod", "shift"], "N", NEW_THREAD),
-  ],
-  searchTerms: ["new thread"],
-});
+const newThreadSpec = (isDesktop: boolean) =>
+  ({
+    action: "New thread",
+    modifiers: isDesktop ? ["mod"] : ["mod", "shift"],
+    keys: ["N"],
+    chords: [
+      ...(isDesktop ? [chord(["mod"], "N", NEW_THREAD)] : []),
+      chord(["mod", "shift"], "N", NEW_THREAD),
+    ],
+    searchTerms: ["new thread"],
+  }) as const satisfies HandledSpec;
+
+export const newThreadShortcut = ({ isDesktop, isMac }: ShortcutEnvironment) => {
+  const spec = newThreadSpec(isDesktop);
+  return formatShortcut(isMac, spec.modifiers, spec.keys[0]);
+};
 
 const closeTabSpec = (isDesktop: boolean): HandledSpec => ({
   action: "Close active tab",

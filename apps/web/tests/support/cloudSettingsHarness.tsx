@@ -4,7 +4,9 @@ import type { CloudStatus } from "@scuttle/contracts";
 import { act, type ReactNode, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import { resetLinkedEnvironmentsCache } from "../../src/components/environment/linkedEnvironments.ts";
+import { resetSignedOutFleet } from "../../src/lib/fleet.tsx";
 import { resetRenderModeCache } from "../../src/lib/renderMode.ts";
+import { resetSshEnvironmentsCache } from "../../src/lib/sshEnvironments.ts";
 import "./happyDomAnimationCancel.ts";
 
 type ClientModule = typeof import("react-dom/client");
@@ -66,6 +68,19 @@ export const BUILD_BOX = {
   createdAt: "2026-12-01T00:00:00Z",
 };
 
+export const SSH_HOST = {
+  environment: {
+    ...BUILD_BOX,
+    id: "ssh_1",
+    name: "devbox",
+    hostname: "devbox.lan",
+    os: "linux",
+    arch: "x64",
+  },
+  ssh: { label: "devbox", target: "dev@devbox", port: 2222 },
+  state: { kind: "connected", rttMs: 4 },
+};
+
 let isoLayoutEffect: Record<string, unknown>;
 let client: ClientModule;
 let routerModule: RouterModule;
@@ -108,6 +123,8 @@ export const useCloudSettingsHarness = () => {
     root = null;
     requests = [];
     resetLinkedEnvironmentsCache();
+    resetSshEnvironmentsCache();
+    resetSignedOutFleet();
     document.body.innerHTML = "";
   });
 

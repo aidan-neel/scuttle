@@ -12,7 +12,8 @@ import {
 } from "@mynaui/icons-react";
 import type { Agent, AgentIssue } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { type MotionValue, motion } from "motion/react";
+import { SheetPanel } from "@/components/ui/SheetPanel.tsx";
+import type { MotionValue } from "motion/react";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -130,12 +131,11 @@ export function IssueSheet({
       data-issue-sheet=""
       className="pointer-events-none absolute inset-0 z-20 overflow-clip outline-none @min-[46rem]/board:left-auto @min-[46rem]/board:w-(--issue-sheet-full)"
     >
-      <motion.div
-        style={{ x: panelX }}
-        className="pointer-events-auto flex h-full flex-col bg-canvas @min-[46rem]/board:border-l @min-[46rem]/board:border-line"
-      >
-        <motion.div style={{ opacity: contentOpacity }} className="flex min-h-0 flex-1 flex-col">
-          <header className="desktop-drag flex h-12 shrink-0 items-center gap-1 pr-[calc(0.75rem+var(--desktop-controls-inset))] pl-6">
+      <SheetPanel
+        panelX={panelX}
+        contentOpacity={contentOpacity}
+        header={
+          <>
             {issue ? (
               <>
                 <span className="mr-1 shrink-0 text-label font-medium text-fg-muted">
@@ -213,31 +213,29 @@ export function IssueSheet({
             <HeaderButton label="Close issue" onClick={onClose}>
               <Icon icon={XIcon} />
             </HeaderButton>
-          </header>
-
-          {issue ? (
-            <IssueSheetBody
-              issue={issue}
-              agents={agents}
-              allIssues={allIssues}
-              titleId={titleId}
-              onSelectIssue={onSelectIssue}
-            />
-          ) : selection.kind === "missing" ? (
-            <div className="flex flex-1 flex-col justify-center px-8 pb-16">
-              <h2 className="text-body font-semibold text-fg">No issue named {selection.param}</h2>
-              <p className="mt-1 text-label text-fg-muted">
-                It was deleted, or the link has a typo.
-              </p>
-              <Button variant="secondary" size="md" className="mt-4 self-start" onClick={onClose}>
-                Back to board
-              </Button>
-            </div>
-          ) : (
-            <div className="flex-1" aria-busy="true" />
-          )}
-        </motion.div>
-      </motion.div>
+          </>
+        }
+      >
+        {issue ? (
+          <IssueSheetBody
+            issue={issue}
+            agents={agents}
+            allIssues={allIssues}
+            titleId={titleId}
+            onSelectIssue={onSelectIssue}
+          />
+        ) : selection.kind === "missing" ? (
+          <div className="flex flex-1 flex-col justify-center px-8 pb-16">
+            <h2 className="text-body font-semibold text-fg">No issue named {selection.param}</h2>
+            <p className="mt-1 text-label text-fg-muted">It was deleted, or the link has a typo.</p>
+            <Button variant="secondary" size="md" className="mt-4 self-start" onClick={onClose}>
+              Back to board
+            </Button>
+          </div>
+        ) : (
+          <div className="flex-1" aria-busy="true" />
+        )}
+      </SheetPanel>
 
       {issue && (
         <IssueDeleteDialog

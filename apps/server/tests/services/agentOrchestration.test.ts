@@ -21,16 +21,18 @@ describe("model stack orchestration", () => {
   it.each([
     ["live guidelines", AGENT_ORCHESTRATION_GUIDELINES],
     ["default instructions", instructions],
-  ])("names every stack role and workflow opt-in in the %s", (_name, text) => {
+  ])("names every stack role and the delegate-by-default rule in the %s", (_name, text) => {
     for (const role of STACK_ROLES) expect(text).toContain(`\`${role}\``);
-    expect(text).toContain("Only an explicit workflow command");
+    expect(text).toContain("Delegate every concrete task to workers");
+    expect(text).toContain("Start at most two workers together");
+    expect(text).toContain("Never delegate recursively unless the brief explicitly allows it.");
     expect(text).toContain("never wrote the code");
     expect(text).toContain("expensive uncommitted worktree state or a live process");
     expect(text).not.toContain("—");
   });
 
   it("asks for a fresh worker when the captain wakes to results that need fixes", () => {
-    expect(DELEGATION_WAKEUP_PROMPT).toContain("start a fresh worker");
+    expect(DELEGATION_WAKEUP_PROMPT).toContain("Start a fresh worker");
     expect(DELEGATION_WAKEUP_PROMPT).not.toContain("send it scuttle_task_message");
   });
 

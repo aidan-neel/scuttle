@@ -58,6 +58,7 @@ const ORPHAN_REAP_DELAY_MS = 3_000;
 const LONG_RUNNING_API_PREFIXES = [
   `${DEVICE_HUB_ROUTE_PREFIX}/`,
   "/api/environments/",
+  "/api/ssh-environments",
   "/api/threads",
   "/api/agents",
   "/api/providers",

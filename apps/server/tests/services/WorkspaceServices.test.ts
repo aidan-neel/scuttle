@@ -124,7 +124,7 @@ describe("Workspace server services", () => {
         agents: unknown[];
       };
       expect(workspace.projects).toEqual([]);
-      expect(workspace.agents).toEqual([]);
+      expect(workspace.agents).toEqual([expect.objectContaining({ isDefault: true })]);
     } finally {
       await server.stop();
     }
@@ -136,18 +136,18 @@ describe("Workspace server services", () => {
       const first = await (await fetch(`${server.url}/api/workspace`)).text();
       const second = await (await fetch(`${server.url}/api/workspace`)).text();
       expect(second).toBe(first);
-      expect(second).not.toContain("No project");
+      expect(second).not.toContain("Workspace cache update");
 
-      const scratch = await fetch(`${server.url}/api/projects/scratch`, {
-        method: "POST",
+      const update = await fetch(`${server.url}/api/global-agent-context`, {
+        method: "PUT",
         headers: { "content-type": "application/json" },
-        body: "{}",
+        body: JSON.stringify({ content: "Workspace cache update" }),
       });
-      expect(scratch.status).toBe(200);
+      expect(update.status).toBe(200);
 
       const third = await (await fetch(`${server.url}/api/workspace`)).text();
       expect(third).not.toBe(first);
-      expect(third).toContain("No project");
+      expect(third).toContain("Workspace cache update");
     } finally {
       await server.stop();
     }

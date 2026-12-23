@@ -123,7 +123,10 @@ const openPicker = async (
   const trigger = container.querySelector("button");
   if (trigger === null) throw new Error("The model picker trigger did not render.");
   await act(async () => trigger.click());
-  await settle();
+  const deadline = performance.now() + 2_000;
+  do {
+    await settle();
+  } while (searchInput() === null && performance.now() < deadline);
   const input = searchInput();
   if (input === null) throw new Error("The model picker did not open its search input.");
   return { trigger, input };

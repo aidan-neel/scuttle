@@ -15,7 +15,7 @@
 
 </div>
 
-Scuttle runs coding agents — **Claude Code**, **Codex**, **Antigravity**, **OpenCode**, **Muse Code**, **Grok Build**, **Devin**, and **Mistral Vibe** — directly on your own machine. The server, its SQLite database, and every Git checkout stay local, and the same interface runs in a browser, inside the native desktop app, or over [Scuttle Connect](docs/connect.md).
+Scuttle runs coding agents — **Claude Code**, **Codex**, **Antigravity**, **OpenCode**, **Muse Code**, **Grok Build**, **Devin**, and **Mistral Vibe** — directly on your own machine. Give an agent a task in plain words; it delegates work to specialized workers by default, routing simple tasks to lighter models and complex ones to stronger models. The server, its SQLite database, and every Git checkout stay local, and the same interface runs in a browser, inside the native desktop app, over SSH ([docs/ssh.md](docs/ssh.md)), or via [Scuttle Connect](docs/connect.md).
 
 ## Features
 
@@ -92,7 +92,7 @@ curl -fsSL https://api.usescuttle.com/install.sh | sh
 scuttle serve
 ```
 
-`scuttle serve` runs the server with the web app embedded and prints its URL (`http://127.0.0.1:4310` by default). State is stored in `~/.scuttle` and stops cleanly on Ctrl-C.
+`scuttle serve` runs the server with the web app embedded and prints its URL (`http://127.0.0.1:4310` by default). State is stored in `~/.scuttle` and stops cleanly on Ctrl-C. To reach a machine over SSH without an account, see [docs/ssh.md](docs/ssh.md).
 
 - Pass `--port 0` for an ephemeral port, `--state-dir <dir>` for another data directory, `--open` to open a browser, or `--host` to bind another interface (Scuttle has no built-in login, so only expose non-loopback addresses on trusted networks).
 - Run `scuttle update` to update the binary on demand and restart any background service.
@@ -156,6 +156,8 @@ The server reads these environment variables once at startup (set to `0` to disa
 | `SCUTTLE_MAX_TURN_MINUTES`   | `240`   | Maximum active minutes per turn before Scuttle stops it (time waiting on you or a parent does not count). |
 
 Scuttle puts no cap on worker spend, turns, or review rounds. Stopping a parent thread cancels all child workers under it. When a worker reports PR work complete, Scuttle verifies a real diff, an open pull request, and passing checks (waiting up to 10 minutes for in-flight checks); otherwise the worker ends as `needs_review`. After a server restart, interrupted workers re-queue automatically (canceled if interrupted more than 3 times).
+
+Scuttle budgets four logical cores and 6 GiB of memory per worker, automatically sizing the concurrent worker limit between 2 and 6 (override in **Settings → Providers** or via `SCUTTLE_MAX_ACTIVE_WORKERS`). Queued tasks start in order when capacity opens and CPU/memory pressure is below critical.
 
 ## Stack
 

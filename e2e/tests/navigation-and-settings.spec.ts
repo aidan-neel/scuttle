@@ -34,6 +34,29 @@ test("settings sections open from the cog and close back home", async ({ page })
   await expect(page.locator(COMPOSER)).toBeVisible();
 });
 
+test("old Model stack links open General without a Model stack navigation entry", async ({
+  page,
+}) => {
+  await page.goto("/settings/stack?scope=agent&agentId=ag-1");
+  await expect(page).toHaveURL(/\/settings\/general$/);
+  await expect(page.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Model stack" })).toHaveCount(0);
+  await expect(page.locator('a[href="/settings/stack"]')).toHaveCount(0);
+});
+
+test("the expanded sidebar keeps text off masked and transform layers", async ({ page }) => {
+  await openHome(page);
+  await expect(page.locator("html")).toHaveAttribute("data-render", /^(hardware|software)$/);
+  await page.evaluate(() => {
+    document.documentElement.dataset.render = "hardware";
+  });
+
+  const rail = page.locator("[data-sidebar-rail]");
+  const workspace = rail.getByRole("navigation", { name: "Workspace" });
+  await expect(rail).toHaveCSS("will-change", "auto");
+  await expect(workspace).toHaveCSS("mask-image", "none");
+});
+
 test("the sidebar collapses and expands", async ({ page }) => {
   await openHome(page);
   const collapse = page.locator('[data-sidebar-toggle="collapse"]:visible');

@@ -123,10 +123,10 @@ describe("single embedded image layout while loading", () => {
     const image = find('[data-image-card="single"] img');
     const caption = find("[data-image-caption]");
 
-    expect(classesOf(card)).toContain("min-w-[min(16rem,100%)]");
-    expect(classesOf(card)).toContain("w-fit");
+    expect(classesOf(find('[data-image-card-wrap="single"]'))).toContain("min-w-[min(16rem,100%)]");
+    expect(classesOf(card)).toContain("w-full");
     expect(classesOf(image)).toContain("h-40");
-    expect(classesOf(image)).toContain("min-w-[min(16rem,100%)]");
+    expect(classesOf(image)).toContain("w-64");
     expect(image.hasAttribute("data-image-loading")).toBe(true);
     expect(classesOf(caption)).toEqual(expect.arrayContaining(["w-0", "min-w-full"]));
   });
@@ -141,11 +141,10 @@ describe("single embedded image layout while loading", () => {
     await settle();
 
     const loaded = find('[data-image-card="single"] img');
-    const card = find('[data-image-card="single"]');
     expect(classesOf(loaded)).not.toContain("h-40");
-    expect(classesOf(loaded)).not.toContain("min-w-[min(16rem,100%)]");
+    expect(classesOf(loaded)).not.toContain("w-64");
     expect(loaded.hasAttribute("data-image-loading")).toBe(false);
-    expect(classesOf(card)).toContain("min-w-[min(16rem,100%)]");
+    expect(classesOf(find('[data-image-card-wrap="single"]'))).toContain("min-w-[min(16rem,100%)]");
   });
 
   test("shows the fallback instead of a collapsed card when the image fails", async () => {
@@ -158,14 +157,15 @@ describe("single embedded image layout while loading", () => {
     await settle();
 
     expect(document.querySelector('[data-image-card="single"] img')).toBeNull();
-    expect(document.querySelector("[data-image-fallback]")?.textContent).toContain("diagram.png");
+    expect(find("[data-image-fallback]").textContent).toBe(`${DIAGRAM.alt} (diagram.png)`);
+    expect(classesOf(find("[data-image-fallback] > span:last-child"))).toContain("wrap-anywhere");
     expect(document.querySelector("[data-image-actions]")).toBeNull();
   });
 
   test("does not force a caption floor on a single image without a caption", async () => {
     await mount(<gallery.MarkdownImages images={[NO_ALT]} />);
 
-    const card = find('[data-image-card="single"]');
+    const card = find('[data-image-card-wrap="single"]');
     expect(classesOf(card)).not.toContain("min-w-[min(16rem,100%)]");
     expect(document.querySelector("[data-image-caption]")).toBeNull();
   });

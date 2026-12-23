@@ -17,6 +17,7 @@ export const typeInComposer = async (page: Page, text: string) => {
 
 export const startThreadFromHome = async (page: Page, prompt: string): Promise<string> => {
   await openHome(page);
+  await headerNewThread(page).click();
   await typeInComposer(page, prompt);
   await page.keyboard.press("Enter");
   await page.waitForURL(/\/threads\/[^/]+$/, { timeout: 15_000 });
@@ -78,4 +79,4 @@ export const waitForIdleThread = async (
 };
 
 export const headerNewThread = (page: Page) =>
-  page.locator('div:has(> [data-sidebar-toggle="collapse"]) > button[aria-label="New thread"]');
+  page.locator('[data-sidebar-actions] > button[aria-label="New thread"]');

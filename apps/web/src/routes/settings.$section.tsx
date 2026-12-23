@@ -14,7 +14,6 @@ import {
   LazyGitSection,
   LazyLimitsSection,
   LazyMcpServersSection,
-  LazyModelStackSection,
   LazyPerformanceSection,
   LazyProjectsSection,
   LazyProvidersSection,
@@ -26,7 +25,6 @@ import {
   LazyUsageSection,
   LazyVoiceSection,
 } from "@/components/settings/lazySections.ts";
-import type { StackScopeKind } from "@/components/settings/stackInheritance.tsx";
 import { SETTINGS_STACK, SettingsHeader } from "@/components/settings/primitives.tsx";
 import {
   DEFAULT_SECTION,
@@ -38,11 +36,9 @@ import {
 import { SettingsNavCompact } from "@/components/settings/SettingsNav.tsx";
 import { SkillViewerSidebar } from "@/components/settings/SkillViewerSidebar.tsx";
 import { PERFORMANCE_TAB_ENABLED } from "@/lib/featureFlags.ts";
-import { parseSettingsSearch } from "@/lib/settingsSearch.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 export const Route = createFileRoute("/settings/$section")({
-  validateSearch: parseSettingsSearch,
   beforeLoad: ({ params }) => {
     if (parseSectionId(params.section) === undefined) {
       throw redirect({
@@ -57,16 +53,10 @@ export const Route = createFileRoute("/settings/$section")({
 
 function SectionBody({
   id,
-  scope,
-  projectId,
-  agentId,
   selectedSkillId,
   onSelectSkill,
 }: {
   readonly id: Exclude<SectionId, "providers">;
-  readonly scope: StackScopeKind | undefined;
-  readonly projectId: string | undefined;
-  readonly agentId: string | undefined;
   readonly selectedSkillId: string | null;
   readonly onSelectSkill: (skill: ScuttleSkill) => void;
 }) {
@@ -91,15 +81,6 @@ function SectionBody({
       return <LazySecretsSection />;
     case "context":
       return <LazyContextMemorySection />;
-    case "stack":
-      return (
-        <LazyModelStackSection
-          key={`${scope ?? "global"}-${projectId ?? ""}-${agentId ?? ""}`}
-          initialScope={scope}
-          initialProjectId={projectId}
-          initialAgentId={agentId}
-        />
-      );
     case "schedules":
       return <LazySchedulesSection />;
     case "skills":
@@ -139,7 +120,6 @@ function SectionSkeleton() {
 function SettingsPage() {
   const { section: rawSection } = Route.useParams();
   const section = parseSectionId(rawSection) ?? DEFAULT_SECTION;
-  const { scope, projectId, agentId } = Route.useSearch();
   const entry = sectionById(section);
   const skills = useWorkspaceSelector((s) => s.skills);
   const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
@@ -172,7 +152,7 @@ function SettingsPage() {
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div key={section} className="scrollbar-none min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto flex w-full max-w-[47rem] flex-col gap-7 px-4 pt-8 pb-16 md:pt-10">
-            {section !== "stack" && <SettingsHeader title={entry.label} />}
+            <SettingsHeader title={entry.label} />
             <SkeletonSuspense
               id="settings-section"
               label={`Loading ${entry.label.toLowerCase()} settings`}
@@ -181,9 +161,6 @@ function SettingsPage() {
               <div className={SETTINGS_STACK}>
                 <SectionBody
                   id={section}
-                  scope={scope}
-                  projectId={projectId}
-                  agentId={agentId}
                   selectedSkillId={openSkill?.id ?? null}
                   onSelectSkill={handleSelectSkill}
                 />

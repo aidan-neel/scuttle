@@ -1,6 +1,7 @@
+import { activeTriage } from "../services/schedule/triage.ts";
 import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
-import * as NodeFS from "node:fs";
+import { readWorktreeStart } from "../services/agent/workerWorktreeStore.ts";
 import { type AgentDelegation, isMultiSeatRole } from "@scuttle/contracts";
 import * as Ids from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -14,17 +15,15 @@ import type * as AgentService from "../services/AgentService.ts";
 import { isInboundParentThread } from "../services/environment/remote/inboundParents.ts";
 import { readCallerProviderKind } from "../services/antigravityOrchestration.ts";
 import type * as ModelTierService from "../services/ModelTierService.ts";
+import { resolveProject } from "../services/projectResolve.ts";
+import * as ProjectService from "../services/ProjectService.ts";
 import type * as ProviderService from "../services/ProviderService.ts";
 import { readThreadById } from "../services/threadStore.ts";
 import type * as UsageLimitService from "../services/UsageLimitService.ts";
-import { describeSetupFailure } from "../services/worktree/gitWorktree.ts";
+import { worktreeWarnings } from "../services/agent/delegationBriefPaths.ts";
 import type * as WorktreeService from "../services/WorktreeService.ts";
 import type { DelegateSeatsMcpInput, DelegateTaskMcpInput } from "./delegateTaskArgs.ts";
-import {
-  pathsMissingFromWorktree,
-  unseenChanges,
-  uncommittedWorkWarnings,
-} from "./delegationBriefPaths.ts";
+
 import type {
   DelegateTaskMcpResult,
   DelegateSeatsMcpResult,
@@ -72,6 +71,7 @@ const helperModelsWarnings = (
 
 export const makeDelegateTaskHandlers = (deps: {
   readonly db: Database;
+  readonly projects: ProjectService.ProjectService["Service"];
   readonly provSvc: ProviderService.ProviderService["Service"];
   readonly agentSvc: AgentService.AgentService["Service"];
   readonly worktrees: WorktreeService.WorktreeService["Service"];
@@ -80,64 +80,15 @@ export const makeDelegateTaskHandlers = (deps: {
 }) => {
   const { db, provSvc, agentSvc, worktrees } = deps;
 
-  const uncommittedWarnings = async (
-    parentThreadId: string,
-    childThreadId: string,
-    brief: string,
-    requestedBase: string | undefined,
-  ) => {
-    const child = readThreadById(db, Ids.ThreadId.make(childThreadId));
-    const parent = readThreadById(db, Ids.ThreadId.make(parentThreadId));
-    const project = db
-      .query<{ readonly path: string; readonly default_branch: string }, [string]>(
-        "SELECT path, default_branch FROM projects WHERE id = ?",
-      )
-      .get(child?.projectId ?? "");
-    if (!child?.worktreePath || !project) return [];
-    const projectPath = project.path;
-    // After a handoff the parent's changes live in its new worktree before its cwd catches up.
-    const ownCheckout =
-      parent?.runtime === "worktree" &&
-      parent.worktreePath &&
-      NodeFS.existsSync(parent.worktreePath)
-        ? parent.worktreePath
-        : (parent?.cwd ?? projectPath);
-    const unseen = unseenChanges(
-      await run(worktrees.localChanges(ownCheckout)),
-      await run(worktrees.localChanges(child.worktreePath)),
-    );
-    return uncommittedWorkWarnings({
-      checkout: ownCheckout,
-      unseen,
-      base:
-        unseen.length > 0
-          ? await run(
-              worktrees.describeHead(child.worktreePath, requestedBase ?? project.default_branch),
-            )
-          : undefined,
-      missing: pathsMissingFromWorktree({
-        brief,
-        sources: [...new Set([ownCheckout, projectPath])],
-        worktreePath: child.worktreePath,
-      }),
-    });
-  };
-
-  const workerSetupWarnings = (childThreadId: string): ReadonlyArray<DelegationWarning> => {
-    const path = readThreadById(db, Ids.ThreadId.make(childThreadId))?.worktreePath;
-    const setup = path ? worktrees.setupResult(path) : undefined;
-    const failure = setup ? describeSetupFailure(setup) : null;
-    return failure === null
-      ? []
-      : [{ code: "setup_failed", message: `In the worker's worktree: ${failure}` }];
-  };
-
   const branchMismatchWarnings = (
+    childThreadId: Ids.ThreadId,
     parentThreadId: string,
     input: DelegateTaskMcpInput,
   ): ReadonlyArray<DelegationWarning> => {
     const requested = input.branch?.trim();
-    const current = readThreadById(db, Ids.ThreadId.make(parentThreadId))?.branch;
+    const parent = readThreadById(db, Ids.ThreadId.make(parentThreadId));
+    if (parent?.projectId !== readThreadById(db, childThreadId)?.projectId) return [];
+    const current = parent?.branch;
     if (!requested || !current || requested === current || input.shareWorktreeWith) return [];
     return [
       {
@@ -174,16 +125,26 @@ export const makeDelegateTaskHandlers = (deps: {
       (delegation.agentId
         ? undefined
         : readThreadById(db, Ids.ThreadId.make(session.threadId))?.branch);
-    const warnings: ReadonlyArray<DelegationWarning> = [
+    const start = readWorktreeStart(db, delegation.id);
+    const warnings = [
       ...modelWarnings,
-      ...(await uncommittedWarnings(
-        session.threadId,
-        delegation.childThreadId,
-        input.brief,
-        requestedBase,
-      )),
-      ...workerSetupWarnings(delegation.childThreadId),
-      ...branchMismatchWarnings(session.threadId, input),
+      ...(delegation.status === "queued"
+        ? []
+        : start
+          ? start.kind === "ready"
+            ? start.warnings
+            : []
+          : await run(
+              worktreeWarnings(
+                db,
+                worktrees,
+                Ids.ThreadId.make(session.threadId),
+                delegation.childThreadId,
+                input.brief,
+                requestedBase,
+              ),
+            )),
+      ...branchMismatchWarnings(delegation.childThreadId, session.threadId, input),
       ...helperModelsWarnings(input, delegation),
     ];
     const issue = linkedIssueRef(db, delegation.agentId, delegation.issueId);
@@ -193,6 +154,7 @@ export const makeDelegateTaskHandlers = (deps: {
       childThreadId: delegation.childThreadId,
       ...omitUndefined({ key: delegation.key }),
       status: delegation.status,
+      ...omitUndefined({ queue: delegation.queue }),
       title: delegation.title,
       link: formatDelegationLink(delegation),
       providerId: delegation.modelSelection.providerId,
@@ -206,7 +168,23 @@ export const makeDelegateTaskHandlers = (deps: {
     };
   };
 
-  const taskFor = (session: McpSessionContext, input: DelegateTaskMcpInput) => {
+  const resolveTarget = async (input: DelegateTaskMcpInput) => {
+    const target = input.projectId
+      ? resolveProject({ kind: "id", projectId: Ids.ProjectId.make(input.projectId) })
+      : input.cwd
+        ? resolveProject({ kind: "cwd", cwd: input.cwd, create: false })
+        : input.scratch
+          ? resolveProject({ kind: "scratch" })
+          : undefined;
+    if (!target) return undefined;
+    const resolved = await run(
+      target.pipe(Effect.provideService(ProjectService.ProjectService, deps.projects)),
+    );
+    if (resolved.kind === "unresolved") throw new Error(resolved.message);
+    return resolved.project.id;
+  };
+
+  const taskFor = async (session: McpSessionContext, input: DelegateTaskMcpInput) => {
     const agentId = session.agentId ?? readAgentIdForThread(db, session.threadId) ?? undefined;
     return {
       agentId: agentId ? Ids.AgentId.make(agentId) : undefined,
@@ -215,6 +193,7 @@ export const makeDelegateTaskHandlers = (deps: {
         title: input.title,
         brief: input.brief,
         ...omitUndefined({
+          projectId: await resolveTarget(input),
           runtime: input.runtime,
           runtimeMode: input.runtimeMode,
           branch: input.branch || undefined,
@@ -222,7 +201,16 @@ export const makeDelegateTaskHandlers = (deps: {
           shareWorktreeWith: input.shareWorktreeWith || undefined,
           helperModels: input.helperModels,
         }),
-        ...(agentId && input.issueId ? { issueId: resolveIssueId(agentId, input.issueId) } : {}),
+        ...(agentId && input.issueId
+          ? {
+              issueId: resolveIssueId(
+                activeTriage(db, session.threadId)?.issues.find(
+                  (i) => i.id === input.issueId || i.key === input.issueId,
+                )?.agentId ?? agentId,
+                input.issueId,
+              ),
+            }
+          : {}),
       },
     } as const;
   };
@@ -233,6 +221,7 @@ export const makeDelegateTaskHandlers = (deps: {
   ): Promise<DelegateTaskMcpResult> => {
     const callerProviderKind = readCallerProviderKind(db, session);
     const caller = {
+      backgroundWorktree: !isInboundParentThread(db, session.threadId),
       callerProviderKind: callerProviderKind ?? null,
       callerThreadId: Ids.ThreadId.make(session.threadId),
     };
@@ -244,7 +233,7 @@ export const makeDelegateTaskHandlers = (deps: {
       callerProviderKind,
     );
     const choice = await run(fallBackOnQuota(deps, picked, input.effort));
-    const { agentId, task } = taskFor(session, input);
+    const { agentId, task } = await taskFor(session, input);
     const request = {
       ...task,
       role: input.role ?? "medium",
@@ -271,7 +260,7 @@ export const makeDelegateTaskHandlers = (deps: {
   ): Promise<DelegateSeatsMcpResult> => {
     const inbound = isInboundParentThread(db, session.threadId);
     const choice = pickSeats(db, session, input, await run(provSvc.listSnapshots()), inbound);
-    const { agentId, task } = taskFor(session, input);
+    const { agentId, task } = await taskFor(session, input);
     const { delegations, failures } = await run(
       agentSvc.delegateSeats(
         agentId

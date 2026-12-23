@@ -17,7 +17,13 @@ const delegation = (
   status: AgentDelegationStatus,
   createdAt: string,
   completedAt?: string,
-) => ({ name, status, createdAt, ...(completedAt === undefined ? {} : { completedAt }) });
+) => ({
+  name,
+  starting: false,
+  status,
+  createdAt,
+  ...(completedAt === undefined ? {} : { completedAt }),
+});
 
 describe("visibleDelegations", () => {
   const old = delegation("old", "completed", at(0), at(1));

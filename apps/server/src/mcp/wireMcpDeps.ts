@@ -37,6 +37,11 @@ import {
   dispatchAgentResourceMcpTool,
 } from "./agentResourceMcpTools.ts";
 import { AGENT_CREATE_TOOL, decodeAgentProfile } from "./agentCreateMcpTool.ts";
+import { makeBotMessaging } from "../services/botMessaging.ts";
+import {
+  AGENT_ORCHESTRATION_MCP_TOOL_NAMES,
+  dispatchAgentOrchestration,
+} from "./agentOrchestrationMcpTools.ts";
 import { makeAntigravityGuard } from "./antigravityGuard.ts";
 import { buildCapabilitiesProviders, listHiddenProviders } from "./capabilitiesView.ts";
 import { makeDelegationMcpHandlers } from "./delegationMcpDeps.ts";
@@ -56,6 +61,7 @@ import { MODEL_STACK_TOOLS, decodeStackRequest } from "./modelStackMcpTools.ts";
 import { describeRoleModels } from "./delegationModels.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import { type McpExtension, readRunningTurn } from "./mcpExtensions.ts";
+import { automationIssueOwner, checkAutomation } from "./automationPolicy.ts";
 import { makeRemoteToolRouter } from "./remoteToolRouter.ts";
 import { makeMcpReadCache } from "./mcpReadCache.ts";
 import { buildAutomationMcpExtensions } from "./automationMcpWiring.ts";
@@ -182,6 +188,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
 
   const { delegateTask, delegateSeats, getTaskStatus, approveTask } = makeDelegationMcpHandlers({
     db,
+    projects,
     perfSvc,
     provSvc,
     threadSvc,
@@ -193,7 +200,18 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
 
   const modelStackSync = yield* Effect.serviceOption(ModelStackSyncService);
   const authoring = Semaphore.makeUnsafe(1);
+  const messaging = yield* makeBotMessaging;
   const extensions: ReadonlyArray<McpExtension> = [
+    [
+      AGENT_ORCHESTRATION_MCP_TOOL_NAMES,
+      (name, args, session) =>
+        dispatchAgentOrchestration(name, args, session, {
+          db,
+          agentSvc,
+          messaging,
+          guard: makeAntigravityGuard(db, session),
+        }),
+    ],
     [
       [AGENT_CREATE_TOOL.name],
       (_name, args, session) =>
@@ -312,7 +330,9 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
         dispatchAgentResourceMcpTool(
           name,
           args,
-          session.agentId ?? readAgentIdForThread(db, session.threadId),
+          automationIssueOwner(db, session.threadId, name, args.issue) ??
+            session.agentId ??
+            readAgentIdForThread(db, session.threadId),
           agentSvc,
         ),
     ],
@@ -352,6 +372,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
   );
 
   return {
+    checkAutomation: (threadId, name, args) => checkAutomation(db, threadId, name, args),
     readCache: makeMcpReadCache(db),
     routeRemote: (name, args, session) => run(routeRemote(name, args, session)),
     renderViz: (session, spec) => {

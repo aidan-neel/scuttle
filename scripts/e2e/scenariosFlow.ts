@@ -228,6 +228,21 @@ const inlineLinks: Scenario = {
       await ctx.shot("pr-hover");
       await page.moveAway();
       await Bun.sleep(400);
+      await page.click(pr);
+      const close = '[aria-label="Close pull request"]';
+      await page.waitForSelector(close, 3_000);
+      const title = await page.text('[data-crew-rail-slot] aside[aria-label="Pull request"] h3');
+      check("Thread PR opens the rail with the PR title", title === STUB_PR_TITLE, title);
+      await page.waitFor(
+        `(() => {
+        const slot = document.querySelector("[data-crew-rail-slot]");
+        return slot && Math.abs(slot.getBoundingClientRect().right - slot.parentElement.getBoundingClientRect().right) < 1;
+      })()`,
+        3000,
+      );
+      await ctx.shot("thread-pr-rail");
+      await page.click(close);
+      await page.waitFor(`!document.querySelector(${js(close)})`, 3_000);
     }
     const threadLink = `a[href=${js(`/threads/${worker}`)}]`;
     check("Subagent thread link renders inline", await page.exists(threadLink));
@@ -342,6 +357,7 @@ const midRunChanges: Scenario = {
       modelSelection: { ...fx.model, model: "fake-slow" },
     });
     check("Model change accepted mid-run", model.status < 400, model);
+    await bodyIncludes(page, "Handoff pending: Fake Slow");
     const branch = await h.api("PATCH", `/api/threads/${id}`, { branch: "e2e-feature" });
     check("Branch change accepted mid-run", branch.status < 400, branch);
     const runtime = await h.api("PATCH", `/api/threads/${id}`, { runtime: "worktree" });
@@ -368,6 +384,19 @@ const midRunChanges: Scenario = {
       { runtime: thread.runtime, worktreePath: thread.worktreePath },
     );
     await ctx.shot("after-changes");
+    await bodyIncludes(page, "Handed off to Fake Slow");
+    await page.waitForGone("[data-handoff-pending]", 5_000);
+
+    await h.apiOk("PATCH", `/api/threads/${id}`, { modelSelection: fx.model });
+    await bodyIncludes(page, "Handoff pending: Fake Fast");
+    await openThread(ctx, id);
+    await bodyIncludes(page, "Handoff pending: Fake Fast");
+    await h.apiOk("PATCH", `/api/threads/${id}`, {
+      modelSelection: { ...fx.model, model: "fake-slow" },
+    });
+    await page.waitForGone("[data-handoff-pending]", 5_000);
+    await h.apiOk("POST", `/api/threads/${id}/compact`, {});
+    await bodyIncludes(page, "Context compacted");
   },
 };
 

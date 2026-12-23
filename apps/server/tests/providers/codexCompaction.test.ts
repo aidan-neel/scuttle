@@ -21,7 +21,7 @@ describe("codex compaction helpers", () => {
   });
 
   it("forwards compactAtTokens via model_auto_compact_token_limit unless already configured", () => {
-    expect(codexAppServerArgs(emptyRuntime, "", 320_000)).toEqual([
+    expect(codexAppServerArgs(emptyRuntime, "", { compactAtTokens: 320_000 })).toEqual([
       "app-server",
       "-c",
       "thread_unload_delay_secs=0",
@@ -30,7 +30,9 @@ describe("codex compaction helpers", () => {
     ]);
 
     expect(
-      codexAppServerArgs(emptyRuntime, "-c model_auto_compact_token_limit=250000", 320_000),
+      codexAppServerArgs(emptyRuntime, "-c model_auto_compact_token_limit=250000", {
+        compactAtTokens: 320_000,
+      }),
     ).toEqual([
       "app-server",
       "-c",

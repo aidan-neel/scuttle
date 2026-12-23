@@ -106,10 +106,10 @@ describe("agentContext & check-in scheduler", () => {
           expect(recordedPrompts[0]!.prompt).toContain("2–3 short conversational texts per turn");
           expect(recordedPrompts[0]!.prompt).not.toContain("status line during a long tool call");
           expect(recordedPrompts[0]!.prompt).toContain("Stay conversational and proportional.");
-          expect(recordedPrompts[0]!.prompt).toContain("Work inline by default.");
+          expect(recordedPrompts[0]!.prompt).toContain("Delegate every concrete task to workers");
           expect(recordedPrompts[0]!.prompt).toContain("Write short, airy paragraphs");
           expect(recordedPrompts[0]!.prompt).not.toContain("scuttle_task_wait");
-          expect(recordedPrompts[0]!.prompt).toContain("Workflow commands");
+          expect(recordedPrompts[0]!.prompt).toContain("Delegate by default");
           expect(recordedPrompts[0]!.prompt).toContain(
             "returned directly to the waiting worker so it can proceed.",
           );
@@ -129,7 +129,12 @@ describe("agentContext & check-in scheduler", () => {
               ),
             ),
           );
-          expect(recordedPrompts[1]!.prompt).toBe("Second turn unwrapped");
+          for (const turn of recordedPrompts.slice(0, 2))
+            expect(turn.prompt).toContain(
+              "Workers: 0 running, 0 queued, limit off. Host: CPU normal, memory normal.",
+            );
+          expect(recordedPrompts[1]!.prompt).toContain("Second turn unwrapped");
+          expect(recordedPrompts[1]!.prompt).not.toContain("<scuttle_agent_context>");
           expect(
             listMemories(db, agent.id, 10).find((m) => m.id === pinnedMemory.id)?.hitCount,
           ).toBe(1);
@@ -215,7 +220,8 @@ describe("agentContext & check-in scheduler", () => {
           const fifthPrompt = recordedPrompts.find((r) =>
             r.prompt.includes("Fifth turn clean"),
           )!.prompt;
-          expect(fifthPrompt).toBe("Fifth turn clean");
+          expect(fifthPrompt).toContain("Fifth turn clean");
+          expect(fifthPrompt).not.toContain("Newly settled delegations:");
           expect(
             listMemories(db, agent.id, 10).find((m) => m.id === pinnedMemory.id)?.hitCount,
           ).toBe(2);

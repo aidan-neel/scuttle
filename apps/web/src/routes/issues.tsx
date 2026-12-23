@@ -2,8 +2,9 @@ import { Config as ConfigIcon, Plus as PlusIcon } from "@mynaui/icons-react";
 import type { Agent, AgentIssue, AgentIssuePriority, AgentIssueState } from "@scuttle/contracts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { IssueCardMenuProvider } from "@/components/issues/IssueCardMenuProvider.tsx";
+import { IssueBoard } from "@/components/issues/IssueBoard.tsx";
 import { IssueColumn } from "@/components/issues/IssueColumn.tsx";
 import { IssueFilterChips } from "@/components/issues/IssueFilterChips.tsx";
 import { IssueFilterMenu } from "@/components/issues/IssueFilterMenu.tsx";
@@ -32,7 +33,8 @@ import { preloadableLazy } from "@/components/ui/preloadableLazy.ts";
 import { ToolbarSearch } from "@/components/ui/ToolbarSearch.tsx";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { cn } from "@/lib/utils.ts";
-import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { agentChoices } from "@/lib/fleetSelectors.ts";
 
 const LazyCreateIssueDialog = preloadableLazy(() =>
   import("@/components/issues/CreateIssueDialog.tsx").then((m) => m.CreateIssueDialog),
@@ -58,9 +60,8 @@ const PRESET_TABS: ReadonlyArray<{ readonly id: IssuePresetFilter; readonly labe
 
 function IssuesPage() {
   const issues = useWorkspaceSelector((s) => s.issues);
-  const agents = useWorkspaceSelector((s) => s.agents);
+  const agents = agentChoices(useWorkspaceSelector((s) => s.agents));
   const workspaceLoading = useWorkspaceSelector((s) => s.loading);
-  const { updateIssue } = useWorkspaceActions();
   const { issue: issueParam } = Route.useSearch();
   const navigate = useNavigate();
 
@@ -72,9 +73,6 @@ function IssuesPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [createInitialState, setCreateInitialState] = useState<AgentIssueState>("todo");
   const { rememberOpener, returnFocus } = useOpenerReturnFocus();
-  const [draggingIssue, setDraggingIssue] = useState<AgentIssue | null>(null);
-  const draggingIssueRef = useRef<AgentIssue | null>(null);
-  const [dragOverState, setDragOverState] = useState<AgentIssueState | null>(null);
   const sheetMotion = useIssueSheetMotion();
 
   const agentMap = new Map<string, Agent>(agents.map((a) => [a.id, a]));
@@ -124,34 +122,6 @@ function IssuesPage() {
     rememberOpener(opener);
     setCreateInitialState(state);
     setCreateOpen(true);
-  };
-
-  const handleDragStart = (issue: AgentIssue) => {
-    draggingIssueRef.current = issue;
-    setDraggingIssue(issue);
-  };
-
-  const handleDragOverColumn = (state: AgentIssueState) => {
-    setDragOverState((prev) => (prev === state ? prev : state));
-  };
-
-  const handleDragLeaveColumn = (state: AgentIssueState) => {
-    setDragOverState((prev) => (prev === state ? null : prev));
-  };
-
-  const handleDragEnd = () => {
-    draggingIssueRef.current = null;
-    setDraggingIssue(null);
-    setDragOverState(null);
-  };
-
-  const handleDropOnColumn = (targetState: AgentIssueState) => {
-    setDragOverState(null);
-    const moving = draggingIssueRef.current;
-    draggingIssueRef.current = null;
-    setDraggingIssue(null);
-    if (!moving || moving.state === targetState) return;
-    void updateIssue(moving.agentId, moving.id, { state: targetState, actor: "user" });
   };
 
   const scope = scopeOfPreset(preset);
@@ -262,7 +232,7 @@ function IssuesPage() {
             <IssueCardMenuProvider
               onDeleted={(deleted) => deleted.id === selectedIssue?.id && selectIssue(null)}
             >
-              <div data-issue-board="" className="flex min-h-0 flex-1 overflow-x-auto px-2 py-2.5">
+              <IssueBoard issues={filtered}>
                 {visibleColumns.map((state) => (
                   <IssueColumn
                     key={state}
@@ -271,17 +241,10 @@ function IssuesPage() {
                     loading={workspaceLoading && issues.length === 0}
                     agentMap={agentMap}
                     selectedIssueId={selectedIssue?.state === state ? selectedIssue.id : null}
-                    draggingIssueId={draggingIssue?.state === state ? draggingIssue.id : null}
-                    isDropTarget={dragOverState === state}
-                    onDragOver={handleDragOverColumn}
-                    onDragLeave={handleDragLeaveColumn}
-                    onDragEnd={handleDragEnd}
-                    onDrop={handleDropOnColumn}
                     onSelectIssue={selectIssue}
-                    onDragStart={handleDragStart}
                   />
                 ))}
-              </div>
+              </IssueBoard>
             </IssueCardMenuProvider>
           )}
         </div>
@@ -318,7 +281,7 @@ function IssuesPage() {
           onOpenChange={setCreateOpen}
           agents={agents}
           initialState={createInitialState}
-          defaultAgentId={filterAgent?.id}
+          defaultProjectId={filterAgent?.projectId}
           onCreated={selectIssue}
           returnFocus={returnFocus}
         />

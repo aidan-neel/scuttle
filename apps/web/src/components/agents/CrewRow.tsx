@@ -1,7 +1,8 @@
 import { ChevronRight as ChevronRightIcon } from "@mynaui/icons-react";
 import type { AgentDelegation } from "@scuttle/contracts";
 import { AnimatePresence, useIsPresent } from "motion/react";
-import { useId, useState } from "react";
+import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
+import { use, useId, useState } from "react";
 import { workerName } from "@/components/thread/crew/useCrew.ts";
 import { FOLLOWED_ROW, markFollowedRow } from "@/components/thread/endRoom.ts";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
@@ -42,6 +43,7 @@ export function CrewRow({
   /** The lead's own work row has the clock while it runs, so the transcript never shows two. */
   readonly leadWorking: boolean;
 }) {
+  const lead = use(LeadIdentityContext);
   const agents = useWorkspaceSelector((s) => s.agents);
   const [openWhile, setOpenWhile] = useState<"live" | "done" | null>(null);
   const listId = useId();
@@ -67,7 +69,7 @@ export function CrewRow({
       ref={live ? markFollowedRow : undefined}
       data-crew-row={!present ? "leaving" : phase}
       {...{ [FOLLOWED_ROW]: live ? "" : undefined }}
-      className="flex flex-col items-center pt-3"
+      className={cn("flex flex-col", lead ? "items-center pt-3" : "items-start pt-1.5")}
     >
       <div data-crew-header="" className="flex max-w-full">
         <button

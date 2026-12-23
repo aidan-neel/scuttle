@@ -128,8 +128,11 @@ describe("cloud fleet", () => {
       }),
     );
 
-    expect(cloud.agents.size).toBe(1);
-    const [agent] = [...cloud.agents.values()];
+    expect(cloud.agents.size).toBe(2);
+    expect([...cloud.agents.values()].filter((entry) => entry.isDefault)).toMatchObject([
+      { pinned: true, isDefault: true },
+    ]);
+    const agent = [...cloud.agents.values()].find((entry) => entry.name === "Fleet");
     if (!agent) throw new Error("Agent did not sync");
     expect(agent).toMatchObject({
       environmentId: "a",
@@ -142,7 +145,7 @@ describe("cloud fleet", () => {
     });
     expect(agent.memories[0]?.content).toBe("Use Bun");
     expect(agent.issues[0]?.title).toBe("Ship it");
-    expect(cloud.threads.size).toBe(2);
+    expect(cloud.threads.size).toBe(3);
     expect(cloud.turns.size).toBe(2);
     expect(cloud.turns.get("turn-standalone")?.userMessage).toBe("hello [image]");
     expect(cloud.context().content).toBe("Shared notes");
@@ -232,7 +235,7 @@ describe("cloud fleet", () => {
       }),
     );
 
-    const [agent] = [...cloud.agents.values()];
+    const agent = [...cloud.agents.values()].find((entry) => entry.name === "Fleet");
     if (!agent) throw new Error("Agent did not sync");
     await runCloudApp(controller, () =>
       Effect.gen(function* () {
@@ -309,7 +312,7 @@ describe("cloud fleet", () => {
     await runCloudApp(b, () =>
       Effect.gen(function* () {
         const fleet = yield* CloudFleetStateService;
-        expect((yield* fleet.listCloudAgents()).agents).toHaveLength(1);
+        expect((yield* fleet.listCloudAgents()).agents).toHaveLength(2);
         expect(
           (yield* fleet.listCloudThreads({ environmentId: "a", limit: 1 })).threads,
         ).toHaveLength(1);
@@ -328,7 +331,7 @@ describe("cloud fleet", () => {
         yield* seed(host.dataDir);
         const service = yield* AgentService;
         const fleet = yield* CloudFleetStateService;
-        const [agent] = yield* service.list();
+        const agent = (yield* service.list()).find((entry) => !entry.isDefault);
         if (!agent) throw new Error("Missing seeded agent");
         const [memory] = yield* service.listMemories(agent.id);
         if (!memory) throw new Error("Missing synced memory");

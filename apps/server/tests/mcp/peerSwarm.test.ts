@@ -6,6 +6,7 @@ import { ProviderId, ThreadId } from "@scuttle/shared/ids";
 import type { DelegateTaskMcpResult } from "../../src/mcp/delegationMcpTypes.ts";
 import type { McpSessionContext } from "../../src/mcp/McpSessionRegistry.ts";
 import { MAX_DELEGATION_DEPTH } from "../../src/services/agent/agentCrew.ts";
+import { DELEGATION_RULE } from "../../src/services/agent/agentOrchestration.ts";
 import {
   listDelegationsByParentThread,
   readDelegationByChildThreadId,
@@ -291,6 +292,7 @@ describe("a crew of workers on one issue", () => {
     it("never lets a non-Antigravity worker message an Antigravity worker", async () => {
       const first = await start("api");
       const gemini = await start("gemini");
+      await crew.started("gemini");
       crew.db
         .query(
           "UPDATE threads SET provider_id = 'antigravity', provider_kind = 'antigravity' WHERE id = ?",
@@ -329,6 +331,7 @@ describe("a crew of workers on one issue", () => {
       expect(await firstPrompt(second)).toContain(
         "Only if your workflow brief explicitly permits delegation",
       );
+      expect(await firstPrompt(second)).not.toContain(DELEGATION_RULE);
       expect(await firstPrompt(third)).toContain("deepest delegation level");
     });
 
@@ -404,7 +407,9 @@ describe("a crew of workers on one issue", () => {
   });
 
   it("briefs each worker with the model stack and the crew tools", async () => {
-    const prompt = await firstPrompt(await start("api"));
+    const worker = await start("api");
+    await crew.started("api");
+    const prompt = await firstPrompt(worker);
     expect(prompt).toContain("## Model Stack & Peer Collaboration");
     expect(prompt).toContain(`medium ${SONNET.model}`);
     expect(prompt).toContain(`high ${OPUS.model}`);

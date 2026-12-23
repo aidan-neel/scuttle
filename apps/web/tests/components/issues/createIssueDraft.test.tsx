@@ -91,42 +91,42 @@ describe("New issue draft", () => {
     },
   );
 
-  test("a kept draft keeps its own bot and column when reopened from another bot", async () => {
-    await renderPage({ defaultAgentId: SIVI.id });
+  test("a kept draft keeps its own project and column when reopened from another project", async () => {
+    await renderPage({ defaultProjectId: SIVI.projectId });
     await openDialog();
     await typeTitle("Crash on launch");
     await pressEscape(titleInput());
 
-    await rerenderPage({ defaultAgentId: ORLA.id, initialState: "done" });
+    await rerenderPage({ defaultProjectId: ORLA.projectId, initialState: "done" });
     await openDialog();
 
     expect(titleInput().value).toBe("Crash on launch");
-    expect(issueDialog()?.textContent).toContain("Sivi");
+    expect(issueDialog()?.textContent).toContain("Scuttle");
     expect(issueDialog()?.textContent).toContain("Todo");
   });
 
-  test("picking a bot alone counts as a draft and survives Escape", async () => {
-    await renderPage({ defaultAgentId: SIVI.id });
+  test("picking a project alone counts as a draft and survives Escape", async () => {
+    await renderPage({ defaultProjectId: SIVI.projectId });
     await openDialog();
     const trigger = issueDialog()?.querySelector("button[aria-haspopup]");
-    if (!trigger) throw new Error("The bot picker is not on screen.");
+    if (!trigger) throw new Error("The project picker is not on screen.");
     await act(async () => {
       trigger.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
       trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
     });
     await settle();
-    const orla = [...document.querySelectorAll('[role="menuitem"]')].find((item) =>
-      item.textContent?.includes("Orla"),
+    const atlas = [...document.querySelectorAll('[role="menuitem"]')].find((item) =>
+      item.textContent?.includes("Atlas"),
     );
-    if (!(orla instanceof HTMLElement)) throw new Error("The bot menu did not open.");
-    await act(async () => orla.click());
+    if (!(atlas instanceof HTMLElement)) throw new Error("The project menu did not open.");
+    await act(async () => atlas.click());
     await settle();
     expect(buttonNamed("Discard")).not.toBeNull();
 
     await pressEscape(titleInput());
     await openDialog();
 
-    expect(issueDialog()?.textContent).toContain("Orla");
+    expect(issueDialog()?.textContent).toContain("Atlas");
     expect(buttonNamed("Discard")).not.toBeNull();
   });
 
@@ -222,19 +222,19 @@ describe("New issue draft", () => {
     expect(createIssue).not.toHaveBeenCalled();
   });
 
-  test("an untouched form closes with Escape and reopens fresh for the current bot and column", async () => {
-    await renderPage({ defaultAgentId: SIVI.id });
+  test("an untouched form closes with Escape and reopens fresh for the current project and column", async () => {
+    await renderPage({ defaultProjectId: SIVI.projectId });
     await openDialog();
     expect(buttonNamed("Discard")).toBeNull();
 
     await pressEscape(titleInput());
     expect(issueDialog()).toBeNull();
 
-    await rerenderPage({ defaultAgentId: ORLA.id, initialState: "done" });
+    await rerenderPage({ defaultProjectId: ORLA.projectId, initialState: "done" });
     await openDialog();
 
     expect(titleInput().value).toBe("");
-    expect(issueDialog()?.textContent).toContain("Orla");
+    expect(issueDialog()?.textContent).toContain("Atlas");
     expect(issueDialog()?.textContent).toContain("Done");
     expect(buttonNamed("Discard")).toBeNull();
   });

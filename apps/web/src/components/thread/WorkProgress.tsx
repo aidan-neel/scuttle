@@ -254,7 +254,7 @@ export function WorkProgress({
     working && (pendingSecret || turn.approvals.some((item) => item.status === "pending"));
   const activeCompaction = runningCompactionOf(turn);
   const compacted = hasCompletedCompaction(turn);
-  const reveal = useWorkReveal(turn, waiting);
+  const reveal = useWorkReveal(turn, waiting, sender !== undefined);
   const error = failureError(turn);
   const failure = error.length > 0;
 

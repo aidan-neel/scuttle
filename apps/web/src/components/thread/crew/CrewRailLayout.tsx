@@ -1,10 +1,19 @@
 import type { Thread } from "@scuttle/contracts";
 import { AnimatePresence, motion } from "motion/react";
-import { type ReactNode, type RefObject, useEffectEvent, useLayoutEffect, useRef } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { canvasFloor } from "@/components/thread/ComposerDock.tsx";
 import { rememberCrewRailOpen, setCrewRailOpen, useCrewRailOpen } from "@/lib/crewRail.ts";
 import { createBlockResizeFilter } from "@/lib/resizeFilter.ts";
 import { cn } from "@/lib/utils.ts";
+import type { PrRef } from "../entityLinks.ts";
+import { PrRailContext } from "../prRail.ts";
 import { ConversationHeader } from "./ConversationHeader.tsx";
 import { RailFocusContext } from "./railFocus.ts";
 import { RailScrim } from "./RailScrim.tsx";
@@ -55,7 +64,10 @@ export function CrewRailLayout({
   readonly titleSlot?: ReactNode;
   readonly children: ReactNode;
 }) {
-  const open = useCrewRailOpen();
+  const crewOpen = useCrewRailOpen();
+  const [pr, select] = useState<PrRef | null>(null);
+  const open = crewOpen || pr !== null;
+  const prOpener = useRef<HTMLElement | null>(null);
   const area = useRef<HTMLDivElement>(null);
   const conversation = useRef<HTMLElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -64,49 +76,71 @@ export function CrewRailLayout({
   useRailFloor(area, open);
 
   useLayoutEffect(() => {
-    rememberCrewRailOpen(open && !over);
-  }, [open, over]);
+    rememberCrewRailOpen(crewOpen && !over);
+  }, [crewOpen, over]);
 
   const dismissOverlay = useEffectEvent(() => {
+    select(null);
     if (over) setCrewRailOpen(false);
   });
 
   useLayoutEffect(() => () => dismissOverlay(), [thread.id]);
 
   return (
-    <RailFocusContext value={{ opener, home }}>
-      <div
-        ref={area}
-        data-crew-rail-area=""
-        className={cn("@container/panels relative flex min-h-0 flex-1 overflow-clip", RAIL_BOTTOM)}
-      >
-        {/* The panel clips the conversation inside it, which glides to wherever the rail leaves room. */}
-        <div className={cn(PANEL, "relative flex min-h-0 min-w-0 flex-1 overflow-clip bg-canvas")}>
-          {/* Reduced motion's global transition rule would land a rewrap's width and shift a frame late. */}
-          <motion.section
-            ref={conversation}
-            style={{ x, opacity: fade }}
-            className="relative flex min-h-0 min-w-0 flex-1 flex-col transition-none [&_.max-w-composer]:transition-none"
-          >
-            <ConversationHeader
-              conversationX={x}
-              toggleRef={home}
-              titleSlot={titleSlot}
-              menu={headerMenu}
-            />
-            {children}
-            {/* Inside the section, so the composer's palette (z-40) stays above the scrim. */}
-            <AnimatePresence initial={false}>
-              {open && over && <RailScrim key="crew-rail-scrim" />}
-            </AnimatePresence>
-          </motion.section>
-        </div>
-        <AnimatePresence initial={false}>
-          {open && (
-            <RailSlot key="crew-rail" thread={thread} conversation={conversation} shown={shown} />
+    <PrRailContext
+      value={{
+        pr,
+        select: (next, link) => {
+          if (link) prOpener.current = link;
+          select(next);
+        },
+      }}
+    >
+      <RailFocusContext value={{ opener: pr ? prOpener : opener, home }}>
+        <div
+          ref={area}
+          data-crew-rail-area=""
+          className={cn(
+            "@container/panels relative flex min-h-0 flex-1 overflow-clip",
+            RAIL_BOTTOM,
           )}
-        </AnimatePresence>
-      </div>
-    </RailFocusContext>
+        >
+          {/* The panel clips the conversation inside it, which glides to wherever the rail leaves room. */}
+          <div
+            className={cn(PANEL, "relative flex min-h-0 min-w-0 flex-1 overflow-clip bg-canvas")}
+          >
+            {/* Reduced motion's global transition rule would land a rewrap's width and shift a frame late. */}
+            <motion.section
+              ref={conversation}
+              style={{ x, opacity: fade }}
+              className="relative flex min-h-0 min-w-0 flex-1 flex-col transition-none [&_.max-w-composer]:transition-none"
+            >
+              <ConversationHeader
+                conversationX={x}
+                toggleRef={home}
+                titleSlot={titleSlot}
+                menu={headerMenu}
+              />
+              {children}
+              {/* Inside the section, so the composer's palette (z-40) stays above the scrim. */}
+              <AnimatePresence initial={false}>
+                {open && over && <RailScrim key="crew-rail-scrim" />}
+              </AnimatePresence>
+            </motion.section>
+          </div>
+          <AnimatePresence initial={false}>
+            {open && (
+              <RailSlot
+                key="crew-rail"
+                pr={pr}
+                thread={thread}
+                conversation={conversation}
+                shown={shown}
+              />
+            )}
+          </AnimatePresence>
+        </div>
+      </RailFocusContext>
+    </PrRailContext>
   );
 }

@@ -1,23 +1,21 @@
-import {
-  EMPTY_SCOPED_MODEL_TIERS,
-  type Agent,
-  type AgentDelegation,
-  type AgentDetail,
-  type AgentIssue,
-  type AgentIssueActivity,
-  type DelegationLink,
-  type GitBranchInfo,
-  type GlobalAgentContext,
-  type ModelSelection,
-  type Project,
-  type ProviderSnapshot,
-  type ScopedModelTierConfigs,
-  type ScuttleSkill,
-  type SkillSettings,
-  type ServerPushEvent,
-  type Thread,
-  type ThreadDetail,
-  type ThreadTurn,
+import type {
+  Agent,
+  AgentDelegation,
+  AgentDetail,
+  AgentIssue,
+  AgentIssueActivity,
+  DelegationLink,
+  GitBranchInfo,
+  GlobalAgentContext,
+  ModelSelection,
+  Project,
+  ProviderSnapshot,
+  ScuttleSkill,
+  SkillSettings,
+  ServerPushEvent,
+  Thread,
+  ThreadDetail,
+  ThreadTurn,
 } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import {
@@ -59,7 +57,6 @@ export interface WorkspaceState extends AgentSlice {
   readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly skills: ReadonlyArray<ScuttleSkill>;
   readonly skillSettings: SkillSettings | null;
-  readonly modelTiers: ScopedModelTierConfigs;
   readonly globalAgentContext: GlobalAgentContext;
   readonly threadDetails: Readonly<Record<string, ThreadDetail>>;
   readonly threadDetailEpochs: Readonly<Record<string, number>>;
@@ -82,7 +79,6 @@ export type Action =
       readonly issues?: ReadonlyArray<AgentIssue> | undefined;
       readonly skills?: ReadonlyArray<ScuttleSkill> | undefined;
       readonly skillSettings?: SkillSettings | undefined;
-      readonly modelTiers?: ScopedModelTierConfigs | undefined;
       readonly globalAgentContext?: GlobalAgentContext | undefined;
     }
   | { readonly kind: "error"; readonly message: string | null }
@@ -137,7 +133,6 @@ export const createInitialWorkspaceState = (
   providers: [],
   skills: [],
   skillSettings: null,
-  modelTiers: EMPTY_SCOPED_MODEL_TIERS,
   globalAgentContext: { content: "", updatedAt: null },
   threadDetails: {},
   threadDetailEpochs: {},
@@ -277,8 +272,6 @@ const applyCoreEvent = (state: WorkspaceState, event: ServerPushEvent): Workspac
       );
       return { ...state, providers, defaultModelSelection };
     }
-    case "modelTiers.updated":
-      return { ...state, modelTiers: event.modelTiers };
     case "skills.settings.updated":
       return { ...state, skillSettings: event.settings };
     case "skills.catalog.updated":
@@ -398,7 +391,6 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
           action.issues !== undefined ? countNeedsYou(issues) : state.needsYouIssueCount,
         skills: action.skills ?? state.skills,
         skillSettings: action.skillSettings ?? state.skillSettings,
-        modelTiers: action.modelTiers ?? state.modelTiers,
         globalAgentContext: action.globalAgentContext ?? { content: "", updatedAt: null },
         agentThreadIds: computeAgentThreadIds(action.agents),
         selectedProjectId,

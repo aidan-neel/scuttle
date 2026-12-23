@@ -31,7 +31,6 @@ interface IssueCardProps {
   readonly assigneeAgent: Agent | undefined;
   readonly selected: boolean;
   readonly onSelect: (issue: AgentIssue) => void;
-  readonly onDragStart: (issue: AgentIssue) => void;
 }
 
 export const IssueCard = memo(function IssueCard({
@@ -40,7 +39,6 @@ export const IssueCard = memo(function IssueCard({
   assigneeAgent,
   selected,
   onSelect,
-  onDragStart,
 }: IssueCardProps) {
   const priorityMeta = ISSUE_PRIORITY_META[issue.priority];
   const hasFooter = hasIssueCardFooter(issue);
@@ -53,15 +51,9 @@ export const IssueCard = memo(function IssueCard({
       tabIndex={0}
       data-issue-card={issue.id}
       aria-current={selected ? "true" : undefined}
-      draggable
-      onDragStart={(event) => {
-        event.dataTransfer.setData("text/plain", issue.id);
-        event.dataTransfer.effectAllowed = "move";
-        onDragStart(issue);
-      }}
       onClick={() => onSelect(issue)}
       className={cn(
-        "group/card flex w-full cursor-pointer flex-col items-stretch gap-2.5 overflow-hidden rounded-[0.75rem] bg-panel p-3.5 text-left outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-raised focus-visible:shadow-focus",
+        "group/card flex w-full cursor-pointer select-none flex-col items-stretch gap-2.5 overflow-hidden rounded-[0.75rem] bg-panel p-3.5 text-left outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-raised focus-visible:shadow-focus",
         hasFooter ? "h-[7.625rem]" : "h-[5.625rem]",
         selected && "bg-selected",
       )}

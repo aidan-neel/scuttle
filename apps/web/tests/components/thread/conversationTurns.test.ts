@@ -70,6 +70,7 @@ const delegation = (id: string, createdAt: string): AgentDelegation => ({
   brief: "prompt ask",
   modelSelection: MODEL,
   status: "waiting_parent",
+  starting: false,
   bounceCount: 1,
   maxBounces: 3,
   createdAt,
@@ -84,6 +85,7 @@ const all = [ask, answer, wake, peer];
 const renderList = (allTurns: ReadonlyArray<ThreadTurn>) =>
   renderToStaticMarkup(
     createElement(ThreadTurnList, {
+      providers: [],
       turns: visibleConversationTurns(allTurns),
       allTurns,
       threadId: THREAD_ID,

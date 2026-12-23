@@ -57,10 +57,14 @@ const hasCodexConfigKey = (args: ReadonlyArray<string>, key: string): boolean =>
   return args.some((arg) => arg.startsWith(prefix) || arg.includes(` ${prefix}`));
 };
 
+// Codex can print both copies of an MCP reply (text and structuredContent), about 20,000 characters
+// for a two-tool scuttle_tool_search. 4,000 tokens still clips that.
+const WORKER_TOOL_OUTPUT_TOKEN_LIMIT = 5_000;
+
 export const codexAppServerArgs = (
   runtime: ResolvedProviderRuntime,
   launchArgs: string,
-  compactAtTokens?: number,
+  { compactAtTokens, threadRole }: Pick<HarnessTurnInput, "compactAtTokens" | "threadRole"> = {},
 ) => {
   const userArgs = [...runtime.extraLaunchArgs, ...tokenizeLaunchArgs(launchArgs)];
   const compactArgs =
@@ -69,7 +73,18 @@ export const codexAppServerArgs = (
     !hasCodexConfigKey(userArgs, "model_auto_compact_token_limit")
       ? ["-c", `model_auto_compact_token_limit=${Math.round(compactAtTokens)}`]
       : [];
-  return ["app-server", "-c", "thread_unload_delay_secs=0", ...compactArgs, ...userArgs];
+  const toolOutputArgs =
+    threadRole === "worker" && !hasCodexConfigKey(userArgs, "tool_output_token_limit")
+      ? ["-c", `tool_output_token_limit=${WORKER_TOOL_OUTPUT_TOKEN_LIMIT}`]
+      : [];
+  return [
+    "app-server",
+    "-c",
+    "thread_unload_delay_secs=0",
+    ...compactArgs,
+    ...toolOutputArgs,
+    ...userArgs,
+  ];
 };
 
 export const describeCodexItem = (item: Record<string, unknown>) => {

@@ -2,7 +2,7 @@ import { RuntimeMode } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
 import { DitherBackdrop } from "@/components/backdrop/DitherBackdrop";
 import { PATTERN_OPTIONS } from "@/components/backdrop/patterns";
-import { isSoftwareRenderer } from "@/lib/renderMode";
+import { useSoftwareRenderer } from "@/lib/renderMode";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import type { PickerOption } from "@/components/ui/Picker.tsx";
@@ -251,6 +251,7 @@ function ThemeCard({
 
 export function AppearanceSection() {
   const { theme, ditherBackground, backdropStyle, ditherPattern } = usePreferences();
+  const software = useSoftwareRenderer();
   const reducedMotion = usePrefersReducedMotion();
 
   useEffect(() => () => applyTheme(readPreferences().theme), []);
@@ -314,7 +315,7 @@ export function AppearanceSection() {
               disabled={!ditherBackground}
               onValueChange={(value) => writePreference("ditherPattern", value)}
             />
-            {ditherBackground && !isSoftwareRenderer() && (
+            {ditherBackground && !software && (
               <div className="relative mx-4 mt-2 mb-3 h-32 overflow-hidden rounded-control bg-canvas">
                 <DitherBackdrop preview />
               </div>

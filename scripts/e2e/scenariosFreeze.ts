@@ -9,7 +9,7 @@ import { COMPOSER, js, type Scenario, type ScenarioContext } from "./scenarioKit
 const SHOW_RAIL = 'button[aria-label="Show live crew rail"]';
 const HIDE_RAIL = 'button[aria-label="Hide live crew rail"]';
 const RAIL = "[data-crew-rail]";
-const COLLAPSE = 'aside [data-sidebar-toggle="collapse"]';
+const COLLAPSE = '[data-sidebar-toggle="collapse"]';
 const EXPAND = '[data-sidebar-toggle="expand"]';
 
 // 105% browser zoom on a 125% Windows display: the fractional ratio that rounds scroll offsets.

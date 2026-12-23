@@ -36,12 +36,21 @@ function messageEnds(source: string, complete: boolean) {
   return breaks;
 }
 
+export function transcriptText(turn: ThreadTurn) {
+  const text = turn.assistantMessage;
+  if (turn.status === "failed" && text.trim() === turn.error?.trim()) return "";
+  return turn.status === "failed" || turn.status === "interrupted"
+    ? trimSettledPendingLink(text)
+    : text;
+}
+
 export function useDeliveredReply(turn: ThreadTurn, pendingSecret = false) {
   const running = turn.status === "running";
   const approval = turn.approvals.find((item) => item.status === "pending");
-  const step = turn.activities.findLast((item) => item.kind !== "thinking");
-  const paused = running && (pendingSecret || approval !== undefined || step?.status === "running");
-  const boundary = pendingSecret ? "secret" : (approval?.id ?? step?.id);
+  // Thinking and tools are silent work, not writing, so they pause delivery and confirm the open paragraph.
+  const working = turn.activities.some((item) => item.status === "running");
+  const paused = running && (pendingSecret || approval !== undefined || working);
+  const boundary = pendingSecret ? "secret" : (approval?.id ?? turn.activities.at(-1)?.id);
   const [cache, setCache] = useState({ source: "", running: true, ends: Array<number>() });
   const [sent, setSent] = useState(() => ({
     id: turn.id,
@@ -59,17 +68,7 @@ export function useDeliveredReply(turn: ThreadTurn, pendingSecret = false) {
     return () => clearTimeout(timer);
   }, [delay, sent.content, sent.id]);
 
-  if (!live) {
-    const text = turn.assistantMessage;
-    if (turn.status === "failed" && text.trim() === turn.error?.trim()) {
-      return { content: "", typing: false };
-    }
-
-    return {
-      content: turn.status === "completed" ? text : trimSettledPendingLink(text),
-      typing: false,
-    };
-  }
+  if (!live) return { content: transcriptText(turn), typing: false };
 
   const text = turn.assistantMessage.replaceAll("\r\n", "\n");
   const same = turn.id === sent.id && text.startsWith(sent.content);

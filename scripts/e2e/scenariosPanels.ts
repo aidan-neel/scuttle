@@ -177,7 +177,7 @@ const narrowDoors: Scenario = {
     await waitForRunning(h, id);
 
     const measure = `(() => {
-      const header = document.querySelector("header.desktop-drag");
+      const header = document.querySelector("header:has([role=tablist])");
       const buttons = [...header.querySelectorAll('[aria-label="Side panels"] button, [aria-label$=" options"]'), document.querySelector(${js(TOGGLE)})];
       const boxes = buttons.map((el) => el.getBoundingClientRect());
       const tabs = header.querySelector('[role="tablist"]').getBoundingClientRect();

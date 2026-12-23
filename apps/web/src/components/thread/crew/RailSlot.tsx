@@ -2,6 +2,8 @@ import type { Thread } from "@scuttle/contracts";
 import { type MotionValue, motion, usePresence, useTransform } from "motion/react";
 import { type RefObject, useEffect, useRef } from "react";
 import { cn } from "@/lib/utils.ts";
+import { PrRail } from "../EntityHoverCards.tsx";
+import type { PrRef } from "../entityLinks.ts";
 import { CrewRail } from "./CrewRail.tsx";
 import { railEscapeListener, useCloseCrewRail } from "./railFocus.ts";
 import { useCoveredInert } from "./useCoveredInert.ts";
@@ -49,10 +51,12 @@ function useLeaveWhenHidden(shown: MotionValue<number>) {
 
 export function RailSlot({
   thread,
+  pr,
   conversation,
   shown,
 }: {
   readonly thread: Thread;
+  readonly pr: PrRef | null;
   readonly conversation: RefObject<HTMLElement | null>;
   readonly shown: MotionValue<number>;
 }) {
@@ -76,7 +80,11 @@ export function RailSlot({
         RAIL_OVERLAY,
       )}
     >
-      <CrewRail thread={thread} className={RAIL_PANEL} />
+      {pr ? (
+        <PrRail key={pr.canonicalUrl} pr={pr} className={RAIL_PANEL} />
+      ) : (
+        <CrewRail thread={thread} className={RAIL_PANEL} />
+      )}
     </motion.div>
   );
 }

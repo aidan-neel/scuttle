@@ -171,7 +171,13 @@ export const defaultServerConfig = (overrides?: ServerConfigOverrides): ServerCo
     personalSkillsDir,
     seedCwdProject: overrides?.seedCwdProject ?? process.env.SCUTTLE_SEED_CWD_PROJECT !== "0",
     version: overrides?.version ?? desktopBuild?.version ?? serverPackage.version,
-    limits: overrides?.limits ?? readServerLimits(process.env),
+    limits:
+      overrides?.limits ??
+      readServerLimits(
+        process.env.NODE_ENV === "test"
+          ? { ...process.env, SCUTTLE_MAX_ACTIVE_WORKERS: "0" }
+          : process.env,
+      ),
     apiBaseUrlRef: overrides?.apiBaseUrlRef ?? {
       url: `http://${host}:${resolvedPort > 0 ? resolvedPort : 4310}`,
     },

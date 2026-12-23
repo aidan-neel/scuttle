@@ -1,18 +1,14 @@
-import { X as XIcon } from "@mynaui/icons-react";
 import type { Thread } from "@scuttle/contracts";
 import { botAvatarFor, deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { AnimatePresence } from "motion/react";
 import { useState } from "react";
-import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { isMemberActive } from "@/lib/livePresence.ts";
 import { useLiveState, useThreadLive } from "@/lib/liveStore.ts";
-import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CrewRailRow } from "./CrewRailRow.tsx";
 import { CrewRailSummary } from "./CrewRailSummary.tsx";
 import { CrewTape, type TapeActor } from "./CrewTape.tsx";
-import { useCloseCrewRail } from "./railFocus.ts";
+import { RailCard } from "./RailCard.tsx";
 import { type CrewMember, useCrew } from "./useCrew.ts";
 
 function LiveCrewTape({ actors }: { readonly actors: ReadonlyMap<string, TapeActor> }) {
@@ -68,7 +64,6 @@ export function CrewRail({
   readonly thread: Thread;
   readonly className?: string;
 }) {
-  const close = useCloseCrewRail();
   const lead = useWorkspaceSelector((s) =>
     s.agents.find((agent) => agent.primaryThreadId === thread.id),
   );
@@ -94,25 +89,13 @@ export function CrewRail({
   ]);
 
   return (
-    <aside
-      aria-label="Live crew"
-      data-crew-rail=""
-      className={cn("flex min-h-0 w-[23.5rem] max-w-full shrink-0 flex-col", className)}
+    <RailCard
+      label="Live crew"
+      closeLabel="Close live crew rail"
+      className={className}
+      title="Crew"
+      summary={<CrewRailSummary members={crew.members} scope={crew.scope} />}
     >
-      <div className="desktop-drag flex h-12 shrink-0 items-center gap-3 pr-2 pl-4 md:pr-[max(0.5rem,var(--desktop-controls-inset))]">
-        <h2 className="text-body font-medium text-fg">Crew</h2>
-        <CrewRailSummary members={crew.members} scope={crew.scope} />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Close live crew rail"
-          onClick={close}
-          className="desktop-no-drag text-fg-muted hover:text-fg"
-        >
-          <Icon icon={XIcon} />
-        </Button>
-      </div>
       {crew.members.length === 0 ? (
         <EmptyCrew leadName={leadName} />
       ) : (
@@ -121,6 +104,6 @@ export function CrewRail({
           <LiveCrewTape actors={actors} />
         </>
       )}
-    </aside>
+    </RailCard>
   );
 }

@@ -97,7 +97,11 @@ const restart = (
     (events) =>
       Effect.gen(function* () {
         const { db } = yield* Sqlite.SqliteDatabase;
-        const row = db.query<{ readonly id: string }, []>("SELECT id FROM threads").get();
+        const row = db
+          .query<{ readonly id: string }, [string]>(
+            "SELECT thread_id AS id FROM turns WHERE user_message = ?",
+          )
+          .get(PROMPT);
         if (row === null) return yield* Effect.die("The staged thread is missing.");
         yield* body(ThreadId.make(row.id), events);
       }),

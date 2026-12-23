@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { act } from "react";
 import {
+  buttonNamed,
+  ORLA,
   createIssue,
   descriptionElement,
   installCreateIssueDialogHarness,
@@ -33,7 +35,7 @@ const pillNamed = (prefix: string) => {
 const menuIsOpen = () => document.querySelector('[role="menu"]') !== null;
 
 const menuItemNamed = (name: string) => {
-  const item = [...document.querySelectorAll('[role="menuitemradio"]')].find(
+  const item = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].find(
     (candidate) => candidate.textContent?.trim() === name,
   );
   if (!(item instanceof HTMLElement)) throw new Error(`No ${name} item is in the open menu.`);
@@ -51,9 +53,30 @@ const pickFromPill = async (prefix: string, item: string) => {
 };
 
 describe("New issue create shortcut", () => {
+  test("lists projects and routes creation and default assignment to the selected project", async () => {
+    await renderPage();
+    await openDialog();
+    await typeTitle("Project issue");
+    await act(async () => pillNamed("Project").click());
+    await settle();
+    expect(
+      [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent),
+    ).toEqual(["Scuttle", "Atlas", "Empty"]);
+    await act(async () => menuItemNamed("Empty").click());
+    await settle();
+    expect(issueDialog()?.textContent).toContain("No agent in this project");
+    expect(buttonNamed("Create issue")?.disabled).toBe(true);
+    await pressKey(titleInput(), { key: "Enter", ctrlKey: true });
+    expect(createIssue).not.toHaveBeenCalled();
+    await pickFromPill("Project", "Atlas");
+    await pressKey(titleInput(), { key: "Enter", ctrlKey: true });
+    expect(createIssue.mock.calls[0]?.[0]).toBe(ORLA.id);
+    expect(createIssue.mock.calls[0]?.[1].assignee).toEqual({ kind: "agent", agentId: ORLA.id });
+  });
+
   describe.each(chords)("%s", (_, chord) => {
     test("on the Assignee pill after a pick creates the issue and leaves the menu closed", async () => {
-      await renderPage({ defaultAgentId: SIVI.id });
+      await renderPage({ defaultProjectId: SIVI.projectId });
       await openDialog();
       await typeTitle("Crash on launch");
       const pill = await pickFromPill("Assignee", "Unassigned");
@@ -160,7 +183,7 @@ describe("New issue create shortcut", () => {
   });
 
   test("plain Enter on the Assignee pill still opens its menu", async () => {
-    await renderPage({ defaultAgentId: SIVI.id });
+    await renderPage({ defaultProjectId: SIVI.projectId });
     await openDialog();
     await typeTitle("Crash on launch");
     const pill = pillNamed("Assignee");

@@ -13,6 +13,12 @@ export const ensureDelegationColumns = (
 ): void => {
   ensureColumn(db, "agent_delegations", "interrupted_at", "TEXT");
   ensureColumn(db, "agent_delegations", "batch_id", "TEXT");
+  ensureColumn(db, "agent_delegations", "dispatch_json", "TEXT");
+  ensureColumn(db, "agent_delegations", "queue_reason", "TEXT");
+  ensureColumn(db, "agent_delegations", "worktree_start_json", "TEXT");
+  db.run(
+    "CREATE INDEX IF NOT EXISTS idx_worker_queue ON agent_delegations(status) WHERE status='queued'",
+  );
   const activeIndex = db
     .query<{ readonly sql: string | null }, []>(
       "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_agent_delegations_active'",
@@ -50,6 +56,10 @@ export const ensurePlatformSchemas = (db: Database): void => {
   ensureColumn(db, "turns", "final_report", "TEXT");
   ensureColumn(db, "agent_issues", "attachments_json", "TEXT");
   ensureColumn(db, "agent_issues", "is_tracking", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, "agents", "is_default", "INTEGER NOT NULL DEFAULT 0");
+  db.run(
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_agents_default ON agents(is_default) WHERE is_default = 1;",
+  );
   ensureColumn(db, "agents", "use_global_context", "INTEGER NOT NULL DEFAULT 1");
   ensureColumn(db, "turns", "assistant_attachments_json", "TEXT");
   ensureColumn(db, "queued_turns", "origin", "TEXT");
@@ -85,6 +95,9 @@ export const ensurePlatformSchemas = (db: Database): void => {
       thread_id TEXT PRIMARY KEY NOT NULL REFERENCES threads(id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS awaited_final_wakeups (
+      thread_id TEXT PRIMARY KEY NOT NULL REFERENCES threads(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS owed_restart_resumes (
       thread_id TEXT PRIMARY KEY NOT NULL REFERENCES threads(id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS pr_watches (
@@ -255,6 +268,9 @@ export const ensurePlatformSchemas = (db: Database): void => {
   ensureColumn(db, "scuttle_worktrees", "created_branch", "TEXT");
   ensureColumn(db, "scuttle_worktrees", "start_sha", "TEXT");
   ensureColumn(db, "scheduled_task_runs", "turn_id", "TEXT");
+  ensureColumn(db, "scheduled_tasks", "automation_json", "TEXT");
+  ensureColumn(db, "scheduled_task_runs", "triage_json", "TEXT");
+  ensureColumn(db, "scheduled_task_runs", "cost_usd", "REAL");
   ensureTurnSearchIndex(db);
   ensureGithubSyncSchemas(db);
   ensureAgentMemorySchemas(db);

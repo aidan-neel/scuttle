@@ -24,6 +24,7 @@ import {
 import type { ComposerProjectControl } from "./ProjectPicker.tsx";
 import type { ComposerTray } from "./ComposerInputRow.tsx";
 import { COMPOSER_EDITOR_CONFIG } from "./ComposerLexicalPlugins.tsx";
+import { parseCompactCommandPrompt } from "./ComposerSlashMenu.tsx";
 import { type ComposerHandle, ComposerSurface } from "./ComposerSurface.tsx";
 import type { ComposerContextUsage } from "./contextUsage.ts";
 
@@ -63,7 +64,7 @@ interface ComposerProps {
   readonly onStop?: () => void;
   readonly interactionMode?: InteractionMode;
   readonly onInteractionModeChange?: (mode: InteractionMode) => void;
-  readonly onCompact?: (() => void) | undefined;
+  readonly onCompact?: ((focus?: string) => ComposerSubmitOutcome) | undefined;
   readonly onClear?: (() => void) | undefined;
   readonly filesRoot?: string | undefined;
   readonly project?: ComposerProjectControl | undefined;
@@ -100,6 +101,7 @@ export function Composer({
   ...surface
 }: ComposerProps) {
   const navigate = useNavigate();
+  const compactBusy = !!onCompact && (running || disabled || !!compacting);
   const place = { project, environment, status };
   const model = {
     contextUsage,
@@ -118,7 +120,6 @@ export function Composer({
           model: <ComposerModelControls {...model} />,
         }
       : { kind: "beneath", bar: <ComposerBottomBar {...place} {...model} /> };
-
   return (
     <LexicalComposer initialConfig={COMPOSER_EDITOR_CONFIG}>
       <ComposerSurface
@@ -133,14 +134,21 @@ export function Composer({
           onModelSelectionChange,
           interactionMode,
           onInteractionModeChange,
-          onCompact: running || disabled ? undefined : onCompact,
+          compactBusy,
+          onCompact: compactBusy ? undefined : onCompact,
           onClear: running || disabled ? undefined : onClear,
           onNewThread: () =>
             void navigate(NEW_THREAD_LOCATION).then(() =>
               document.getElementById(COMPOSER_ID)?.focus(),
             ),
         }}
-        onSubmit={(draft) => onSubmit({ ...draft, modelSelection })}
+        onSubmit={(draft) => {
+          if (onCompact) {
+            const command = parseCompactCommandPrompt(draft.prompt, draft.attachments.length);
+            if (command.kind === "compact") return onCompact(command.focus);
+          }
+          return onSubmit({ ...draft, modelSelection });
+        }}
         takeover={
           question && (
             <QuestionTakeover

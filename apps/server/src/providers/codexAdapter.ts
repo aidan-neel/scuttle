@@ -27,7 +27,13 @@ import { answerCodexServerRequest, codexThreadPolicy } from "./codexApprovals.ts
 import { asString, isObject } from "./guards.ts";
 import { StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
 import type { ApprovalDecision, HarnessTurnInput, HarnessTurnResult } from "./types.ts";
-import { parseCodexTokenTotal, parseCodexTokenUsage, subtractTurnUsage } from "./usageParsing.ts";
+import {
+  parseCodexTokenTotal,
+  parseCodexTokenUsage,
+  promptTokens,
+  toolResultChars,
+  subtractTurnUsage,
+} from "./usageParsing.ts";
 
 const probeCodex: ProbeableAdapter["probe"] = (config, options) =>
   Effect.promise(async (): Promise<ProviderSnapshot> => {
@@ -218,7 +224,17 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
     }
     if (!itemId || itemType === "userMessage" || itemType === "reasoning") return;
     const failed = item.status === "failed" || item.status === "declined";
-    input.emit({ kind: "activity.updated", key: itemId, status: failed ? "failed" : "completed" });
+    input.emit({
+      kind: "activity.updated",
+      key: itemId,
+      status: failed ? "failed" : "completed",
+      ...omitUndefined({
+        resultChars: toolResultChars(
+          item.aggregatedOutput ??
+            (isObject(item.result) ? item.result.content : item.contentItems),
+        ),
+      }),
+    });
   };
 
   const onNotification = (method: string, params: Record<string, unknown>) => {
@@ -269,8 +285,11 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
           turnTotals = subtractTurnUsage(threadTotal, threadTotalBeforeTurn);
         }
         if (usage) {
-          latestUsage = usage;
-          input.emit({ kind: "usage", usage, ...omitUndefined({ turnTotals }) });
+          latestUsage = {
+            ...usage,
+            startContextTokens: latestUsage?.startContextTokens ?? promptTokens(usage),
+          };
+          input.emit({ kind: "usage", usage: latestUsage, ...omitUndefined({ turnTotals }) });
         }
         return;
       }
@@ -291,7 +310,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
 
   const rpc = new StdioJsonRpcProcess({
     command: executable,
-    args: codexAppServerArgs(runtime, input.config.launchArgs, input.compactAtTokens),
+    args: codexAppServerArgs(runtime, input.config.launchArgs, input),
     cwd: input.cwd,
     env: { ...runtime.env, ...input.extraEnv },
     replaceEnv: true,

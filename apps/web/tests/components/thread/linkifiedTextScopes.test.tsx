@@ -1,6 +1,7 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import { ProjectId } from "@scuttle/shared/ids";
+import { MotionGlobalConfig } from "motion/react";
 import { act, Profiler, useSyncExternalStore } from "react";
 import type { Root } from "react-dom/client";
 import type { WorkspaceState } from "../../../src/lib/workspace.tsx";
@@ -115,4 +116,67 @@ describe("linkified lines in different project scopes", () => {
     expect(commits).toEqual(afterMount);
     expect(container.textContent).toBe("Ask SCUT-7 about itAsk SCUT-7 about it");
   });
+});
+
+test("a thread PR opens details in place and Escape closes them", async () => {
+  state = seedState();
+  const { CrewRailLayout } = await import("../../../src/components/thread/crew/CrewRailLayout.tsx");
+  const url = "https://github.com/octo/example/pull/73";
+  const api = Bun.resolveSync("../../../src/lib/platformEvents.ts", import.meta.dir);
+  const original = { ...(await import(api)) };
+  await mock.module(api, () => ({
+    ...original,
+    getPlatformApi: async () => ({
+      readPr: async () => ({
+        title: "Keep the thread visible",
+        state: "merged",
+        headBranch: "feat/sheet",
+        baseBranch: "main",
+        passedChecks: 2,
+        failedChecks: 0,
+        pendingChecks: 0,
+      }),
+    }),
+  }));
+  MotionGlobalConfig.skipAnimations = true;
+  try {
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = client.createRoot(container);
+    await act(async () =>
+      root?.render(
+        <CrewRailLayout thread={makeThread("w1")} headerMenu={null}>
+          <scope.BareKeyProjectContext value={PROJECT}>
+            <p>{hoverCards.renderEntityText(url, "pr")}</p>
+          </scope.BareKeyProjectContext>
+          <textarea data-composer-input="" />
+        </CrewRailLayout>,
+      ),
+    );
+    const link = container.querySelector("a");
+    if (!link) throw new Error("Missing PR link");
+    await act(async () => link.click());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    const panel = container.querySelector(
+      "[data-crew-rail-area] > div + [data-crew-rail-slot] aside",
+    );
+    expect(container.querySelector("section [data-composer-input]")).not.toBeNull();
+    panel?.querySelector("button")?.focus();
+    expect(panel?.textContent).toContain("Keep the thread visible");
+    expect(panel?.textContent).toContain("Merged");
+    await act(async () => {
+      panel?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+    for (let i = 0; i < 60 && panel?.isConnected; i++)
+      await act(async () => {
+        await Bun.sleep(20);
+      });
+    expect(panel?.isConnected).toBe(false);
+    expect(document.activeElement === link).toBe(true);
+  } finally {
+    MotionGlobalConfig.skipAnimations = false;
+    await mock.module(api, () => original);
+  }
 });

@@ -34,6 +34,7 @@ const render = (value: ThreadTurn, lead: LeadIdentity | null = null) =>
   renderToStaticMarkup(
     <LeadIdentityContext value={lead}>
       <ThreadTurnView
+        latestReply
         turn={value}
         returnFocusId="composer"
         onRespondApproval={async () => undefined}
@@ -74,6 +75,8 @@ describe("message delivery", () => {
     expect(first).toContain("data-typing-bubble");
     expect(first).not.toContain("The first");
     const next = render(turn("The first message.\n\nThe sec", "running"), BOT);
+    expect(next).toContain("bot-identicon");
+    expect(next).toContain("data-message-bubble");
     expect(next).toContain("The first message.");
     expect(next).not.toContain("The sec");
     expect(next).toContain("data-typing-bubble");
@@ -82,25 +85,20 @@ describe("message delivery", () => {
     expect(done).not.toContain("data-typing-bubble");
   });
 
-  it("leaves a thread's work row alone until its first paragraph lands", () => {
+  it("streams a plain thread's text directly while its work row stays live", () => {
     const html = render(turn("The first", "running"));
     expect(html).toContain('data-work-row="working"');
-    expect(html).not.toContain("data-writing-indicator");
     expect(html).not.toContain("data-typing-bubble");
-    expect(html).not.toContain("The first");
-  });
+    expect(html).toContain("The first");
 
-  it("says a thread is writing below the paragraphs it has shown", () => {
     const next = render(turn("The first message.\n\nThe sec", "running"));
     expect(next).toContain("The first message.");
-    expect(next).not.toContain("The sec");
-    expect(next).toContain("data-writing-indicator");
+    expect(next).toContain("The sec");
     expect(next).not.toContain("data-typing-bubble");
-    expect(render(turn("The first message.", "completed"))).not.toContain("data-writing-indicator");
   });
 
   it("keeps blank lines inside unfinished code out of the transcript", () => {
-    const html = render(turn("Example.\r\n\r\n```ts\nconst partial = 1;\n\nmore", "running"));
+    const html = render(turn("Example.\r\n\r\n```ts\nconst partial = 1;\n\nmore", "running"), BOT);
     expect(html).toContain("Example.");
     expect(html).not.toContain("partial");
   });

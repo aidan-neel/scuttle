@@ -1,6 +1,6 @@
 import { useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { useSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils.ts";
 
 /**
@@ -17,7 +17,8 @@ export function Shimmer({
   readonly children: ReactNode;
 }) {
   const reduced = useReducedMotion() === true;
-  const on = active && !reduced && !isSoftwareRenderer();
+  const software = useSoftwareRenderer();
+  const on = active && !reduced && !software;
 
   return (
     <span
