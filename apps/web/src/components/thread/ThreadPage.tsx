@@ -1,16 +1,14 @@
 import { threadLocation } from "@/lib/workspaceScope.ts";
-import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
-import { findParentAgent } from "@/components/agents/crewModel.ts";
+import { isNewThreadArrival } from "@/components/thread/composerHandoff.ts";
 import { useCrewDelegation } from "@/components/thread/CrewBriefCard.tsx";
 import { ThreadHeaderMenu } from "@/components/thread/ThreadHeaderMenu.tsx";
 import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
 import { ThreadView } from "@/components/thread/ThreadView.tsx";
 import type { TurnSearch } from "@/components/thread/turnSearch.ts";
 import { UnavailablePage } from "@/components/shell/UnavailablePage.tsx";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { ConversationPageSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
@@ -26,7 +24,6 @@ export function ThreadPage({ threadId, search }: { threadId: string; search: Tur
   const owningAgentId = useWorkspaceSelector(
     (s) => s.agents.find((agent) => agent.primaryThreadId === threadId)?.id,
   );
-  const agents = useWorkspaceSelector((s) => s.agents);
 
   useEffect(() => {
     setActiveThread(threadId);
@@ -59,10 +56,11 @@ export function ThreadPage({ threadId, search }: { threadId: string; search: Tur
   if (unavailable !== null) return <UnavailablePage message={unavailable} />;
 
   const thread = detail?.thread ?? threadSummary;
+  const arriving = isNewThreadArrival(threadId);
   // Skullet re-measures everything inside a loaded <Skeleton> after each change, which costs more
   // than rendering a long conversation, so only the placeholder goes in one.
   const content =
-    detail !== undefined && !crew.pending ? (
+    detail !== undefined && (arriving || !crew.pending) ? (
       <ThreadView
         detail={detail}
         crewDelegation={crew.delegation}
@@ -75,7 +73,7 @@ export function ThreadPage({ threadId, search }: { threadId: string; search: Tur
           void navigate(threadLocation(remote?.threadId ?? childThreadId));
         }}
       />
-    ) : (
+    ) : arriving ? null : (
       <Skeleton loading label="Loading thread" className="skullet-fill">
         <ConversationPageSkeleton
           showBreadcrumb
@@ -93,26 +91,17 @@ export function ThreadPage({ threadId, search }: { threadId: string; search: Tur
     );
   if (thread === undefined) return content;
 
-  const crewParent = crew.delegation ? findParentAgent(agents, crew.delegation) : undefined;
-  const headerAgent = crewParent ?? agents[0];
-
   return (
     <ThreadPanels
       thread={thread}
       turns={detail?.turns}
       titleSlot={
-        <>
-          {headerAgent !== undefined && (
-            <BotIdenticon
-              avatar={botAvatarFor(headerAgent)}
-              size="sm"
-              className="size-5 shrink-0"
-            />
-          )}
-          <h1 className="min-w-0 truncate text-[0.875rem] font-medium tracking-[-0.01em] text-fg">
-            {thread.title}
-          </h1>
-        </>
+        <h1
+          data-thread-title=""
+          className="min-w-0 truncate text-[0.875rem] font-medium tracking-[-0.01em] text-fg"
+        >
+          {thread.title}
+        </h1>
       }
       headerMenu={<ThreadHeaderMenu thread={thread} />}
       onSendToThread={async (prompt) => {

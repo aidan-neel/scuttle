@@ -363,7 +363,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             id={composerId}
             draftKey={agentDraftKey(agent.id)}
             adoptDraftKey={threadDraftKey(agent.primaryThreadId)}
-            compact
             question={
               pendingQuestion && {
                 approval: pendingQuestion,

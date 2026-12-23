@@ -17,7 +17,7 @@ function NoticeFrame({ children }: { readonly children: ReactNode }) {
   }
   if (slot.element === null) return null;
   return createPortal(
-    <div className="mb-2 rounded-control border border-edge bg-panel px-3 py-2 transition-opacity duration-150 ease-out-quint starting:opacity-0">
+    <div className="mb-2 rounded-card bg-composer px-3 py-2.5 shadow-composer transition-opacity duration-150 ease-out-quint starting:opacity-0">
       {children}
     </div>,
     slot.element,

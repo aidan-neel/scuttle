@@ -1,7 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import type { ThreadTurn } from "@scuttle/contracts";
+import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { renderToStaticMarkup } from "react-dom/server";
+import {
+  type LeadIdentity,
+  LeadIdentityContext,
+} from "../../../src/components/agents/leadIdentity.ts";
 import { ThreadTurnView } from "../../../src/components/thread/ThreadTurnView.tsx";
 
 const AT = "2026-12-04T00:00:00.000Z";
@@ -23,13 +28,17 @@ const turn = (assistantMessage: string, status: ThreadTurn["status"]): ThreadTur
   startedAt: AT,
 });
 
-const render = (value: ThreadTurn) =>
+const BOT: LeadIdentity = { name: "Scout", avatar: deriveBotAvatar("scout"), face: null };
+
+const render = (value: ThreadTurn, lead: LeadIdentity | null = null) =>
   renderToStaticMarkup(
-    <ThreadTurnView
-      turn={value}
-      returnFocusId="composer"
-      onRespondApproval={async () => undefined}
-    />,
+    <LeadIdentityContext value={lead}>
+      <ThreadTurnView
+        turn={value}
+        returnFocusId="composer"
+        onRespondApproval={async () => undefined}
+      />
+    </LeadIdentityContext>,
   );
 
 describe("a reply that stopped or failed", () => {
@@ -60,22 +69,61 @@ describe("message delivery", () => {
     }
   });
 
-  it("shows a typing bubble instead of an unfinished paragraph", () => {
-    const first = render(turn("The first", "running"));
+  it("shows a bot's typing bubble instead of an unfinished paragraph", () => {
+    const first = render(turn("The first", "running"), BOT);
     expect(first).toContain("data-typing-bubble");
     expect(first).not.toContain("The first");
-    const next = render(turn("The first message.\n\nThe sec", "running"));
+    const next = render(turn("The first message.\n\nThe sec", "running"), BOT);
     expect(next).toContain("The first message.");
     expect(next).not.toContain("The sec");
     expect(next).toContain("data-typing-bubble");
-    const done = render(turn("The first message.\n\nThe second.", "completed"));
+    const done = render(turn("The first message.\n\nThe second.", "completed"), BOT);
     expect(done).toContain("The second.");
     expect(done).not.toContain("data-typing-bubble");
+  });
+
+  it("leaves a thread's work row alone until its first paragraph lands", () => {
+    const html = render(turn("The first", "running"));
+    expect(html).toContain('data-work-row="working"');
+    expect(html).not.toContain("data-writing-indicator");
+    expect(html).not.toContain("data-typing-bubble");
+    expect(html).not.toContain("The first");
+  });
+
+  it("says a thread is writing below the paragraphs it has shown", () => {
+    const next = render(turn("The first message.\n\nThe sec", "running"));
+    expect(next).toContain("The first message.");
+    expect(next).not.toContain("The sec");
+    expect(next).toContain("data-writing-indicator");
+    expect(next).not.toContain("data-typing-bubble");
+    expect(render(turn("The first message.", "completed"))).not.toContain("data-writing-indicator");
   });
 
   it("keeps blank lines inside unfinished code out of the transcript", () => {
     const html = render(turn("Example.\r\n\r\n```ts\nconst partial = 1;\n\nmore", "running"));
     expect(html).toContain("Example.");
     expect(html).not.toContain("partial");
+  });
+});
+
+describe("a thread beside a bot chat", () => {
+  const answered = turn("Done.", "completed");
+
+  it("sets a thread's reply as plain prose and a bot's as message bubbles", () => {
+    expect(render(answered)).not.toContain("data-message-bubbles");
+    expect(render(answered, BOT)).toContain("data-message-bubbles");
+  });
+
+  it("puts a thread's prompt on a neutral card with its time beside it", () => {
+    const html = render(answered);
+    expect(html).toContain("bg-composer");
+    expect(html).not.toContain("bg-primary");
+    expect(html).toContain(`<time dateTime="${AT}"`);
+  });
+
+  it("keeps the blue bubble for what the user texts a bot", () => {
+    const html = render(answered, BOT);
+    expect(html).toContain("bg-primary");
+    expect(html).not.toContain("<time");
   });
 });

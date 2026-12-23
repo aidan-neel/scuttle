@@ -1,10 +1,12 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, jest, spyOn, test } from "bun:test";
 import type { ThreadTurn } from "@scuttle/contracts";
+import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { ActivityId, ApprovalId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as motion from "motion/react";
 import { act } from "react";
 import type { Root } from "react-dom/client";
+import { LeadIdentityContext } from "../../../src/components/agents/leadIdentity.ts";
 
 type ClientModule = typeof import("react-dom/client");
 type TurnViewModule = typeof import("../../../src/components/thread/ThreadTurnView.tsx");
@@ -51,15 +53,19 @@ const TURN: ThreadTurn = {
   startedAt: "2026-12-04T00:00:00.000Z",
 };
 
+const BOT = { name: "Scout", avatar: deriveBotAvatar("scout"), face: null };
+
 const render = (anchored: boolean, turn: ThreadTurn = TURN) =>
   act(async () =>
     root?.render(
-      <turnView.ThreadTurnView
-        turn={turn}
-        anchored={anchored}
-        returnFocusId="composer"
-        onRespondApproval={async () => undefined}
-      />,
+      <LeadIdentityContext value={BOT}>
+        <turnView.ThreadTurnView
+          turn={turn}
+          anchored={anchored}
+          returnFocusId="composer"
+          onRespondApproval={async () => undefined}
+        />
+      </LeadIdentityContext>,
     ),
   );
 

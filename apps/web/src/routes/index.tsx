@@ -1,6 +1,6 @@
 import { contextWindowFor, type GitBranchInfo, type InteractionMode } from "@scuttle/contracts";
 import { threadDestination } from "@/lib/workspaceScope.ts";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useDeferredReady } from "@/components/ui/useDeferredReady.ts";
@@ -33,7 +33,9 @@ import {
 import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
 import { LazyAddProjectDialog } from "@/components/shell/lazyDialogs.ts";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
-import { easeOut } from "@/lib/motion.ts";
+import { COMPOSER_SURFACE } from "@/components/thread/threadArrival.ts";
+import { offerComposerHandoff } from "@/components/thread/composerHandoff.ts";
+import { easeOut, spring } from "@/lib/motion.ts";
 import { useRenderMode } from "@/lib/renderMode.ts";
 import { registerHomeComposer } from "@/lens/homeDraftBridge.ts";
 import { useEnvironmentProviders } from "@/lib/useEnvironmentProviders.ts";
@@ -49,6 +51,7 @@ export const Route = createFileRoute("/")({ component: HomePage });
 
 export function HomePage() {
   const navigate = useNavigate();
+  const router = useRouter();
   const projects = useWorkspaceSelector((s) => s.projects);
   const agents = useWorkspaceSelector((s) => s.agents);
   const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
@@ -67,6 +70,7 @@ export function HomePage() {
   const runtimeMode = usePreferences().newThreadRuntimeMode;
   const [branch, setBranch] = useState<string>("main");
   const [addProjectOpen, setAddProjectOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [scratchChosen, setScratchChosen] = useState(false);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
@@ -154,6 +158,7 @@ export function HomePage() {
     payload: ComposerSubmitPayload,
   ): Promise<ComposerSubmitOutcome | void> => {
     setSubmitError(null);
+    setLeaving(true);
     try {
       const project = target.project ?? (await ensureScratchProject(environment?.id ?? null));
       if (activeProject === null) selectProject(project.id);
@@ -172,8 +177,16 @@ export function HomePage() {
         ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
         ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
       });
-      await navigate(threadDestination(detail.thread));
+      const destination = threadDestination(detail.thread);
+      // Home stays up until the thread's code is here, or a placeholder flashes mid-glide.
+      await router.preloadRoute(destination);
+
+      const surface = canvasRef.current?.querySelector(COMPOSER_SURFACE);
+      if (surface)
+        offerComposerHandoff(destination.params.threadId, surface.getBoundingClientRect());
+      await navigate(destination);
     } catch (error) {
+      setLeaving(false);
       setSubmitError(error instanceof Error ? error.message : "Failed to start thread.");
       return { kind: "failed" };
     }
@@ -183,6 +196,12 @@ export function HomePage() {
   const software = renderMode === "software";
   const backdropReady = useDeferredReady(ditherBackground && renderMode === "hardware");
   const reducedMotion = useReducedMotion() === true;
+  const leavingFade = {
+    inert: leaving,
+    initial: false,
+    animate: { opacity: leaving ? 0 : 1, y: leaving && !reducedMotion && !software ? -8 : 0 },
+    transition: software ? { duration: 0 } : spring.snappy,
+  };
   const leadAgent =
     (selectedLeadId !== null ? agents.find((a) => a.id === selectedLeadId) : undefined) ??
     agents.find((a) => activeProject !== null && a.projectId === activeProject.id) ??
@@ -217,31 +236,33 @@ export function HomePage() {
           transition={
             software ? { duration: 0 } : { duration: reducedMotion ? 0.16 : 0.36, ease: easeOut }
           }
-          className="my-auto w-full max-w-[46rem] shrink-0"
+          className="my-auto w-full max-w-composer shrink-0"
         >
           {submitError && (
             <div className="mb-3 rounded-card bg-danger/12 px-3.5 py-2.5 text-label text-danger">
               {submitError}
             </div>
           )}
-          <HomeHero
-            leadAgent={leadAgent}
-            agents={agents}
-            onSelectLead={(agent) => setSelectedLeadId(agent.id)}
-            projects={environmentProjects}
-            activeProject={activeProject}
-            checkout={checkout}
-            onSelectProject={(project) => {
-              setScratchChosen(false);
-              selectProject(project.id);
-            }}
-            onSelectScratch={() => {
-              const scratch = scratchProjectOn(projects, environment);
-              setScratchChosen(scratch === null);
-              if (scratch !== null) selectProject(scratch.id);
-            }}
-            onAddProject={openAddProject}
-          />
+          <motion.div {...leavingFade}>
+            <HomeHero
+              leadAgent={leadAgent}
+              agents={agents}
+              onSelectLead={(agent) => setSelectedLeadId(agent.id)}
+              projects={environmentProjects}
+              activeProject={activeProject}
+              checkout={checkout}
+              onSelectProject={(project) => {
+                setScratchChosen(false);
+                selectProject(project.id);
+              }}
+              onSelectScratch={() => {
+                const scratch = scratchProjectOn(projects, environment);
+                setScratchChosen(scratch === null);
+                if (scratch !== null) selectProject(scratch.id);
+              }}
+              onAddProject={openAddProject}
+            />
+          </motion.div>
           <Composer
             ref={composerRef}
             draftKey="home"
@@ -266,7 +287,9 @@ export function HomePage() {
             }
             filesRoot={filesRoot}
           />
-          <HomeWaitingList leadAgent={leadAgent} />
+          <motion.div {...leavingFade}>
+            <HomeWaitingList leadAgent={leadAgent} />
+          </motion.div>
         </motion.div>
         <LazyMount when={addProjectOpen} onDismiss={() => setAddProjectOpen(false)}>
           <LazyAddProjectDialog open={addProjectOpen} onOpenChange={setAddProjectOpen} />

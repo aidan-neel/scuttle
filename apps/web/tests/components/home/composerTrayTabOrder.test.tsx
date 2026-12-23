@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { PlanModePill } from "../../../src/components/home/ComposerBottomBar.tsx";
 import { ProjectPicker } from "../../../src/components/home/ComposerContextBar.tsx";
 import { ComposerUploadStatus } from "../../../src/components/home/ComposerEmbedNode.tsx";
+import { PlanModePill } from "../../../src/components/home/ComposerInputRow.tsx";
 
 const onlyButton = (node: ReactNode) => {
   const buttons = renderToStaticMarkup(node).match(/<button[^>]*>/g) ?? [];

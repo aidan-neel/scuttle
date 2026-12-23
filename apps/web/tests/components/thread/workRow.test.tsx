@@ -99,6 +99,14 @@ const render = async (turn: ThreadTurn, sender?: string, pendingSecret = false) 
 };
 
 describe("WorkProgress row", () => {
+  test("spins beside a thread's running clock, but not beside a bot's", async () => {
+    const thread = await render(makeTurn());
+    expect(thread?.querySelector('svg[role="img"]')).not.toBeNull();
+
+    const bot = await render(makeTurn(), "Scout");
+    expect(bot?.querySelector('svg[role="img"]')).toBeNull();
+  });
+
   test.each(["question", "permission", "secret"] as const)(
     "pauses for a %s and resumes with the trace still open",
     async (kind) => {

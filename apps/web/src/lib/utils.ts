@@ -3,12 +3,15 @@ import { type CnFunction, createCn } from "cn/config";
 // The names of the `--text-*` sizes in index.css. An unlisted one merges as a colour and is dropped.
 export const TEXT_SIZES = ["meta", "label", "button", "body", "prompt", "title"];
 
+// The names of the `--radius-*` corners. An unlisted one survives beside the corner that overrides it.
+export const RADII = ["chip", "control", "row", "card", "canvas", "composer", "dialog"];
+
 const CACHE_MAX = 1024;
 
 let merge: CnFunction | null = null;
 
 const engine = (): CnFunction => {
-  merge ??= createCn({ extend: { theme: { text: TEXT_SIZES } }, cacheSize: 2048 });
+  merge ??= createCn({ extend: { theme: { text: TEXT_SIZES, radius: RADII } }, cacheSize: 2048 });
   return merge;
 };
 

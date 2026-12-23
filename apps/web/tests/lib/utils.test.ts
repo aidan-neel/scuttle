@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cn, TEXT_SIZES } from "../../src/lib/utils.ts";
+import { cn, RADII, TEXT_SIZES } from "../../src/lib/utils.ts";
 
 const css = await Bun.file(new URL("../../src/index.css", import.meta.url)).text();
 
@@ -17,6 +17,15 @@ describe("cn", () => {
 
   test("lets a later text size replace an earlier one", () => {
     expect(cn("text-body text-fg", "text-label")).toBe("text-fg text-label");
+  });
+
+  test("knows every corner radius the stylesheet defines", () => {
+    const defined = [...css.matchAll(/^\s*--radius-([a-z]+):/gm)].map((match) => match[1] ?? "");
+    expect([...RADII].sort()).toEqual(defined.sort());
+  });
+
+  test("lets a later corner radius replace a named one", () => {
+    expect(cn("rounded-control", "rounded-[0.6875rem]")).toBe("rounded-[0.6875rem]");
   });
 
   test("merges a single class string that holds a conflict", () => {

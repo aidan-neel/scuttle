@@ -1,8 +1,8 @@
-[data-assistant-messages] .response-prose > div > * {
+[data-message-bubbles] .response-prose > div > * {
   transform-origin: left center;
 }
 
-[data-assistant-messages] .response-prose > div > :is(p, [data-message-bubble]),
+[data-message-bubbles] .response-prose > div > :is(p, [data-message-bubble]),
 [data-typing-bubble] {
   width: fit-content;
   max-width: min(100%, 33.75rem);
@@ -13,18 +13,18 @@
   margin-block: 0;
 }
 
-[data-assistant-messages]
+[data-message-bubbles]
   .response-prose
   > div
   > :is(p, [data-message-bubble]):has(+ :is(p, [data-message-bubble])),
-[data-assistant-messages]
+[data-message-bubbles]
   .response-prose:has(+ [data-typing-bubble])
   > div
   > :is(p, [data-message-bubble]):last-child {
   border-bottom-left-radius: 0.3125rem;
 }
 
-[data-assistant-messages]
+[data-message-bubbles]
   .response-prose
   > div
   > :is(p, [data-message-bubble])

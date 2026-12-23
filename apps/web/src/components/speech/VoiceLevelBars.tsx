@@ -1,6 +1,12 @@
-import { LEVEL_HISTORY } from "@/speech/voiceModel.ts";
+import { useReducedMotion } from "motion/react";
+import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
+import { LEVEL_HISTORY } from "@/speech/voiceModel.ts";
+import { waveformHeights } from "@/speech/voiceWaveform.ts";
 
+const STILL_LEVELS = Array.from({ length: LEVEL_HISTORY }, () => 0.5);
+
+/** With motion off, the bars hold one shape and only their opacity follows the voice. */
 export function VoiceLevelBars({
   levels,
   bars = 12,
@@ -10,15 +16,22 @@ export function VoiceLevelBars({
   readonly bars?: number;
   readonly className?: string;
 }) {
-  const recent = levels.slice(-Math.min(bars, LEVEL_HISTORY));
-  const padded = [...Array.from({ length: bars - recent.length }, () => 0), ...recent];
+  const still = useReducedMotion() === true || isSoftwareRenderer();
+  const heights = waveformHeights(still ? STILL_LEVELS : levels, bars);
+  const level = levels.at(-1) ?? 0;
+
   return (
-    <span aria-hidden className={cn("flex h-4 items-center gap-[2px]", className)}>
-      {padded.map((level, index) => (
+    <span
+      aria-hidden
+      data-voice-waveform=""
+      className={cn("flex h-4 items-center gap-[2px]", className)}
+      style={still ? { opacity: 0.4 + level * 0.6 } : undefined}
+    >
+      {heights.map((height, index) => (
         <span
           key={index}
-          className="w-[2px] rounded-full bg-current transition-[height] duration-100 ease-out"
-          style={{ height: `${Math.round(18 + level * 82)}%`, opacity: 0.35 + level * 0.65 }}
+          className="h-full w-[2px] shrink-0 rounded-full bg-current transition-transform duration-120 ease-linear motion-reduce:transition-none"
+          style={{ transform: `scaleY(${height.toFixed(3)})` }}
         />
       ))}
     </span>

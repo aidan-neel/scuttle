@@ -312,7 +312,7 @@ export function ThreadView({
         />
       </div>
 
-      <ComposerDock>
+      <ComposerDock threadId={thread.id}>
         {status.location?.setupFailure != null && (
           <WorktreeSetupNotice
             setup={status.location.setupFailure}
@@ -334,7 +334,6 @@ export function ThreadView({
               ref={composerRef}
               id={threadComposerId(thread.id)}
               draftKey={threadDraftKey(thread.id)}
-              compact
               question={
                 pendingQuestion && {
                   approval: pendingQuestion,
@@ -396,7 +395,6 @@ export function ConnectingConversation({
         <Composer
           id={threadComposerId(id)}
           draftKey={threadDraftKey(id)}
-          compact
           disabled
           providers={providers}
           modelSelection={modelSelection}

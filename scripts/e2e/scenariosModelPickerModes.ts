@@ -2,7 +2,7 @@ import { GPU_PROBE_STUB } from "./gpuProbeStub.ts";
 import { COMPOSER, js, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
 
 const PREFERENCES = "scuttle.preferences.v1";
-const MODEL = 'form button[aria-haspopup="dialog"]:not([aria-label])';
+const MODEL = '[data-composer-tray] button[aria-haspopup="dialog"]:not([aria-label])';
 const SLIDER = '[role="slider"][aria-label="Reasoning effort"]';
 const OPTION = '[role="option"]';
 const SEARCH = 'input[role="combobox"][aria-label="Search models"]';

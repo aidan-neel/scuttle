@@ -2,7 +2,6 @@ import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { PlainTextPlugin } from "@lexical/react/LexicalPlainTextPlugin";
 import type { RefObject } from "react";
-import { cn } from "@/lib/utils";
 import { EmbedTokenContext, numberImageEmbeds } from "./ComposerEmbedNode.tsx";
 import type { EditorContent } from "./ComposerLexicalPlugins.tsx";
 
@@ -20,7 +19,6 @@ interface ComposerEditorFieldProps {
   readonly id: string;
   readonly ariaLabel: string;
   readonly placeholder: string;
-  readonly compact: boolean;
   /** The open palette's listbox and its active option, or null while it is closed. */
   readonly palette: { readonly listboxId: string; readonly activeOptionId: string } | null;
   readonly onFocusChange: (focused: boolean) => void;
@@ -34,7 +32,6 @@ export function ComposerEditorField({
   id,
   ariaLabel,
   placeholder,
-  compact,
   palette,
   onFocusChange,
   onPreviewEmbed,
@@ -44,7 +41,7 @@ export function ComposerEditorField({
     <EmbedTokenContext
       value={{ onPreview: onPreviewEmbed, imageNumbers: numberImageEmbeds(embeds) }}
     >
-      <div className="relative min-w-0 w-full">
+      <div className="relative min-w-0">
         <PlainTextPlugin
           contentEditable={
             <ContentEditable
@@ -63,21 +60,11 @@ export function ComposerEditorField({
               onBlur={() => onFocusChange(false)}
               // Never promote this editable to its own compositing layer: WebKit stops painting
               // the caret of an editable that sits on one.
-              className={cn(
-                "block w-full overflow-x-hidden overflow-y-auto px-4 text-prompt break-words whitespace-pre-wrap text-fg caret-fg outline-none",
-                compact
-                  ? "max-h-[12.5rem] min-h-[2.75rem] pt-3 pb-1"
-                  : "max-h-[13.75rem] min-h-[3.25rem] pt-3.5 pb-1.5",
-              )}
+              className="block max-h-[12.5rem] min-h-11 w-full overflow-x-hidden overflow-y-auto px-2 py-[0.6875rem] text-prompt break-words whitespace-pre-wrap text-fg caret-fg outline-none"
             />
           }
           placeholder={
-            <div
-              className={cn(
-                "pointer-events-none absolute right-4 left-4 truncate text-prompt text-fg-muted select-none",
-                compact ? "top-3" : "top-3.5",
-              )}
-            >
+            <div className="pointer-events-none absolute inset-x-2 top-[0.6875rem] truncate text-prompt text-fg-muted select-none">
               {placeholder}
             </div>
           }

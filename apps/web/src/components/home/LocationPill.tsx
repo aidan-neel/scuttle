@@ -19,7 +19,7 @@ export function LocationPill({
   return (
     <>
       {state === "busy" ? (
-        <DotSpinner variant="working" label="Updating location" className="size-[0.8125rem]" />
+        <DotSpinner variant="working" label="Updating location" className="size-4" />
       ) : (
         <Icon
           icon={state === "missing" ? DangerIcon : icon}

@@ -15,8 +15,7 @@ import { QuestionTakeover } from "@/components/thread/QuestionTakeover.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import {
   type ActiveDispatchMode,
-  ComposerInlineLeading,
-  ComposerInlineTrailing,
+  ComposerBottomBar,
   type ComposerStatus,
   type ComposerSubmitOutcome,
 } from "./ComposerBottomBar.tsx";
@@ -71,7 +70,6 @@ interface ComposerProps {
   readonly threadCompactAtTokens?: number | undefined;
   readonly onCompactAtChange?: ((tokens: number | null) => Promise<void> | void) | undefined;
   readonly question?: ComposerQuestion | null;
-  readonly compact?: boolean;
 }
 
 export function Composer({
@@ -129,11 +127,11 @@ export function Composer({
             />
           )
         }
-        toolbarLeading={
-          <ComposerInlineLeading project={project} environment={environment} status={status} />
-        }
-        toolbarTrailing={
-          <ComposerInlineTrailing
+        footer={
+          <ComposerBottomBar
+            project={project}
+            environment={environment}
+            status={status}
             contextUsage={contextUsage}
             compacting={compacting}
             threadCompactAtTokens={threadCompactAtTokens}

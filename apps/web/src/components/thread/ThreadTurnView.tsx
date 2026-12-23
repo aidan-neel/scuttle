@@ -1,4 +1,3 @@
-import { Rewind as RewindIcon } from "@mynaui/icons-react";
 import type {
   AssistantAttachment,
   PendingApproval,
@@ -19,8 +18,6 @@ import {
 import { memo, type ReactNode, type RefObject, use, useEffect, useRef, useState } from "react";
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
-import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { formatClockTime } from "@/lib/format.ts";
 import { spring } from "@/lib/motion.ts";
 import { afterReveal } from "@/lib/revealReach.ts";
@@ -30,14 +27,14 @@ import { ReceivedAgentMessage, SentAgentMessageList } from "./AgentMessageCard.t
 import { extractSentAgentMessages, parseInboundAgentMessage } from "./agentMessageModel.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { DeferredVizCard } from "./DeferredPanels.tsx";
-import { ImageAttachmentList, isImageAttachment } from "./ImageAttachments.tsx";
 import { unembeddedAttachments } from "./markdownImages.ts";
 import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
 import { MessageMarkdown } from "./MarkdownView.tsx";
+import { TypingBubble, WritingIndicator } from "./PendingReply.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { hasBubble, replyRows } from "./replyRows.ts";
 import { TurnChanges } from "./TurnChanges.tsx";
-import { UserPromptText } from "./UserPromptText.tsx";
+import { UserPrompt } from "./UserPrompt.tsx";
 import { useDeliveredReply } from "./useDeliveredReply.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
 
@@ -156,21 +153,6 @@ function GrowingReply({
   );
 }
 
-function TypingBubble({ following }: { readonly following: boolean }) {
-  return (
-    <div
-      role="status"
-      aria-label="Typing"
-      data-typing-bubble=""
-      data-following={following ? "" : undefined}
-    >
-      <span />
-      <span />
-      <span />
-    </div>
-  );
-}
-
 interface TurnFrameProps {
   readonly turnId: string;
   readonly live: boolean;
@@ -228,14 +210,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   onRespondApproval,
 }: ThreadTurnViewProps) {
   const lead = use(LeadIdentityContext);
-  const lensAttachmentIndices = new Set(
-    (turn.promptChips ?? []).flatMap((span) =>
-      span.chip.kind === "lens" ? [span.chip.attachment] : [],
-    ),
-  );
-  const imageAttachments = (turn.attachments ?? [])
-    .filter((_, index) => !lensAttachmentIndices.has(index))
-    .filter(isImageAttachment);
   const streaming = turn.status === "running";
   const { content: replyText, typing } = useDeliveredReply(turn, pendingSecret);
   const sentImages = unembeddedAttachments(
@@ -258,14 +232,15 @@ export const ThreadTurnView = memo(function ThreadTurnView({
     ? parseInboundAgentMessage(turn.userMessage, agentPromptAuthor)
     : undefined;
   const sentAgentMessages = extractSentAgentMessages(turn.activities);
-  const showBubble = turn.userMessage.length > 0 || (turn.promptChips?.length ?? 0) > 0;
-  const clockTime = isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
+  const clockTime =
+    lead && isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
   const questions = turn.approvals.filter(isQuestionApproval);
+  const following = hasReply || sentImages.length > 0;
+  const showsTyping = lead !== null && typing;
+  // Before the first words, the work row above already says the thread is busy.
+  const showsWriting = lead === null && typing && following;
   const hasMessages =
-    typing ||
-    hasReply ||
-    sentImages.length > 0 ||
-    questions.some((question) => question.status === "resolved");
+    showsTyping || following || questions.some((question) => question.status === "resolved");
   const rows = replyRows(replyText, turn.assistantMessage, questions);
   const avatarRow = lead && latestReply ? rows.findLast(hasBubble) : undefined;
   const permissions = turn.approvals.filter(
@@ -315,9 +290,8 @@ export const ThreadTurnView = memo(function ThreadTurnView({
       {visualizations.map((viz) => (
         <DeferredVizCard key={viz.id} spec={viz.spec} className="my-3" />
       ))}
-      {typing && (
-        <TypingBubble key={replyText.length} following={hasReply || sentImages.length > 0} />
-      )}
+      {showsTyping && <TypingBubble key={replyText.length} following={following} />}
+      {showsWriting && <WritingIndicator />}
     </>
   );
 
@@ -332,7 +306,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           : "scroll-mt-6 outline-none focus-visible:shadow-focus [content-visibility:auto] [contain-intrinsic-size:auto_320px]"
       }
     >
-      {timestamp !== undefined && timestamp.length > 0 && (
+      {lead && timestamp !== undefined && timestamp.length > 0 && (
         <p className="mb-6 text-center text-meta text-fg-faint tabular-nums select-none">
           {timestamp}
         </p>
@@ -350,51 +324,10 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           onRewind={onRewind ? () => onRewind(turn.id) : undefined}
         />
       ) : (
-        <div
-          data-user-message=""
-          className={cn("flex flex-col items-end gap-1.5", lead ? "mb-1" : "mb-6")}
-        >
-          {imageAttachments.length > 0 && (
-            <ImageAttachmentList
-              attachments={imageAttachments}
-              className="max-w-[78%] justify-end"
-            />
-          )}
-          <div className="group/prompt relative flex max-w-[78%] items-start justify-end pl-1">
-            {onRewind && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Rewind to before this message"
-                title="Rewind to before this message"
-                onClick={() => onRewind(turn.id)}
-                className={cn(
-                  "mt-1 opacity-0 transition-opacity duration-(--dur-hover) group-hover/prompt:opacity-100 focus-visible:opacity-100 active:scale-[0.94] [@media(hover:none)]:opacity-100",
-                  showBubble && "absolute top-0 right-full",
-                )}
-              >
-                <Icon icon={RewindIcon} />
-              </Button>
-            )}
-            {showBubble && (
-              <div
-                data-user-bubble=""
-                className={cn(
-                  "min-w-0 break-words whitespace-pre-wrap",
-                  lead
-                    ? "rounded-[1.125rem] bg-primary px-3.5 py-2 text-[0.9375rem] leading-[1.45] text-on-primary"
-                    : "rounded-[1.125rem] bg-primary/14 px-4 py-2.5 text-[0.9375rem] leading-[1.5] text-fg",
-                )}
-              >
-                <UserPromptText turn={turn} />
-              </div>
-            )}
-          </div>
-        </div>
+        <UserPrompt turn={turn} onRewind={onRewind} />
       )}
 
-      <div className="flex flex-col gap-1.5">
+      <div className={cn("flex flex-col", lead ? "gap-1.5" : "gap-3")}>
         <LandingWorkRow entering={landing && opening}>
           <WorkProgress turn={turn} sender={lead?.name} pendingSecret={pendingSecret} />
         </LandingWorkRow>
@@ -409,6 +342,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
 
         <div
           data-assistant-messages=""
+          data-message-bubbles={lead ? "" : undefined}
           className={cn(
             "relative",
             !hasMessages && visualizations.length === 0 && "hidden",
@@ -431,7 +365,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         </div>
       </div>
       {checkpoint && (
-        <div className={lead ? "ml-8" : undefined}>
+        <div className={lead ? "ml-8" : "mt-2 -ml-2"}>
           <TurnChanges checkpoint={checkpoint} />
         </div>
       )}

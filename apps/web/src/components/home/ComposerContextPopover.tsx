@@ -3,6 +3,7 @@ import { Check as CheckIcon, Minimize as MinimizeIcon } from "@mynaui/icons-reac
 import { maxCompactAtTokens } from "@scuttle/contracts";
 import { useEffect, useRef, useState } from "react";
 import { LazyCompactAtDialog } from "@/components/shell/lazyDialogs.ts";
+import { COMPOSER_ICON_CONTROL } from "@/components/ui/composerControl.ts";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ContextSegments } from "./ContextSegments.tsx";
@@ -92,7 +93,10 @@ export function ComposerContextPopover({
               : `Context window: ${summary}`
           }
           data-context-compacting={compacting ? "" : undefined}
-          className="relative flex size-6 cursor-pointer items-center justify-center rounded-chip outline-none transition-[background-color,box-shadow] duration-(--dur-hover) ease-hover hover:bg-(--wash) focus-visible:shadow-focus"
+          className={cn(
+            COMPOSER_ICON_CONTROL,
+            "relative flex shrink-0 cursor-pointer items-center justify-center outline-none transition-[background-color,box-shadow] duration-(--dur-hover) ease-hover hover:bg-(--wash) focus-visible:shadow-focus",
+          )}
         >
           {compacting ? (
             <DotSpinner

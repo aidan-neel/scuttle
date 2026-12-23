@@ -1,7 +1,8 @@
 import type { Page } from "./cdpDriver.ts";
 import { js } from "./scenarioKit.ts";
 
-export const MIC = '[aria-label="Dictate"], [aria-label="Stop dictation"]';
+export const MIC = '[aria-label="Dictate"]';
+export const FINISH = '[aria-label="Finish dictation"]';
 export const PICKER = '[aria-label^="Microphone:"]';
 export const NOTICE = "[data-voice-notice]";
 export const MENU = '[role="menu"]';
@@ -30,11 +31,11 @@ export const opened = async (page: Page) => String(await page.eval("window.__voi
 
 export const record = async (page: Page) => {
   await page.click(MIC);
-  await page.waitForSelector('[aria-label="Stop dictation"]', 8_000);
+  await page.waitForSelector(FINISH, 8_000);
   await Bun.sleep(700);
 };
 
 export const dictate = async (page: Page) => {
   await record(page);
-  await page.click(MIC);
+  await page.click(FINISH);
 };

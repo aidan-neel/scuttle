@@ -36,7 +36,7 @@ const LIST_CLASS =
 
 export const LOCATION_TRIGGER_CLASS = pillTriggerClass(
   cn("max-w-[min(22rem,50vw)]", TRAY_YIELDS_FIRST),
-  "bare",
+  "tray",
 );
 
 export interface FormSeed {

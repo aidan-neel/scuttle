@@ -16,7 +16,7 @@ import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { uploadAttachmentLabel } from "@/lib/composerShortcutList.ts";
 import { cn } from "@/lib/utils";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
-import { COMPOSER_ACTION_SIZE } from "./ComposerSendControls.tsx";
+import { COMPOSER_ICON_CONTROL } from "@/components/ui/composerControl.ts";
 import type { MentionCategory } from "./useComposerPalette.ts";
 import { warmBoundFolderListing } from "./useFolderListings.ts";
 
@@ -64,7 +64,7 @@ export function ComposerPlusMenu({
           className={buttonClass(
             "ghost",
             "icon",
-            cn(COMPOSER_ACTION_SIZE, "data-popup-open:bg-(--wash) data-popup-open:text-fg"),
+            cn(COMPOSER_ICON_CONTROL, "data-popup-open:bg-(--wash) data-popup-open:text-fg"),
           )}
         >
           <Icon icon={PlusIcon} />

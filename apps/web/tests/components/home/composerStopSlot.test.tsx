@@ -3,12 +3,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import * as motion from "motion/react";
 import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
-import { ComposerActionRow } from "../../../src/components/home/ComposerBottomBar.tsx";
+import { ComposerInputRow } from "../../../src/components/home/ComposerInputRow.tsx";
 import {
-  COMPOSER_ACTION_SIZE,
   ComposerStopSlot,
   STOP_SLOT_HOLD_MS,
 } from "../../../src/components/home/ComposerSendControls.tsx";
+import { COMPOSER_ICON_CONTROL } from "../../../src/components/ui/composerControl.ts";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 
 type ClientModule = typeof import("react-dom/client");
@@ -46,8 +46,7 @@ afterAll(async () => {
 });
 
 const row = (running: boolean, hasDraft = false) => (
-  <ComposerActionRow
-    compact={false}
+  <ComposerInputRow
     plusMenu={{
       editorRef: { current: null },
       filesAvailable: true,
@@ -187,7 +186,7 @@ describe("standalone stop slot", () => {
     expect(hold.getAttribute("aria-hidden")).toBe("true");
     expect(hold.hasAttribute("tabindex")).toBe(false);
     expect(hold.classList).toContain("pointer-events-none");
-    expect(hold.classList).toContain(COMPOSER_ACTION_SIZE);
+    expect([...hold.classList]).toEqual(expect.arrayContaining(COMPOSER_ICON_CONTROL.split(" ")));
     expect(hold.classList).toContain("motion-reduce:invisible");
     expect(hold.classList).toContain("motion-safe:animate-stop-release");
   });

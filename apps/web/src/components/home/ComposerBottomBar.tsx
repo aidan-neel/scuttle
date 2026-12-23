@@ -1,4 +1,3 @@
-import { Lamp as LampIcon } from "@mynaui/icons-react";
 import type {
   ModelSelection,
   ProviderSnapshot,
@@ -6,12 +5,8 @@ import type {
   SendTurnResult,
   ThreadRuntime,
 } from "@scuttle/contracts";
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { ActiveTurnDispatch } from "@/components/settings/preferences.ts";
-import { Icon } from "@/components/ui/Icon.tsx";
-import { Tooltip } from "@/components/ui/Tooltip.tsx";
-import { formatShortcut } from "@/lib/shortcutLabels.ts";
-import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { cn } from "@/lib/utils";
 import {
   type ComposerProjectControl,
@@ -20,10 +15,7 @@ import {
   TRAY_YIELDS_NEXT,
 } from "./ComposerContextBar.tsx";
 import { ComposerContextPopover } from "./ComposerContextPopover.tsx";
-import { ComposerUploadStatus } from "./ComposerEmbedNode.tsx";
-import { ComposerPlusMenu } from "./ComposerPlusMenu.tsx";
 import { ComposerQuotaChip } from "./ComposerQuotaChip.tsx";
-import { ComposerPrimaryAction } from "./ComposerSendControls.tsx";
 import { ComposerTrayLocation } from "./ComposerTrayLocation.tsx";
 import type { ComposerContextUsage } from "./contextUsage.ts";
 import type { ComposerDraft } from "./composerSerialize.ts";
@@ -77,171 +69,6 @@ export const queuedInsteadOfSteerNotice = (
     ? "Your message couldn't be steered right now, because the thread is moving machines or starting its next message. It's queued and runs next."
     : null;
 
-export const COMPOSER_INLINE_EDITOR = "@lg/composer:order-1 @lg/composer:basis-0 @lg/composer:grow";
-
-export function PlanModePill({ onPlanOff }: { readonly onPlanOff: () => void }) {
-  return (
-    <Tooltip content="Plan mode is on. Click to turn it off.">
-      <button
-        type="button"
-        tabIndex={0}
-        aria-pressed
-        onClick={onPlanOff}
-        className="flex h-7 cursor-pointer items-center gap-1 rounded-row px-2 font-mono text-[0.78125rem] text-input outline-none transition-colors duration-(--dur-hover) hover:bg-input/[0.1] focus-visible:shadow-focus"
-      >
-        <Icon icon={LampIcon} className="size-[0.9375rem]" />
-        Plan
-      </button>
-    </Tooltip>
-  );
-}
-
-const alternateSend = formatShortcut(IS_MAC, ["alt"], "Enter");
-
-const sendHint = (mode: ActiveDispatchMode | undefined) => {
-  if (mode === undefined) return undefined;
-
-  return mode === "steer"
-    ? `Steer now · ${alternateSend} to queue`
-    : `Queue message · ${alternateSend} to steer`;
-};
-
-interface ComposerActionRowProps {
-  readonly compact: boolean;
-  readonly plusMenu: ComponentProps<typeof ComposerPlusMenu>;
-  readonly toolbarLeading?: ReactNode;
-  readonly toolbarTrailing?: ReactNode;
-  readonly onPlanOff: (() => void) | null;
-  readonly uploadingCount: number;
-  readonly uploadError: string | null;
-  readonly onDismissUploadError: () => void;
-  readonly running: boolean;
-  readonly stoppable?: boolean;
-  readonly canSend: boolean;
-  readonly hasDraft: boolean;
-  readonly onStop: (() => void) | undefined;
-  readonly sendLabel?: string;
-  readonly dispatchMode?: ActiveDispatchMode | undefined;
-  readonly voice?: ReactNode;
-  readonly voicePill?: ReactNode;
-}
-
-export function ComposerActionRow({
-  plusMenu,
-  toolbarLeading,
-  toolbarTrailing,
-  onPlanOff,
-  uploadingCount,
-  uploadError,
-  onDismissUploadError,
-  running,
-  stoppable = false,
-  canSend,
-  hasDraft,
-  onStop,
-  sendLabel = "Send message",
-  dispatchMode,
-  voice,
-  voicePill,
-}: ComposerActionRowProps) {
-  return (
-    <div className="@container/tray flex w-full items-center gap-1.5 px-2.5 pt-0.5 pb-2.5">
-      <div className="flex min-w-0 items-center gap-0.5">
-        <ComposerPlusMenu {...plusMenu} />
-        {toolbarLeading}
-        {onPlanOff && <PlanModePill onPlanOff={onPlanOff} />}
-        <ComposerUploadStatus
-          uploadingCount={uploadingCount}
-          uploadError={uploadError}
-          onDismissError={onDismissUploadError}
-        />
-      </div>
-      <div data-composer-actions="" className="ml-auto flex min-w-0 items-center gap-1.5">
-        {toolbarTrailing}
-        <div className="flex min-w-0 items-center">
-          {voicePill}
-          {voice}
-        </div>
-        <div className="flex items-center gap-1 pointer-coarse:ml-1 pointer-coarse:gap-4">
-          <ComposerPrimaryAction
-            label={sendLabel}
-            hint={hasDraft ? sendHint(dispatchMode) : undefined}
-            ready={hasDraft}
-            disabled={!canSend}
-            onStop={running || stoppable ? onStop : undefined}
-            stopLabel={running ? "Stop running turn" : "Stop all workers"}
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function ComposerInlineLeading({
-  project,
-  environment,
-  status,
-}: {
-  readonly project: ComposerProjectControl | undefined;
-  readonly environment?: ReactNode;
-  readonly status: ComposerStatus | undefined;
-}) {
-  return (
-    <>
-      {project && (
-        <ProjectPicker
-          project={project}
-          side="top"
-          className={cn("[&>span]:max-w-28", TRAY_YIELDS_NEXT, TRAY_ICON_CHIP)}
-        />
-      )}
-      {environment}
-      {status && <ComposerTrayLocation status={status} />}
-    </>
-  );
-}
-
-export function ComposerInlineTrailing({
-  contextUsage,
-  compacting,
-  threadCompactAtTokens,
-  onCompactAtChange,
-  providers,
-  modelSelection,
-  onModelSelectionChange,
-}: {
-  readonly contextUsage: ComposerContextUsage | undefined;
-  readonly compacting?: boolean | undefined;
-  readonly threadCompactAtTokens?: number | undefined;
-  readonly onCompactAtChange?: ((tokens: number | null) => Promise<void> | void) | undefined;
-  readonly providers: ReadonlyArray<ProviderSnapshot>;
-  readonly modelSelection: ModelSelection;
-  readonly onModelSelectionChange: (selection: ModelSelection) => void;
-}) {
-  return (
-    <div className="flex min-w-0 items-center gap-1">
-      <ComposerQuotaChip selection={modelSelection} />
-      <div className="flex min-w-0">
-        <ModelPicker
-          providers={providers}
-          selection={modelSelection}
-          onChange={onModelSelectionChange}
-          align="end"
-          variant="bare"
-        />
-      </div>
-      {contextUsage && (
-        <ComposerContextPopover
-          usage={contextUsage}
-          compacting={compacting}
-          threadCompactAtTokens={threadCompactAtTokens}
-          onCompactAtChange={onCompactAtChange}
-        />
-      )}
-    </div>
-  );
-}
-
 export interface ComposerStatus {
   readonly runtime: ThreadRuntime;
   readonly branch?: string;
@@ -283,10 +110,10 @@ export function ComposerBottomBar({
   onModelSelectionChange,
 }: ComposerBottomBarProps) {
   return (
-    <div data-composer-tray="" className="@container/tray shrink-0 pt-1 [.composer-dock_&]:pt-0.5">
-      <div className="flex min-h-[2.125rem] items-center gap-0.5 px-[0.3125rem] @max-sm/tray:flex-wrap @max-sm/tray:py-1">
+    <div data-composer-tray="" className="@container/tray shrink-0 pt-1">
+      <div className="flex min-h-[1.875rem] items-center gap-0.5 px-[0.4375rem] @max-sm/tray:flex-wrap">
         {(project || environment || status) && (
-          <div className={cn(TRAY_GROUP, "@max-sm/tray:w-full")}>
+          <div className={cn(TRAY_GROUP, "@max-sm/tray:max-w-full")}>
             {project && (
               <ProjectPicker
                 project={project}
@@ -311,7 +138,7 @@ export function ComposerBottomBar({
               selection={modelSelection}
               onChange={onModelSelectionChange}
               align="end"
-              variant="bare"
+              variant="tray"
             />
           </div>
           {contextUsage && (

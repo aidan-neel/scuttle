@@ -89,7 +89,7 @@ export function EnvironmentPicker({
   readonly linked: LinkedEnvironments;
   /** Closes the dialog that holds the picker before Settings opens. */
   readonly onOpenSettings: () => void;
-  readonly variant?: Extract<PickerVariant, "field" | "ghost" | "bare">;
+  readonly variant?: Extract<PickerVariant, "field" | "ghost" | "bare" | "tray">;
   readonly side?: "top" | "bottom";
   readonly align?: "start" | "end";
   /** `status` puts a status dot before This machine too, where a computer icon would repeat. */

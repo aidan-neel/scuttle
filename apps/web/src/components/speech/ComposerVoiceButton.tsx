@@ -1,12 +1,12 @@
 import { Microphone as MicrophoneIcon } from "@mynaui/icons-react";
 import { formatKeyChordParts } from "@scuttle/shared/speech";
-import { COMPOSER_ACTION_SIZE } from "@/components/home/ComposerSendControls.tsx";
 import { Button } from "@/components/ui/Button.tsx";
-import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import { COMPOSER_ICON_CONTROL } from "@/components/ui/composerControl.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import type { ComposerVoice } from "@/speech/useComposerVoice.ts";
 
+/** Starts dictation. The dictation bar takes over from there, with its own ways to end it. */
 export function ComposerVoiceButton({
   composerVoice,
   disabled = false,
@@ -14,41 +14,33 @@ export function ComposerVoiceButton({
   readonly composerVoice: ComposerVoice;
   readonly disabled?: boolean;
 }) {
-  const { voice, targetId, dictating } = composerVoice;
+  const { voice, targetId } = composerVoice;
   if (voice === null) return null;
   const { controller, snapshot } = voice;
-  const { phase, status, settings } = snapshot;
+  const { status, settings } = snapshot;
   if (status !== null && !status.supported) return null;
   const chord = formatKeyChordParts(settings.shortcutChord, IS_MAC).join(IS_MAC ? "" : "+");
-  const recording = dictating && phase.kind === "recording";
-  const busy = dictating && (phase.kind === "preparing" || phase.kind === "transcribing");
-  const busyLabel = phase.kind === "preparing" ? "Starting microphone" : "Transcribing";
-  const label = recording ? "Stop dictation" : busy ? busyLabel : "Dictate";
+  const warm = () => {
+    if (status === null) void controller.refresh().catch(() => undefined);
+  };
 
   return (
     <Button
       type="button"
-      variant={recording ? "destructive" : "ghost"}
+      tabIndex={0}
+      variant="ghost"
       size="icon"
-      aria-label={label}
-      aria-pressed={recording}
-      disabled={disabled || busy}
+      aria-label="Dictate"
+      disabled={disabled}
       focusableWhenDisabled
-      tooltip={`${label} · ${chord}`}
+      tooltip={`Dictate · ${chord}`}
       onMouseDown={(event) => event.preventDefault()}
-      onMouseEnter={() => {
-        if (status === null) void controller.refresh().catch(() => undefined);
-      }}
-      onFocus={() => {
-        if (status === null) void controller.refresh().catch(() => undefined);
-      }}
-      onClick={() => {
-        if (recording) void controller.stop();
-        else void controller.start("inline", targetId);
-      }}
-      className={COMPOSER_ACTION_SIZE}
+      onMouseEnter={warm}
+      onFocus={warm}
+      onClick={() => void controller.start("inline", targetId)}
+      className={COMPOSER_ICON_CONTROL}
     >
-      {busy ? <DotSpinner variant="loading" label={busyLabel} /> : <Icon icon={MicrophoneIcon} />}
+      <Icon icon={MicrophoneIcon} />
     </Button>
   );
 }

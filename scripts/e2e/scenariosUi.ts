@@ -382,9 +382,9 @@ const checkmarkConfirmations: Scenario = {
   },
 };
 
-const voicePill: Scenario = {
+const dictationBar: Scenario = {
   id: 7,
-  name: "Voice pill inline placement, no composer height shift, setup dialog morph",
+  name: "Dictation bar inline placement, no composer height shift, setup dialog morph",
   run: async (ctx) => {
     const { h, fx, page, check, note } = ctx;
     const id = await createThread(h, fx, "Voice check");
@@ -419,18 +419,18 @@ const voicePill: Scenario = {
       { composerBox, afterBox },
     );
     const dialog = await page.exists('[role="dialog"]');
-    const pill = await page.pick(
+    const bar = await page.pick(
       '[aria-label="Cancel dictation"], [aria-label="Finish dictation"], [aria-label="Dismiss"]',
     );
-    if (pill !== null && !dialog) {
-      const pillRect = await page.rect(pill);
+    if (bar !== null && !dialog) {
+      const barRect = await page.rect(bar);
       const micRect = await page.rect(mic);
       check(
-        "Voice pill sits inline on the composer toolbar row",
-        pillRect !== null &&
+        "The dictation bar sits inline on the composer row",
+        barRect !== null &&
           micRect !== null &&
-          within(pillRect.y + pillRect.height / 2, micRect.y + micRect.height / 2, 6),
-        { pillRect, micRect },
+          within(barRect.y + barRect.height / 2, micRect.y + micRect.height / 2, 6),
+        { barRect, micRect },
       );
     }
     if (dialog) {
@@ -459,5 +459,5 @@ export const UI_SCENARIOS: ReadonlyArray<Scenario> = [
   headerAlignment,
   tabStability,
   checkmarkConfirmations,
-  voicePill,
+  dictationBar,
 ];

@@ -5,12 +5,11 @@ import { ThreadId } from "@scuttle/shared/ids";
 import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import { COMPOSER_SHELF } from "../../../src/components/home/ComposerBottomBar.tsx";
-import { COMPOSER_ACTION_SIZE } from "../../../src/components/home/ComposerSendControls.tsx";
 import { QueuedTurnsTray } from "../../../src/components/home/QueuedTurnsTray.tsx";
 import { ComposerVoiceButton } from "../../../src/components/speech/ComposerVoiceButton.tsx";
+import { COMPOSER_ICON_CONTROL } from "../../../src/components/ui/composerControl.ts";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
-import type { ComposerVoice } from "../../../src/speech/useComposerVoice.ts";
-import { createTestVoiceController, READY_SPEECH_STATUS } from "../../support/voiceFixtures.ts";
+import { composerVoiceFixture } from "../../support/composerVoiceFixture.ts";
 
 type ClientModule = typeof import("react-dom/client");
 
@@ -57,29 +56,16 @@ const classesOf = (element: Element | null) => {
   return element.getAttribute("class")?.split(/\s+/) ?? [];
 };
 
-const composerVoice = (): ComposerVoice => {
-  const controller = createTestVoiceController({});
-  return {
-    targetId: "composer",
-    voice: {
-      controller,
-      snapshot: { ...controller.getSnapshot(), status: READY_SPEECH_STATUS },
-    },
-    focusEditor: noop,
-    mine: false,
-    dictating: false,
-    interceptSubmit: () => false,
-  };
-};
-
 describe("composer voice control", () => {
   test("is the microphone button alone, with no chevron menu beside it", async () => {
-    const container = await mount(<ComposerVoiceButton composerVoice={composerVoice()} />);
+    const container = await mount(<ComposerVoiceButton composerVoice={composerVoiceFixture()} />);
     const buttons = [...container.querySelectorAll("button")];
     expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(["Dictate"]);
     expect(container.querySelector('[aria-label^="Microphone:"]')).toBeNull();
     expect(container.querySelector('[aria-haspopup="menu"]')).toBeNull();
-    expect(classesOf(buttons[0] ?? null)).toContain(COMPOSER_ACTION_SIZE);
+    expect(classesOf(buttons[0] ?? null)).toEqual(
+      expect.arrayContaining(COMPOSER_ICON_CONTROL.split(" ")),
+    );
   });
 
   test("the microphone menu component is gone from the source tree", async () => {
@@ -91,25 +77,18 @@ describe("composer voice control", () => {
 });
 
 describe("composer layouts", () => {
-  test("a full composer keeps the draft on its own row above the actions", () => {
-    expect(composerEditorField).toContain("min-h-[3.25rem] pt-3.5 pb-1.5");
-    expect(composerEditorField).toContain("relative min-w-0 w-full");
-  });
-
   const composerOf = (mountSite: string) => mountSite.match(/<Composer\n[\s\S]*?\/>/)?.[0] ?? "";
 
-  test("thread and bot composers use the compact one-row variant", () => {
-    for (const mountSite of [threadRoute, agentConversation]) {
+  test("home, thread, and bot composers share one layout with no size variant", () => {
+    for (const mountSite of [homeRoute, threadRoute, agentConversation]) {
       const composer = composerOf(mountSite);
-      expect(composer).toContain("question={");
-      expect(composer).toMatch(/^\s*compact$/m);
+      expect(composer).not.toBe("");
+      expect(composer).not.toMatch(/\bcompact\b/);
     }
   });
 
-  test("the new-thread composer keeps the spacious two-row hero", () => {
-    const composer = composerOf(homeRoute);
-    expect(composer).not.toBe("");
-    expect(composer).not.toMatch(/\bcompact\b/);
+  test("an empty draft is 44px tall and grows from there", () => {
+    expect(composerEditorField).toMatch(/max-h-\[12\.5rem\] min-h-11/);
   });
 
   test("a pending question replaces the draft editor without unmounting it", () => {

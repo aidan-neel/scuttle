@@ -69,11 +69,7 @@ function IndicatorBody({
     <>
       <Icon icon={MicrophoneIcon} className="size-3.5 shrink-0 text-fg-muted" />
       {isActivePhase(phase) ? (
-        <VoiceInputPill
-          controller={controller}
-          phase={phase}
-          className="min-h-8 flex-1 pr-2 pl-2.5"
-        />
+        <VoiceInputPill controller={controller} phase={phase} />
       ) : (
         <>
           <span className="min-h-8 min-w-0 flex-1 py-2 pr-3 pl-2.5 text-label text-pretty text-fg-secondary">

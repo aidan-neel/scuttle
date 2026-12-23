@@ -66,10 +66,10 @@ export function ProjectPicker({ project, side = "top", className }: ProjectPicke
   return (
     <Picker
       label="Project"
-      variant="bare"
+      variant="tray"
       side={side}
       value={value}
-      options={projectPickerOptions(projects, "size-3")}
+      options={projectPickerOptions(projects, "size-4")}
       onValueChange={(id) => {
         if (id === NO_PROJECT_VALUE) {
           onSelectScratch();

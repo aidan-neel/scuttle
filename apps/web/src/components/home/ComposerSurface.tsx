@@ -17,9 +17,9 @@ import { isSubmitKey, usePreferences } from "@/components/settings/preferences.t
 import { COMPOSER_ID } from "@/components/shell/AppShell.tsx";
 import { LazyComposerEmbedPreviewDialog } from "@/components/shell/lazyDialogs.ts";
 import { useComposerTakeover } from "@/components/thread/QuestionTakeover.tsx";
+import { ComposerDictationBar } from "@/components/speech/ComposerDictationBar.tsx";
 import { ComposerVoiceButton } from "@/components/speech/ComposerVoiceButton.tsx";
 import { ComposerVoiceNotice } from "@/components/speech/ComposerVoiceNotice.tsx";
-import { ComposerVoicePill } from "@/components/speech/VoiceInputPill.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { useComposerVoice } from "@/speech/useComposerVoice.ts";
 import { cn } from "@/lib/utils";
@@ -27,7 +27,6 @@ import { ComposerEditorContext } from "@/lib/composerFocus.ts";
 import { selectActiveSkills } from "@/lib/skillSettings.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import {
-  ComposerActionRow,
   type ComposerDraftPayload,
   type ComposerSubmitOutcome,
   isQueueShortcut,
@@ -35,6 +34,7 @@ import {
 } from "./ComposerBottomBar.tsx";
 import { ComposerEditorField } from "./ComposerEditorField.tsx";
 import { ComposerDropOverlay } from "./ComposerEmbedNode.tsx";
+import { ComposerInputRow } from "./ComposerInputRow.tsx";
 import type { PreviewableEmbed } from "./ComposerEmbedPreviewDialog.tsx";
 import {
   $clearComposer,
@@ -114,10 +114,7 @@ interface ComposerSurfaceProps {
   readonly interactionMode?: InteractionMode | undefined;
   readonly filesRoot?: string | undefined;
   readonly screenFiles?: (files: ReadonlyArray<File>) => ScreenedFiles;
-  readonly compact?: boolean;
   readonly history?: boolean;
-  readonly toolbarLeading?: ReactNode;
-  readonly toolbarTrailing?: ReactNode;
   readonly footer?: ReactNode;
   readonly takeover?: ReactNode;
 }
@@ -142,10 +139,7 @@ export function ComposerSurface({
   onInteractionModeChange,
   filesRoot,
   screenFiles,
-  compact = false,
   history = true,
-  toolbarLeading,
-  toolbarTrailing,
   footer,
   takeover = null,
 }: ComposerSurfaceProps) {
@@ -415,7 +409,7 @@ export function ComposerSurface({
           onKeyDown={onFormKeyDown}
           {...(takenOver ? {} : ingest.dropHandlers)}
           className={cn(
-            "relative rounded-composer bg-composer shadow-raised transition-[background-color] duration-150 ease-out",
+            "relative rounded-composer bg-composer shadow-composer",
             takenOver && "flex min-h-0 flex-col",
           )}
         >
@@ -427,21 +421,10 @@ export function ComposerSurface({
             inert={takenOver}
             {...bodyFade}
             className={cn(
-              "@container/composer flex flex-col",
+              "@container/composer",
               bodyLeaving && "pointer-events-none absolute inset-x-0 top-0",
             )}
           >
-            <ComposerEditorField
-              inputRef={rootRef}
-              id={id}
-              ariaLabel={ariaLabel}
-              placeholder={placeholder}
-              compact={compact}
-              palette={paletteOpen}
-              onFocusChange={setFocused}
-              onPreviewEmbed={showPreview}
-              embeds={view.embeds}
-            />
             <input
               ref={fileInputRef}
               type="file"
@@ -450,32 +433,47 @@ export function ComposerSurface({
               onChange={(event) => void ingest.onFilesPicked(event)}
             />
             <ComposerVoiceNotice composerVoice={voice} />
-            <ComposerActionRow
-              compact={compact}
-              plusMenu={{
-                editorRef: rootRef,
-                filesAvailable: filesRoot !== undefined,
-                filesRoot,
-                onUpload: () => fileInputRef.current?.click(),
-                onMention: palette.openMentionCategory,
-                onSkills: slash === null || skills.length === 0 ? undefined : palette.openSlashMenu,
-              }}
-              toolbarLeading={toolbarLeading}
-              toolbarTrailing={toolbarTrailing}
-              onPlanOff={planPill ? () => onInteractionModeChange?.("default") : null}
-              uploadingCount={uploadingCount}
-              uploadError={uploadError}
-              onDismissUploadError={clearUploadError}
-              running={running}
-              stoppable={stoppable}
-              canSend={canSend}
-              hasDraft={view.hasDraft || voice.dictating}
-              onStop={onStop}
-              sendLabel={sendLabel}
-              dispatchMode={running ? activeTurnDispatch : undefined}
-              voice={<ComposerVoiceButton composerVoice={voice} disabled={disabled} />}
-              voicePill={<ComposerVoicePill composerVoice={voice} />}
-            />
+            <div className="grid grid-cols-[minmax(0,1fr)]">
+              <ComposerInputRow
+                presence={voice.dictating ? (view.hasDraft ? "draft-only" : "hidden") : "shown"}
+                plusMenu={{
+                  editorRef: rootRef,
+                  filesAvailable: filesRoot !== undefined,
+                  filesRoot,
+                  onUpload: () => fileInputRef.current?.click(),
+                  onMention: palette.openMentionCategory,
+                  onSkills:
+                    slash === null || skills.length === 0 ? undefined : palette.openSlashMenu,
+                }}
+                onPlanOff={planPill ? () => onInteractionModeChange?.("default") : null}
+                uploadingCount={uploadingCount}
+                uploadError={uploadError}
+                onDismissUploadError={clearUploadError}
+                running={running}
+                stoppable={stoppable}
+                canSend={canSend}
+                hasDraft={view.hasDraft || voice.dictating}
+                onStop={onStop}
+                sendLabel={sendLabel}
+                dispatchMode={running ? activeTurnDispatch : undefined}
+                voice={<ComposerVoiceButton composerVoice={voice} disabled={disabled} />}
+              >
+                <ComposerEditorField
+                  inputRef={rootRef}
+                  id={id}
+                  ariaLabel={ariaLabel}
+                  placeholder={placeholder}
+                  palette={paletteOpen}
+                  onFocusChange={setFocused}
+                  onPreviewEmbed={showPreview}
+                  embeds={view.embeds}
+                />
+              </ComposerInputRow>
+              <ComposerDictationBar
+                composerVoice={voice}
+                className={view.hasDraft ? undefined : "col-start-1 row-start-1"}
+              />
+            </div>
           </motion.div>
           <ComposerDropOverlay active={dragging} />
         </form>

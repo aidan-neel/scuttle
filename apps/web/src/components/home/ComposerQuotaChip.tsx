@@ -14,6 +14,7 @@ import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { useLiveNow } from "@/lib/liveClock.ts";
 import { useUsageLimits } from "@/lib/usageLimits.ts";
 import { cn } from "@/lib/utils";
+import { COMPOSER_CONTROL } from "@/components/ui/composerControl.ts";
 
 export function ComposerQuotaChipView({
   snapshot: report,
@@ -53,7 +54,8 @@ export function ComposerQuotaChipView({
         data-composer-quota={danger ? "danger" : "warning"}
         aria-label={`${snapshot.providerName} ${pressing.label} limit: ${formatQuotaPercent(pressing.remainingPercent)} left`}
         className={cn(
-          "flex h-7 shrink-0 cursor-default items-center gap-1.5 rounded-row px-2 text-[0.78125rem] whitespace-nowrap tabular-nums outline-none focus-visible:shadow-focus",
+          COMPOSER_CONTROL,
+          "flex shrink-0 cursor-default items-center gap-1.5 text-label whitespace-nowrap tabular-nums outline-none focus-visible:shadow-focus",
           danger ? "text-danger" : "text-fg-muted",
         )}
       >

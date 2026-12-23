@@ -19,6 +19,8 @@ const LazyModelPickerPopup = preloadableLazy(() =>
 
 const warmPopup = () => void LazyModelPickerPopup.preload();
 
+type ModelPickerVariant = "ghost" | "bare" | "tray" | "field";
+
 interface ModelPickerProps {
   readonly label?: string;
   readonly showEffort?: boolean;
@@ -28,8 +30,15 @@ interface ModelPickerProps {
   readonly align?: "start" | "end";
   readonly side?: "top" | "bottom";
   readonly placeholder?: string;
-  readonly variant?: "ghost" | "bare" | "field";
+  readonly variant?: ModelPickerVariant;
 }
+
+const LOGO_SIZE: Record<ModelPickerVariant, string> = {
+  ghost: "size-[0.8125rem]",
+  bare: "size-[0.8125rem]",
+  tray: "size-4",
+  field: "size-[0.9375rem]",
+};
 
 export function ModelPicker({
   providers,
@@ -99,10 +108,7 @@ export function ModelPicker({
           <>
             <BrandLogo
               brand={selection.providerKind}
-              className={cn(
-                "shrink-0",
-                variant === "field" ? "size-[0.9375rem]" : "size-[0.8125rem]",
-              )}
+              className={cn("shrink-0", LOGO_SIZE[variant])}
             />
             <span
               className={cn(
@@ -124,7 +130,7 @@ export function ModelPicker({
             {placeholder}
           </span>
         )}
-        {variant !== "bare" && <PillChevron />}
+        {variant !== "bare" && variant !== "tray" && <PillChevron />}
       </Popover.Trigger>
 
       {popupMounted && (
