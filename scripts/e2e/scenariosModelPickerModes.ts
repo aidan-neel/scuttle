@@ -5,17 +5,31 @@ const PREFERENCES = "scuttle.preferences.v1";
 const MODEL = 'form button[aria-haspopup="dialog"]:not([aria-label])';
 const SLIDER = '[role="slider"][aria-label="Reasoning effort"]';
 const OPTION = '[role="option"]';
+const SEARCH = 'input[role="combobox"][aria-label="Search models"]';
 
-/** The fake ACP agent advertises no reasoning efforts; give its models some, in this page only. */
+const MIXED_MODEL_COUNT = 16;
+
+/**
+ * The fake ACP agent advertises no reasoning efforts; give its models some, in this page only, and
+ * follow them with enough models to scroll, every other one without efforts.
+ */
 const EFFORTFUL_FAKE_MODELS = `(() => {
   const real = window.fetch.bind(window);
+  const mixed = Array.from({ length: ${MIXED_MODEL_COUNT} }, (_, index) => ({
+    slug: "mixed-" + index,
+    name: "Mixed " + index,
+    efforts: index % 2 === 0 ? [] : ["low", "medium", "high"],
+  }));
   const withEfforts = (provider) => ({
     ...provider,
-    models: provider.models.map((model) => ({
-      ...model,
-      efforts: model.slug === "fake-slow" ? ["medium", "high"] : ["low", "medium", "high"],
-      defaultEffort: "high",
-    })),
+    models: [
+      ...provider.models.map((model) => ({
+        ...model,
+        efforts: model.slug === "fake-slow" ? ["medium", "high"] : ["low", "medium", "high"],
+        defaultEffort: "high",
+      })),
+      ...mixed,
+    ],
   });
   window.fetch = async (input, init) => {
     const response = await real(input, init);
@@ -34,7 +48,7 @@ const shownEffort = (ctx: ScenarioContext) =>
   ctx.page.eval(`document.querySelector(${js(SLIDER)})?.getAttribute("aria-valuetext") ?? null`);
 
 const hoverRow = async (ctx: ScenarioContext, name: string) => {
-  const row = await ctx.page.pick(OPTION, { text: name, exact: true });
+  const row = await ctx.page.pick(`${OPTION} [data-model-name]`, { text: name, exact: true });
   if (row === null) throw new Error(`No "${name}" row in the model picker.`);
   await ctx.page.hover(row);
   await Bun.sleep(250);
@@ -62,37 +76,89 @@ const homeIn = async (ctx: ScenarioContext, theme: string, width: number) => {
   await Bun.sleep(600);
 };
 
+const effortSearchState = (ctx: ScenarioContext) =>
+  ctx.page.eval(`({
+    effort: document.querySelector(${js(SLIDER)})?.getAttribute("aria-valuetext") ?? null,
+    searchFocused: document.activeElement === document.querySelector(${js(SEARCH)}),
+  })`);
+
+/** Drags the thumb from one end of the slider to the other, then steps back with the keyboard. */
+const checkLiveEffort = async (ctx: ScenarioContext, where: string) => {
+  const { page, check } = ctx;
+  const slider = await page.rect(SLIDER);
+  if (slider === null) throw new Error("The effort slider is missing.");
+  const y = slider.y + slider.height / 2;
+  await page.drag({ x: slider.x + 6, y }, { x: slider.x + slider.width - 6, y });
+  const dragged = await effortSearchState(ctx);
+  await page.press("ArrowLeft");
+  const stepped = await effortSearchState(ctx);
+
+  check(
+    `${where}: dragging the slider and pressing Left change the effort live and keep the search focused`,
+    js(dragged) === js({ effort: "High", searchFocused: true }) &&
+      js(stepped) === js({ effort: "Medium", searchFocused: true }),
+    { dragged, stepped },
+  );
+};
+
 const checkEffort = async (ctx: ScenarioContext, theme: string, width: number) => {
   const { page, check } = ctx;
   const where = `${theme} ${width}px`;
   await homeIn(ctx, theme, width);
   await openPicker(ctx);
-  if (width >= 640) {
-    await hoverRow(ctx, "Fake Fast");
-    const hovered = await shownEffort(ctx);
-    await ctx.shot(`picker-hover-${theme}-${width}`);
-    await page.click(await hoverRow(ctx, "Fake Fast"));
-    await page.waitForGone(OPTION, 5_000);
-    const trigger = await page.text(MODEL);
-    check(
-      `${where}: hovering Fake Fast shows the Medium effort that clicking it carries over, not its High default`,
-      hovered === "Medium" && trigger?.includes("Medium") === true,
-      { hovered, trigger },
-    );
-    await openPicker(ctx);
-    const reopened = await shownEffort(ctx);
-    check(
-      `${where}: reopened, the card still shows the applied effort`,
-      reopened === "Medium",
-      reopened,
-    );
-    await page.press("Escape");
-    await page.waitForGone(OPTION, 5_000);
-  } else {
-    await ctx.shot(`picker-${theme}-${width}`);
-    await page.press("Escape");
-    await page.waitForGone(OPTION, 5_000);
+  await hoverRow(ctx, "Fake Fast");
+  const hovered = await shownEffort(ctx);
+  await ctx.shot(`picker-hover-${theme}-${width}`);
+
+  await page.click(await hoverRow(ctx, "Fake Fast"));
+  await page.waitForGone(OPTION, 5_000);
+  const trigger = await page.text(MODEL);
+  check(
+    `${where}: hovering Fake Fast shows the Medium effort that clicking it carries over, not its High default`,
+    hovered === "Medium" && trigger?.includes("Medium") === true,
+    { hovered, trigger },
+  );
+
+  await openPicker(ctx);
+  const reopened = await shownEffort(ctx);
+  check(
+    `${where}: reopened, the effort bar still shows the applied effort`,
+    reopened === "Medium",
+    reopened,
+  );
+
+  await checkLiveEffort(ctx, where);
+  await page.press("Escape");
+  await page.waitForGone(OPTION, 5_000);
+};
+
+const coveredActiveRow = (ctx: ScenarioContext) =>
+  ctx.page.eval(`(() => {
+    const row = document.querySelector('[role="option"][aria-selected="true"]');
+    const list = row.closest('[role="listbox"]').parentElement.getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    const visible = box.top >= list.top && box.bottom <= list.bottom;
+    return visible ? null : row.querySelector("[data-model-name]").textContent;
+  })()`);
+
+/** The effort bar opens and closes as the highlight alternates, resizing the list under it. */
+const checkKeyboardRowStaysVisible = async (ctx: ScenarioContext) => {
+  await homeIn(ctx, "obsidian", 1440);
+  await openPicker(ctx);
+
+  const covered: unknown[] = [];
+  for (let step = 0; step < MIXED_MODEL_COUNT; step++) {
+    await ctx.page.press("ArrowDown");
+    await Bun.sleep(350);
+    const name = await coveredActiveRow(ctx);
+    if (name !== null) covered.push(name);
   }
+
+  ctx.check(
+    "the effort bar never covers the row the arrow keys reach",
+    covered.length === 0,
+    covered,
+  );
 };
 
 const modelPickerModes: Scenario = {
@@ -105,6 +171,7 @@ const modelPickerModes: Scenario = {
       await checkEffort(ctx, theme, 1440);
       await checkEffort(ctx, theme, 390);
     }
+    await checkKeyboardRowStaysVisible(ctx);
     await ctx.page.resize(1440, 900);
   },
 };

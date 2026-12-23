@@ -134,7 +134,7 @@ const openPicker = async (picker: HTMLElement | undefined) => {
 
 const modelRow = (name: string) =>
   Array.from(document.body.querySelectorAll<HTMLElement>("[role='option']")).find(
-    (option) => option.textContent?.trim() === name,
+    (option) => option.querySelector("[data-model-name]")?.textContent === name,
   );
 
 describe("TaskRoles", () => {

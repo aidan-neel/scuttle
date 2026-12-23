@@ -123,19 +123,38 @@ describe("ModelPicker provider label", () => {
     await open(await renderTrigger(PERSONAL, [PERSONAL, WORK]));
 
     const rows = favoriteRows();
-    expect(rows.map((row) => row.textContent)).toEqual(["Opus 5.5", "Opus 5.5"]);
+    expect(rows.map((row) => row.querySelector("[data-model-name]")?.textContent)).toEqual([
+      "Opus 5.5",
+      "Opus 5.5",
+    ]);
+    expect(rows.map((row) => row.textContent)).toEqual(["Opus 5.51M", "Opus 5.51M"]);
     expect(rows.map((row) => row.getAttribute("title"))).toEqual([
       "Opus 5.5 · Claude Code",
       "Opus 5.5 · Claude Work",
     ]);
   });
 
-  test("the detail card names the provider of the highlighted model", async () => {
+  test("provider tabs for two accounts of one kind name each account", async () => {
     await open(await renderTrigger(WORK, [PERSONAL, WORK]));
 
-    const label = [...document.querySelectorAll("span")].find(
-      (span) => span.textContent === "Provider",
-    );
-    expect(label?.nextElementSibling?.textContent).toBe("Claude Work");
+    const tabs = [...document.querySelectorAll("button[aria-pressed][title]")];
+    expect(tabs.map((tab) => tab.getAttribute("aria-label"))).toEqual([
+      "All",
+      "Claude Code",
+      "Claude Work",
+    ]);
+    expect(tabs.map((tab) => tab.getAttribute("title"))).toEqual([
+      "All",
+      "Claude Code",
+      "Claude Work",
+    ]);
+  });
+
+  test("the highlighted row names its account in the tooltip", async () => {
+    await open(await renderTrigger(WORK, [PERSONAL, WORK]));
+
+    const highlighted = document.querySelector("[role='option'][aria-selected='true']");
+    expect(highlighted?.getAttribute("title")).toBe("Opus 5.5 · Claude Work");
+    expect(highlighted?.closest("[role='group']")?.getAttribute("aria-label")).toBe("Claude Work");
   });
 });

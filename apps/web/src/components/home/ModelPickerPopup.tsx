@@ -1,21 +1,11 @@
 import { Popover } from "@base-ui/react/popover";
-import {
-  ChevronRight as ChevronRightIcon,
-  Search as SearchIcon,
-  Check as CheckIcon,
-} from "@mynaui/icons-react";
-import type {
-  EffortLevel,
-  ModelSelection,
-  ProviderKind,
-  ProviderSnapshot,
-  ProviderStatusKind,
-} from "@scuttle/contracts";
+import { Search as SearchIcon } from "@mynaui/icons-react";
+import type { EffortLevel, ModelSelection, ProviderSnapshot } from "@scuttle/contracts";
 import { AnimatePresence, motion } from "motion/react";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
-import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { POPUP_MOTION_CLASS } from "@/components/ui/popupSurface.ts";
+import { POPUP_SURFACE_CLASS } from "@/components/ui/popupSurface.ts";
+import { useComposerReturnFocus } from "@/lib/composerFocus.ts";
 import { useDisabledModels } from "@/lib/disabledModels.ts";
 import { useFavoriteModels } from "@/lib/modelFavorites.ts";
 import {
@@ -25,28 +15,30 @@ import {
   type ModelEntry,
   type UpstreamGroup,
 } from "@/lib/modelGrouping.ts";
-import { heightReveal } from "@/lib/motion.ts";
-import { useComposerReturnFocus } from "@/lib/composerFocus.ts";
+import { useHeightReveal } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
-import { ModelDetailCard } from "./ModelDetailCard.tsx";
-import { effortFor, providerTitle, selectionForEntry } from "./modelEntrySelection.ts";
-import { FilterChips, MorphingModelList } from "./ModelPickerParts.tsx";
+import {
+  effortFor,
+  providerTitle,
+  selectionForEntry,
+  steppedEffort,
+} from "./modelEntrySelection.ts";
+import {
+  CollapsibleUpstream,
+  EffortBar,
+  ModelGroupLabel,
+  ProviderTabs,
+  UpstreamChips,
+} from "./ModelPickerParts.tsx";
+import { ModelPickerRow } from "./ModelPickerRow.tsx";
 import { type ActiveRow, activeRowIndex, type PickerRow, pickerRows } from "./modelPickerRows.ts";
 
-const STATUS_LABEL: Record<ProviderStatusKind, string> = {
-  ready: "Ready",
-  unauthenticated: "Sign in",
-  unavailable: "Unavailable",
-  probing: "Checking",
-  disabled: "Disabled",
+const centerActiveRow = (listbox: HTMLDivElement | null) => {
+  listbox?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "center" });
 };
 
-const revealActiveRow = (listbox: HTMLDivElement | null) => {
-  listbox?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
-};
-
-/** Holds the tallest list, so a filtered one keeps its edge on the trigger instead of drifting off. */
-const POPUP_BOX_CLASS = "h-[26.75rem] max-h-(--available-height)";
+/** A fixed height, so filtering the list never moves the edge on the trigger or the effort bar. */
+const POPUP_BOX_CLASS = "h-[28rem] max-h-(--available-height) w-[19.5rem]";
 
 interface ModelPickerPopupProps {
   readonly providers: ReadonlyArray<ProviderSnapshot>;
@@ -77,20 +69,17 @@ export function ModelPickerPopup({
 }: ModelPickerPopupProps) {
   const popupRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const keyboardRowIdRef = useRef<string | null>(null);
   const finalFocus = useComposerReturnFocus(popupRef);
   const [query, setQuery] = useState("");
   const [toggledGroups, setToggledGroups] = useState<ReadonlySet<string>>(new Set());
   const [activeRow, setActiveRow] = useState<ActiveRow | null>(null);
   const { favorites, isFavorite, toggle } = useFavoriteModels();
   const { isDisabled } = useDisabledModels();
+  const reveal = useHeightReveal();
 
   const enabledProviders = providers.filter(
     (p) => p.enabled && p.status === "ready" && p.models.length > 0,
-  );
-  const multiAccountKinds = new Set<ProviderKind>(
-    providers
-      .filter((p, idx) => providers.findIndex((o) => o.kind === p.kind) !== idx)
-      .map((p) => p.kind),
   );
   const allEntries = buildModelEntries(enabledProviders).filter((entry) => !isDisabled(entry.key));
   const currentEntry = selection ? (allEntries.find((e) => e.key === currentKey) ?? null) : null;
@@ -106,8 +95,13 @@ export function ModelPickerPopup({
       normalizedQuery,
     });
 
-  const resetFilterState = () => {
+  const resetActiveRow = () => {
+    keyboardRowIdRef.current = null;
     setActiveRow(null);
+  };
+
+  const resetFilterState = () => {
+    resetActiveRow();
     setToggledGroups(new Set());
   };
 
@@ -140,8 +134,25 @@ export function ModelPickerPopup({
     onPick(selectionForEntry(entry, effortFor(entry, selection?.effort)));
   };
 
+  const detailEffort = detailEntry ? effortFor(detailEntry, selection?.effort) : undefined;
+  const effortControl =
+    detailEntry !== null && detailEffort !== undefined && detailEntry.model.efforts.length > 0
+      ? { entry: detailEntry, efforts: detailEntry.model.efforts, value: detailEffort }
+      : null;
+
   const changeEffort = (entry: ModelEntry, effort: EffortLevel) => {
     onChangeEffort(selectionForEntry(entry, effort));
+  };
+
+  const stepEffort = (step: 1 | -1) => {
+    if (effortControl === null) return;
+    const next = steppedEffort(effortControl.efforts, effortControl.value, step);
+    if (next !== undefined) changeEffort(effortControl.entry, next);
+  };
+
+  const revealKeyboardRow = () => {
+    if (keyboardRowIdRef.current === null) return;
+    document.getElementById(keyboardRowIdRef.current)?.scrollIntoView({ block: "nearest" });
   };
 
   const moveActive = (step: number) => {
@@ -149,8 +160,15 @@ export function ModelPickerPopup({
     const row = rows[index];
     if (row === undefined) return;
     activate(row);
-    document.getElementById(optionId(index))?.scrollIntoView({ block: "nearest" });
+    keyboardRowIdRef.current = optionId(index);
+    revealKeyboardRow();
   };
+
+  /** Left and Right belong to the caret as soon as there is text to move through. */
+  const stepsEffort = (event: KeyboardEvent<HTMLInputElement>) =>
+    query === "" &&
+    (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
+    !(event.shiftKey || event.altKey || event.ctrlKey || event.metaKey);
 
   const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
@@ -161,73 +179,50 @@ export function ModelPickerPopup({
       event.preventDefault();
       const row = rows[activeIndex];
       if (row !== undefined) pickEntry(row.entry);
+    } else if (stepsEffort(event)) {
+      event.preventDefault();
+      stepEffort(event.key === "ArrowRight" ? 1 : -1);
     }
   };
 
-  const detailEffort = detailEntry ? effortFor(detailEntry, selection?.effort) : undefined;
-
-  const renderRow = (zone: "favorite" | "list", entry: ModelEntry, showUpstream: boolean) => {
+  const renderRow = (zone: "favorite" | "list", entry: ModelEntry) => {
     const key = `${zone}|${entry.key}`;
     const index = rowIndex.get(key) ?? -1;
-    const active = index === activeIndex;
+    const favorited = isFavorite(entry.key);
+    const upstreamTitle =
+      zone === "favorite" && entry.upstream !== null
+        ? `${entry.displayName} · ${entry.upstream.label}`
+        : undefined;
     return (
-      <div
+      <ModelPickerRow
         key={key}
         id={optionId(index)}
-        role="option"
-        aria-selected={active}
-        title={providerTitle(entry.displayName, entry.provider, providers)}
-        onMouseDown={(event) => event.preventDefault()}
-        onMouseMove={() => !active && activate({ key, entry })}
-        onClick={() => pickEntry(entry)}
-        className={cn(
-          "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-control px-2 text-label transition-colors duration-100 select-none",
-          active ? "bg-(--wash-strong) text-fg" : "text-fg-secondary",
-        )}
-      >
-        <BrandLogo brand={entry.provider.kind} className="size-[0.9375rem] shrink-0" />
-        <span className="min-w-0 flex-1 truncate">{entry.displayName}</span>
-        {showUpstream && entry.upstream && (
-          <span className="shrink-0 text-meta text-fg-faint">{entry.upstream.label}</span>
-        )}
-        {entry.key === currentKey && (
-          <Icon icon={CheckIcon} className="size-[0.9375rem] shrink-0 text-fg" />
-        )}
-      </div>
+        entry={entry}
+        title={providerTitle(entry.displayName, entry.provider, providers) ?? upstreamTitle}
+        active={index === activeIndex}
+        current={entry.key === currentKey}
+        favorited={favorited}
+        starPinned={favorited && zone === "list"}
+        onActivate={() => {
+          keyboardRowIdRef.current = null;
+          activate({ key, entry });
+        }}
+        onPick={() => pickEntry(entry)}
+        onToggleFavorite={() => toggle(entry.key)}
+      />
     );
   };
 
-  const renderGroup = (group: UpstreamGroup) => {
-    const groupOpen = isGroupOpen(group);
-    return (
-      <div key={group.key} role="group" aria-label={group.upstream.label}>
-        <button
-          type="button"
-          tabIndex={0}
-          aria-expanded={groupOpen}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => toggleGroup(group.key)}
-          className="flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-control px-2 text-left text-meta font-medium text-fg-muted outline-none transition-colors duration-100 hover:bg-(--wash) hover:text-fg-secondary focus-visible:shadow-focus"
-        >
-          <Icon
-            icon={ChevronRightIcon}
-            className={`size-[0.8125rem] shrink-0 transition-transform duration-150 ease-out ${groupOpen ? "rotate-90" : ""}`}
-          />
-          <span className="min-w-0 flex-1 truncate">{group.upstream.label}</span>
-          <span className="shrink-0 font-mono text-[0.6875rem] text-fg-faint">
-            {group.entries.length}
-          </span>
-        </button>
-        <AnimatePresence initial={false}>
-          {groupOpen && (
-            <motion.div {...heightReveal} className="overflow-hidden pl-2">
-              {group.entries.map((entry) => renderRow("list", entry, false))}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-    );
-  };
+  const renderGroup = (group: UpstreamGroup) => (
+    <CollapsibleUpstream
+      key={group.key}
+      group={group}
+      open={isGroupOpen(group)}
+      onToggle={() => toggleGroup(group.key)}
+    >
+      {group.entries.map((entry) => renderRow("list", entry))}
+    </CollapsibleUpstream>
+  );
 
   return (
     <Popover.Portal>
@@ -244,15 +239,10 @@ export function ModelPickerPopup({
           ref={popupRef}
           initialFocus={searchInputRef}
           finalFocus={finalFocus}
-          className={cn(
-            POPUP_MOTION_CLASS,
-            POPUP_BOX_CLASS,
-            "pointer-events-none flex items-end gap-2 outline-none data-[side=bottom]:items-start",
-            align === "end" && "flex-row-reverse",
-          )}
+          className={cn(POPUP_SURFACE_CLASS, POPUP_BOX_CLASS, "flex flex-col overflow-hidden")}
         >
-          <div className="pointer-events-auto w-[19.25rem] overflow-hidden rounded-card bg-menu shadow-menu">
-            <div className="flex h-10 items-center gap-2 border-b border-line px-3">
+          <div className="shrink-0 border-b border-line">
+            <label className="flex h-10 cursor-text items-center gap-2.5 px-3.5">
               <Icon icon={SearchIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
               <input
                 ref={searchInputRef}
@@ -274,26 +264,24 @@ export function ModelPickerPopup({
                 }}
                 onKeyDown={onSearchKeyDown}
                 placeholder="Search models"
-                className="min-w-0 flex-1 bg-transparent text-label text-fg outline-none placeholder:text-fg-muted"
+                className="min-w-0 flex-1 bg-transparent text-label text-fg outline-none placeholder:text-fg-faint"
               />
-            </div>
+            </label>
             {enabledProviders.length > 1 && (
-              <div className="border-b border-line">
-                <FilterChips
-                  items={chips.harness}
-                  active={focusedProvider ? focusedProvider.id : ALL}
-                  onSelect={(key) => {
-                    onHarnessFilterChange(key);
-                    onUpstreamFilterChange(ALL);
-                    resetFilterState();
-                  }}
-                />
-              </div>
+              <ProviderTabs
+                items={chips.harness}
+                active={focusedProvider ? focusedProvider.id : ALL}
+                onSelect={(key) => {
+                  onHarnessFilterChange(key);
+                  onUpstreamFilterChange(ALL);
+                  resetFilterState();
+                }}
+              />
             )}
             <AnimatePresence initial={false}>
               {focusedUpstreams.length > 1 && (
-                <motion.div {...heightReveal} className="overflow-hidden border-b border-line">
-                  <FilterChips
+                <motion.div {...reveal} className="overflow-hidden">
+                  <UpstreamChips
                     items={chips.upstream}
                     active={activeUpstream}
                     onSelect={(key) => {
@@ -304,68 +292,67 @@ export function ModelPickerPopup({
                 </motion.div>
               )}
             </AnimatePresence>
-            <MorphingModelList>
-              <div
-                key={`${normalizedQuery}|${harnessFilter}|${activeUpstream}`}
-                ref={revealActiveRow}
-                id={listboxId}
-                role="listbox"
-                aria-label="Models"
-              >
-                {favoriteEntries.length > 0 && (
-                  <div role="group" aria-label="Favorites" className="mb-1">
-                    <div className="px-2 pt-1.5 pb-1 text-meta font-medium text-fg-faint">
-                      Favorites
-                    </div>
-                    {favoriteEntries.map((entry) => renderRow("favorite", entry, true))}
-                  </div>
-                )}
-                {sections.map((section, idx) => (
-                  <div
-                    key={section.provider.id}
-                    role="group"
-                    aria-label={section.provider.name}
-                    className={idx > 0 ? "mt-1 border-t border-line pt-1" : ""}
-                  >
-                    {(!focusedProvider ||
-                      section.provider.status !== "ready" ||
-                      multiAccountKinds.has(section.provider.kind)) && (
-                      <div className="flex items-center justify-between gap-2 px-2 pt-1.5 pb-1 text-meta font-medium text-fg-faint">
-                        <span className="truncate">{section.provider.name}</span>
-                        {section.provider.status !== "ready" && (
-                          <span className="text-[0.6875rem] font-normal text-warning">
-                            {STATUS_LABEL[section.provider.status]}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    {section.kind === "flat" ? (
-                      section.entries.map((entry) => renderRow("list", entry, false))
-                    ) : (
-                      <>
-                        {section.loose.map((entry) => renderRow("list", entry, false))}
-                        {section.groups.map(renderGroup)}
-                      </>
-                    )}
-                  </div>
-                ))}
-              </div>
-              {sections.length === 0 && favoriteEntries.length === 0 && (
-                <div className="px-2 py-5 text-center text-label text-fg-muted">
-                  No matching models.
+          </div>
+
+          {/* The pointer crosses other rows on its way to the effort bar; leaving the list hands
+              the bar back to the current model instead of whichever row it crossed last. */}
+          <div
+            onMouseLeave={resetActiveRow}
+            className="scrollbar-none scroll-fade-y min-h-0 flex-1 scroll-pt-1.5 scroll-pb-5 overflow-x-hidden overflow-y-auto overscroll-contain p-1.5 pb-5"
+          >
+            <div
+              key={`${normalizedQuery}|${harnessFilter}|${activeUpstream}`}
+              ref={centerActiveRow}
+              id={listboxId}
+              role="listbox"
+              aria-label="Models"
+              className="space-y-2"
+            >
+              {favoriteEntries.length > 0 && (
+                <div role="group" aria-label="Favorites">
+                  <ModelGroupLabel>Favorites</ModelGroupLabel>
+                  {favoriteEntries.map((entry) => renderRow("favorite", entry))}
                 </div>
               )}
-            </MorphingModelList>
+              {sections.map((section) => (
+                <div key={section.provider.id} role="group" aria-label={section.provider.name}>
+                  {(!focusedProvider || favoriteEntries.length > 0) && (
+                    <ModelGroupLabel>{section.provider.name}</ModelGroupLabel>
+                  )}
+                  {section.kind === "flat" ? (
+                    section.entries.map((entry) => renderRow("list", entry))
+                  ) : (
+                    <>
+                      {section.loose.map((entry) => renderRow("list", entry))}
+                      {section.groups.map(renderGroup)}
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+            {sections.length === 0 && favoriteEntries.length === 0 && (
+              <div className="px-2 py-7 text-center text-label text-fg-muted">
+                No matching models
+              </div>
+            )}
           </div>
-          {detailEntry && (
-            <ModelDetailCard
-              entry={detailEntry}
-              effort={detailEffort}
-              favorited={isFavorite(detailEntry.key)}
-              onEffortChange={(effort) => changeEffort(detailEntry, effort)}
-              onToggleFavorite={() => toggle(detailEntry.key)}
-            />
-          )}
+
+          <AnimatePresence initial={false}>
+            {effortControl !== null && (
+              // The opening bar shortens the list and can cover the row the arrow keys just reached.
+              <motion.div
+                {...reveal}
+                onAnimationComplete={revealKeyboardRow}
+                className="shrink-0 overflow-hidden"
+              >
+                <EffortBar
+                  efforts={effortControl.efforts}
+                  value={effortControl.value}
+                  onChange={(effort) => changeEffort(effortControl.entry, effort)}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
         </Popover.Popup>
       </Popover.Positioner>
     </Popover.Portal>
