@@ -117,7 +117,7 @@ export function ComposerPalette({
               section.items.length === 0 ? null : (
                 <div key={section.label ?? sectionIndex} role="group" aria-label={section.label}>
                   {section.label !== undefined && (
-                    <div className="px-2 pt-1.5 pb-1 text-meta font-medium text-fg-muted">
+                    <div className="px-2 pt-1.5 pb-1 text-meta font-medium text-fg-faint">
                       {section.label}
                     </div>
                   )}
@@ -162,9 +162,9 @@ function PaletteRow({ id, item, active, onHover }: PaletteRowProps) {
       onMouseMove={active ? undefined : onHover}
       onClick={item.onSelect}
       className={cn(
-        "flex cursor-pointer items-center gap-2 rounded-chip px-2 text-label outline-none select-none",
-        item.description === undefined ? "h-7" : "py-1.5",
-        active ? "bg-(--wash) text-fg" : "text-fg-secondary",
+        "flex cursor-pointer items-center gap-2.5 rounded-control px-2 text-label text-fg outline-none select-none",
+        item.description === undefined ? "h-8" : "py-1.5",
+        active && "bg-(--wash)",
       )}
     >
       {item.leading ??

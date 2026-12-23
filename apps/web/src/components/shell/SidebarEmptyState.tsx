@@ -1,44 +1,24 @@
-import type { ReactNode, Ref } from "react";
+import type { ReactNode } from "react";
 
 interface SidebarEmptyStateProps {
   readonly mark: ReactNode;
-  readonly title: string;
   readonly action: string;
   readonly onAction: () => void;
-  readonly buttonRef?: Ref<HTMLButtonElement>;
-  readonly ariaLabel?: string;
 }
 
-export function SidebarEmptyState({
-  mark,
-  title,
-  action,
-  onAction,
-  buttonRef,
-  ariaLabel,
-}: SidebarEmptyStateProps) {
+export function SidebarEmptyState({ mark, action, onAction }: SidebarEmptyStateProps) {
   return (
     <button
-      ref={buttonRef}
       type="button"
       tabIndex={0}
-      aria-label={ariaLabel}
       data-sidebar-empty=""
       onClick={onAction}
-      className="group/empty mt-0.5 flex w-full cursor-pointer items-center gap-2.5 rounded-card bg-fg/3 p-2 text-left outline-none transition-colors duration-100 ease-out hover:bg-fg/5 focus-visible:shadow-(--shadow-focus)"
+      className="flex h-[1.875rem] w-full cursor-pointer items-center gap-2 rounded-row px-2 text-left text-label text-fg-muted outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg focus-visible:shadow-focus"
     >
-      <span
-        aria-hidden
-        className="grid size-8 shrink-0 place-items-center rounded-control bg-fg/5 text-fg-muted transition-colors duration-100 ease-out group-hover/empty:text-fg-secondary"
-      >
+      <span aria-hidden className="grid shrink-0 place-items-center">
         {mark}
       </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-body text-fg-secondary">{title}</span>
-        <span className="truncate text-label text-fg-muted transition-colors duration-100 ease-out group-hover/empty:text-fg">
-          {action}
-        </span>
-      </span>
+      <span className="min-w-0 flex-1 truncate">{action}</span>
     </button>
   );
 }

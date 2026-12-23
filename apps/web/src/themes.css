@@ -115,7 +115,7 @@ html[data-appearance="light"] {
   --shadow-composer-focus: inset 0 0 0 1px var(--color-edge-strong);
   --shadow-focus: 0 0 0 2px color-mix(in oklab, var(--color-primary) 42%, transparent);
   --shadow-dialog: inset 0 0 0 1px var(--color-edge-strong);
-  --shadow-menu: inset 0 0 0 1px var(--color-edge-strong);
+  --shadow-menu: inset 0 0 0 1px var(--color-edge), 0 12px 32px rgb(15 23 42 / 12%);
   --keycap-bg: linear-gradient(180deg, #222226 0%, #141416 100%);
   --keycap-bg-hover: linear-gradient(180deg, #2d2d32 0%, #1c1c20 100%);
   --keycap-bg-press: linear-gradient(180deg, #141416 0%, #141416 100%);

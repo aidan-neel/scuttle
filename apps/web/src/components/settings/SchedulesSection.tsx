@@ -228,7 +228,7 @@ export function SchedulesSection() {
         ) : list.items.length === 0 ? (
           <EmptyState onCreate={openCreate} />
         ) : (
-          <div className="divide-y divide-line">
+          <div>
             {list.items.map((task) => (
               <ScheduleRow
                 key={task.id}

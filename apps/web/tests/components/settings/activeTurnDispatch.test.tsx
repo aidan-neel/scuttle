@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { resolveSendMode } from "../../../src/components/home/ComposerBottomBar.tsx";
 import {
   ActiveTurnDispatchRow,
-  activeDispatchDescription,
+  activeDispatchHint,
 } from "../../../src/components/settings/ActiveTurnDispatchRow.tsx";
 import { readPreferences, writePreference } from "../../../src/components/settings/preferences.ts";
 
@@ -78,20 +78,22 @@ describe("send mode while a turn is running", () => {
 });
 
 describe("ActiveTurnDispatchRow", () => {
-  test("labels Steer as the default and names Queue as the shortcut alternative", () => {
-    const html = renderToStaticMarkup(<ActiveTurnDispatchRow value="steer" isMac={false} />);
-    expect(html).toContain("While a turn is running");
-    expect(html).toContain("Steer (default)");
-    expect(html).toContain("Alt+Enter queues one instead.");
-    expect(html).not.toContain("bot");
+  test.each(["steer", "queue"] as const)("offers both modes with %s checked", (mode) => {
+    const html = renderToStaticMarkup(<ActiveTurnDispatchRow value={mode} isMac={false} />);
+    const checked = html.match(/aria-checked="true"[^>]*>(?:<[^>]*>)*([^<]+)/)?.[1];
+
+    expect(html).toContain("Messages while an agent works");
+    expect(html).toContain("Steer");
+    expect(html).toContain("Queue");
+    expect(checked?.toLowerCase()).toBe(mode);
   });
 
-  test("shows Queue when the person opted into it, with Steer one shortcut away", () => {
-    const html = renderToStaticMarkup(<ActiveTurnDispatchRow value="queue" isMac={false} />);
-    expect(html).toContain("Queue");
-    expect(html).not.toContain("Steer (default)");
-    expect(activeDispatchDescription("queue", false)).toBe(
-      "New messages wait until the turn ends. Alt+Enter steers one instead.",
+  test("names the shortcut that sends one message the other way", () => {
+    expect(activeDispatchHint("steer", false)).toBe(
+      "New messages redirect the agent right away. Alt+Enter queues one instead.",
+    );
+    expect(activeDispatchHint("queue", false)).toBe(
+      "New messages wait until the agent finishes. Alt+Enter steers one instead.",
     );
   });
 });

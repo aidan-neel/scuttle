@@ -10,12 +10,12 @@ import type {
   ProviderKind,
   ProviderSnapshot,
   ProviderStatusKind,
-  RuntimeMode,
 } from "@scuttle/contracts";
 import { AnimatePresence, motion } from "motion/react";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { POPUP_MOTION_CLASS } from "@/components/ui/popupSurface.ts";
 import { useDisabledModels } from "@/lib/disabledModels.ts";
 import { useFavoriteModels } from "@/lib/modelFavorites.ts";
 import {
@@ -25,10 +25,9 @@ import {
   type ModelEntry,
   type UpstreamGroup,
 } from "@/lib/modelGrouping.ts";
-import { heightReveal, spring } from "@/lib/motion.ts";
+import { heightReveal } from "@/lib/motion.ts";
 import { useComposerReturnFocus } from "@/lib/composerFocus.ts";
 import { cn } from "@/lib/utils";
-import { ApprovalModeControl } from "./ApprovalModeControl.tsx";
 import { ModelDetailCard } from "./ModelDetailCard.tsx";
 import { effortFor, providerTitle, selectionForEntry } from "./modelEntrySelection.ts";
 import { FilterChips, MorphingModelList } from "./ModelPickerParts.tsx";
@@ -46,6 +45,9 @@ const revealActiveRow = (listbox: HTMLDivElement | null) => {
   listbox?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
 };
 
+/** Holds the tallest list, so a filtered one keeps its edge on the trigger instead of drifting off. */
+const POPUP_BOX_CLASS = "h-[26.75rem] max-h-(--available-height)";
+
 interface ModelPickerPopupProps {
   readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly selection: ModelSelection | null;
@@ -58,8 +60,6 @@ interface ModelPickerPopupProps {
   readonly onChangeEffort: (next: ModelSelection) => void;
   readonly align: "start" | "end";
   readonly side: "top" | "bottom";
-  readonly runtimeMode?: RuntimeMode | undefined;
-  readonly onRuntimeModeChange?: ((mode: RuntimeMode) => void) | undefined;
 }
 
 export function ModelPickerPopup({
@@ -74,8 +74,6 @@ export function ModelPickerPopup({
   onChangeEffort,
   align,
   side,
-  runtimeMode,
-  onRuntimeModeChange,
 }: ModelPickerPopupProps) {
   const popupRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -183,8 +181,8 @@ export function ModelPickerPopup({
         onMouseMove={() => !active && activate({ key, entry })}
         onClick={() => pickEntry(entry)}
         className={cn(
-          "flex h-7 w-full cursor-pointer items-center gap-2 rounded-chip px-2 text-label transition-colors duration-100 select-none",
-          active ? "bg-fg/[0.08] text-fg" : "text-fg-secondary",
+          "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-control px-2 text-label transition-colors duration-100 select-none",
+          active ? "bg-(--wash-strong) text-fg" : "text-fg-secondary",
         )}
       >
         <BrandLogo brand={entry.provider.kind} className="size-[0.9375rem] shrink-0" />
@@ -209,7 +207,7 @@ export function ModelPickerPopup({
           aria-expanded={groupOpen}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => toggleGroup(group.key)}
-          className="flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-chip px-2 text-left text-meta font-medium text-fg-muted outline-none transition-colors duration-100 hover:bg-(--wash) hover:text-fg-secondary focus-visible:shadow-focus"
+          className="flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-control px-2 text-left text-meta font-medium text-fg-muted outline-none transition-colors duration-100 hover:bg-(--wash) hover:text-fg-secondary focus-visible:shadow-focus"
         >
           <Icon
             icon={ChevronRightIcon}
@@ -246,137 +244,128 @@ export function ModelPickerPopup({
           ref={popupRef}
           initialFocus={searchInputRef}
           finalFocus={finalFocus}
-          className="pointer-events-none outline-none"
+          className={cn(
+            POPUP_MOTION_CLASS,
+            POPUP_BOX_CLASS,
+            "pointer-events-none flex items-end gap-2 outline-none data-[side=bottom]:items-start",
+            align === "end" && "flex-row-reverse",
+          )}
         >
-          <motion.div
-            initial={{ opacity: 0, y: side === "bottom" ? -6 : 6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={spring.snappy}
-            className={cn(
-              "pointer-events-none flex gap-2",
-              side === "bottom" ? "items-start" : "items-end",
-              align === "end" && "flex-row-reverse",
-            )}
-          >
-            <div className="pointer-events-auto w-[19.25rem] overflow-hidden rounded-card bg-menu shadow-menu">
-              <div className="flex items-center gap-1.5 border-b border-edge px-2.5 py-2">
-                <Icon icon={SearchIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  role="combobox"
-                  aria-label="Search models"
-                  aria-expanded
-                  aria-controls={listboxId}
-                  aria-autocomplete="list"
-                  aria-activedescendant={activeIndex >= 0 ? optionId(activeIndex) : undefined}
-                  autoComplete="off"
-                  autoCorrect="off"
-                  autoCapitalize="off"
-                  spellCheck={false}
-                  value={query}
-                  onChange={(event) => {
-                    setQuery(event.target.value);
+          <div className="pointer-events-auto w-[19.25rem] overflow-hidden rounded-card bg-menu shadow-menu">
+            <div className="flex h-10 items-center gap-2 border-b border-line px-3">
+              <Icon icon={SearchIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                role="combobox"
+                aria-label="Search models"
+                aria-expanded
+                aria-controls={listboxId}
+                aria-autocomplete="list"
+                aria-activedescendant={activeIndex >= 0 ? optionId(activeIndex) : undefined}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  resetFilterState();
+                }}
+                onKeyDown={onSearchKeyDown}
+                placeholder="Search models"
+                className="min-w-0 flex-1 bg-transparent text-label text-fg outline-none placeholder:text-fg-muted"
+              />
+            </div>
+            {enabledProviders.length > 1 && (
+              <div className="border-b border-line">
+                <FilterChips
+                  items={chips.harness}
+                  active={focusedProvider ? focusedProvider.id : ALL}
+                  onSelect={(key) => {
+                    onHarnessFilterChange(key);
+                    onUpstreamFilterChange(ALL);
                     resetFilterState();
                   }}
-                  onKeyDown={onSearchKeyDown}
-                  placeholder="Search models"
-                  className="min-w-0 flex-1 bg-transparent text-label text-fg outline-none placeholder:text-fg-muted"
                 />
               </div>
-              {enabledProviders.length > 1 && (
-                <div className="border-b border-edge">
+            )}
+            <AnimatePresence initial={false}>
+              {focusedUpstreams.length > 1 && (
+                <motion.div {...heightReveal} className="overflow-hidden border-b border-line">
                   <FilterChips
-                    items={chips.harness}
-                    active={focusedProvider ? focusedProvider.id : ALL}
+                    items={chips.upstream}
+                    active={activeUpstream}
                     onSelect={(key) => {
-                      onHarnessFilterChange(key);
-                      onUpstreamFilterChange(ALL);
+                      onUpstreamFilterChange(key);
                       resetFilterState();
                     }}
                   />
-                </div>
+                </motion.div>
               )}
-              <AnimatePresence initial={false}>
-                {focusedUpstreams.length > 1 && (
-                  <motion.div {...heightReveal} className="overflow-hidden border-b border-edge">
-                    <FilterChips
-                      items={chips.upstream}
-                      active={activeUpstream}
-                      onSelect={(key) => {
-                        onUpstreamFilterChange(key);
-                        resetFilterState();
-                      }}
-                    />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-              <MorphingModelList>
-                <div
-                  key={`${normalizedQuery}|${harnessFilter}|${activeUpstream}`}
-                  ref={revealActiveRow}
-                  id={listboxId}
-                  role="listbox"
-                  aria-label="Models"
-                >
-                  {favoriteEntries.length > 0 && (
-                    <div role="group" aria-label="Favorites" className="mb-1.5">
-                      <div className="px-2 pt-1 pb-1 text-meta font-medium text-fg-muted">
-                        Favorites
-                      </div>
-                      {favoriteEntries.map((entry) => renderRow("favorite", entry, true))}
+            </AnimatePresence>
+            <MorphingModelList>
+              <div
+                key={`${normalizedQuery}|${harnessFilter}|${activeUpstream}`}
+                ref={revealActiveRow}
+                id={listboxId}
+                role="listbox"
+                aria-label="Models"
+              >
+                {favoriteEntries.length > 0 && (
+                  <div role="group" aria-label="Favorites" className="mb-1">
+                    <div className="px-2 pt-1.5 pb-1 text-meta font-medium text-fg-faint">
+                      Favorites
                     </div>
-                  )}
-                  {sections.map((section, idx) => (
-                    <div
-                      key={section.provider.id}
-                      role="group"
-                      aria-label={section.provider.name}
-                      className={idx > 0 ? "mt-1.5 border-t border-edge pt-1.5" : ""}
-                    >
-                      {(!focusedProvider ||
-                        section.provider.status !== "ready" ||
-                        multiAccountKinds.has(section.provider.kind)) && (
-                        <div className="flex items-center justify-between gap-2 px-2 py-1 text-meta font-medium text-fg-muted">
-                          <span className="truncate">{section.provider.name}</span>
-                          {section.provider.status !== "ready" && (
-                            <span className="text-[0.6875rem] font-normal text-warning">
-                              {STATUS_LABEL[section.provider.status]}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      {section.kind === "flat" ? (
-                        section.entries.map((entry) => renderRow("list", entry, false))
-                      ) : (
-                        <>
-                          {section.loose.map((entry) => renderRow("list", entry, false))}
-                          {section.groups.map(renderGroup)}
-                        </>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                {sections.length === 0 && favoriteEntries.length === 0 && (
-                  <div className="px-2 py-5 text-center text-label text-fg-muted">
-                    No matching models.
+                    {favoriteEntries.map((entry) => renderRow("favorite", entry, true))}
                   </div>
                 )}
-              </MorphingModelList>
-              {runtimeMode !== undefined && onRuntimeModeChange !== undefined && (
-                <ApprovalModeControl mode={runtimeMode} onChange={onRuntimeModeChange} />
+                {sections.map((section, idx) => (
+                  <div
+                    key={section.provider.id}
+                    role="group"
+                    aria-label={section.provider.name}
+                    className={idx > 0 ? "mt-1 border-t border-line pt-1" : ""}
+                  >
+                    {(!focusedProvider ||
+                      section.provider.status !== "ready" ||
+                      multiAccountKinds.has(section.provider.kind)) && (
+                      <div className="flex items-center justify-between gap-2 px-2 pt-1.5 pb-1 text-meta font-medium text-fg-faint">
+                        <span className="truncate">{section.provider.name}</span>
+                        {section.provider.status !== "ready" && (
+                          <span className="text-[0.6875rem] font-normal text-warning">
+                            {STATUS_LABEL[section.provider.status]}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {section.kind === "flat" ? (
+                      section.entries.map((entry) => renderRow("list", entry, false))
+                    ) : (
+                      <>
+                        {section.loose.map((entry) => renderRow("list", entry, false))}
+                        {section.groups.map(renderGroup)}
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {sections.length === 0 && favoriteEntries.length === 0 && (
+                <div className="px-2 py-5 text-center text-label text-fg-muted">
+                  No matching models.
+                </div>
               )}
-            </div>
-            {detailEntry && (
-              <ModelDetailCard
-                entry={detailEntry}
-                effort={detailEffort}
-                favorited={isFavorite(detailEntry.key)}
-                onEffortChange={(effort) => changeEffort(detailEntry, effort)}
-                onToggleFavorite={() => toggle(detailEntry.key)}
-              />
-            )}
-          </motion.div>
+            </MorphingModelList>
+          </div>
+          {detailEntry && (
+            <ModelDetailCard
+              entry={detailEntry}
+              effort={detailEffort}
+              favorited={isFavorite(detailEntry.key)}
+              onEffortChange={(effort) => changeEffort(detailEntry, effort)}
+              onToggleFavorite={() => toggle(detailEntry.key)}
+            />
+          )}
         </Popover.Popup>
       </Popover.Positioner>
     </Popover.Portal>

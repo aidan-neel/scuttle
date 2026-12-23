@@ -124,7 +124,7 @@ export function SkillSourcesGroup() {
       </SettingsGroup>
       {sources !== null && sources.errors.length > 0 && (
         <SettingsGroup title={`${sources.errors.length} skipped`}>
-          <ul aria-label="Skills that did not load" className="divide-y divide-line">
+          <ul aria-label="Skills that did not load">
             {sources.errors.map((error) => (
               <li key={`${error.path}:${error.reason}`} className="space-y-0.5 px-4 py-2.5">
                 <PathText path={error.path} />

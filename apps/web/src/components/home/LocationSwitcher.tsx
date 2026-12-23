@@ -3,6 +3,7 @@ import { type KeyboardEvent, type ReactNode, useDeferredValue, useRef, useState 
 import { flushSync } from "react-dom";
 import { MorphHeight, settleMorphedContent } from "@/components/ui/MorphHeight.tsx";
 import { pillTriggerClass } from "@/components/ui/Picker.tsx";
+import { POPUP_SURFACE_CLASS } from "@/components/ui/popupSurface.ts";
 import { ComposerEditorContext, useComposerReturnFocus } from "@/lib/composerFocus.ts";
 import { moveRovingFocus } from "@/lib/rovingFocus.ts";
 import { cn } from "@/lib/utils";
@@ -28,8 +29,7 @@ const POSITIONER = {
   className: "z-50 w-[min(21rem,calc(100vw-1.5rem))] outline-none",
 } as const;
 
-const POPUP_CLASS =
-  "absolute inset-x-0 bottom-0 origin-bottom-left rounded-composer bg-menu p-1 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
+const POPUP_CLASS = cn(POPUP_SURFACE_CLASS, "absolute inset-x-0 bottom-0 origin-bottom-left p-1");
 
 const LIST_CLASS =
   "max-h-[min(18rem,calc(var(--available-height,100dvh)-9rem))] scroll-py-1 overflow-y-auto overscroll-contain";

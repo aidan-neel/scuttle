@@ -64,7 +64,7 @@ export function ModelDetailCard({
         <AnimatePresence initial={false}>
           {showReasoning && (
             <motion.div key="reasoning" {...heightReveal} className="overflow-hidden">
-              <div className="border-t border-edge pt-3">
+              <div className="border-t border-line pt-3">
                 <ReasoningSlider
                   efforts={entry.model.efforts}
                   value={effort}

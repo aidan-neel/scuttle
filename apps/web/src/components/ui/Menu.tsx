@@ -4,23 +4,27 @@ import { Check as CheckIcon, ChevronRight as ChevronRightIcon } from "@mynaui/ic
 import type { ReactNode, RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { Icon } from "./Icon.tsx";
+import { POPUP_SURFACE_CLASS } from "./popupSurface.ts";
 
-const POPUP_CLASS =
-  "max-h-[min(24rem,var(--available-height,calc(100dvh-2rem)))] min-w-42 origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-card bg-menu p-1 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:translate-y-0 data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:-translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
+const POPUP_CLASS = cn(
+  POPUP_SURFACE_CLASS,
+  "max-h-[min(26rem,var(--available-height,calc(100dvh-2rem)))] min-w-44 overflow-y-auto overscroll-contain p-1",
+);
 
-const SEPARATOR_CLASS = "mx-1.5 my-1 h-px shrink-0 bg-line";
+const SEPARATOR_CLASS = "mx-2 my-1 h-px shrink-0 bg-line";
 
 export const MENU_ITEM_CLASS =
-  "flex h-7 cursor-pointer items-center gap-2 rounded-chip px-2 text-label text-fg outline-none select-none data-disabled:pointer-events-none data-disabled:cursor-default data-disabled:opacity-40 data-highlighted:bg-(--wash) data-checked:bg-(--wash) data-checked:data-highlighted:bg-(--wash-strong) [&_svg:not([class*=size-])]:size-[0.9375rem]";
+  "flex h-8 cursor-pointer items-center gap-2.5 rounded-control px-2 text-label text-fg outline-none select-none data-disabled:pointer-events-none data-disabled:cursor-default data-disabled:opacity-40 data-highlighted:bg-(--wash) data-checked:bg-(--wash) data-checked:data-highlighted:bg-(--wash-strong) [&_svg:not([class*=size-])]:size-[0.9375rem]";
 
 export const MENU_ITEM_DANGER_CLASS =
-  "flex h-7 cursor-pointer items-center gap-2 rounded-chip px-2 text-label text-danger outline-none select-none data-disabled:pointer-events-none data-disabled:cursor-default data-disabled:opacity-40 data-highlighted:bg-danger/12 data-highlighted:text-danger [&_svg:not([class*=size-])]:size-[0.9375rem]";
+  "flex h-8 cursor-pointer items-center gap-2.5 rounded-control px-2 text-label text-danger outline-none select-none data-disabled:pointer-events-none data-disabled:cursor-default data-disabled:opacity-40 data-highlighted:bg-danger/12 data-highlighted:text-danger [&_svg:not([class*=size-])]:size-[0.9375rem]";
 
 export function MenuPopup({
   children,
   label,
   side = "bottom",
   align = "start",
+  sideOffset = 6,
   className,
   popupRef,
   finalFocus,
@@ -29,7 +33,8 @@ export function MenuPopup({
   children: ReactNode;
   label: string;
   side?: "top" | "bottom";
-  align?: "start" | "end";
+  align?: "start" | "center" | "end";
+  sideOffset?: number;
   className?: string;
   popupRef?: RefObject<HTMLDivElement | null>;
   finalFocus?: Menu.Popup.Props["finalFocus"];
@@ -44,7 +49,7 @@ export function MenuPopup({
     <Menu.Portal>
       <Menu.Positioner
         side={side}
-        sideOffset={4}
+        sideOffset={sideOffset}
         align={align}
         positionMethod="fixed"
         collisionBoundary={viewport}
@@ -72,8 +77,8 @@ export function MenuGroup({
   readonly children: ReactNode;
 }) {
   return (
-    <Menu.Group className="[&:not(:first-child)]:pt-1.5">
-      <Menu.GroupLabel className="px-2 pt-1 pb-1 text-meta font-medium text-fg-faint">
+    <Menu.Group className="[&:not(:first-child)]:pt-1">
+      <Menu.GroupLabel className="px-2 pt-1.5 pb-1 text-meta font-medium text-fg-faint">
         {label}
       </Menu.GroupLabel>
       {children}
@@ -100,7 +105,7 @@ export function MenuRadioItem({ value, children, onIntent }: MenuRadioItemProps)
       onFocus={onIntent}
       className={MENU_ITEM_CLASS}
     >
-      <span className="flex min-w-0 flex-1 items-center gap-2">{children}</span>
+      <span className="flex min-w-0 flex-1 items-center gap-2.5">{children}</span>
       <Menu.RadioItemIndicator
         keepMounted
         className="text-fg transition-[opacity,scale] duration-150 ease-out-quint data-unchecked:scale-75 data-unchecked:opacity-0"

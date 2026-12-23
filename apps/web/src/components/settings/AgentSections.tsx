@@ -60,7 +60,7 @@ export function ProjectsSection() {
         ) : isInitialLoading ? null : projects.length === 0 ? (
           <div className="px-4 py-6 text-label text-fg-muted">No projects yet.</div>
         ) : (
-          <div ref={listRef} className="divide-y divide-line">
+          <div ref={listRef}>
             {projects.map((project) => {
               const age = formatRelativeAge(project.lastActivityAt);
               return (

@@ -4,10 +4,10 @@ import type { AgentDelegation, Thread } from "@scuttle/contracts";
 import { type RefObject, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { POPUP_SURFACE_CLASS } from "@/components/ui/popupSurface.ts";
 import { type AgentCost, formatUsd, summarizeAgentCost } from "./agentCost.ts";
 
-const POPUP_CLASS =
-  "w-[min(23rem,calc(100vw-1.5rem))] origin-(--transform-origin) rounded-canvas bg-menu p-3 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:-translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
+const POPUP_CLASS = cn(POPUP_SURFACE_CLASS, "w-[min(23rem,calc(100vw-1.5rem))] p-3");
 
 type CostTab = "thread" | "model";
 

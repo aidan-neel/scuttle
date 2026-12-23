@@ -226,8 +226,6 @@ const mountTray = () =>
       providers={[]}
       modelSelection={SELECTION}
       onModelSelectionChange={noop}
-      runtimeMode="auto"
-      onRuntimeModeChange={noop}
     />,
   );
 

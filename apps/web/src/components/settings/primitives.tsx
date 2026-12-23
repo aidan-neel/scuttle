@@ -1,13 +1,14 @@
-import { Search as SearchIcon } from "@mynaui/icons-react";
+import { InfoCircle as InfoCircleIcon, Search as SearchIcon } from "@mynaui/icons-react";
 import type { ProviderSnapshot } from "@scuttle/contracts";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerProps } from "@/components/ui/Picker.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
+import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { cn } from "@/lib/utils";
 import { AnchoredGroup } from "./AnchoredGroup.tsx";
 
-export const SETTINGS_STACK = "flex flex-col gap-8";
+export const SETTINGS_STACK = "flex flex-col gap-9";
 
 export function SettingsHeader({
   title,
@@ -43,11 +44,9 @@ export function SettingsGroupHeading({
   readonly action?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-6 items-end justify-between gap-3 px-0.5">
+    <div className="flex min-h-6 items-end justify-between gap-3">
       <div className="min-w-0">
-        {title !== undefined && (
-          <h2 className="text-label font-medium text-fg-secondary">{title}</h2>
-        )}
+        {title !== undefined && <h2 className="text-body font-medium text-fg">{title}</h2>}
         {description !== undefined && (
           <p className="mt-0.5 text-label text-pretty text-fg-muted">{description}</p>
         )}
@@ -77,9 +76,7 @@ export function SettingsGroup({
       {(title !== undefined || action !== undefined) && (
         <SettingsGroupHeading title={title} description={description} action={action} />
       )}
-      <div className={cn("divide-y divide-line overflow-hidden rounded-card bg-panel", className)}>
-        {children}
-      </div>
+      <div className={cn("overflow-hidden rounded-card bg-panel py-1", className)}>{children}</div>
     </>
   );
 
@@ -94,23 +91,52 @@ export function SettingsGroup({
 
 export function SettingsRow({
   title,
+  hint,
   description,
   control,
+  disabled = false,
 }: {
   readonly title: ReactNode;
+  /** Explains the setting from a tooltip on an info icon beside the title. */
+  readonly hint?: string | undefined;
   readonly description?: ReactNode;
   readonly control?: ReactNode;
+  /** Dims the text to match a control that is disabled. */
+  readonly disabled?: boolean;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
-      <div className="min-w-0 flex-1 basis-56">
-        <div className="text-body text-fg">{title}</div>
+    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2">
+      <div
+        className={cn(
+          "min-w-0 flex-1 basis-56 transition-opacity duration-(--dur-hover)",
+          disabled && "opacity-50",
+        )}
+      >
+        <div className="flex items-center gap-1.5 text-body text-fg">
+          {title}
+          {hint !== undefined && <SettingHint hint={hint} />}
+        </div>
         {description !== undefined && (
           <div className="mt-0.5 text-label text-fg-muted">{description}</div>
         )}
       </div>
       {control !== undefined && <div className="shrink-0">{control}</div>}
     </div>
+  );
+}
+
+function SettingHint({ hint }: { readonly hint: string }) {
+  return (
+    <Tooltip content={hint} delay={0}>
+      <button
+        type="button"
+        tabIndex={0}
+        aria-label={hint}
+        className="inline-flex size-5 shrink-0 cursor-default items-center justify-center rounded-chip text-fg-faint outline-none transition-colors duration-(--dur-hover) hover:text-fg-secondary focus-visible:shadow-focus"
+      >
+        <Icon icon={InfoCircleIcon} className="size-[0.9375rem]" />
+      </button>
+    </Tooltip>
   );
 }
 
@@ -145,17 +171,21 @@ export function SwitchRow({
 
 export function PickerRow<Value extends string>({
   title,
+  hint,
   description,
   ...picker
 }: Omit<PickerProps<Value>, "label"> & {
   readonly title: string;
+  readonly hint?: string;
   readonly description?: ReactNode;
 }) {
   return (
     <SettingsRow
       title={title}
+      hint={hint}
       description={description}
-      control={<Picker label={title} {...picker} />}
+      disabled={picker.disabled ?? false}
+      control={<Picker label={title} variant="field" {...picker} />}
     />
   );
 }
@@ -192,7 +222,7 @@ export function TextField({
       spellCheck={false}
       autoComplete="off"
       className={cn(
-        "h-8 w-full rounded-control bg-composer px-2.5 text-label text-fg outline-none placeholder:text-fg-faint focus:shadow-focus sm:w-60",
+        "h-8 w-full rounded-control bg-fg/7 px-2.5 text-label text-fg outline-none placeholder:text-fg-faint focus:shadow-focus sm:w-60",
         mono && "font-mono",
         className,
       )}
@@ -216,7 +246,7 @@ export function SearchField({
   return (
     <label
       className={cn(
-        "flex h-8.5 items-center gap-2 rounded-row bg-composer px-2.5 transition-colors duration-(--dur-hover) focus-within:bg-raised",
+        "flex h-8.5 items-center gap-2 rounded-row bg-fg/6 px-2.5 transition-colors duration-(--dur-hover) focus-within:bg-fg/9",
         className,
       )}
     >
@@ -243,24 +273,6 @@ export function SearchField({
     </label>
   );
 }
-
-export function StatusDot({
-  status,
-  className,
-}: {
-  readonly status: ProviderSnapshot["status"];
-  readonly className?: string;
-}) {
-  return <span className={cn("shrink-0 rounded-full", STATUS_DOT[status], className)} />;
-}
-
-const STATUS_DOT: Record<ProviderSnapshot["status"], string> = {
-  ready: "bg-success",
-  unauthenticated: "bg-warning",
-  unavailable: "bg-danger",
-  probing: "bg-input",
-  disabled: "bg-fg-faint",
-};
 
 export function providerSummary(provider: ProviderSnapshot): string {
   switch (provider.status) {

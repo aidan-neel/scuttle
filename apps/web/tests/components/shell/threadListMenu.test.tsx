@@ -1,6 +1,7 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import { ProjectId } from "@scuttle/shared/ids";
+import { MotionGlobalConfig } from "motion/react";
 import { act, useLayoutEffect, useRef } from "react";
 import type { Root } from "react-dom/client";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
@@ -66,6 +67,7 @@ beforeAll(async () => {
   }));
   GlobalRegistrator.register();
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  MotionGlobalConfig.skipAnimations = true;
   client = await import("react-dom/client");
   threadList = await import("../../../src/components/shell/ThreadList.tsx");
 });
@@ -74,6 +76,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
   document.body.innerHTML = "";
+  localStorage.clear();
 });
 
 afterAll(async () => {
@@ -82,6 +85,7 @@ afterAll(async () => {
   await mock.module(FLEET_THREADS, () => originals.fleetThreads);
   await mock.module(ISO_LAYOUT_EFFECT, () => originals.isoLayoutEffect);
   resetRenderModeCache();
+  MotionGlobalConfig.skipAnimations = false;
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
 });
@@ -131,6 +135,43 @@ describe("Threads project groups", () => {
 
     expect(host.textContent).toContain("tidewater");
     expect(host.textContent).toContain("Stop double charges");
+  });
+
+  test("collapses and expands a project group when clicked", async () => {
+    const host = await renderThreads({
+      projects: [
+        {
+          id: PROJECT,
+          name: "tidewater",
+          path: "/repo/tidewater",
+          defaultBranch: "main",
+          isGitRepo: true,
+          isScratch: false,
+          createdAt: "2026-12-04T10:00:00.000Z",
+          updatedAt: "2026-12-04T10:00:00.000Z",
+        },
+      ],
+      threads: [makeThread("idle", { projectId: PROJECT, title: "Stop double charges" })],
+    });
+
+    const toggle = [...host.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("tidewater"),
+    );
+    expect(toggle).toBeDefined();
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(host.querySelectorAll("[data-thread-row]")).toHaveLength(1);
+
+    await act(async () => {
+      toggle?.click();
+    });
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelectorAll("[data-thread-row]")).toHaveLength(0);
+
+    await act(async () => {
+      toggle?.click();
+    });
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(host.querySelectorAll("[data-thread-row]")).toHaveLength(1);
   });
 
   test("hides empty project folders when a project filter excludes them", async () => {

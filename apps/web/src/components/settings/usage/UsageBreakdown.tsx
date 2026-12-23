@@ -339,7 +339,7 @@ export function UsageBreakdownCard({
         sortedModels.length === 0 ? (
           <EmptyBreakdown>No model activity in this period.</EmptyBreakdown>
         ) : (
-          <ScrollFadeArea maxHeightClassName="max-h-[22rem]" className="divide-y divide-line">
+          <ScrollFadeArea maxHeightClassName="max-h-[22rem]">
             {sortedModels.map((entry, idx) => (
               <BreakdownRow
                 key={`${entry.providerKind}:${entry.model}`}
@@ -369,7 +369,7 @@ export function UsageBreakdownCard({
       ) : sortedSeries.length === 0 ? (
         <EmptyBreakdown>No activity in this period.</EmptyBreakdown>
       ) : (
-        <ScrollFadeArea maxHeightClassName="max-h-[22rem]" className="divide-y divide-line">
+        <ScrollFadeArea maxHeightClassName="max-h-[22rem]">
           {sortedSeries.map((point, idx) => {
             const leadProvider = point.byProvider[0]?.providerKind;
             return (

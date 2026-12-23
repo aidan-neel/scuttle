@@ -108,12 +108,7 @@ export function SkillsSection({
             <SkillsListSkeleton />
           </Skeleton>
         ) : (
-          <div
-            role="group"
-            aria-label="Skills"
-            onKeyDown={moveRovingFocus}
-            className="divide-y divide-line"
-          >
+          <div role="group" aria-label="Skills" onKeyDown={moveRovingFocus}>
             {visible.map((skill) => {
               const selected = selectedSkillId === skill.id;
               const descriptionId = `skill-description-${skill.id}`;

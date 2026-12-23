@@ -290,7 +290,7 @@ describe("UpdatesSection", () => {
     hostState = desktopState({ status: "downloading", latestVersion: "0.4.2", progress: 42 });
     const view = await renderSection(true);
     try {
-      const group = view.container.querySelector("section > .divide-y");
+      const group = view.container.querySelector("section > .bg-panel");
 
       expect(group?.children).toHaveLength(1);
       expect(group?.firstElementChild?.textContent).toContain("Downloading v0.4.2… 42%");

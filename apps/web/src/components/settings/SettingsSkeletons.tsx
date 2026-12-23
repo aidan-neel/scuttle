@@ -9,17 +9,12 @@ const SAMPLE_PROVIDERS = [
 
 export function ProvidersListSkeleton() {
   return (
-    <div aria-hidden className="divide-y divide-line">
+    <div aria-hidden>
       {SAMPLE_PROVIDERS.map((provider) => (
-        <div key={provider.name} className="flex items-center gap-3 px-4 py-3">
-          <span skullet-block="" className="size-4.5 shrink-0 rounded-[4px]" />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="text-body font-medium text-fg">{provider.name}</span>
-              <span className="font-mono text-meta text-fg-muted">v{provider.version}</span>
-            </div>
-            <div className="mt-0.5 text-label text-fg-muted">{provider.summary}</div>
-          </div>
+        <div key={provider.name} className="flex h-12 items-center gap-3 px-3 text-body">
+          <span skullet-block="" className="size-5 shrink-0 rounded-chip" />
+          <span className="w-36 shrink-0 text-fg">{provider.name}</span>
+          <span className="min-w-0 flex-1 text-fg-muted">{provider.summary}</span>
           <span skullet-block="" className="h-5 w-9 shrink-0 rounded-full" />
         </div>
       ))}
@@ -39,7 +34,7 @@ const SAMPLE_MCP_SERVERS = [
 
 export function McpServersSkeleton() {
   return (
-    <div aria-hidden className="divide-y divide-line">
+    <div aria-hidden>
       {SAMPLE_MCP_SERVERS.map((server) => (
         <div key={server.name} className="flex items-center justify-between gap-3 px-4 py-3">
           <div className="min-w-0 flex-1">
@@ -80,7 +75,7 @@ const SAMPLE_SCHEDULES = [
 
 export function SchedulesListSkeleton() {
   return (
-    <div aria-hidden className="divide-y divide-line">
+    <div aria-hidden>
       {SAMPLE_SCHEDULES.map((item) => (
         <div key={item.name} className="flex items-center justify-between gap-4 px-4 py-3">
           <div className="min-w-0 flex-1">
@@ -128,7 +123,7 @@ export function ScheduleRunsSkeleton() {
 
 export function ProviderUpdatesSkeleton() {
   return (
-    <div aria-hidden className="divide-y divide-line">
+    <div aria-hidden>
       {SAMPLE_PROVIDERS.map((provider) => (
         <div key={provider.name} className="flex items-center gap-3 px-4 py-3">
           <span skullet-block="" className="size-7 shrink-0 rounded-chip" />
@@ -163,7 +158,7 @@ const SAMPLE_SKILLS = [
 
 export function SkillsListSkeleton() {
   return (
-    <div aria-hidden className="divide-y divide-line">
+    <div aria-hidden>
       {SAMPLE_SKILLS.map((skill) => (
         <div key={skill.command} className="flex flex-col gap-1 px-4 py-3">
           <code className="font-mono text-label font-medium text-fg">{skill.command}</code>
@@ -181,7 +176,7 @@ const SAMPLE_PROJECTS = [
 
 export function ProjectsListSkeleton() {
   return (
-    <div aria-hidden className="divide-y divide-line">
+    <div aria-hidden>
       {SAMPLE_PROJECTS.map((project) => (
         <div key={project.name} className="flex items-center gap-3 px-4 py-3">
           <span skullet-block="" className="size-6 shrink-0 rounded-chip" />
@@ -203,7 +198,7 @@ export function ProjectsListSkeleton() {
 
 export function ServerStatusSkeleton() {
   return (
-    <div aria-hidden className="divide-y divide-line">
+    <div aria-hidden>
       <SettingsRow title="Connection" control={<span className="text-label">Connected</span>} />
       <SettingsRow
         title="Server version"

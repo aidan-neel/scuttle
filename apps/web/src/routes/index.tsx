@@ -1,9 +1,4 @@
-import {
-  contextWindowFor,
-  type GitBranchInfo,
-  type InteractionMode,
-  type RuntimeMode,
-} from "@scuttle/contracts";
+import { contextWindowFor, type GitBranchInfo, type InteractionMode } from "@scuttle/contracts";
 import { threadDestination } from "@/lib/workspaceScope.ts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
@@ -15,7 +10,7 @@ import {
   type ComposerSubmitPayload,
 } from "@/components/home/Composer.tsx";
 import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
-import { HomeHero, type WorkerRoleKey } from "@/components/home/HomeHero.tsx";
+import { HomeHero } from "@/components/home/HomeHero.tsx";
 import { HomeWaitingList } from "@/components/home/HomeWaitingList.tsx";
 import { NewThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
 import { warmHomeListing } from "@/components/home/useFolderListings.ts";
@@ -34,7 +29,6 @@ import {
   readCompactAtOverride,
   useDitherBackground,
   usePreferences,
-  writePreference,
 } from "@/components/settings/preferences.ts";
 import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
 import { LazyAddProjectDialog } from "@/components/shell/lazyDialogs.ts";
@@ -71,13 +65,11 @@ export function HomePage() {
   const ditherBackground = useDitherBackground();
   const [interactionMode, setInteractionMode] = useState<InteractionMode>("default");
   const runtimeMode = usePreferences().newThreadRuntimeMode;
-  const setRuntimeMode = (mode: RuntimeMode) => writePreference("newThreadRuntimeMode", mode);
   const [branch, setBranch] = useState<string>("main");
   const [addProjectOpen, setAddProjectOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [scratchChosen, setScratchChosen] = useState(false);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
-  const [disabledRoles, setDisabledRoles] = useState<ReadonlySet<WorkerRoleKey>>(() => new Set());
   const [environmentPick, setEnvironmentPick] = useState<EnvironmentPick>(FOLLOW_PROJECT);
   const canvasRef = useRef<HTMLElement | null>(null);
   const composerRef = useRef<ComposerHandle | null>(null);
@@ -195,14 +187,6 @@ export function HomePage() {
     (selectedLeadId !== null ? agents.find((a) => a.id === selectedLeadId) : undefined) ??
     agents.find((a) => activeProject !== null && a.projectId === activeProject.id) ??
     agents[0];
-  const toggleRole = (role: WorkerRoleKey) => {
-    setDisabledRoles((prev) => {
-      const next = new Set(prev);
-      if (next.has(role)) next.delete(role);
-      else next.add(role);
-      return next;
-    });
-  };
   const homePlaceholder =
     leadAgent !== undefined
       ? `Ask ${leadAgent.name} to build, fix or investigate`
@@ -247,8 +231,6 @@ export function HomePage() {
             projects={environmentProjects}
             activeProject={activeProject}
             checkout={checkout}
-            disabledRoles={disabledRoles}
-            onToggleRole={toggleRole}
             onSelectProject={(project) => {
               setScratchChosen(false);
               selectProject(project.id);
@@ -276,8 +258,6 @@ export function HomePage() {
             onSubmit={handleSubmit}
             interactionMode={interactionMode}
             onInteractionModeChange={setInteractionMode}
-            runtimeMode={runtimeMode}
-            onRuntimeModeChange={setRuntimeMode}
             environment={
               <NewThreadEnvironmentPill
                 value={environment}

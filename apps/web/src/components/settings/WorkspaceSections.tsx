@@ -1,3 +1,4 @@
+import { RuntimeMode } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
 import { DitherBackdrop } from "@/components/backdrop/DitherBackdrop";
 import { PATTERN_OPTIONS } from "@/components/backdrop/patterns";
@@ -5,9 +6,10 @@ import { isSoftwareRenderer } from "@/lib/renderMode";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import type { PickerOption } from "@/components/ui/Picker.tsx";
-import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
+import { SegmentedControl, type SegmentOption } from "@/components/ui/SegmentedControl.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { usePrefersReducedMotion } from "@/lib/dither";
+import { RUNTIME_MODE_LABELS } from "@/lib/format.ts";
 import { applyTheme, THEMES, type ThemeDefinition } from "@/lib/themes.ts";
 import {
   getBrowserNotificationPermission,
@@ -16,7 +18,6 @@ import {
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { composerShortcutRows } from "@/lib/composerShortcutList.ts";
 import { appMenuShortcutRows, globalShortcutRows } from "@/lib/globalShortcutList.ts";
-import { formatShortcut } from "@/lib/shortcutLabels.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
@@ -42,18 +43,26 @@ import {
 } from "./primitives.tsx";
 import { settingsGroupAnchor } from "./sections.ts";
 
-const BACKDROP_STYLE_OPTIONS: ReadonlyArray<{
-  readonly value: BackdropStyle;
-  readonly label: string;
-}> = [
+const BACKDROP_STYLE_OPTIONS: ReadonlyArray<SegmentOption<BackdropStyle>> = [
   { value: "dither", label: "Dither" },
   { value: "glyph", label: "Glyphs" },
 ];
 
-const ENTER_OPTIONS: ReadonlyArray<PickerOption<EnterBehavior>> = [
-  { value: "enter", label: "Enter sends" },
-  { value: "mod-enter", label: `${formatShortcut(IS_MAC, ["mod"], "Enter")} sends` },
+const SEND_WITH_OPTIONS: ReadonlyArray<SegmentOption<EnterBehavior>> = [
+  { value: "enter", label: "Enter" },
+  { value: "mod-enter", label: IS_MAC ? "⌘ Enter" : "Ctrl Enter" },
 ];
+
+const APPROVAL_OPTIONS: ReadonlyArray<PickerOption<RuntimeMode>> = RuntimeMode.literals.map(
+  (mode) => ({ value: mode, label: RUNTIME_MODE_LABELS[mode] }),
+);
+
+const APPROVAL_HINTS: Record<RuntimeMode, string> = {
+  "approval-required": "Agents ask before commands and edits.",
+  "auto-accept-edits": "Edits run. Agents ask before commands.",
+  auto: "Agents ask only when they flag a risk.",
+  "full-access": "Agents run everything without asking.",
+};
 
 function DefaultModelRow() {
   const providers = useWorkspaceSelector((s) => s.providers);
@@ -112,7 +121,7 @@ function NotificationsGroup() {
         }
       />
       <SwitchRow
-        title="Only when away"
+        title="Only while Scuttle is in the background"
         checked={notifyOnlyWhenUnfocused}
         onCheckedChange={(checked) => writePreference("notifyOnlyWhenUnfocused", checked)}
       />
@@ -121,28 +130,87 @@ function NotificationsGroup() {
 }
 
 export function GeneralSection() {
-  const { enterBehavior, activeTurnDispatch } = usePreferences();
+  const { enterBehavior, activeTurnDispatch, newThreadRuntimeMode } = usePreferences();
   return (
     <>
       <SettingsGroup title="Composer" anchor={settingsGroupAnchor("general", "composer")}>
-        <PickerRow
-          title="Enter behavior"
-          description={
-            enterBehavior === "enter"
-              ? `${formatShortcut(IS_MAC, ["shift"], "Enter")} for new line.`
-              : "Enter for new line."
+        <SettingsRow
+          title="Send with"
+          control={
+            <SegmentedControl
+              label="Send with"
+              size="lg"
+              value={enterBehavior}
+              options={SEND_WITH_OPTIONS}
+              onValueChange={(value) => writePreference("enterBehavior", value)}
+            />
           }
-          value={enterBehavior}
-          options={ENTER_OPTIONS}
-          onValueChange={(value) => writePreference("enterBehavior", value)}
         />
         <ActiveTurnDispatchRow value={activeTurnDispatch} isMac={IS_MAC} />
       </SettingsGroup>
       <NotificationsGroup />
       <SettingsGroup title="New threads" anchor={settingsGroupAnchor("general", "new-threads")}>
         <DefaultModelRow />
+        <PickerRow
+          title="Approvals"
+          hint={APPROVAL_HINTS[newThreadRuntimeMode]}
+          value={newThreadRuntimeMode}
+          options={APPROVAL_OPTIONS}
+          onValueChange={(mode) => writePreference("newThreadRuntimeMode", mode)}
+        />
       </SettingsGroup>
     </>
+  );
+}
+
+function ThemePreview({
+  swatch,
+  active,
+}: {
+  readonly swatch: ThemeDefinition["swatch"];
+  readonly active: boolean;
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        "flex h-[4.875rem] w-full overflow-hidden rounded-card p-1 outline-2 outline-offset-2 transition-[outline-color] duration-(--dur-hover) ease-hover",
+        active ? "outline-fg" : "outline-transparent group-hover:outline-edge-strong",
+      )}
+      style={{ backgroundColor: swatch.chrome }}
+    >
+      <div className="flex w-[28%] flex-col gap-1.25 pt-2 pl-1">
+        <span className="h-[3px] w-3 rounded-full" style={{ backgroundColor: swatch.fg }} />
+        {["w-5.5", "w-4.5", "w-5"].map((width) => (
+          <span
+            key={width}
+            className={cn("h-[3px] rounded-full opacity-70", width)}
+            style={{ backgroundColor: swatch.fgMuted }}
+          />
+        ))}
+      </div>
+      <div
+        className="flex flex-1 flex-col rounded-row px-2 py-1.75"
+        style={{ backgroundColor: swatch.canvas }}
+      >
+        <span
+          className="h-2 w-7 self-end rounded-full"
+          style={{ backgroundColor: swatch.primary }}
+        />
+        <span
+          className="mt-1.75 h-[3px] w-4/5 rounded-full"
+          style={{ backgroundColor: swatch.fg }}
+        />
+        <span
+          className="mt-1.25 h-[3px] w-11/12 rounded-full opacity-70"
+          style={{ backgroundColor: swatch.fgMuted }}
+        />
+        <span
+          className="mt-auto h-3 w-full rounded-[4px] opacity-15"
+          style={{ backgroundColor: swatch.fgMuted }}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -157,7 +225,6 @@ function ThemeCard({
   readonly onSelect: () => void;
   readonly onPreview: () => void;
 }) {
-  const { swatch } = theme;
   return (
     <button
       type="button"
@@ -167,57 +234,12 @@ function ThemeCard({
       onClick={onSelect}
       onMouseEnter={onPreview}
       onFocus={onPreview}
-      className="group flex cursor-pointer flex-col items-center gap-1.5 text-center outline-none focus-visible:[&>div]:shadow-focus"
+      className="group flex cursor-pointer flex-col items-center gap-2 text-center outline-none focus-visible:[&>div]:shadow-focus"
     >
-      <div
-        aria-hidden="true"
-        className={cn(
-          "flex h-16 w-full overflow-hidden rounded-[0.75rem] border transition-[box-shadow,transform] duration-(--dur-hover) ease-hover",
-          active
-            ? "ring-2 ring-fg ring-offset-0"
-            : "group-hover:ring-1 group-hover:ring-edge-strong",
-        )}
-        style={{ backgroundColor: swatch.chrome, borderColor: swatch.line }}
-      >
-        <div className="flex w-[28%] flex-col gap-1.5 p-2">
-          <span
-            className="h-1 w-4 rounded-full opacity-75"
-            style={{ backgroundColor: swatch.fg }}
-          />
-          <span
-            className="mt-0.5 h-1 w-5 rounded-full opacity-35"
-            style={{ backgroundColor: swatch.fgMuted }}
-          />
-          <span
-            className="h-1 w-4 rounded-full opacity-25"
-            style={{ backgroundColor: swatch.fgMuted }}
-          />
-        </div>
-        <div
-          className="my-1.5 mr-1.5 flex flex-1 flex-col justify-between rounded-[6px] p-1.5"
-          style={{ backgroundColor: swatch.canvas }}
-        >
-          <div className="flex justify-end">
-            <span
-              className="block h-1.5 w-6 rounded-full"
-              style={{ backgroundColor: swatch.primary }}
-            />
-          </div>
-          <div className="space-y-1">
-            <span
-              className="block h-1 w-11 rounded-full opacity-70"
-              style={{ backgroundColor: swatch.fg }}
-            />
-            <span
-              className="block h-1 w-8 rounded-full opacity-35"
-              style={{ backgroundColor: swatch.fgMuted }}
-            />
-          </div>
-        </div>
-      </div>
+      <ThemePreview swatch={theme.swatch} active={active} />
       <span
         className={cn(
-          "truncate text-meta font-medium transition-colors",
+          "truncate text-label transition-colors",
           active ? "text-fg" : "text-fg-secondary group-hover:text-fg",
         )}
       >
@@ -249,7 +271,7 @@ export function AppearanceSection() {
               applyTheme(theme);
             }
           }}
-          className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5"
+          className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3 md:grid-cols-5"
         >
           {THEMES.map((entry) => (
             <ThemeCard
@@ -266,20 +288,16 @@ export function AppearanceSection() {
       <SettingsGroup title="Home" anchor={settingsGroupAnchor("appearance", "background")}>
         <SwitchRow
           title="Backdrop"
-          description="Show a pattern behind the home screen. When off, dithered accents hold still."
           checked={ditherBackground}
           onCheckedChange={(checked) => writePreference("ditherBackground", checked)}
         />
         <SettingsRow
           title="Backdrop style"
-          description={
-            backdropStyle === "dither"
-              ? "Animated edges that fade toward the center."
-              : "A different glyph-art scene on each visit."
-          }
+          disabled={!ditherBackground}
           control={
             <SegmentedControl
               label="Backdrop style"
+              size="lg"
               value={backdropStyle}
               options={BACKDROP_STYLE_OPTIONS}
               disabled={!ditherBackground}
@@ -291,18 +309,13 @@ export function AppearanceSection() {
           <>
             <PickerRow
               title="Dither pattern"
-              description={
-                ditherPattern === "random"
-                  ? "A different pattern on each visit to New thread."
-                  : undefined
-              }
               value={ditherPattern}
               options={PATTERN_OPTIONS}
               disabled={!ditherBackground}
               onValueChange={(value) => writePreference("ditherPattern", value)}
             />
             {ditherBackground && !isSoftwareRenderer() && (
-              <div className="relative h-32 overflow-hidden bg-canvas">
+              <div className="relative mx-4 mt-2 mb-3 h-32 overflow-hidden rounded-control bg-canvas">
                 <DitherBackdrop preview />
               </div>
             )}
@@ -311,9 +324,9 @@ export function AppearanceSection() {
       </SettingsGroup>
       <SettingsGroup title="Motion" anchor={settingsGroupAnchor("appearance", "motion")}>
         <SettingsRow
-          title="Reduced motion"
+          title="Reduce motion"
           control={
-            <span className="text-label text-fg-secondary">
+            <span className="text-body text-fg-muted">
               {reducedMotion ? "On (system)" : "Off (system)"}
             </span>
           }
@@ -338,7 +351,10 @@ function ShortcutGroup({
   return (
     <SettingsGroup title={title}>
       {shortcuts.map((shortcut) => (
-        <div key={shortcut.action} className="flex items-center justify-between gap-4 px-4 py-2.5">
+        <div
+          key={shortcut.action}
+          className="flex min-h-10 items-center justify-between gap-4 px-4 py-2"
+        >
           <span className="text-body text-fg">{shortcut.action}</span>
           <span className="flex shrink-0 items-center gap-1">
             {shortcut.keys.map((key) => (

@@ -124,7 +124,10 @@ function PullRequestsPage() {
   const listHeader = (
     <header
       onDoubleClick={handleDesktopDragDoubleClick}
-      className="desktop-drag flex h-12 shrink-0 items-center gap-2 pr-3 pl-4"
+      className={cn(
+        "desktop-drag flex h-12 shrink-0 items-center gap-2 pr-3 pl-4",
+        selected === undefined && "md:pr-[calc(0.75rem+var(--desktop-controls-inset))]",
+      )}
     >
       <ExpandSidebarButton
         className="-mr-1"

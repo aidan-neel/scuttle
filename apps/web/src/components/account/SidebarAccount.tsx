@@ -118,17 +118,17 @@ export function SidebarAccount({ actions }: { readonly actions?: ReactNode }) {
             )}
             {isGuest && (
               <Menu.Item className={MENU_ITEM_CLASS} onClick={() => setSignInOpen(true)}>
-                <Icon icon={LoginIcon} />
+                <Icon icon={LoginIcon} className="text-fg-muted" />
                 Sign in…
               </Menu.Item>
             )}
             <Menu.Item className={MENU_ITEM_CLASS} onClick={openSettings}>
-              <Icon icon={CogIcon} />
+              <Icon icon={CogIcon} className="text-fg-muted" />
               Connect & Account settings
             </Menu.Item>
             {user !== null && (
               <Menu.Item className={MENU_ITEM_CLASS} onClick={() => void signOut()}>
-                <Icon icon={LogoutIcon} />
+                <Icon icon={LogoutIcon} className="text-fg-muted" />
                 Sign out
               </Menu.Item>
             )}

@@ -3,7 +3,6 @@ import type {
   ModelSelection,
   ProviderSnapshot,
   QueuedTurn,
-  RuntimeMode,
   SendTurnResult,
   ThreadRuntime,
 } from "@scuttle/contracts";
@@ -14,7 +13,6 @@ import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { formatShortcut } from "@/lib/shortcutLabels.ts";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { cn } from "@/lib/utils";
-import { ComposerApprovalsMenu } from "./ComposerApprovalsMenu.tsx";
 import {
   type ComposerProjectControl,
   ProjectPicker,
@@ -183,20 +181,13 @@ export function ComposerInlineLeading({
   project,
   environment,
   status,
-  runtimeMode,
-  onRuntimeModeChange,
 }: {
   readonly project: ComposerProjectControl | undefined;
   readonly environment?: ReactNode;
   readonly status: ComposerStatus | undefined;
-  readonly runtimeMode?: RuntimeMode | undefined;
-  readonly onRuntimeModeChange?: ((mode: RuntimeMode) => void) | undefined;
 }) {
   return (
     <>
-      {runtimeMode !== undefined && onRuntimeModeChange !== undefined && (
-        <ComposerApprovalsMenu mode={runtimeMode} onChange={onRuntimeModeChange} />
-      )}
       {project && (
         <ProjectPicker
           project={project}
@@ -218,8 +209,6 @@ export function ComposerInlineTrailing({
   providers,
   modelSelection,
   onModelSelectionChange,
-  runtimeMode,
-  onRuntimeModeChange,
 }: {
   readonly contextUsage: ComposerContextUsage | undefined;
   readonly compacting?: boolean | undefined;
@@ -228,8 +217,6 @@ export function ComposerInlineTrailing({
   readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly modelSelection: ModelSelection;
   readonly onModelSelectionChange: (selection: ModelSelection) => void;
-  readonly runtimeMode?: RuntimeMode | undefined;
-  readonly onRuntimeModeChange?: ((mode: RuntimeMode) => void) | undefined;
 }) {
   return (
     <div className="flex min-w-0 items-center gap-1">
@@ -241,8 +228,6 @@ export function ComposerInlineTrailing({
           onChange={onModelSelectionChange}
           align="end"
           variant="bare"
-          runtimeMode={runtimeMode}
-          onRuntimeModeChange={onRuntimeModeChange}
         />
       </div>
       {contextUsage && (
@@ -283,8 +268,6 @@ interface ComposerBottomBarProps {
   readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly modelSelection: ModelSelection;
   readonly onModelSelectionChange: (selection: ModelSelection) => void;
-  readonly runtimeMode?: RuntimeMode | undefined;
-  readonly onRuntimeModeChange?: ((mode: RuntimeMode) => void) | undefined;
 }
 
 export function ComposerBottomBar({
@@ -298,8 +281,6 @@ export function ComposerBottomBar({
   providers,
   modelSelection,
   onModelSelectionChange,
-  runtimeMode,
-  onRuntimeModeChange,
 }: ComposerBottomBarProps) {
   return (
     <div data-composer-tray="" className="@container/tray shrink-0 pt-1 [.composer-dock_&]:pt-0.5">
@@ -331,8 +312,6 @@ export function ComposerBottomBar({
               onChange={onModelSelectionChange}
               align="end"
               variant="bare"
-              runtimeMode={runtimeMode}
-              onRuntimeModeChange={onRuntimeModeChange}
             />
           </div>
           {contextUsage && (

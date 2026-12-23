@@ -6,7 +6,6 @@ import type {
   PromptChipSpan,
   ProviderSnapshot,
   RespondApprovalInput,
-  RuntimeMode,
   ThreadAttachment,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
@@ -60,8 +59,6 @@ interface ComposerProps {
   readonly onStop?: () => void;
   readonly interactionMode?: InteractionMode;
   readonly onInteractionModeChange?: (mode: InteractionMode) => void;
-  readonly runtimeMode?: RuntimeMode;
-  readonly onRuntimeModeChange?: (mode: RuntimeMode) => void;
   readonly onCompact?: (() => void) | undefined;
   readonly onClear?: (() => void) | undefined;
   readonly filesRoot?: string | undefined;
@@ -84,8 +81,6 @@ export function Composer({
   onSubmit,
   interactionMode,
   onInteractionModeChange,
-  runtimeMode,
-  onRuntimeModeChange,
   onCompact,
   onClear,
   project,
@@ -135,13 +130,7 @@ export function Composer({
           )
         }
         toolbarLeading={
-          <ComposerInlineLeading
-            project={project}
-            environment={environment}
-            status={status}
-            runtimeMode={runtimeMode}
-            onRuntimeModeChange={onRuntimeModeChange}
-          />
+          <ComposerInlineLeading project={project} environment={environment} status={status} />
         }
         toolbarTrailing={
           <ComposerInlineTrailing
@@ -152,8 +141,6 @@ export function Composer({
             providers={providers}
             modelSelection={modelSelection}
             onModelSelectionChange={onModelSelectionChange}
-            runtimeMode={runtimeMode}
-            onRuntimeModeChange={onRuntimeModeChange}
           />
         }
       />

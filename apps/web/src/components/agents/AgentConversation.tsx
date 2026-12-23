@@ -1,12 +1,6 @@
 import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { describeApiError } from "@scuttle/client-runtime";
-import type {
-  Agent,
-  InteractionMode,
-  ModelSelection,
-  RuntimeMode,
-  ThreadDetail,
-} from "@scuttle/contracts";
+import type { Agent, InteractionMode, ModelSelection, ThreadDetail } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { useRef, useState } from "react";
@@ -225,13 +219,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     void updateThread(thread.id, { interactionMode });
   };
 
-  const handleRuntimeModeChange = (runtimeMode: RuntimeMode) => {
-    setSubmitError(null);
-    void updateThread(thread.id, { runtimeMode }).catch((error: unknown) => {
-      setSubmitError(describeApiError(error, "Could not change approvals."));
-    });
-  };
-
   const handleStop = () => {
     void interruptTurn(thread.id);
   };
@@ -389,8 +376,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             onModelSelectionChange={handleModelSelectionChange}
             interactionMode={thread.interactionMode}
             onInteractionModeChange={handleInteractionModeChange}
-            runtimeMode={thread.runtimeMode}
-            onRuntimeModeChange={handleRuntimeModeChange}
             onCompact={compacting ? undefined : handleCompact}
             onClear={clear.onClear}
             filesRoot={thread.cwd}

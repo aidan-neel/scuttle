@@ -89,8 +89,11 @@ float patternTone(vec2 edge, vec2 uv, vec2 res, float t) {
 ${blendFade ? `float edgeTone(vec2 edge, vec2 uv, float t) { ${shapes.fade} }` : ""}
 float field(vec2 uv, vec2 res, float t) {
   vec2 edge = uv.y < 0.5 ? uv : 1.0 - uv;
-  if (edge.y >= 0.48) return 0.0;
+  float feather = 1.0 - smoothstep(0.0, 1.0, length(edge / vec2(0.58, 0.44)));
+  if (feather <= 0.0) return 0.0;
   float tone = patternTone(edge, uv, res, t);
-  return ${blendFade ? "mix(tone, 1.0, 0.38 * edgeTone(edge, uv, t))" : "tone"};
+  ${blendFade ? "tone = mix(tone, 1.0, 0.38 * edgeTone(edge, uv, t));" : ""}
+  float grain = hash21(floor(uv * res)) - 0.5;
+  return max(0.0, feather * (0.34 * tone + 0.16 * feather + 0.7 * grain));
 }
 `;

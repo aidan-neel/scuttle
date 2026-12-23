@@ -62,7 +62,7 @@ export function PullRequestDetail({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-6">
+      <header className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-6 md:pr-[calc(0.5rem+var(--desktop-controls-inset))]">
         {showBack && (
           <Link
             to="/pulls"

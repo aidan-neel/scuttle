@@ -30,9 +30,9 @@ export const pillTriggerClass = (className?: string, variant: PickerVariant = "p
     "[&_svg]:pointer-events-none [&_svg]:shrink-0",
     variant === "field"
       ? [
-          "h-7 gap-1.5 rounded-control bg-raised pr-2 pl-2.5 text-label text-fg",
-          "hover:bg-hover active:bg-selected active:duration-(--dur-tap)",
-          "data-popup-open:bg-hover",
+          "h-8 gap-1.5 rounded-control bg-fg/7 pr-2.5 pl-3 text-body text-fg",
+          "hover:bg-fg/10 active:bg-fg/12 active:duration-(--dur-tap)",
+          "data-popup-open:bg-fg/10",
           "focus-visible:shadow-focus",
           "[&_svg:not([class*=size-])]:size-[0.9375rem]",
         ]

@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
-import { providerSummary, StatusDot } from "./primitives.tsx";
+import { providerSummary } from "./primitives.tsx";
 import { ProviderAuthDialog } from "./ProviderAuthDialog.tsx";
 import { type AuthTone, authBadge, canSignInFromRow } from "./providerAuthModel.ts";
 import {
@@ -70,26 +70,14 @@ export function ProviderAuthScope({ children }: { readonly children: ReactNode }
 export function ProviderRowStatus({ provider }: { readonly provider: ProviderSnapshot }) {
   const info = useProviderAuthInfo(provider.id);
   const badge = info === null ? null : authBadge(info);
+  const text = badge === null ? providerSummary(provider) : (badge.detail ?? badge.label);
 
   return (
-    <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-label text-fg-muted">
-      {badge === null ? (
-        <>
-          <StatusDot status={provider.status} className="size-1.5" />
-          <span className="truncate">{providerSummary(provider)}</span>
-        </>
-      ) : (
-        <>
-          <AuthDot tone={badge.tone} className="size-1.5" />
-          <span className="shrink-0">{badge.label}</span>
-          {badge.detail !== null && (
-            <span className="truncate">
-              <span aria-hidden>· </span>
-              {badge.detail}
-            </span>
-          )}
-        </>
-      )}
+    <span
+      title={text}
+      className={cn("block truncate", badge?.tone === "danger" ? "text-danger" : "text-fg-muted")}
+    >
+      {text}
     </span>
   );
 }

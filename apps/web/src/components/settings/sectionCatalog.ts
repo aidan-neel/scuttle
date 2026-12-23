@@ -41,14 +41,18 @@ export const SETTINGS_CATALOG: ReadonlyArray<SectionGroup> = [
           {
             id: "composer",
             label: "Composer",
-            keywords: ["enter", "send", "newline", "steer", "queue"],
+            keywords: ["enter", "send", "newline", "steer", "queue", "follow-up messages"],
           },
           {
             id: "notifications",
             label: "Notifications",
-            keywords: ["alert", "desktop notifications", "away"],
+            keywords: ["alert", "desktop notifications", "away", "background"],
           },
-          { id: "new-threads", label: "New threads", keywords: ["default model"] },
+          {
+            id: "new-threads",
+            label: "New threads",
+            keywords: ["default model", "approvals", "permissions", "full access"],
+          },
         ],
       },
       {
@@ -167,7 +171,11 @@ export const SETTINGS_CATALOG: ReadonlyArray<SectionGroup> = [
             label: "Background",
             keywords: BACKGROUND_KEYWORDS,
           },
-          { id: "motion", label: "Motion", keywords: ["animation", "reduced motion"] },
+          {
+            id: "motion",
+            label: "Motion",
+            keywords: ["animation", "reduced motion", "reduce motion"],
+          },
         ],
       },
       {

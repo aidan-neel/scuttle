@@ -1,38 +1,29 @@
 import { Menu } from "@base-ui/react/menu";
 import {
-  Check as CheckIcon,
+  Chat as ChatIcon,
   ChevronDown as ChevronDownIcon,
+  Folder as FolderIcon,
+  GitBranch as GitBranchIcon,
+  Monitor as MonitorIcon,
   Plus as PlusIcon,
 } from "@mynaui/icons-react";
 import type { Agent, Project } from "@scuttle/contracts";
-import { botAvatarFor } from "@scuttle/shared/botAvatar";
+import { type BotAvatar, botAvatarFor } from "@scuttle/shared/botAvatar";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
-import { BOT_DITHER_PALETTES, type WorkerMotif } from "@/components/ui/ditherPixels.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { MENU_ITEM_CLASS, MenuGroup, MenuSeparator } from "@/components/ui/Menu.tsx";
-import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
+import {
+  MENU_ITEM_CLASS,
+  MenuGroup,
+  MenuPopup,
+  MenuRadioItem,
+  MenuSeparator,
+} from "@/components/ui/Menu.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
-import { WorkerMotifMark } from "@/components/ui/WorkerMotifMark.tsx";
-import { cn } from "@/lib/utils.ts";
 import type { NewThreadCheckoutState } from "./NewThreadCheckout.tsx";
 
-export type WorkerRoleKey = "explorer" | "builder" | "tester" | "reviewer";
-
-interface WorkerRoleSpec {
-  readonly key: WorkerRoleKey;
-  readonly label: string;
-  readonly motif: WorkerMotif;
-}
-
-const LEFT_ROLES: ReadonlyArray<WorkerRoleSpec> = [
-  { key: "explorer", label: "Explorer", motif: "ring" },
-  { key: "builder", label: "Builder", motif: "blocks" },
-];
-
-const RIGHT_ROLES: ReadonlyArray<WorkerRoleSpec> = [
-  { key: "tester", label: "Tester", motif: "diamond" },
-  { key: "reviewer", label: "Reviewer", motif: "frame" },
-];
+const RESTING_AVATAR: BotAvatar = { shape: "orb", color: "blue" };
+const GENERAL = "general";
+const ITEM_ICON_CLASS = "shrink-0 text-fg-muted";
 
 interface HomeHeroProps {
   readonly leadAgent: Agent | undefined;
@@ -41,237 +32,152 @@ interface HomeHeroProps {
   readonly projects: ReadonlyArray<Project>;
   readonly activeProject: Project | null;
   readonly checkout: NewThreadCheckoutState;
-  readonly disabledRoles: ReadonlySet<WorkerRoleKey>;
-  readonly onToggleRole: (role: WorkerRoleKey) => void;
   readonly onSelectProject: (project: Project) => void;
   readonly onSelectScratch: () => void;
   readonly onAddProject: () => void;
 }
 
-function WorkerRoleButton({
-  role,
-  enabled,
-  accentColor,
-  onToggle,
-}: {
-  readonly role: WorkerRoleSpec;
-  readonly enabled: boolean;
-  readonly accentColor: string;
-  readonly onToggle: () => void;
-}) {
-  const tip = enabled ? role.label : `${role.label} is sitting out`;
-
+export function HomeHero({ leadAgent, agents, onSelectLead, ...project }: HomeHeroProps) {
   return (
-    <Tooltip content={tip}>
-      <button
-        type="button"
-        tabIndex={0}
-        aria-label={tip}
-        aria-pressed={enabled}
-        onClick={onToggle}
-        className={cn(
-          "grid size-8 cursor-pointer place-items-center rounded-full outline-none transition-all duration-150 focus-visible:shadow-focus",
-          enabled
-            ? "bg-raised/90 hover:scale-[1.06] hover:bg-hover"
-            : "bg-raised/50 opacity-75 hover:bg-raised",
-        )}
-      >
-        <WorkerMotifMark
-          motif={role.motif}
-          color={enabled ? accentColor : "#5c5c5c"}
-          className="size-8 bg-transparent"
+    <div className="-mt-4 mb-7 flex flex-col items-center gap-5 text-center">
+      {leadAgent !== undefined && agents.length > 1 ? (
+        <LeadAgentMenu leadAgent={leadAgent} agents={agents} onSelectLead={onSelectLead} />
+      ) : (
+        <BotIdenticon
+          avatar={leadAgent === undefined ? RESTING_AVATAR : botAvatarFor(leadAgent)}
+          size="xl"
+          mood="idle"
+          watching
         />
-      </button>
-    </Tooltip>
+      )}
+      <div className="flex max-w-full flex-wrap items-center justify-center text-[1.625rem] leading-8 font-medium tracking-[-0.018em] text-fg">
+        <span>What&apos;s next for</span>
+        <HomeProjectMenu {...project} />
+      </div>
+    </div>
   );
 }
 
-export function HomeHero({
+function LeadAgentMenu({
   leadAgent,
   agents,
   onSelectLead,
+}: Pick<HomeHeroProps, "agents" | "onSelectLead"> & { readonly leadAgent: Agent }) {
+  return (
+    <Menu.Root modal={false}>
+      <Tooltip content={`Talking to ${leadAgent.name}. Click to switch.`}>
+        <Menu.Trigger
+          aria-label={`Lead agent: ${leadAgent.name}`}
+          className="block cursor-pointer rounded-[1.375rem] outline-none transition-transform duration-150 ease-out-quint hover:scale-[1.03] focus-visible:shadow-focus active:scale-[0.98]"
+        >
+          <BotIdenticon avatar={botAvatarFor(leadAgent)} size="xl" mood="idle" watching />
+        </Menu.Trigger>
+      </Tooltip>
+      <MenuPopup label="Choose lead agent" align="center" sideOffset={8} className="min-w-52">
+        <Menu.RadioGroup
+          value={leadAgent.id}
+          onValueChange={(next: unknown) => {
+            const picked = agents.find((agent) => agent.id === next);
+            if (picked !== undefined) onSelectLead(picked);
+          }}
+        >
+          <MenuGroup label="Talk to">
+            {agents.map((agent) => (
+              <MenuRadioItem key={agent.id} value={agent.id}>
+                <BotIdenticon avatar={botAvatarFor(agent)} size="row" />
+                <span className="truncate">{agent.name}</span>
+              </MenuRadioItem>
+            ))}
+          </MenuGroup>
+        </Menu.RadioGroup>
+      </MenuPopup>
+    </Menu.Root>
+  );
+}
+
+function HomeProjectMenu({
   projects,
   activeProject,
   checkout,
-  disabledRoles,
-  onToggleRole,
   onSelectProject,
   onSelectScratch,
   onAddProject,
-}: HomeHeroProps) {
-  const realProjects = projects.filter((p) => !p.isScratch);
-  const projectLabel = activeProject?.name ?? "Scuttle";
-  const leadAvatar = leadAgent !== undefined ? botAvatarFor(leadAgent) : null;
-  const motifColor = leadAvatar !== null ? BOT_DITHER_PALETTES[leadAvatar.color].accent : "#7f9cff";
-  const inWorktree = checkout.choice.kind !== "local";
+}: Omit<HomeHeroProps, "leadAgent" | "agents" | "onSelectLead">) {
+  const realProjects = projects.filter((project) => !project.isScratch);
+  const label = activeProject?.name ?? "General";
+
+  const selectProject = (next: unknown) => {
+    if (next === GENERAL) {
+      onSelectScratch();
+      return;
+    }
+    const picked = realProjects.find((project) => project.id === next);
+    if (picked !== undefined) onSelectProject(picked);
+  };
 
   return (
-    <div className="-mt-4 mb-7 flex flex-col items-center gap-4 text-center">
-      <div className="flex items-center justify-center gap-2.5">
-        {LEFT_ROLES.map((role) => (
-          <WorkerRoleButton
-            key={role.key}
-            role={role}
-            enabled={!disabledRoles.has(role.key)}
-            accentColor={motifColor}
-            onToggle={() => onToggleRole(role.key)}
-          />
-        ))}
-        <div className="mx-0.5">
-          {leadAvatar !== null && leadAgent !== undefined ? (
-            agents.length > 1 ? (
-              <Menu.Root modal={false}>
-                <Tooltip content={`Talking to ${leadAgent.name}. Click to switch.`}>
-                  <Menu.Trigger
-                    aria-label={`Lead agent: ${leadAgent.name}`}
-                    className="block cursor-pointer rounded-[1.375rem] outline-none transition-transform duration-150 hover:scale-[1.03] focus-visible:shadow-focus"
-                  >
-                    <BotIdenticon avatar={leadAvatar} size="xl" mood="idle" watching />
-                  </Menu.Trigger>
-                </Tooltip>
-                <Menu.Portal>
-                  <Menu.Positioner
-                    side="bottom"
-                    align="center"
-                    sideOffset={8}
-                    positionMethod="fixed"
-                    className="z-50 outline-none"
-                  >
-                    <Menu.Popup
-                      aria-label="Choose lead agent"
-                      className="min-w-52 origin-(--transform-origin) rounded-card bg-menu p-1 shadow-menu outline-none"
-                    >
-                      <MenuGroup label="Talk to">
-                        {agents.map((agent) => {
-                          const active = agent.id === leadAgent.id;
-                          return (
-                            <Menu.Item
-                              key={agent.id}
-                              onClick={() => onSelectLead(agent)}
-                              className={cn(MENU_ITEM_CLASS, "justify-between")}
-                            >
-                              <span className="flex min-w-0 items-center gap-2">
-                                <BotIdenticon avatar={botAvatarFor(agent)} size="sm" />
-                                <span className="truncate">{agent.name}</span>
-                              </span>
-                              {active && (
-                                <Icon
-                                  icon={CheckIcon}
-                                  className="size-3.5 shrink-0 text-fg-secondary"
-                                />
-                              )}
-                            </Menu.Item>
-                          );
-                        })}
-                      </MenuGroup>
-                    </Menu.Popup>
-                  </Menu.Positioner>
-                </Menu.Portal>
-              </Menu.Root>
-            ) : (
-              <BotIdenticon avatar={leadAvatar} size="xl" mood="idle" watching />
-            )
-          ) : (
-            <ScuttleLogo className="text-[1.75rem] text-fg" wordmark={false} />
-          )}
-        </div>
-        {RIGHT_ROLES.map((role) => (
-          <WorkerRoleButton
-            key={role.key}
-            role={role}
-            enabled={!disabledRoles.has(role.key)}
-            accentColor={motifColor}
-            onToggle={() => onToggleRole(role.key)}
-          />
-        ))}
-      </div>
+    <Menu.Root modal={false}>
+      <Menu.Trigger
+        aria-label={`Project: ${label}`}
+        className="group/project inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-control py-0.5 pr-1.5 pl-2 text-fg outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) focus-visible:shadow-focus data-popup-open:bg-(--wash)"
+      >
+        <span className="min-w-0 truncate">{label}</span>
+        <Icon
+          icon={ChevronDownIcon}
+          className="size-[1.125rem] shrink-0 text-fg-muted transition-[rotate,color] duration-180 ease-out-quint group-hover/project:text-fg group-data-popup-open/project:rotate-180"
+        />
+      </Menu.Trigger>
+      <MenuPopup label="Choose project" align="center" className="w-64">
+        <Menu.RadioGroup value={activeProject?.id ?? GENERAL} onValueChange={selectProject}>
+          {realProjects.map((project) => (
+            <MenuRadioItem key={project.id} value={project.id}>
+              <Icon icon={FolderIcon} className={ITEM_ICON_CLASS} />
+              <span className="truncate">{project.name}</span>
+            </MenuRadioItem>
+          ))}
+          <MenuRadioItem value={GENERAL}>
+            <Icon icon={ChatIcon} className={ITEM_ICON_CLASS} />
+            <span className="truncate">General</span>
+          </MenuRadioItem>
+        </Menu.RadioGroup>
+        {activeProject?.isGitRepo === true && (
+          <>
+            <MenuSeparator />
+            <WorkInOptions checkout={checkout} />
+          </>
+        )}
+        <MenuSeparator />
+        <Menu.Item onClick={onAddProject} className={MENU_ITEM_CLASS}>
+          <Icon icon={PlusIcon} className={ITEM_ICON_CLASS} />
+          Add project…
+        </Menu.Item>
+      </MenuPopup>
+    </Menu.Root>
+  );
+}
 
-      <div className="flex flex-wrap items-center justify-center gap-0.5 text-[1.375rem] leading-tight font-medium tracking-[-0.02em] text-fg">
-        <span>What&apos;s next for</span>
-        <Menu.Root modal={false}>
-          <Menu.Trigger
-            aria-label={`Project: ${projectLabel}`}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-control px-1.5 py-0.5 text-fg outline-none transition-colors duration-(--dur-hover) hover:bg-fg/6 focus-visible:shadow-focus"
-          >
-            <span>{projectLabel}</span>
-            <Icon icon={ChevronDownIcon} className="size-4 text-fg-muted" />
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Positioner
-              side="bottom"
-              align="center"
-              sideOffset={6}
-              positionMethod="fixed"
-              className="z-50 outline-none"
-            >
-              <Menu.Popup
-                aria-label="Choose project"
-                className="min-w-56 origin-(--transform-origin) rounded-card bg-menu p-1 shadow-menu outline-none"
-              >
-                <Menu.Item
-                  onClick={onSelectScratch}
-                  className={cn(MENU_ITEM_CLASS, "justify-between")}
-                >
-                  <span>No project</span>
-                  {activeProject === null && (
-                    <Icon icon={CheckIcon} className="size-3.5 text-fg-secondary" />
-                  )}
-                </Menu.Item>
-                {realProjects.length > 0 && <MenuSeparator />}
-                {realProjects.map((project) => {
-                  const active = activeProject?.id === project.id;
-                  return (
-                    <Menu.Item
-                      key={project.id}
-                      onClick={() => onSelectProject(project)}
-                      className={cn(MENU_ITEM_CLASS, "justify-between")}
-                    >
-                      <span className="min-w-0 truncate">{project.name}</span>
-                      {active && <Icon icon={CheckIcon} className="size-3.5 text-fg-secondary" />}
-                    </Menu.Item>
-                  );
-                })}
-                {activeProject?.isGitRepo === true && (
-                  <>
-                    <MenuSeparator />
-                    <MenuGroup label="Work in">
-                      <Menu.Item
-                        onClick={() =>
-                          checkout.choose({
-                            kind: "new-worktree",
-                            name: null,
-                            startFromOrigin: null,
-                          })
-                        }
-                        className={cn(MENU_ITEM_CLASS, "justify-between")}
-                      >
-                        <span>A new worktree</span>
-                        {inWorktree && (
-                          <Icon icon={CheckIcon} className="size-3.5 text-fg-secondary" />
-                        )}
-                      </Menu.Item>
-                      <Menu.Item
-                        onClick={() => checkout.choose({ kind: "local" })}
-                        className={cn(MENU_ITEM_CLASS, "justify-between")}
-                      >
-                        <span>The current checkout</span>
-                        {!inWorktree && (
-                          <Icon icon={CheckIcon} className="size-3.5 text-fg-secondary" />
-                        )}
-                      </Menu.Item>
-                    </MenuGroup>
-                  </>
-                )}
-                <MenuSeparator />
-                <Menu.Item onClick={onAddProject} className={MENU_ITEM_CLASS}>
-                  <Icon icon={PlusIcon} className="text-fg-muted" />
-                  <span>Add project…</span>
-                </Menu.Item>
-              </Menu.Popup>
-            </Menu.Positioner>
-          </Menu.Portal>
-        </Menu.Root>
-      </div>
-    </div>
+function WorkInOptions({ checkout }: { readonly checkout: NewThreadCheckoutState }) {
+  return (
+    <Menu.RadioGroup
+      value={checkout.choice.kind === "local" ? "local" : "worktree"}
+      onValueChange={(next: unknown) =>
+        checkout.choose(
+          next === "local"
+            ? { kind: "local" }
+            : { kind: "new-worktree", name: null, startFromOrigin: null },
+        )
+      }
+    >
+      <MenuGroup label="Work in">
+        <MenuRadioItem value="worktree">
+          <Icon icon={GitBranchIcon} className={ITEM_ICON_CLASS} />
+          <span className="truncate">New worktree</span>
+        </MenuRadioItem>
+        <MenuRadioItem value="local">
+          <Icon icon={MonitorIcon} className={ITEM_ICON_CLASS} />
+          <span className="truncate">Current checkout</span>
+        </MenuRadioItem>
+      </MenuGroup>
+    </Menu.RadioGroup>
   );
 }

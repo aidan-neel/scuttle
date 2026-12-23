@@ -23,7 +23,7 @@ import {
   authPanel,
   formatSavedAt,
 } from "./providerAuthModel.ts";
-import { SettingsGroup, SettingsRow } from "./primitives.tsx";
+import { SettingsRow } from "./primitives.tsx";
 import { type ProviderAuthScopeValue, useProviderAuth } from "./useProviderAuth.ts";
 
 type Confirm = "sign_out" | "remove_key";
@@ -49,7 +49,7 @@ function StatusTitle({ tone, label }: { readonly tone: AuthTone; readonly label:
 function CommandPill({ command }: { readonly command: string }) {
   return (
     <div className="-mt-0.5 px-4 pb-3">
-      <div className="flex min-w-0 items-center gap-2 rounded-control bg-canvas py-1 pr-2.5 pl-2.5 shadow-raised">
+      <div className="flex min-w-0 items-center gap-2 rounded-control bg-fg/7 px-2.5 py-1">
         <Icon icon={TerminalIcon} className="size-3.5 shrink-0 text-fg-faint" />
         <code className="min-w-0 flex-1 py-0.5 font-mono text-label break-words text-fg select-all">
           {command}
@@ -365,7 +365,7 @@ function SignInRows({
   );
 }
 
-export function ProviderSignInGroup({ provider }: { readonly provider: ProviderSnapshot }) {
+export function ProviderSignInRows({ provider }: { readonly provider: ProviderSnapshot }) {
   const scope = useProviderAuth();
   if (scope === null) return null;
   const list = scope.list;
@@ -373,7 +373,7 @@ export function ProviderSignInGroup({ provider }: { readonly provider: ProviderS
   if (info === undefined) return null;
 
   return (
-    <SettingsGroup title={`${provider.name} sign-in`}>
+    <>
       {list.kind === "loading" && (
         <SettingsRow title={<StatusTitle tone="pending" label="Checking sign-in…" />} />
       )}
@@ -388,6 +388,6 @@ export function ProviderSignInGroup({ provider }: { readonly provider: ProviderS
         </div>
       )}
       {info !== null && <SignInRows provider={provider} info={info} scope={scope} />}
-    </SettingsGroup>
+    </>
   );
 }

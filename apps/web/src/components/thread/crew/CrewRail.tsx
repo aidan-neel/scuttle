@@ -114,7 +114,7 @@ export function CrewRail({
       data-crew-rail=""
       className={cn("flex min-h-0 w-[22rem] max-w-full shrink-0 flex-col bg-canvas", className)}
     >
-      <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-4">
+      <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-4 md:pr-[max(0.5rem,var(--desktop-controls-inset))]">
         <h2 className="text-body font-semibold text-fg">Crew</h2>
         <CrewRailSummary members={crew.members} scope={crew.scope} />
         <Button

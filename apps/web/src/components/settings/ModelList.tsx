@@ -22,6 +22,7 @@ import { SearchField } from "./primitives.tsx";
 
 const SINGLE_LINE_ROW_REM = 2.5;
 const TWO_LINE_ROW_REM = 3.5;
+const SEARCH_THRESHOLD = 8;
 
 function UpstreamPill({
   label,
@@ -119,7 +120,7 @@ function ModelRow({
   return (
     <div
       className={cn(
-        "group flex items-center gap-2.5 border-b border-line px-4 last:border-b-0",
+        "group flex items-center gap-2.5 px-4",
         showUpstream ? "h-14" : "h-10",
         !enabled && "opacity-50",
       )}
@@ -130,7 +131,7 @@ function ModelRow({
             {displayName}
           </span>
           {isDefault && enabled && (
-            <span className="shrink-0 rounded-chip bg-primary/16 px-1.5 py-0.5 text-meta font-medium text-input">
+            <span className="shrink-0 rounded-chip bg-fg/7 px-1.5 py-0.5 text-meta text-fg-secondary">
               Default
             </span>
           )}
@@ -155,7 +156,11 @@ function ModelRow({
         aria-pressed={starred}
         aria-label={starred ? `Remove ${displayName} from favorites` : `Favorite ${displayName}`}
         onClick={onToggleFavorite}
-        className={starred ? "text-warning hover:text-warning" : "text-fg-faint"}
+        className={cn(
+          starred
+            ? "text-fg"
+            : "text-fg-faint opacity-0 transition-opacity duration-(--dur-hover) group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
+        )}
       >
         <Icon icon={starred ? StarSolidIcon : StarIcon} />
       </Button>
@@ -213,18 +218,45 @@ export function ModelList({ provider }: { readonly provider: ProviderSnapshot })
 
   if (provider.models.length === 0) {
     return (
-      <div className="rounded-card bg-panel px-4 py-5 text-label text-fg-muted shadow-raised">
-        {provider.status === "ready"
-          ? `${provider.name} did not report any models.`
-          : `Models appear once ${provider.name} is ready.`}
-      </div>
+      <section className="mt-5">
+        <h3 className="flex h-8 items-center px-4 text-body font-medium text-fg">Models</h3>
+        <p className="px-4 py-1.5 text-body text-fg-muted">
+          {provider.status === "ready"
+            ? `${provider.name} did not report any models.`
+            : `Models appear once ${provider.name} is ready.`}
+        </p>
+      </section>
     );
   }
 
   return (
-    <div className="overflow-hidden rounded-card bg-panel shadow-raised">
-      <div className="space-y-2 border-b border-line px-3 py-2.5">
-        <div className="flex items-center gap-2">
+    <section className="mt-5">
+      <div className="flex h-8 items-center gap-2 pr-2.5 pl-4">
+        <h3 className="text-body font-medium text-fg">Models</h3>
+        <span className="mr-auto text-label text-fg-muted tabular-nums" aria-live="polite">
+          {enabledVisibleCount === visible.length
+            ? `${visible.length}`
+            : `${enabledVisibleCount} of ${visible.length} on`}
+        </span>
+        {visible.length > 0 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              const disableAll = !allVisibleDisabled;
+              const keys = visible.map((entry) => entry.key);
+              setManyDisabled(keys, disableAll);
+              if (disableAll && keys.includes(currentDefaultKey)) {
+                reconcileDefaultModelSelection();
+              }
+            }}
+          >
+            {allVisibleDisabled ? "Enable all" : "Disable all"}
+          </Button>
+        )}
+      </div>
+      <div className="space-y-2 px-4 pt-1 pb-1 empty:hidden">
+        {provider.models.length > SEARCH_THRESHOLD && (
           <SearchField
             value={query}
             onChange={(next) => {
@@ -232,31 +264,8 @@ export function ModelList({ provider }: { readonly provider: ProviderSnapshot })
               resetScroll();
             }}
             placeholder={`Search ${provider.models.length} models`}
-            className="flex-1"
           />
-          {visible.length > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                const disableAll = !allVisibleDisabled;
-                const keys = visible.map((entry) => entry.key);
-                setManyDisabled(keys, disableAll);
-                if (disableAll && keys.includes(currentDefaultKey)) {
-                  reconcileDefaultModelSelection();
-                }
-              }}
-              className="shrink-0 text-meta text-fg-muted"
-            >
-              {allVisibleDisabled ? "Enable all" : "Disable all"}
-            </Button>
-          )}
-          <span className="shrink-0 px-1 font-mono text-meta text-fg-muted" aria-live="polite">
-            {enabledVisibleCount === visible.length
-              ? `${visible.length}`
-              : `${enabledVisibleCount}/${visible.length}`}
-          </span>
-        </div>
+        )}
         {groups.length > 0 && (
           <UpstreamPills
             groups={groups}
@@ -315,6 +324,6 @@ export function ModelList({ provider }: { readonly provider: ProviderSnapshot })
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }

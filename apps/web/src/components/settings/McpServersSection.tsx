@@ -267,7 +267,7 @@ export function McpServersSection() {
             </Button>
           </div>
         ) : (
-          <div className="divide-y divide-line">
+          <div>
             {state.servers.map((server) => (
               <McpServerRow
                 key={server.id}

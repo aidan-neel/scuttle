@@ -210,8 +210,8 @@ export function IssueCommentComposer({ issue, agents, onPosted }: IssueCommentCo
                   }}
                   onMouseEnter={() => setMentionIndex(index)}
                   className={cn(
-                    "flex h-8 w-full cursor-pointer items-center gap-2 rounded-row px-2 text-left text-label outline-none transition-colors",
-                    active ? "bg-selected text-fg" : "text-fg-secondary hover:bg-(--wash)",
+                    "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-control px-2 text-left text-label text-fg outline-none",
+                    active && "bg-(--wash)",
                   )}
                 >
                   <BotIdenticon avatar={botAvatarFor(agent)} size="sm" />

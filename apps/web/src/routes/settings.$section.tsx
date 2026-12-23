@@ -1,6 +1,6 @@
 import type { ScuttleSkill } from "@scuttle/contracts";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { SkeletonSuspense } from "skullet/react";
 import {
   LazyAppearanceSection,
@@ -63,7 +63,7 @@ function SectionBody({
   selectedSkillId,
   onSelectSkill,
 }: {
-  readonly id: SectionId;
+  readonly id: Exclude<SectionId, "providers">;
   readonly scope: StackScopeKind | undefined;
   readonly projectId: string | undefined;
   readonly agentId: string | undefined;
@@ -85,8 +85,6 @@ function SectionBody({
       return <LazyShortcutsSection />;
     case "voice":
       return <LazyVoiceSection />;
-    case "providers":
-      return <LazyProvidersSection />;
     case "mcp":
       return <LazyMcpServersSection />;
     case "secrets":
@@ -155,14 +153,25 @@ function SettingsPage() {
     setSelectedSkillId((prev) => (prev === skill.id ? null : skill.id));
   };
 
+  if (section === "providers") {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <SettingsNavCompact active={section} />
+        <div className="relative min-h-0 flex-1">
+          <Suspense>
+            <LazyProvidersSection />
+          </Suspense>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <SettingsNavCompact active={section} />
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div key={section} className="scrollbar-none min-h-0 flex-1 overflow-y-auto">
-          <div
-            className={`mx-auto flex w-full flex-col gap-7 px-4 pt-8 pb-16 md:pt-10 ${section === "stack" ? "max-w-[46rem]" : "max-w-[40rem]"}`}
-          >
+          <div className="mx-auto flex w-full max-w-[47rem] flex-col gap-7 px-4 pt-8 pb-16 md:pt-10">
             {section !== "stack" && <SettingsHeader title={entry.label} />}
             <SkeletonSuspense
               id="settings-section"

@@ -131,7 +131,7 @@ const emptyState = (scope: HTMLElement) =>
 const settled = (thread: Thread): Thread => ({ ...thread, settledAt: thread.updatedAt });
 
 describe("sidebar empty states", () => {
-  test("keeps accessible section headings for Threads and Agents", async () => {
+  test("shows visible section headings for Threads and Agents", async () => {
     const host = await render({});
     for (const [id, title] of [
       ["threads-heading", "Threads"],
@@ -139,7 +139,7 @@ describe("sidebar empty states", () => {
     ] as const) {
       const scope = section(host, id);
       expect(scope.hidden).toBe(false);
-      expect(scope.querySelector("h2")?.classList.contains("sr-only")).toBe(true);
+      expect(scope.querySelector("h2")?.classList.contains("sr-only")).toBe(false);
       expect(scope.querySelector("h2")?.textContent).toBe(title);
     }
   });
@@ -153,7 +153,6 @@ describe("sidebar empty states", () => {
   test("offers to create a bot when there are no bots", async () => {
     const host = await render({});
     const empty = emptyState(section(host, "agents-heading"));
-    expect(empty?.textContent).toContain("No agents yet");
     expect(empty?.textContent).toContain("Create an agent");
     await act(async () => empty?.click());
     expect(onCreateAgent).toHaveBeenCalledTimes(1);

@@ -107,10 +107,10 @@ const openPopover = async (
 const classesOf = (element: Element | null | undefined) => [...(element?.classList ?? [])];
 
 describe("location switcher nested corners", () => {
-  test("rounds the popup like the composer with 4px padding and 8px rows", async () => {
+  test("rounds the popup like every menu with 4px padding and 8px rows", async () => {
     const { popup } = await openPopover();
 
-    expect(classesOf(popup)).toEqual(expect.arrayContaining(["rounded-composer", "p-1"]));
+    expect(classesOf(popup)).toEqual(expect.arrayContaining(["rounded-card", "p-1"]));
     expect(classesOf(rowNamed(popup, "main").parentElement)).toContain("rounded-row");
   });
 

@@ -7,6 +7,7 @@ import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ContextSegments } from "./ContextSegments.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
+import { POPUP_SURFACE_CLASS } from "@/components/ui/popupSurface.ts";
 import { useCompactAtOverride, writeCompactAtOverride } from "@/components/settings/preferences.ts";
 import { useComposerReturnFocus } from "@/lib/composerFocus.ts";
 import { cn } from "@/lib/utils";
@@ -148,7 +149,7 @@ export function ComposerContextPopover({
               ref={popupRef}
               aria-label="Context window"
               finalFocus={finalFocus}
-              className="w-[min(19rem,calc(100vw-1.5rem))] origin-(--transform-origin) rounded-card bg-menu p-3 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0"
+              className={cn(POPUP_SURFACE_CLASS, "w-[min(19rem,calc(100vw-1.5rem))] p-3")}
             >
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-body font-medium text-fg">Context</span>

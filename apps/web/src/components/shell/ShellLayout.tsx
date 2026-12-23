@@ -67,7 +67,8 @@ export function ShellLayout({
     location.pathname.startsWith("/cloud/agents/") ||
     location.pathname === "/issues" ||
     location.pathname === "/pulls" ||
-    location.pathname === "/skills";
+    location.pathname === "/skills" ||
+    location.pathname === "/settings/providers";
   const settingsPathSegment = location.pathname.startsWith("/settings/")
     ? location.pathname.slice("/settings/".length).split("/")[0]
     : undefined;

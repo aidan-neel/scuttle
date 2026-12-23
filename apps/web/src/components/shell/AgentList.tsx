@@ -1,4 +1,3 @@
-import { Plus as PlusIcon } from "@mynaui/icons-react";
 import type { Agent, CloudAgent, Thread } from "@scuttle/contracts";
 import type { BotAvatar } from "@scuttle/shared/botAvatar";
 import type { ProjectId } from "@scuttle/shared/ids";
@@ -7,7 +6,6 @@ import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { SidebarAgentListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
@@ -26,6 +24,7 @@ import {
   LazyConfirmDialog,
   LazyMoveEnvironmentDialog,
 } from "./lazyDialogs.ts";
+import { SectionHeader } from "./SectionHeader.tsx";
 import { SidebarEmptyState } from "./SidebarEmptyState.tsx";
 
 export type AgentSort = "recent" | "name";
@@ -179,9 +178,11 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
 
   return (
     <section aria-labelledby="agents-heading">
-      <h2 id="agents-heading" className="sr-only">
-        Agents
-      </h2>
+      <SectionHeader
+        id="agents-heading"
+        title="Agents"
+        add={onCreateAgent && { label: "New agent", onAdd: onCreateAgent, buttonRef: newBotRef }}
+      />
 
       {showSkeleton ? (
         <Skeleton loading label="Loading agents">
@@ -189,45 +190,27 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         </Skeleton>
       ) : orderedRows.length === 0 && !loading && onCreateAgent ? (
         <SidebarEmptyState
-          buttonRef={newBotRef}
-          ariaLabel="New agent"
-          mark={<BotIdenticon avatar={EMPTY_BOT_AVATAR} size="md" mood="sleeping" />}
-          title="No agents yet"
+          mark={<BotIdenticon avatar={EMPTY_BOT_AVATAR} size="sm" mood="sleeping" />}
           action="Create an agent"
           onAction={onCreateAgent}
         />
       ) : (
-        <>
-          <ul ref={listRef} className="flex flex-col gap-0.5">
-            {orderedRows.map((row) => (
-              <AgentRow
-                key={`${row.kind}:${row.agent.id}`}
-                row={row}
-                isCurrent={pathname === `/bots/${row.agent.id}`}
-                isFiltered={
-                  row.kind === "live" && filterProjectId !== null
-                    ? filterProjectId === row.agent.projectId
-                    : false
-                }
-                showHost={hasMultipleEnvironments}
-                actions={rowActions}
-              />
-            ))}
-          </ul>
-          {onCreateAgent !== undefined && orderedRows.length > 0 && (
-            <button
-              ref={newBotRef}
-              type="button"
-              tabIndex={0}
-              aria-label="New agent"
-              onClick={onCreateAgent}
-              className="mt-0.5 flex h-[1.875rem] w-full items-center gap-2 rounded-row px-2 text-left text-label text-fg-muted outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg focus-visible:shadow-focus"
-            >
-              <Icon icon={PlusIcon} className="size-[0.9375rem] shrink-0" />
-              <span>New agent</span>
-            </button>
-          )}
-        </>
+        <ul ref={listRef} className="flex flex-col gap-0.5">
+          {orderedRows.map((row) => (
+            <AgentRow
+              key={`${row.kind}:${row.agent.id}`}
+              row={row}
+              isCurrent={pathname === `/bots/${row.agent.id}`}
+              isFiltered={
+                row.kind === "live" && filterProjectId !== null
+                  ? filterProjectId === row.agent.projectId
+                  : false
+              }
+              showHost={hasMultipleEnvironments}
+              actions={rowActions}
+            />
+          ))}
+        </ul>
       )}
 
       {liveProfileAgent !== null && profileRow !== null && (

@@ -6,14 +6,18 @@ import { type ReactNode, useState } from "react";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
+import { POPUP_SURFACE_CLASS } from "@/components/ui/popupSurface.ts";
+import { cn } from "@/lib/utils.ts";
 import { activeCount, serversForProject } from "./devServerState.ts";
 import { refreshDevServersIfStale, useDevServers } from "./devServerStore.ts";
 import { DevServerRow } from "./DevServerRow.tsx";
 import { OpenTunnelForm, StartDevServerForm } from "./DevServerForms.tsx";
 import { TunnelRow } from "./TunnelRow.tsx";
 
-const POPUP_CLASS =
-  "flex max-h-[min(32rem,var(--available-height))] w-[min(26rem,calc(100vw-1.5rem))] origin-(--transform-origin) flex-col overflow-y-auto overscroll-contain rounded-canvas bg-menu p-2 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:-translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
+const POPUP_CLASS = cn(
+  POPUP_SURFACE_CLASS,
+  "flex max-h-[min(32rem,var(--available-height))] w-[min(26rem,calc(100vw-1.5rem))] flex-col overflow-y-auto overscroll-contain p-2",
+);
 
 const EMPTY: ReadonlyArray<never> = [];
 

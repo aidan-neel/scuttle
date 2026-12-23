@@ -1,10 +1,11 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import { Folder as FolderIcon } from "@mynaui/icons-react";
+import { ChevronRight as ChevronRightIcon, Folder as FolderIcon } from "@mynaui/icons-react";
 import type { Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { ThreadId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
+import { AnimatePresence, motion } from "motion/react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { countWorkersByParent } from "@/components/agents/agentWorkers.ts";
@@ -13,6 +14,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { focusEditorElement, focusIsLost } from "@/lib/editorReturnFocus.ts";
+import { heightReveal } from "@/lib/motion.ts";
 import { leavingReturnFocus, useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { focusFirstAvailable, removalNeighbors } from "@/lib/removalFocus.ts";
 import { isScratchProjectId } from "@/lib/scratchProjects.ts";
@@ -27,6 +29,7 @@ import type { DeleteThreadOptions } from "./DeleteThreadDialog.tsx";
 import type { RenameThreadTarget } from "./RenameThreadDialog.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
 import type { SnoozeTarget } from "./SnoozeDialog.tsx";
+import { SectionHeader } from "./SectionHeader.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
 import { useLiveThreads } from "./useLiveThreads.ts";
 import { useStableThreadRowActions } from "./useStableThreadRowActions.ts";
@@ -55,6 +58,28 @@ import { useThreadRowMenu } from "./useThreadRowMenu.ts";
 type LiveRow = Extract<UnifiedThreadRow, { readonly kind: "live" }>;
 
 const decodeThreadId = Schema.decodeUnknownSync(ThreadId);
+
+const COLLAPSED_PROJECTS_KEY = "scuttle.sidebar.collapsedProjects.v1";
+
+const readCollapsedProjects = (): ReadonlySet<string> => {
+  try {
+    const raw = localStorage.getItem(COLLAPSED_PROJECTS_KEY);
+    if (raw === null) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((entry): entry is string => typeof entry === "string"));
+  } catch {
+    return new Set();
+  }
+};
+
+const writeCollapsedProjects = (ids: ReadonlySet<string>) => {
+  try {
+    localStorage.setItem(COLLAPSED_PROJECTS_KEY, JSON.stringify([...ids]));
+  } catch {
+    // Ignore storage errors in restricted environments.
+  }
+};
 
 interface ThreadListProps {
   readonly filterProjectId: ProjectId | null;
@@ -100,7 +125,19 @@ export function ThreadList({ filterProjectId, onSettled, newThreadRef }: ThreadL
   const deletePopupRef = useRef<HTMLDivElement | null>(null);
   const leavingRef = useRef(false);
   const [skeletonHints] = useState(readSidebarSkeletonHints);
+  const [collapsedGroups, setCollapsedGroups] =
+    useState<ReadonlySet<string>>(readCollapsedProjects);
   const listRef = useRef<HTMLDivElement | null>(null);
+
+  const toggleGroupCollapsed = (groupId: string) => {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      writeCollapsedProjects(next);
+      return next;
+    });
+  };
 
   const loading = unified.loading || workspaceLoading;
   const rows = arrangeRows(
@@ -345,9 +382,7 @@ export function ThreadList({ filterProjectId, onSettled, newThreadRef }: ThreadL
 
   return (
     <section aria-labelledby="threads-heading">
-      <h2 id="threads-heading" className="sr-only">
-        Threads
-      </h2>
+      <SectionHeader id="threads-heading" title="Threads" />
       {showSkeleton ? (
         <Skeleton loading label="Loading threads">
           <SidebarThreadListSkeleton count={skeletonHints.openThreads} />
@@ -356,19 +391,52 @@ export function ThreadList({ filterProjectId, onSettled, newThreadRef }: ThreadL
         <ContextMenu.Root onOpenChange={rowMenu.onOpenChange}>
           <ContextMenu.Trigger className="block" {...rowMenu.triggerProps}>
             <div ref={listRef} className="flex flex-col gap-1.5">
-              {groups.map((group) => (
-                <div key={group.id} className="flex flex-col gap-px">
-                  <div className="flex h-7 items-center gap-2 px-2 text-label text-fg-muted">
-                    <Icon icon={FolderIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
-                    <span className="min-w-0 flex-1 truncate">{group.name}</span>
+              {groups.map((group) => {
+                const collapsed = collapsedGroups.has(group.id);
+                return (
+                  <div key={group.id} className="flex flex-col gap-px">
+                    <button
+                      type="button"
+                      tabIndex={0}
+                      aria-expanded={!collapsed}
+                      onClick={() => toggleGroupCollapsed(group.id)}
+                      className="group/project flex h-7 w-full cursor-pointer items-center gap-2 rounded-row px-2 text-left text-label text-fg-muted outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg-secondary focus-visible:shadow-focus"
+                    >
+                      <Icon
+                        icon={FolderIcon}
+                        className="size-[0.9375rem] shrink-0 text-fg-muted transition-colors duration-(--dur-hover) group-hover/project:text-fg-secondary"
+                      />
+                      <span className="min-w-0 flex-1 truncate">{group.name}</span>
+                      {collapsed && group.rows.length > 0 && (
+                        <span className="shrink-0 text-meta text-fg-faint tabular-nums">
+                          {group.rows.length}
+                        </span>
+                      )}
+                      <Icon
+                        icon={ChevronRightIcon}
+                        className={`size-[0.8125rem] shrink-0 text-fg-faint transition-[transform,opacity] duration-150 ease-out ${
+                          collapsed
+                            ? "opacity-100"
+                            : "rotate-90 opacity-0 group-hover/project:opacity-100 group-focus-visible/project:opacity-100"
+                        }`}
+                      />
+                    </button>
+                    <AnimatePresence initial={false}>
+                      {!collapsed && group.rows.length > 0 && (
+                        <motion.div
+                          key={`${group.id}-threads`}
+                          {...heightReveal}
+                          className="overflow-hidden"
+                        >
+                          <ul className="flex flex-col gap-px">
+                            {group.rows.map((row) => renderRow(row, true))}
+                          </ul>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
-                  {group.rows.length > 0 && (
-                    <ul className="flex flex-col gap-px">
-                      {group.rows.map((row) => renderRow(row, true))}
-                    </ul>
-                  )}
-                </div>
-              ))}
+                );
+              })}
               {isEmpty && filterProjectId !== null && (
                 <p className="px-2 py-2 text-label text-fg-muted">{EMPTY_VIEW_COPY[view]}</p>
               )}

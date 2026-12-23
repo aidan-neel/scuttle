@@ -125,7 +125,6 @@ const SidebarBody = memo(function SidebarBody({
               scrollRef={navRef}
               newThreadRef={newThreadRef}
             />
-            <SettledSection projectId={filterProjectId} newThreadRef={newThreadRef} />
           </nav>
         </div>
       )}
@@ -151,8 +150,10 @@ const SidebarBody = memo(function SidebarBody({
 
       {!isSettings && <SkillsOptInPrompt />}
 
+      {!isSettings && <SettledSection projectId={filterProjectId} newThreadRef={newThreadRef} />}
+
       {!isSettings && (
-        <nav aria-label="Pages" className="mt-1 flex shrink-0 flex-col gap-0.5 pt-1">
+        <nav aria-label="Pages" className="mt-0.5 flex shrink-0 flex-col gap-0.5">
           <Tooltip content={needsYouCount > 0 ? `${needsYouCount} need you` : undefined}>
             <Link
               to="/issues"

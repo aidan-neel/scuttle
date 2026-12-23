@@ -2,9 +2,7 @@ import { GPU_PROBE_STUB } from "./gpuProbeStub.ts";
 import { COMPOSER, js, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
 
 const PREFERENCES = "scuttle.preferences.v1";
-const BAR = "[data-composer-tray]";
-const MODEL = `${BAR} button:not([aria-label])`;
-const APPROVALS = '[role="radiogroup"][aria-label="Approvals"]';
+const MODEL = 'form button[aria-haspopup="dialog"]:not([aria-label])';
 const SLIDER = '[role="slider"][aria-label="Reasoning effort"]';
 const OPTION = '[role="option"]';
 
@@ -45,7 +43,7 @@ const hoverRow = async (ctx: ScenarioContext, name: string) => {
 
 const openPicker = async (ctx: ScenarioContext) => {
   await ctx.page.click(MODEL);
-  await ctx.page.waitForSelector(APPROVALS, 5_000);
+  await ctx.page.waitForSelector(OPTION, 5_000);
   await Bun.sleep(350);
 };
 
@@ -64,30 +62,17 @@ const homeIn = async (ctx: ScenarioContext, theme: string, width: number) => {
   await Bun.sleep(600);
 };
 
-const checkFullAndEffort = async (ctx: ScenarioContext, theme: string, width: number) => {
+const checkEffort = async (ctx: ScenarioContext, theme: string, width: number) => {
   const { page, check } = ctx;
   const where = `${theme} ${width}px`;
   await homeIn(ctx, theme, width);
   await openPicker(ctx);
-  const full = await page.pick(`${APPROVALS} [role="radio"]`, { text: "Full", exact: true });
-  if (full !== null) await page.click(full);
-  await page.waitFor(
-    `[...document.querySelectorAll(${js(`${APPROVALS} [role="radio"]`)})].some((el) => el.textContent?.trim() === "Full" && el.getAttribute("aria-checked") === "true")`,
-    5_000,
-  );
-  const hint = await page.text("[data-approvals-hint]");
-  check(
-    `${where}: Full is selectable and the picker says it runs everything without asking`,
-    hint === "Runs everything without asking.",
-    hint,
-  );
-
   if (width >= 640) {
     await hoverRow(ctx, "Fake Fast");
     const hovered = await shownEffort(ctx);
-    await ctx.shot(`picker-full-hover-${theme}-${width}`);
+    await ctx.shot(`picker-hover-${theme}-${width}`);
     await page.click(await hoverRow(ctx, "Fake Fast"));
-    await page.waitForGone(APPROVALS, 5_000);
+    await page.waitForGone(OPTION, 5_000);
     const trigger = await page.text(MODEL);
     check(
       `${where}: hovering Fake Fast shows the Medium effort that clicking it carries over, not its High default`,
@@ -102,39 +87,23 @@ const checkFullAndEffort = async (ctx: ScenarioContext, theme: string, width: nu
       reopened,
     );
     await page.press("Escape");
-    await page.waitForGone(APPROVALS, 5_000);
+    await page.waitForGone(OPTION, 5_000);
   } else {
-    await ctx.shot(`picker-full-${theme}-${width}`);
+    await ctx.shot(`picker-${theme}-${width}`);
     await page.press("Escape");
-    await page.waitForGone(APPROVALS, 5_000);
+    await page.waitForGone(OPTION, 5_000);
   }
-
-  const triggerText = await page.text(MODEL);
-  check(
-    `${where}: Full is active without a warning badge on the model pill`,
-    triggerText?.includes("approvals Full") === true &&
-      (await page.count(`${BAR} [data-full-access]`)) === 0,
-    triggerText,
-  );
-  await ctx.shot(`pill-full-${theme}-${width}`);
-  await page.goto(ctx.url("/"));
-  await page.waitForSelector(MODEL, 20_000);
-  await Bun.sleep(400);
-  check(
-    `${where}: Full is remembered for the next new thread after a reload`,
-    (await page.text(MODEL))?.includes("approvals Full") === true,
-  );
 };
 
 const modelPickerModes: Scenario = {
   id: 86,
-  name: "Model picker: Full approvals mode and hover effort matching the clicked effort",
+  name: "Model picker: hover effort matching the clicked effort",
   run: async (ctx) => {
     await ctx.page.addInitScript(GPU_PROBE_STUB);
     await ctx.page.addInitScript(EFFORTFUL_FAKE_MODELS);
     for (const theme of ["obsidian", "daylight"]) {
-      await checkFullAndEffort(ctx, theme, 1440);
-      await checkFullAndEffort(ctx, theme, 390);
+      await checkEffort(ctx, theme, 1440);
+      await checkEffort(ctx, theme, 390);
     }
     await ctx.page.resize(1440, 900);
   },

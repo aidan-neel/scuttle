@@ -181,7 +181,7 @@ const settingsLinks = async ({ page, check, url }: ScenarioContext) => {
 
 const settingsControls = async ({ page, check, url }: ScenarioContext) => {
   await page.goto(url("/settings/providers"));
-  await bodyIncludes(page, "Installed harnesses", 20_000);
+  await bodyIncludes(page, "Add account", 20_000);
   await page.waitFor(`document.querySelector(${js(PROVIDER_ROWS)}) !== null`, 20_000);
   await checkTabOrder(page, check, "Every Providers row is in the Tab order", PROVIDER_ROWS);
 

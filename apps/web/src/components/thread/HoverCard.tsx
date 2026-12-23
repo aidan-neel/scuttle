@@ -1,5 +1,6 @@
 import { PreviewCard } from "@base-ui/react/preview-card";
 import type { ReactElement, ReactNode } from "react";
+import { POPUP_SURFACE_CLASS } from "@/components/ui/popupSurface.ts";
 import { cn } from "@/lib/utils";
 
 const OPEN_DELAY_MS = 350;
@@ -10,8 +11,7 @@ export const LINK_CLASS =
 export const INLINE_ICON_CLASS = "mr-[0.2em] inline-block size-[0.875em] align-[-0.125em]";
 export const PILL_CLASS =
   "inline-flex h-[1.125rem] shrink-0 items-center rounded-chip border px-1.5 text-[0.6875rem] leading-none font-medium";
-const POPUP_CLASS =
-  "origin-(--transform-origin) rounded-card bg-menu p-3 text-left text-label font-normal text-fg shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
+const POPUP_CLASS = cn(POPUP_SURFACE_CLASS, "p-3 text-left text-label font-normal text-fg");
 
 export function HoverCard({
   trigger,

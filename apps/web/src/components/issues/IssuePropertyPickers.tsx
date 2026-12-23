@@ -18,6 +18,7 @@ import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { MENU_ITEM_CLASS, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
+import { POPUP_SURFACE_CLASS } from "@/components/ui/popupSurface.ts";
 import { cn } from "@/lib/utils.ts";
 import {
   ISSUE_PRIORITY_META,
@@ -29,8 +30,7 @@ import {
 export const COMPOSER_PILL_CLASS =
   "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-edge bg-panel/65 px-2.5 text-label font-medium text-fg-secondary outline-none transition-[background-color,border-color,color,transform] duration-(--dur-hover) ease-hover hover:border-edge-strong hover:bg-raised hover:text-fg active:scale-[0.98] focus-visible:shadow-focus";
 
-export const POPOVER_CLASS =
-  "origin-(--transform-origin) rounded-card bg-menu p-2.5 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:-translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
+export const POPOVER_CLASS = cn(POPUP_SURFACE_CLASS, "p-2.5");
 
 export function IssueStatePicker({
   value,

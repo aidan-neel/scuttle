@@ -5,7 +5,6 @@ import type {
   AgentDelegation,
   InteractionMode,
   ModelSelection,
-  RuntimeMode,
   ThreadDetail,
   ThreadRuntime,
 } from "@scuttle/contracts";
@@ -248,13 +247,6 @@ export function ThreadView({
     void updateThread(thread.id, { interactionMode });
   };
 
-  const handleRuntimeModeChange = (runtimeMode: RuntimeMode) => {
-    setSubmitError(null);
-    void updateThread(thread.id, { runtimeMode }).catch((error: unknown) => {
-      setSubmitError(describeApiError(error, "Could not change approvals."));
-    });
-  };
-
   return (
     <HeightStepContext value={layoutStepped}>
       <div className="relative flex min-h-0 flex-1 flex-col">
@@ -359,8 +351,6 @@ export function ThreadView({
               onStop={isRunning ? handleStop : handleStopWorkers}
               interactionMode={thread.interactionMode}
               onInteractionModeChange={handleInteractionModeChange}
-              runtimeMode={thread.runtimeMode}
-              onRuntimeModeChange={handleRuntimeModeChange}
               onCompact={compacting ? undefined : handleCompact}
               onClear={clear.onClear}
               filesRoot={thread.cwd}
@@ -395,7 +385,7 @@ export function ConnectingConversation({
 
   return (
     <>
-      <header className="desktop-drag flex h-11 shrink-0 items-center gap-2 border-b border-edge px-2">
+      <header className="desktop-drag flex h-11 shrink-0 items-center gap-2 border-b border-edge pr-[calc(0.5rem+var(--desktop-controls-inset))] pl-2">
         <ExpandSidebarButton />
         <h1 className="truncate text-body font-medium text-fg">{title}</h1>
       </header>
