@@ -32,6 +32,14 @@ export const PrCommentItem = Schema.Struct({
 });
 export type PrCommentItem = typeof PrCommentItem.Type;
 
+/** Where the PR's head stands against the tip of its base branch. */
+export const PrBaseStatus = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("current") }),
+  Schema.Struct({ kind: Schema.Literal("behind"), commits: Schema.Number }),
+  Schema.Struct({ kind: Schema.Literal("unknown"), reason: Schema.String }),
+]);
+export type PrBaseStatus = typeof PrBaseStatus.Type;
+
 export const PrSnapshot = Schema.Struct({
   forge: ForgeKind,
   repo: Schema.String,
@@ -44,6 +52,8 @@ export const PrSnapshot = Schema.Struct({
   headSha: Schema.String,
   headBranch: Schema.String,
   baseBranch: Schema.String,
+  /** Read only once checks have ended, so it is absent before that. */
+  base: Schema.optionalKey(PrBaseStatus),
   mergeable: Schema.Literals(["mergeable", "conflicting", "unknown"]),
   reviewDecision: Schema.optionalKey(Schema.String),
   passedChecks: Schema.Number,

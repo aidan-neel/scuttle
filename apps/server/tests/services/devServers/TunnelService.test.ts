@@ -51,6 +51,8 @@ const fakeDevServers = (port: number) =>
       stop: unsupported,
       restart: unsupported,
       logs: unsupported,
+      release: unsupported,
+      restore: unsupported,
     }),
   );
 

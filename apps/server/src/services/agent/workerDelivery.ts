@@ -10,6 +10,7 @@ import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
 import type { WorkerSlots } from "./agentWorkerSlots.ts";
 import { readDelegationByDelegationId, updateDelegationRow } from "./agentWorkStore.ts";
 import { AgentServiceError } from "./errors.ts";
+import { isHeld } from "./workerHold.ts";
 
 const REOPENABLE = new Set<AgentDelegation["status"]>(["completed", "needs_review", "failed"]);
 
@@ -18,7 +19,7 @@ export const isReopenable = (delegation: AgentDelegation): boolean =>
 
 export const reopenDelegationRow = (db: Database, delegation: AgentDelegation): AgentDelegation => {
   db.prepare(
-    "UPDATE agent_delegations SET status = 'running', result_summary = NULL, completed_at = NULL, parent_notified_at = NULL WHERE id = ?",
+    "UPDATE agent_delegations SET status = 'running', result_summary = NULL, completed_at = NULL, parent_notified_at = NULL, held_turn_id = NULL WHERE id = ?",
   ).run(delegation.id);
   const {
     resultSummary: _summary,
@@ -92,7 +93,8 @@ export const makeWorkerDelivery = (deps: {
     prompt: string,
   ) {
     const reopens = isReopenable(delegation) || delegation.status === "canceled";
-    if (reopens) yield* slots.requireFree();
+    // A held worker gave up its slot when it finished, and this message starts it again.
+    if (reopens || isHeld(db, delegation.id)) yield* slots.requireFree();
     const reopened = reopens ? reopen(delegation) : delegation;
 
     const outcome = yield* send(delegation.childThreadId, prompt).pipe(

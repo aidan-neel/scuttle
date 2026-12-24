@@ -63,7 +63,7 @@ export const PR_WATCH_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_pr_watch",
     title: "Watch Pull Request",
     description:
-      'Link and watch an open GitHub PR or GitLab MR for the current thread. Automatically wakes the thread on failed checks, all checks passing, new review comments, merge conflicts, or merge/close. The default `until: "checks"` wakes as soon as CI finishes; pass `until: "merged"` to keep watching for review comments after CI passes, wait for merge/close, or when the repo has no CI checks.',
+      'Link and watch an open GitHub PR or GitLab MR for the current thread. Automatically wakes the thread on failed checks, all checks passing (with how far the base is behind, so you do not merge on a stale run), new review comments, merge conflicts, or merge/close. The default `until: "checks"` wakes as soon as CI finishes; pass `until: "merged"` to keep watching for review comments after CI passes, wait for merge/close, or when the repo has no CI checks.',
     inputSchema: {
       type: "object",
       properties: {

@@ -1,4 +1,5 @@
 import { NetworkPort } from "@scuttle/contracts";
+import { omitUndefined } from "@scuttle/shared/object";
 import * as Schema from "effect/Schema";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import type { McpToolDefinition } from "./mcpToolDefs.ts";
@@ -51,6 +52,9 @@ export interface DevServerRow {
   readonly url: string | null;
   readonly port: number | null;
   readonly cwd: string;
+  /** Such as the crash Scuttle restarted it from. */
+  readonly notice?: string;
+  readonly error?: string;
   readonly reused?: boolean;
 }
 
@@ -92,14 +96,18 @@ export const DEV_SERVER_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_dev_server_start",
     title: "Start Dev Server",
     description:
-      "Start a long-running dev server under Scuttle, or reuse the one already running for this folder, name, command, or port. Always use this instead of backgrounding a server in a shell (`&`, nohup): Scuttle keeps it alive after your turn ends, prevents duplicates, and detects its URL.",
+      "Start a dev server under Scuttle, or reuse the one already running for this folder, name, command, or port. Always use this, never a background shell command: that dies when Scuttle restarts or at its time limit. Scuttle keeps this one up between turns, starts it again after a crash or a Scuttle restart, and stops it when this thread is archived or deleted, or its worker settles.",
     inputSchema: {
       type: "object",
       properties: {
         command: { type: "string", minLength: 1, maxLength: 2000 },
         cwd: { type: "string", minLength: 1, description: "Defaults to this thread's folder." },
         name: { type: "string", minLength: 1, maxLength: 64 },
-        port: { ...portProp, description: "Port the server listens on, if known." },
+        port: {
+          ...portProp,
+          description:
+            "Port the server listens on. Sent as PORT; give it so the URL stays the same after a restart.",
+        },
         env: { type: "object", additionalProperties: { type: "string" } },
         reuseExisting: { type: "boolean", description: "Default true." },
       },
@@ -110,7 +118,7 @@ export const DEV_SERVER_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_dev_server_list",
     title: "List Dev Servers",
     description:
-      "List the dev servers Scuttle manages (id, name, status, url, port, cwd) and open tunnels (id, label, status, localUrl).",
+      "List the dev servers Scuttle manages (id, name, status, url, port, cwd, plus notice or error after a crash) and open tunnels (id, label, status, localUrl).",
     inputSchema: { type: "object", properties: {}, required: [] },
   },
   {
@@ -153,6 +161,8 @@ export const DEV_SERVER_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
 
 export const DEV_SERVER_MCP_TOOL_NAMES = DEV_SERVER_MCP_TOOLS.map((tool) => tool.name);
 
+const problemOf = ({ notice, error }: DevServerRow) => omitUndefined({ notice, error });
+
 const startServer = async (
   args: Record<string, unknown>,
   session: McpSessionContext,
@@ -181,6 +191,7 @@ const startServer = async (
     url: server.url,
     port: server.port,
     reused: server.reused ?? false,
+    ...problemOf(server),
     ...(started ? { next: "Call scuttle_dev_server_logs to watch it start." } : {}),
   };
 };
@@ -189,13 +200,14 @@ const listAll = async (deps: DevServerMcpDeps) => {
   const [servers, tunnels] = await Promise.all([deps.listDevServers(), deps.listTunnels()]);
 
   return {
-    servers: servers.map(({ id, name, status, url, port, cwd }) => ({
-      id,
-      name,
-      status,
-      url,
-      port,
-      cwd,
+    servers: servers.map((server) => ({
+      id: server.id,
+      name: server.name,
+      status: server.status,
+      url: server.url,
+      port: server.port,
+      cwd: server.cwd,
+      ...problemOf(server),
     })),
     tunnels: tunnels.map(({ id, label, status, localUrl }) => ({ id, label, status, localUrl })),
   };

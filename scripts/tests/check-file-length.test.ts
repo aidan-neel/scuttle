@@ -37,9 +37,25 @@ afterEach(() => {
 
 describe("check-file-length", () => {
   it("passes when every tracked source file is within the limit", () => {
-    const dir = repoWith({ "src/ok.ts": lines(500), "notes.md": lines(900) });
+    const dir = repoWith({ "src/ok.ts": lines(479), "notes.md": lines(900) });
 
     expect(check(dir)).toEqual({ code: 0, stdout: "file length ok\n", stderr: "" });
+  });
+
+  it("warns about files close to the limit without failing", () => {
+    const dir = repoWith({
+      "src/below.ts": lines(479),
+      "src/near.ts": lines(480),
+      "src/full.ts": lines(500),
+    });
+    const result = check(dir);
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe("file length ok\n");
+    expect(result.stderr.trim().split("\n")).toEqual([
+      "warning: src/full.ts has 500 lines, close to the max of 500.",
+      "warning: src/near.ts has 480 lines, close to the max of 500.",
+    ]);
   });
 
   it("fails on each long tracked source file and names its line count", () => {
