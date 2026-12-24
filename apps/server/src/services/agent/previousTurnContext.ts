@@ -61,6 +61,7 @@ const startedWorkers = (db: Database, threadId: string, turn: PreviousTurnRow) =
     .map((d) => `- Started ${formatDelegationMention(d)} on the ${d.role} role.`);
 
 // Settling an interrupted turn marks the steps it cut off as completed, at the turn's own end time.
+// A step that finished in that same millisecond is left out too, which only costs a recheck.
 const finishedSteps = (db: Database, turn: PreviousTurnRow) =>
   db
     .query<{ readonly label: string }, [string, string | null, number]>(

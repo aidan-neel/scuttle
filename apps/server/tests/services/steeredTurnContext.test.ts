@@ -35,6 +35,8 @@ describe("the turn that replaces a running one", () => {
         input.emit({ kind: "activity.updated", key: "t1", status: "completed" });
         input.emit({ kind: "assistant.delta", text: "I'll start a worker for it." });
         step("t2", "Start the worker");
+        // Stop must not land in the millisecond the first step finished, or both look cut off.
+        await Bun.sleep(5);
         cutOffRunning.resolve();
         await untilAborted(input.signal);
         return { interrupted: true };
