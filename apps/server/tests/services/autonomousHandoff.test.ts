@@ -242,7 +242,7 @@ describe("autonomous handoff preservation", () => {
 
     expect(transcript).toContain("<active_request>");
     expect(transcript).toContain(longRequest);
-    expect(transcript).toContain("earlier turns omitted");
+    expect(transcript).toContain("older turns shortened to one line each");
     expect(transcript.length).toBeLessThanOrEqual(24_200);
 
     const prompt = buildSummarizerPrompt({
@@ -253,6 +253,16 @@ describe("autonomous handoff preservation", () => {
     expect(prompt.match(/<active_request>/g)).toHaveLength(1);
     expect(prompt).toContain(longRequest);
     expect(prompt).toContain("autonomy intent");
+  });
+
+  it("shows the summarizer the whole prior handoff, not just its start", () => {
+    const activeSummary = `## Goal / Focus\n${"g".repeat(9_000)}\n## Open Work & Blockers\n- LATE_ITEM`;
+    const prompt = buildSummarizerPrompt({
+      thread: makeThread({ sessionEpoch: 2, activeSummary }),
+      draft: "## Goal / Focus\nDraft.",
+      transcript: "",
+    });
+    expect(prompt).toContain("LATE_ITEM");
   });
 
   it("omits active_request when an epoch only contains system wakeups", () => {

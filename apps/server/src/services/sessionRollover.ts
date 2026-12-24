@@ -25,6 +25,7 @@ import {
   buildSummarizerPrompt,
   parseSemanticHandoff,
   resolveSummarizerModel,
+  transcriptBudget,
 } from "./agent/handoffSummarizer.ts";
 import { consolidateDuplicateMemories } from "./agent/memoryConsolidation.ts";
 import { buildMemoryFlushPrompt } from "./agent/memoryFlush.ts";
@@ -45,7 +46,7 @@ import { readTurnById } from "./turnQueries.ts";
 import { insertActivityRow } from "./turnRunnerHelpers.ts";
 
 export const FLUSH_TIMEOUT_MS = 90_000;
-export const SUMMARY_TIMEOUT_MS = 45_000;
+export const SUMMARY_TIMEOUT_MS = 75_000;
 
 type RolloverReason = CompactionReason;
 
@@ -171,7 +172,7 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
         prompt: buildSummarizerPrompt({
           thread,
           draft,
-          transcript: buildEpochTranscript(turns),
+          transcript: buildEpochTranscript(turns, transcriptBudget(config.kind, thread, draft)),
           ...(focus ? { focus } : {}),
         }),
         model: selection.model,
