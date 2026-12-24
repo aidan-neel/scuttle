@@ -4,6 +4,8 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { makeClaudeConfig, writeFakeScript } from "../support/fakeProvider.ts";
+import { isAlive } from "../support/providerProcessHost.ts";
+import { waitUntil } from "../support/wait.ts";
 
 describe("claudeAdapter abort", () => {
   const tempDirs: string[] = [];
@@ -46,7 +48,7 @@ NodeFS.writeFileSync(${JSON.stringify(readyPath)}, "ready");`,
     expect(result.interrupted).toBe(true);
   });
 
-  it("settles an aborted turn even when a grandchild still holds the CLI's stdout and stderr", async () => {
+  it("settles an aborted turn and ends a grandchild that holds the CLI's stdout and stderr", async () => {
     const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-claude-orphan-"));
     tempDirs.push(dir);
     const pidPath = NodePath.join(dir, "grandchild.pid");
@@ -72,12 +74,11 @@ setInterval(() => {}, 1000);`,
     });
 
     while (!NodeFS.existsSync(pidPath)) await Bun.sleep(10);
-    try {
-      controller.abort();
-      const result = await turnPromise;
-      expect(result.interrupted).toBe(true);
-    } finally {
-      process.kill(Number(NodeFS.readFileSync(pidPath, "utf8")), "SIGKILL");
-    }
+    const grandchild = Number(NodeFS.readFileSync(pidPath, "utf8"));
+    controller.abort();
+    const result = await turnPromise;
+
+    expect(result.interrupted).toBe(true);
+    await waitUntil(() => !isAlive(grandchild));
   });
 });
