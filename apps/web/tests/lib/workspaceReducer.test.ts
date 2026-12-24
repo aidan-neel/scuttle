@@ -433,4 +433,27 @@ describe("workspaceReducer", () => {
     });
     expect(state.threadDetailEpochs["t-new"]).toBe(0);
   });
+
+  test("a late create response keeps the newer thread status the socket already delivered", () => {
+    const store = createWorkspaceStore(createInitialWorkspaceState());
+    const created = makeThread("t-new", {
+      status: { kind: "running", startedAt: "2026-11-26T00:00:00.000Z", phase: "thinking" },
+      updatedAt: "2026-11-26T00:00:00.000Z",
+    });
+    const settled = makeThread("t-new", {
+      status: { kind: "idle" },
+      updatedAt: "2026-11-26T00:00:01.000Z",
+    });
+    store.dispatch({ kind: "push", event: { kind: "thread.upserted", thread: settled } });
+
+    store.dispatch({
+      kind: "threadDetailLoaded",
+      detail: { thread: created, turns: [makeTurn("t-new", "turn-1", { status: "running" })] },
+      markLoaded: false,
+    });
+
+    const state = store.getState();
+    expect(state.threads.find((thread) => thread.id === "t-new")?.status.kind).toBe("idle");
+    expect(state.threadDetails["t-new"]?.thread.status.kind).toBe("idle");
+  });
 });
