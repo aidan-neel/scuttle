@@ -31,6 +31,7 @@ import * as CheckpointService from "./services/CheckpointService.ts";
 import * as DesignCanvasService from "./services/DesignCanvasService.ts";
 import * as DeviceService from "./services/device/DeviceService.ts";
 import * as DevServerService from "./services/devServers/DevServerService.ts";
+import * as DevServerThreads from "./services/devServers/devServerThreads.ts";
 import * as TunnelService from "./services/devServers/TunnelService.ts";
 import * as EventBus from "./services/EventBus.ts";
 import * as ExternalMcpService from "./services/ExternalMcpService.ts";
@@ -401,7 +402,15 @@ export const makeAppLayer = (
     Layer.provide(sqliteLayer),
     Layer.provide(eventBusLayer),
   );
-  const devServerLayer = DevServerService.layer().pipe(Layer.provide(eventBusLayer));
+  const devServerLayer = DevServerService.layer().pipe(
+    Layer.provide(eventBusLayer),
+    Layer.provide(sqliteLayer),
+  );
+  const devServerThreadsLayer = DevServerThreads.layer.pipe(
+    Layer.provide(devServerLayer),
+    Layer.provide(eventBusLayer),
+    Layer.provide(agentLayer),
+  );
   const tunnelLayer = TunnelService.layer.pipe(
     Layer.provide(eventBusLayer),
     Layer.provide(devServerLayer),
@@ -482,6 +491,7 @@ export const makeAppLayer = (
     speechLayer,
     deviceLayer,
     devServerLayer,
+    devServerThreadsLayer,
     tunnelLayer,
   );
 };

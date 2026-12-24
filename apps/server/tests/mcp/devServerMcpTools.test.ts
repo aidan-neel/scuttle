@@ -156,6 +156,28 @@ describe("dev server MCP tools", () => {
     });
   });
 
+  it("reports why a server crashed when it starts and when it is listed", async () => {
+    const crashed = {
+      id: "ds-1",
+      name: "web",
+      status: "crashed",
+      url: null,
+      port: null,
+      cwd: "/repo",
+      error: "Exited with code 1. Last output:\nboom",
+    };
+    const { deps } = makeDeps({
+      startDevServer: async () => crashed,
+      listDevServers: async () => [crashed],
+    });
+
+    expect(await call("scuttle_dev_server_start", { command: "bun dev" }, deps)).toMatchObject({
+      status: "crashed",
+      error: crashed.error,
+    });
+    expect(await call("scuttle_dev_server_list", {}, deps)).toMatchObject({ servers: [crashed] });
+  });
+
   it("formats logs as stream-prefixed lines and validates tail", async () => {
     const { deps } = makeDeps();
 

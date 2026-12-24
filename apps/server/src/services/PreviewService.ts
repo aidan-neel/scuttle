@@ -30,7 +30,16 @@ import {
   type SnapshotEvalPayload,
   type WaitCheckPayload,
 } from "./browser/previewDomHelpers.ts";
-import { isIdle, type TabSession, toPreviewTab } from "./browser/previewTabSession.ts";
+import {
+  createTabSession,
+  isBeingViewed,
+  isIdle,
+  type PreviewLifetime,
+  syncPageMeta,
+  type TabSession,
+  toPreviewTab,
+} from "./browser/previewTabSession.ts";
+import { onThreadTurnEnd } from "./browser/threadTurnEnd.ts";
 import * as EventBus from "./EventBus.ts";
 
 const MAX_WAIT_TIMEOUT_MS = 60_000;
@@ -65,7 +74,10 @@ export class PreviewService extends Context.Service<
     readonly reapIdle: (cutoff: number) => Effect.Effect<void>;
     readonly listTabs: (threadId?: ThreadId) => Effect.Effect<ReadonlyArray<PreviewTab>>;
     readonly getTab: (tabId: PreviewTabId) => Effect.Effect<PreviewTab, PreviewServiceError>;
-    readonly openTab: (input: PreviewOpenInput) => Effect.Effect<PreviewTab, PreviewServiceError>;
+    readonly openTab: (
+      input: PreviewOpenInput,
+      lifetime?: PreviewLifetime,
+    ) => Effect.Effect<PreviewTab, PreviewServiceError>;
     readonly closeTab: (tabId: PreviewTabId) => Effect.Effect<void, PreviewServiceError>;
     readonly navigate: (
       tabId: PreviewTabId,
@@ -131,7 +143,8 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
 
     const emitUpdated = (session: TabSession): PreviewTab => {
       session.revision += 1;
-      session.updatedAt = new Date().toISOString();
+      session.changedAtMs = Date.now();
+      session.updatedAt = new Date(session.changedAtMs).toISOString();
       const tab = toPreviewTab(session);
       if (!tabs.has(session.id)) return tab;
       eventBus.publishSync({ kind: "preview.updated", tab });
@@ -154,18 +167,6 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
       return normalized.ok
         ? Effect.succeed(normalized.url)
         : failWith("invalid", normalized.detail);
-    };
-
-    const syncPageMeta = async (session: TabSession): Promise<void> => {
-      try {
-        const meta = await session.page.evaluate<{ url?: string; title?: string }>(
-          "({ url: location.href, title: document.title || '' })",
-        );
-        if (typeof meta?.url === "string" && meta.url.length > 0) session.url = meta.url;
-        if (typeof meta?.title === "string") session.title = meta.title;
-      } catch {
-        // Page may be mid-navigation; retain last known metadata.
-      }
     };
 
     const navigateSession = Effect.fn("PreviewService.navigateSession")(function* (
@@ -220,7 +221,10 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
       return toPreviewTab(yield* getSession(tabId));
     });
 
-    const openTab = Effect.fn("PreviewService.openTab")(function* (input: PreviewOpenInput) {
+    const openTab = Effect.fn("PreviewService.openTab")(function* (
+      input: PreviewOpenInput,
+      lifetime: PreviewLifetime = "kept",
+    ) {
       const hasTarget = input.url !== undefined || input.port !== undefined;
       const targetUrl = yield* resolveUrl(input, false);
       if (input.reuseExisting) {
@@ -229,6 +233,7 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
         );
         if (existing) {
           existing.lastUsedAt = Date.now();
+          if (lifetime === "kept") existing.closesWithTurn = false;
           if (
             input.preset !== undefined ||
             input.width !== undefined ||
@@ -253,26 +258,16 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
         }),
       );
       const id = PreviewTabId.make(`preview-${crypto.randomUUID().slice(0, 12)}`);
-      const session: TabSession = {
+      const session = createTabSession({
         id,
-        ...omitUndefined({ threadId: input.threadId }),
         page,
-        consoleErrors: [],
-        networkErrors: [],
-        requestMethods: new Map(),
-        unsubscribers: [],
         url: targetUrl,
-        title: "",
-        loading: false,
         width: dims.width,
         height: dims.height,
         mobile: dims.mobile,
-        ...omitUndefined({ preset: dims.preset }),
-        colorScheme: "system",
-        revision: 0,
-        lastUsedAt: Date.now(),
-        updatedAt: new Date().toISOString(),
-      };
+        closesWithTurn: lifetime === "turn",
+        ...omitUndefined({ threadId: input.threadId, preset: dims.preset }),
+      });
       tabs.set(id, session);
       session.unsubscribers.push(
         page.cdp.onDisconnect(() => {
@@ -309,14 +304,23 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
       yield* runBrowser(() => session.page.close());
     });
 
-    const reapIdle = Effect.fn("PreviewService.reapIdle")(function* (cutoff: number) {
-      yield* Effect.forEach(
-        [...tabs.values()],
-        (session) =>
-          isIdle(session, cutoff) ? closeTab(session.id).pipe(Effect.ignore) : Effect.void,
+    const closeWhere = (shouldClose: (session: TabSession) => boolean) =>
+      Effect.forEach(
+        [...tabs.values()].filter(shouldClose),
+        (session) => closeTab(session.id).pipe(Effect.ignore),
         { concurrency: 4, discard: true },
       );
+
+    const reapIdle = Effect.fn("PreviewService.reapIdle")(function* (cutoff: number) {
+      yield* closeWhere((session) => isIdle(session, cutoff));
     });
+
+    yield* onThreadTurnEnd(eventBus, (threadId) =>
+      closeWhere(
+        (session) =>
+          session.threadId === threadId && session.closesWithTurn && !isBeingViewed(session),
+      ),
+    );
 
     const navigate = Effect.fn("PreviewService.navigate")(function* (
       tabId: PreviewTabId,
@@ -462,6 +466,7 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
       tabId: PreviewTabId,
     ) {
       const session = yield* getSession(tabId);
+      session.viewedAtMs = Date.now();
       return yield* runBrowser(() => session.page.screenshot());
     });
 
