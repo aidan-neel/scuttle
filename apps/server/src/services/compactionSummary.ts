@@ -9,6 +9,7 @@ import {
   singleLine,
 } from "./compactionSections.ts";
 import { truncate } from "./agent/agentText.ts";
+import { privateNotes } from "./turnThoughts.ts";
 
 export const MAX_SUMMARY_CHARS = 8_000;
 const MAX_TAIL_TURNS = 12;
@@ -19,6 +20,7 @@ const LEGACY_HANDOFF_BUDGET = 1_200;
 const MAX_GOAL_CHARS = 2_800;
 const MAX_ACTIVE_REQUEST_CHARS = 1_800;
 const MAX_STARTED_FROM_CHARS = 300;
+const MAX_NOTE_CHARS = 320;
 const MAX_OPEN_FROM_REPLY = 4;
 const MAX_OPEN_FROM_REPLY_CHARS = 220;
 
@@ -68,7 +70,7 @@ export const extractDecisions = (turns: ReadonlyArray<ThreadTurn>): ReadonlyArra
     [...turns]
       .reverse()
       .flatMap((turn) =>
-        turn.assistantMessage
+        `${turn.assistantMessage}\n${privateNotes(turn)}`
           .replace(/```[\s\S]*?```/g, " ")
           .split(/(?<=[.!?])\s+|\n+/)
           .filter((sentence) => DECISION_CUE.test(sentence) && sentence.trim().length > 20),
@@ -84,9 +86,12 @@ const formatTurnBlock = (turn: ThreadTurn): string => {
   } else if (turn.error) {
     lines.push(`  Error (${turn.status}): ${singleLine(turn.error, 200)}`);
   }
-  if (turn.activities.length > 0) {
+  const notes = privateNotes(turn);
+  if (notes.length > 0) lines.push(`  Notes: ${singleLine(notes.slice(-MAX_NOTE_CHARS), 320)}`);
+  const tools = turn.activities.filter((a) => a.kind !== "thinking");
+  if (tools.length > 0) {
     lines.push(
-      `  Tools: ${turn.activities
+      `  Tools: ${tools
         .slice(-5)
         .map((a) => a.label)
         .join(", ")}`,
@@ -340,7 +345,7 @@ const openWorkLines = (
   }
   const lastAssistant = [...turns].reverse().find((t) => t.assistantMessage.trim().length > 0);
   const replyOpenWork = lastAssistant
-    ? extractOpenWorkFromReply(lastAssistant.assistantMessage)
+    ? extractOpenWorkFromReply(`${lastAssistant.assistantMessage}\n${privateNotes(lastAssistant)}`)
     : [];
   for (const item of replyOpenWork) lines.push(`- From last reply: ${item}`);
   const replySaysDone = OPEN_WORK_DONE.test(lastAssistant?.assistantMessage ?? "");

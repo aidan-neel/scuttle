@@ -4,7 +4,7 @@ import { asString, isObject, parseQuestionOptions } from "./guards.ts";
 import {
   describeScuttleToolApproval,
   isAskModeAllowedScuttleTool,
-  isScuttleQuestionTool,
+  isScuttleSpeechTool,
 } from "./scuttleToolApproval.ts";
 import { type ApprovalRequestKind, approvalDisposition } from "./runtimePolicy.ts";
 import type { ApprovalDecision, HarnessTurnInput } from "./types.ts";
@@ -143,7 +143,7 @@ export const handleClaudeControlRequest = async (deps: {
   const autoApprove =
     !isAskUserQuestion &&
     (allowedByMode ||
-      isScuttleQuestionTool(toolName, toolInput) ||
+      isScuttleSpeechTool(toolName, toolInput) ||
       isScuttleBridgeCurl(toolName, command, input.extraEnv?.SCUTTLE_API_URL));
 
   if (autoApprove) {

@@ -196,6 +196,10 @@ export const ingestReplyImages = async (
   }
 };
 
+/** The project's one-line summary of a turn. A wake-up that said nothing has none. */
+export const turnActivitySummary = (turn: ThreadTurn, reply: string): string =>
+  reply.trim() || (turn.origin === "system" ? "" : turn.userMessage);
+
 export const persistSettledTurn = (
   db: Database,
   turnEpoch: number,

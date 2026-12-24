@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Agents
+
+- Agents now message you only when they choose to. A lead's chat shows its messages, questions, images and workers, with a quiet **Working** line while it's busy; its tool calls and notes to itself stay out of the way. If a lead finishes your request without messaging you, you see its last note. Workers and plain threads still show all of their work.
+- A lead keeps those private notes when its session resets, so long conversations carry on with its reasoning and not just what it told you.
+
 ### Secrets
 
 - Save a secret from an agent prompt, choose a saved value on a later request, and rotate or delete credentials in **Settings → Secrets**. Saving is optional.

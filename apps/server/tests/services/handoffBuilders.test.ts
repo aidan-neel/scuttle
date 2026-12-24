@@ -68,6 +68,34 @@ describe("deterministic handoff pieces", () => {
     ]);
   });
 
+  it("carries a lead's private notes, which hold the reasons the user was not sent", () => {
+    const lead = turn(1, {
+      assistantMessage: "Search is fixed.",
+      activities: [
+        {
+          id: ActivityId.make("n1"),
+          turnId: TurnId.make("turn-1"),
+          threadId: ThreadId.make("thread-1"),
+          kind: "thinking",
+          label: "Thought",
+          activeLabel: "Thinking",
+          detail: "We chose porter stemming because users paraphrase.",
+          status: "completed",
+          startedAt: "2026-12-01T00:00:00Z",
+        },
+      ],
+    });
+    expect(extractDecisions([lead])).toEqual([
+      "- We chose porter stemming because users paraphrase.",
+    ]);
+    const tail = formatRecentTail([lead], 1_000);
+    expect(tail).toContain("Notes: We chose porter stemming");
+    expect(tail).not.toContain("Tools:");
+    const transcript = buildEpochTranscript([lead]);
+    expect(transcript).toContain("Private notes: We chose porter stemming");
+    expect(transcript).not.toContain("Tools:");
+  });
+
   it("keeps sentences that explain a choice", () => {
     const decisions = extractDecisions([
       turn(1, {

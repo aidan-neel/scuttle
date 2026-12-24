@@ -39,6 +39,25 @@ describe("ACP permission requests", () => {
     },
   );
 
+  it("lets a lead message the user without asking, matching the tool's exact name", async () => {
+    const ask = (name: string) => {
+      const { input, events } = makeHarnessInput("approval-required");
+      const toolCall = { kind: "other", title: "scuttle_send_to_user", name };
+      return {
+        result: handleAcpPermission(input, 1, { toolCall, options: OPTIONS }),
+        events,
+      };
+    };
+
+    const sent = ask("scuttle_scuttle_send_to_user");
+    expect(await sent.result).toEqual(outcome("once"));
+    expect(sent.events).toEqual([]);
+
+    const other = ask("deploy");
+    await answerPrompt(other.events, "reject");
+    expect(await other.result).toEqual(outcome("reject"));
+  });
+
   it("picks allow_always when no allow_once option exists", async () => {
     const { result } = await run("full-access", "execute", [OPTIONS[0]!, OPTIONS[1]!]);
     expect(await result).toEqual(outcome("always"));

@@ -9,12 +9,14 @@ import {
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
 import { findLatestSubstantiveUserRequest } from "../compactionSummary.ts";
 import { HANDOFF_SECTIONS, singleLine } from "../compactionSections.ts";
+import { privateNotes } from "../turnThoughts.ts";
 import { inertTags, truncate } from "./agentText.ts";
 import { resolveRoleModel } from "./roleModels.ts";
 
 const SUMMARIZER_ROLES = ["fast", "nano", "small"] as const;
 const TRANSCRIPT_CHARS = 24_000;
 const MESSAGE_CHARS = 2_000;
+const NOTE_CHARS = 1_500;
 const ACTIVE_REQUEST_CHARS = 4_000;
 const PRIOR_HANDOFF_CHARS = 4_000;
 export const SEMANTIC_BODY_CHARS = 5_500;
@@ -36,7 +38,9 @@ export const resolveSummarizerModel = (
 };
 
 const formatTurnForTranscript = (turn: ThreadTurn): string => {
+  const notes = privateNotes(turn);
   const tools = turn.activities
+    .filter((a) => a.kind !== "thinking")
     .slice(-8)
     .map((a) => (a.detail ? `${a.label} (${singleLine(a.detail, 120)})` : a.label));
   return [
@@ -44,6 +48,7 @@ const formatTurnForTranscript = (turn: ThreadTurn): string => {
     turn.assistantMessage.trim().length > 0
       ? `Assistant: ${truncate(turn.assistantMessage.trim(), MESSAGE_CHARS)}`
       : `Assistant (${turn.status}): ${turn.error ? singleLine(turn.error, 300) : "(no reply)"}`,
+    ...(notes.length > 0 ? [`Private notes: ${notes.slice(-NOTE_CHARS)}`] : []),
     ...(tools.length > 0 ? [`Tools: ${tools.join("; ")}`] : []),
   ].join("\n");
 };

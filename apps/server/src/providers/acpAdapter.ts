@@ -30,6 +30,7 @@ import {
   resolveExecutable,
   tokenizeLaunchArgs,
 } from "./catalog.ts";
+import { SEND_TO_USER_TOOL } from "../mcp/speechMcpTools.ts";
 import { asString, isObject } from "./guards.ts";
 import { type ApprovalRequestKind, approvalDisposition } from "./runtimePolicy.ts";
 import type { ResolvedProviderRuntime } from "./shadowHomes.ts";
@@ -168,6 +169,12 @@ const ACP_REQUEST_KINDS: ReadonlyMap<string, ApprovalRequestKind> = new Map([
   ["execute", "command"],
 ]);
 
+/** OpenCode prefixes an MCP tool with its server's name. */
+const SPEECH_TOOL_NAMES: ReadonlySet<string> = new Set([
+  SEND_TO_USER_TOOL,
+  `scuttle_${SEND_TO_USER_TOOL}`,
+]);
+
 const REFUSAL = /reject|deny|decline|cancel|abort/i;
 
 const acpRequestKind = (kind: string | undefined): ApprovalRequestKind =>
@@ -183,6 +190,7 @@ export const handleAcpPermission = async (
 
   const toolCall = isObject(params.toolCall) ? params.toolCall : {};
   if (
+    SPEECH_TOOL_NAMES.has(asString(toolCall.name) ?? "") ||
     approvalDisposition(
       input.runtimeMode,
       acpRequestKind(asString(toolCall.kind)),
