@@ -156,21 +156,18 @@ function GrowingReply({
 interface TurnFrameProps {
   readonly turnId: string;
   readonly live: boolean;
-  /** Nothing in the turn is for the user, so it takes no space in the chat. */
-  readonly silent: boolean;
   readonly className: string;
   readonly children: ReactNode;
 }
 
 /** A landing turn rises and fades; every other turn is a plain box that never animates. */
-function LandingFrame({ turnId, live, silent, className, children }: TurnFrameProps) {
+function LandingFrame({ turnId, live, className, children }: TurnFrameProps) {
   const reduced = useReducedMotion() === true;
 
   return (
     <motion.article
       data-turn-id={turnId}
       data-turn-live={live ? "" : undefined}
-      data-turn-silent={silent ? "" : undefined}
       initial={enteringFrom(reduced)}
       animate={{ opacity: 1, y: 0 }}
       transition={spring.smooth}
@@ -188,7 +185,6 @@ function TurnFrame({ landing, ...frame }: TurnFrameProps & { readonly landing: b
     <article
       data-turn-id={frame.turnId}
       data-turn-live={frame.live ? "" : undefined}
-      data-turn-silent={frame.silent ? "" : undefined}
       className={frame.className}
     >
       {frame.children}
@@ -276,17 +272,6 @@ function TurnContent({
   );
   if (firstPermission === "none" && permissions.length > 0) setFirstPermission("live");
 
-  const silent =
-    lead !== null &&
-    isSystem &&
-    turn.status === "completed" &&
-    turn.assistantMessage.trim().length === 0 &&
-    !hasMessages &&
-    timestamp === undefined &&
-    checkpoint === undefined &&
-    visualizations.length === 0 &&
-    sentAgentMessages.length === 0 &&
-    permissions.length === 0;
   const workAtEnd = !lead && streaming;
   const work = (
     <LandingWorkRow key="work" entering={landing && opening}>
@@ -337,7 +322,6 @@ function TurnContent({
       landing={landing}
       turnId={turn.id}
       live={streaming}
-      silent={silent}
       className={
         inFull
           ? "scroll-mt-6 outline-none focus-visible:shadow-focus"

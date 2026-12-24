@@ -12,12 +12,12 @@ import type {
   TurnOrigin,
 } from "@scuttle/contracts";
 import { type ThreadId, TurnId } from "@scuttle/shared/ids";
+import { isPartialWakeup } from "@scuttle/shared/partialWakeup";
 import * as Effect from "effect/Effect";
 import { helperModelEnv } from "../providers/claudeEnv.ts";
 import { ingestAssistantImages } from "./assistantImageIngest.ts";
 import type { AttachmentService } from "./AttachmentService.ts";
 import { wrapPromptForThread } from "./agent/agentContext.ts";
-import { isPartialWakeup } from "./agent/agentDelegationWakeup.ts";
 import { readDelegationByChildThreadId } from "./agent/agentWorkStore.ts";
 import { agentDeviceEnv } from "./device/agentDeviceEnv.ts";
 import type * as CheckpointService from "./CheckpointService.ts";

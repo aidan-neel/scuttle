@@ -15,7 +15,6 @@ type TurnLead = "none" | "joins" | "follows";
  * opens it is the only height engine: its reply leaves growth to it, then takes over once it rests.
  * A turn after another carries the gap above it as padding: one that joins a group pulls itself
  * up over the gap, and the first turn of a group that follows leaves that pull to its group.
- * A box that holds only a silent turn is hidden, so its gap goes too.
  */
 export function TurnReveal({
   entering,
@@ -41,13 +40,7 @@ export function TurnReveal({
   });
 
   return (
-    <div
-      ref={box}
-      className={cn(
-        "not-has-[>div>:not([data-turn-silent])]:hidden",
-        padded && lead === "joins" && "-mt-8",
-      )}
-    >
+    <div ref={box} className={cn(padded && lead === "joins" && "-mt-8")}>
       <div ref={content} className={cn("flow-root", padded && "pt-8")}>
         {children(opening)}
       </div>

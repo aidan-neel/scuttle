@@ -60,25 +60,6 @@ describe("a reply that stopped or failed", () => {
   }
 });
 
-describe("a lead's wake-up that sent the user nothing", () => {
-  const wakeup = (text: string): ThreadTurn => ({ ...turn(text, "completed"), origin: "system" });
-
-  it("takes no space in the chat", () => {
-    expect(render(wakeup(""), BOT)).toContain('data-turn-silent=""');
-  });
-
-  it("stays when it said something, still runs, stopped, or belongs to a plain thread", () => {
-    for (const html of [
-      render(wakeup("Both workers finished."), BOT),
-      render({ ...wakeup(""), status: "running" }, BOT),
-      render({ ...wakeup(""), status: "interrupted" }, BOT),
-      render(turn("", "completed"), BOT),
-      render(wakeup("")),
-    ])
-      expect(html).not.toContain("data-turn-silent");
-  });
-});
-
 describe("message delivery", () => {
   it("shows work without a reply row while the assistant has no text", () => {
     for (const text of ["", " \r\n\t"]) {
