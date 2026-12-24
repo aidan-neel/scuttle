@@ -1,8 +1,9 @@
 import type { Subprocess } from "bun";
 import { errorMessage, isObject } from "./guards.ts";
 import { terminateProcess } from "./processTermination.ts";
+import { type OnProviderStarted, type ProviderTree, superviseProvider } from "./providerTree.ts";
 import { trackWorker } from "./workerProcesses.ts";
-import { resolveSpawnTarget } from "./windowsSpawn.ts";
+import { isBatchLauncher, resolveSpawnTarget } from "./windowsSpawn.ts";
 
 interface JsonRpcNotification {
   readonly method: string;
@@ -24,6 +25,7 @@ interface StdioJsonRpcOptions {
   readonly onNotification?: (notification: JsonRpcNotification) => void;
   readonly onRequest?: (request: JsonRpcIncomingRequest) => Promise<unknown>;
   readonly onStderr?: (text: string) => void;
+  readonly onStarted?: OnProviderStarted | undefined;
 }
 
 const summarizeStderr = (stderr: string): string => {
@@ -92,6 +94,8 @@ export const readLines = async (
 
 export class StdioJsonRpcProcess {
   private readonly proc: Subprocess<"pipe", "pipe", "pipe">;
+  private readonly tree: ProviderTree;
+  private readonly runsBehindLauncher: boolean;
   private readonly pending = new Map<string, PendingRpcCall>();
   private nextId = 1;
   private closed = false;
@@ -118,9 +122,13 @@ export class StdioJsonRpcProcess {
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
+      detached: process.platform !== "win32",
       windowsHide: true,
     });
 
+    this.runsBehindLauncher = isBatchLauncher(target.command);
+    this.tree = superviseProvider(this.proc);
+    options.onStarted?.(this.tree);
     trackWorker(this.proc, options.env?.SCUTTLE_DELEGATION_ID);
     void this.readStdout();
     void this.readStderr();
@@ -197,15 +205,29 @@ export class StdioJsonRpcProcess {
     }
   }
 
+  /** Ends the provider after its work is done. Processes it started for the user keep running. */
   kill(): void {
-    if (this.closed) return;
+    if (!this.closeStdin()) return;
+    // Ending a cmd.exe launcher alone would leave the provider behind it running.
+    if (this.runsBehindLauncher) void this.tree.stop();
+    else terminateProcess(this.proc);
+  }
+
+  /** Ends the provider and everything it started. */
+  abort(): void {
+    this.closeStdin();
+    void this.tree.stop();
+  }
+
+  private closeStdin(): boolean {
+    if (this.closed) return false;
     this.closed = true;
     try {
       this.proc.stdin.end();
     } catch {
       // Ignore already-closed stdin.
     }
-    terminateProcess(this.proc);
+    return true;
   }
 
   private async readStdout(): Promise<void> {

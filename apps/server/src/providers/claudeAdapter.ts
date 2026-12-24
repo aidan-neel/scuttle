@@ -33,7 +33,7 @@ import { countLiveBackgroundTasks, makeClaudeStdin } from "./claudeStdin.ts";
 import { claudeDuplicateBuiltIns, mergeDisallowedTools } from "./claudeToolGate.ts";
 import { asString, errorMessage, isObject } from "./guards.ts";
 import { safeErrorLine } from "./loginOutput.ts";
-import { terminateProcess } from "./processTermination.ts";
+import { superviseProvider } from "./providerTree.ts";
 import { readLines } from "./stdioJsonRpc.ts";
 import { presentToolActivity } from "./toolLabel.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "./types.ts";
@@ -165,14 +165,17 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
+      detached: process.platform !== "win32",
       windowsHide: true,
     });
 
+    const tree = superviseProvider(proc);
+    input.onProviderStarted?.(tree);
     trackWorker(proc, input.extraEnv?.SCUTTLE_DELEGATION_ID);
     const stdin = makeClaudeStdin(proc.stdin);
     const onAbort = () => {
       stdin.endTurn("Turn interrupted.");
-      terminateProcess(proc);
+      void tree.stop();
     };
     if (input.signal.aborted) {
       onAbort();

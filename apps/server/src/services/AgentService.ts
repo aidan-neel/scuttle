@@ -69,6 +69,7 @@ import {
   listIssues,
   readDelegationByDelegationId,
 } from "./agent/agentWorkStore.ts";
+import { endLeftoverProcesses } from "./sessionProcesses.ts";
 import { readThreadById } from "./threadStore.ts";
 import { refreshLocalThreadBranch } from "./threadLocationUpdate.ts";
 import { type ChecksWait, DEFAULT_CHECKS_WAIT } from "./agent/checksHold.ts";
@@ -483,11 +484,13 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       messagePeer: delegationOps.messagePeer,
       crewFindings: crewFindingOps.crewFindings,
       resumeAfterRestart: () =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
+          yield* Effect.promise(() => endLeftoverProcesses(db));
           delegationOps.settleRecoveredWorkers();
           delegationOps.wakeOwedCoordinators();
           delegationOps.resumeQueuedWorkers();
-        }).pipe(Effect.andThen(threadResume.resumeInterruptedThreads())),
+          yield* threadResume.resumeInterruptedThreads();
+        }),
       askParentByDelegation: bounceOps.askParentByDelegation,
       listDelegationQuestionsById: bounceOps.listDelegationQuestionsById,
     });

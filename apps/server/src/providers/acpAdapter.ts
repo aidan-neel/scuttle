@@ -335,6 +335,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       cwd: input.cwd,
       env: { ...runtime.env, ...input.extraEnv },
       replaceEnv: true,
+      onStarted: input.onProviderStarted,
       onNotification: ({ method, params }) => onNotification(method, params),
       onRequest: ({ id, method, params }) =>
         method === "session/request_permission"
@@ -344,7 +345,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
 
     const onAbort = () => {
       if (activeSessionId) rpc.notify("session/cancel", { sessionId: activeSessionId });
-      rpc.kill();
+      rpc.abort();
     };
     if (input.signal.aborted) onAbort();
     else input.signal.addEventListener("abort", onAbort, { once: true });

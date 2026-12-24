@@ -37,6 +37,7 @@ import { logRuntimeEvent } from "./runtimeLog.ts";
 import { dismissPendingApprovalsForTurn } from "./threadApprovals.ts";
 import { capturePostTurnCheckpoint, capturePreTurnSnapshot } from "./threadCheckpointStore.ts";
 import { type PreTurnBudget, withContextBreakdown } from "./contextBudgetTelemetry.ts";
+import { endSessionProcesses } from "./sessionProcesses.ts";
 import { readThreadById } from "./threadStore.ts";
 import {
   estimateTurnCost,
@@ -403,6 +404,7 @@ export const launchTurnExecution = (
   const adapter = getHarnessAdapter(thread.modelSelection.providerKind);
   const runAdapter = async (): Promise<HarnessTurnResult> => {
     if (launchOptions?.waitBeforeStart) await launchOptions.waitBeforeStart;
+    await endSessionProcesses(db, thread.id);
     if (deps.checkpointService && !controller.signal.aborted && !isClosed()) {
       await waitForCheckpointWork({ cwd: thread.cwd, threadId: thread.id });
       preTurnCommitOid = await capturePreTurnSnapshot({

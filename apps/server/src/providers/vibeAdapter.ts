@@ -14,7 +14,7 @@ import {
   tokenizeLaunchArgs,
 } from "./catalog.ts";
 import { safeErrorLine } from "./loginOutput.ts";
-import { killProcessTree } from "./processTree.ts";
+import { superviseProvider } from "./providerTree.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "./types.ts";
 import {
   detectVibeAuth,
@@ -129,13 +129,11 @@ const runTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
     detached: process.platform !== "win32",
     windowsHide: true,
   });
+  const tree = superviseProvider(proc);
+  input.onProviderStarted?.(tree);
   trackWorker(proc, input.extraEnv?.SCUTTLE_DELEGATION_ID);
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const stop = () => {
-    killProcessTree(proc, "SIGTERM");
-    timer = setTimeout(() => killProcessTree(proc, "SIGKILL"), 1500);
-  };
+  const stop = () => void tree.stop();
   input.signal.addEventListener("abort", stop, { once: true });
 
   try {
@@ -149,9 +147,8 @@ const runTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
 
     throw new Error(safeErrorLine(stderr) || `Mistral Vibe exited with code ${code}`);
   } finally {
-    clearTimeout(timer);
     input.signal.removeEventListener("abort", stop);
-    if (proc.exitCode === null && proc.signalCode === null) killProcessTree(proc, "SIGKILL");
+    if (proc.exitCode === null && proc.signalCode === null) stop();
   }
 };
 

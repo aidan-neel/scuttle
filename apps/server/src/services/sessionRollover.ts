@@ -33,6 +33,7 @@ import { buildLiveStateSections, formatHandoffHeader, singleLine } from "./compa
 import { buildCompactionSummary, MAX_SUMMARY_CHARS } from "./compactionSummary.ts";
 import { controllerProviderKind, targetProviderKind } from "./antigravityOrchestration.ts";
 import type * as EventBus from "./EventBus.ts";
+import { trackSessionProcess } from "./sessionProcesses.ts";
 import { decideAutoRollover, decideOverflowRecovery } from "./sessionRolloverPolicy.ts";
 import { activeSkillsRoot } from "./skillSettings.ts";
 import { rolloverThreadSession } from "./threadCompaction.ts";
@@ -130,6 +131,7 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
         interactionMode: "default",
         dataDir: deps.dataDir,
         providerSessionId: sessionId,
+        onProviderStarted: trackSessionProcess(db, thread.id),
         extraEnv: {
           SCUTTLE_API_URL: deps.apiBaseUrl(),
           SCUTTLE_AGENT_ID: agent.id,

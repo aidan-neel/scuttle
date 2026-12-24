@@ -8,6 +8,12 @@
 - A lead keeps those private notes when its session resets, so long conversations carry on with its reasoning and not just what it told you.
 - When a long session resets, the handoff now covers the whole session. Older turns, early decisions and the previous handoff carry over, where before it was written mostly from the newest turns.
 
+- Stopping, steering or canceling an agent now ends everything it started, and so does Scuttle closing or crashing. Before, an old copy of the agent could keep editing the same folder beside the new one.
+
+### Desktop
+
+- A busy backend is no longer restarted after about 10 seconds of slow answers, which cut off every running agent. Scuttle still restarts one that stopped at once, and one that stays unresponsive after about two minutes. Agents now run at a lower priority than Scuttle itself.
+
 ### Secrets
 
 - Save a secret from an agent prompt, choose a saved value on a later request, and rotate or delete credentials in **Settings → Secrets**. Saving is optional.
