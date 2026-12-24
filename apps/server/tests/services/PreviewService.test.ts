@@ -2,8 +2,13 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { PreviewSnapshot, PreviewTab, type ServerPushEvent } from "@scuttle/contracts";
-import { PreviewTabId, ThreadId } from "@scuttle/shared/ids";
+import {
+  PreviewSnapshot,
+  PreviewTab,
+  type ServerPushEvent,
+  type ThreadTurn,
+} from "@scuttle/contracts";
+import { PreviewTabId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -17,6 +22,7 @@ import { handlePreviewApiRequest } from "../../src/previewRoutes.ts";
 import { CdpBrowserEngine } from "../../src/services/browser/CdpBrowserEngine.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as PreviewService from "../../src/services/PreviewService.ts";
+import { MODEL } from "../support/threadOrchestrationHarness.ts";
 import { CHROMIUM_TEST_TIMEOUT_MS } from "../support/chromium.ts";
 
 const decodeTab = Schema.decodeUnknownSync(PreviewTab);
@@ -63,6 +69,19 @@ const SECOND_HTML = `<!doctype html>
   <head><title>Second Route</title></head>
   <body><main id="second-view">Arrived at second page</main></body>
 </html>`;
+
+const makeTurn = (threadId: ThreadId, status: ThreadTurn["status"]): ThreadTurn => ({
+  id: TurnId.make("turn-1"),
+  threadId,
+  userMessage: "",
+  assistantMessage: "",
+  thinkingText: "",
+  status,
+  startedAt: "2026-12-23T00:00:00.000Z",
+  modelSelection: MODEL,
+  activities: [],
+  approvals: [],
+});
 
 describe("PreviewService integration", () => {
   let server: ReturnType<typeof Bun.serve>;
@@ -125,6 +144,43 @@ describe("PreviewService integration", () => {
           expect(engine.browserPid).not.toBeNull();
           expect((yield* preview.listTabs()).map((tab) => tab.id)).toEqual([next.id]);
           yield* preview.closeTab(next.id);
+        }).pipe(Effect.provide(previewLayer)),
+      );
+    },
+    CHROMIUM_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "closes a turn's own tabs when it ends, but not kept, user, or viewed ones",
+    async () => {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const bus = yield* EventBus.EventBus;
+          const preview = yield* PreviewService.PreviewService;
+          const threadId = ThreadId.make("thread-turn-end");
+          const ended = yield* preview.openTab({ threadId }, "turn");
+          const viewed = yield* preview.openTab({ threadId }, "turn");
+          const kept = yield* preview.openTab({ threadId }, "kept");
+          const byUser = yield* preview.openTab({ threadId });
+          const otherThread = yield* preview.openTab(
+            { threadId: ThreadId.make("thread-other") },
+            "turn",
+          );
+          yield* preview.captureScreenshot(viewed.id);
+          const closed = new Promise<string>((resolve) => {
+            bus.subscribe((event) => {
+              if (event.kind === "preview.closed") resolve(event.tabId);
+            });
+          });
+
+          bus.publishSync({ kind: "turn.upserted", turn: makeTurn(threadId, "running") });
+          expect(yield* preview.listTabs(threadId)).toHaveLength(4);
+          bus.publishSync({ kind: "turn.upserted", turn: makeTurn(threadId, "completed") });
+
+          expect(yield* Effect.promise(() => closed)).toBe(ended.id);
+          const open = (yield* preview.listTabs()).map((tab) => tab.id);
+          expect(open).toEqual([viewed.id, kept.id, byUser.id, otherThread.id]);
+          yield* preview.reapIdle(Number.MAX_SAFE_INTEGER);
         }).pipe(Effect.provide(previewLayer)),
       );
     },

@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 import type { AgentDelegation } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type { ChecksWait } from "../../src/services/agent/checksHold.ts";
 import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
 import { countHeldWorkers, isPrHeldForThread } from "../../src/services/agent/workerHold.ts";
+import { DevServerService } from "../../src/services/devServers/DevServerService.ts";
 import { foundPr, makeScriptedProbe } from "../support/completionProbes.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 
@@ -17,6 +20,9 @@ const red = { diff, pr: foundPr(PR_URL, { failedChecks: 1 }) };
 
 let crew: CrewHarness;
 afterEach(() => crew.dispose(), 15_000);
+
+const SERVER_SCRIPT = `const server = Bun.serve({ port: 0, fetch: () => new Response("ok") });
+console.log("Local: http://localhost:" + server.port);`;
 
 const latest = (worker: AgentDelegation) => readDelegationByDelegationId(crew.db, worker.id);
 
@@ -84,4 +90,29 @@ describe("a worker held for its PR's checks", () => {
     );
     expect(followUp._tag).toBe("Failure");
   }, 15_000);
+
+  it("keeps its dev server up until the hold ends, then stops it", async () => {
+    const scripted = makeScriptedProbe(running);
+    crew = await makeCrewHarness({}, { completionProbe: scripted.probe, checksWait: WAIT });
+    const worker = await crew.delegate("Ship");
+    NodeFS.writeFileSync(NodePath.join(crew.project.path, "serve.ts"), SERVER_SCRIPT);
+    const devServers = await crew.run(Effect.service(DevServerService));
+    const { server } = await crew.run(
+      devServers.start({
+        command: "bun serve.ts",
+        cwd: crew.project.path,
+        threadId: worker.childThreadId,
+      }),
+    );
+    const serverStatus = async () => (await crew.run(devServers.get(server.id))).status;
+
+    crew.finish("Ship", `Opened ${PR_URL}.`);
+    await until(() => scripted.calls.length > 1);
+    expect(latest(worker)?.status).toBe("running");
+    expect(await serverStatus()).toBe("running");
+
+    scripted.set(green);
+    await until(() => latest(worker)?.status === "completed");
+    await until(async () => (await serverStatus()) === "stopped");
+  }, 30_000);
 });

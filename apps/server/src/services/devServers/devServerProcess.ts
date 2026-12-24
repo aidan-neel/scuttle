@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { spawnWatched, type WatchedCommand } from "./devServerWatchdog.ts";
 
 const IS_WINDOWS = process.platform === "win32";
 
@@ -10,14 +11,13 @@ export interface ExitInfo {
 export interface ShellProcess {
   readonly pid: number;
   readonly exited: Promise<ExitInfo>;
+  /** Resolves once all output has been delivered, which can be after the exit. */
+  readonly outputClosed: Promise<void>;
   readonly signalGroup: (signal: "SIGTERM" | "SIGKILL") => void;
   readonly groupAlive: () => boolean;
 }
 
-export interface SpawnShellInput {
-  readonly command: string;
-  readonly cwd: string;
-  readonly env: Record<string, string | undefined>;
+export interface SpawnShellInput extends WatchedCommand {
   readonly onData: (stream: "stdout" | "stderr", text: string) => void;
   readonly onClosed: () => void;
 }
@@ -54,20 +54,7 @@ const unixGroupAlive = (pid: number): boolean => {
 
 export const spawnShell = (input: SpawnShellInput): Promise<ShellProcess> =>
   new Promise((resolve, reject) => {
-    const child = IS_WINDOWS
-      ? spawn("cmd.exe", ["/d", "/s", "/c", input.command], {
-          cwd: input.cwd,
-          env: input.env,
-          stdio: ["ignore", "pipe", "pipe"],
-          windowsHide: true,
-          windowsVerbatimArguments: true,
-        })
-      : spawn("sh", ["-c", input.command], {
-          cwd: input.cwd,
-          env: input.env,
-          stdio: ["ignore", "pipe", "pipe"],
-          detached: true,
-        });
+    const child = spawnWatched({ command: input.command, cwd: input.cwd, env: input.env });
 
     let exitedFlag = false;
     let settled = false;
@@ -77,9 +64,16 @@ export const spawnShell = (input: SpawnShellInput): Promise<ShellProcess> =>
       finishExit = done;
     });
 
+    let finishOutput: () => void = () => {};
+    const outputClosed = new Promise<void>((done) => {
+      finishOutput = done;
+    });
+
     const streamClosed = () => {
       openStreams -= 1;
-      if (openStreams === 0) input.onClosed();
+      if (openStreams > 0) return;
+      input.onClosed();
+      finishOutput();
     };
 
     child.stdout?.setEncoding("utf8");
@@ -115,6 +109,7 @@ export const spawnShell = (input: SpawnShellInput): Promise<ShellProcess> =>
       resolve({
         pid,
         exited,
+        outputClosed,
         signalGroup: (signal) => {
           if (IS_WINDOWS) {
             if (!exitedFlag) killWindowsTree(pid);

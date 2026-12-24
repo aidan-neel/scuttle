@@ -27,11 +27,61 @@ export interface TabSession {
   colorScheme: PreviewColorScheme;
   revision: number;
   lastUsedAt: number;
+  /** An agent opened it only for its current turn. */
+  closesWithTurn: boolean;
+  changedAtMs: number;
+  viewedAtMs: number | null;
   updatedAt: string;
 }
 
+/** `turn` tabs close when their thread's turn ends, unless the user is looking at them. */
+export type PreviewLifetime = "turn" | "kept";
+
+type NewTab = Pick<
+  TabSession,
+  "id" | "threadId" | "page" | "url" | "width" | "height" | "mobile" | "preset" | "closesWithTurn"
+>;
+
+export const createTabSession = (tab: NewTab): TabSession => {
+  const openedAtMs = Date.now();
+
+  return {
+    ...tab,
+    consoleErrors: [],
+    networkErrors: [],
+    requestMethods: new Map(),
+    unsubscribers: [],
+    title: "",
+    loading: false,
+    colorScheme: "system",
+    revision: 0,
+    lastUsedAt: openedAtMs,
+    changedAtMs: openedAtMs,
+    viewedAtMs: null,
+    updatedAt: new Date(openedAtMs).toISOString(),
+  };
+};
+
 export const isIdle = (session: Pick<TabSession, "lastUsedAt" | "loading">, cutoff: number) =>
   !session.loading && session.lastUsedAt <= cutoff;
+
+const VIEW_LAG_MS = 5_000;
+
+/** The browser pane fetches a screenshot after every change, so one that kept up is on screen. */
+export const isBeingViewed = (session: Pick<TabSession, "changedAtMs" | "viewedAtMs">): boolean =>
+  session.viewedAtMs !== null && session.viewedAtMs >= session.changedAtMs - VIEW_LAG_MS;
+
+export const syncPageMeta = async (session: TabSession): Promise<void> => {
+  try {
+    const meta = await session.page.evaluate<{ url?: string; title?: string }>(
+      "({ url: location.href, title: document.title || '' })",
+    );
+    if (typeof meta?.url === "string" && meta.url.length > 0) session.url = meta.url;
+    if (typeof meta?.title === "string") session.title = meta.title;
+  } catch {
+    // Page may be mid-navigation; retain last known metadata.
+  }
+};
 
 export const toPreviewTab = (session: TabSession): PreviewTab => ({
   id: session.id,

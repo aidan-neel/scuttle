@@ -32,10 +32,10 @@ describe("versioned migrations and skill header scanning", () => {
     expect(db.query("SELECT dispatch_json, queue_reason FROM agent_delegations").all()).toEqual([]);
   });
 
-  it("adds the held turn of a finished worker to a v15 database once", () => {
+  it("adds the held turn of a finished worker to a v16 database once", () => {
     using db = new Database(":memory:");
     applyScuttleMigrations(db);
-    db.exec("ALTER TABLE agent_delegations DROP COLUMN held_turn_id; PRAGMA user_version = 15;");
+    db.exec("ALTER TABLE agent_delegations DROP COLUMN held_turn_id; PRAGMA user_version = 16;");
     expect(applyScuttleMigrations(db)).toBe(true);
     expect(applyScuttleMigrations(db)).toBe(false);
     expect(db.query("SELECT held_turn_id FROM agent_delegations").all()).toEqual([]);

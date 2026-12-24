@@ -8,12 +8,12 @@ import {
   parseHandoffSections,
   singleLine,
 } from "./compactionSections.ts";
+import { decisionLines, dedupeNewestFirst } from "./compactionDecisions.ts";
 import { truncate } from "./agent/agentText.ts";
 import { privateNotes } from "./turnThoughts.ts";
 
-export const MAX_SUMMARY_CHARS = 8_000;
+export const MAX_SUMMARY_CHARS = 12_000;
 const MAX_TAIL_TURNS = 12;
-const MAX_DECISIONS = 8;
 const MAX_FILES = 16;
 const MAX_CARRIED_OPEN_WORK = 4;
 const LEGACY_HANDOFF_BUDGET = 1_200;
@@ -26,25 +26,9 @@ const MAX_OPEN_FROM_REPLY_CHARS = 220;
 
 const FILE_PATH =
   /(?<![\w/.:-])((?:\.{1,2}\/|\/)?(?:[\w@.-]+\/)+[\w@.-]+\.[A-Za-z0-9]{1,8}|[\w.-]+\.(?:tsx?|jsx?|mjs|cjs|json|md|rs|toml|ya?ml|py|go|sql|css|html|sh))(?![\w/-])/g;
-const DECISION_CUE =
-  /\b(?:decid\w*|chose|chosen|choos\w*|going with|went with|instead of|because|so that|trade-?off|rather than|picked|settled on)\b/i;
-
 const currentEpochTurns = (thread: Thread, turns: ReadonlyArray<ThreadTurn>) => {
   const epoch = thread.sessionEpoch ?? 0;
   return turns.filter((t) => (t.sessionEpoch ?? 0) === epoch && t.origin !== "bounce");
-};
-
-const dedupeNewestFirst = (items: ReadonlyArray<string>, limit: number): ReadonlyArray<string> => {
-  const seen = new Set<string>();
-  const kept: string[] = [];
-  for (const item of items) {
-    const key = item.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    kept.push(item);
-    if (kept.length >= limit) break;
-  }
-  return kept;
 };
 
 const turnTexts = (turn: ThreadTurn): ReadonlyArray<string> => [
@@ -62,21 +46,6 @@ export const extractFilePaths = (turns: ReadonlyArray<ThreadTurn>): ReadonlyArra
       .map((match) => match[1]!)
       .filter((path) => !/^\d+(\.\d+)+$/.test(path) && !path.includes("://")),
     MAX_FILES,
-  );
-
-/** Sentences where the assistant explained a choice, newest first. */
-export const extractDecisions = (turns: ReadonlyArray<ThreadTurn>): ReadonlyArray<string> =>
-  dedupeNewestFirst(
-    [...turns]
-      .reverse()
-      .flatMap((turn) =>
-        `${turn.assistantMessage}\n${privateNotes(turn)}`
-          .replace(/```[\s\S]*?```/g, " ")
-          .split(/(?<=[.!?])\s+|\n+/)
-          .filter((sentence) => DECISION_CUE.test(sentence) && sentence.trim().length > 20),
-      )
-      .map((sentence) => `- ${singleLine(sentence.replace(/^[-*\d.)\s]+/, ""), 220)}`),
-    MAX_DECISIONS,
   );
 
 const formatTurnBlock = (turn: ThreadTurn): string => {
@@ -437,7 +406,7 @@ export const buildCompactionSummary = (input: {
   const legacy = prior.size === 1 && prior.has("") ? (prior.get("") ?? []).join("\n") : "";
   const live = buildLiveStateSections(db, thread);
   const liveChars = live.reduce((sum, s) => sum + s.length + 2, 0);
-  const goalBudget = Math.max(600, Math.min(MAX_GOAL_CHARS, MAX_SUMMARY_CHARS - liveChars - 2_600));
+  const goalBudget = Math.max(600, Math.min(MAX_GOAL_CHARS, MAX_SUMMARY_CHARS - liveChars - 6_600));
 
   const content = [
     formatSection(
@@ -446,10 +415,7 @@ export const buildCompactionSummary = (input: {
     ),
     formatSection(
       HANDOFF_SECTIONS.decisions,
-      dedupeNewestFirst(
-        [...extractDecisions(turns), ...carried(HANDOFF_SECTIONS.decisions)],
-        MAX_DECISIONS,
-      ),
+      decisionLines(turns, carried(HANDOFF_SECTIONS.decisions)),
     ),
     formatSection(
       HANDOFF_SECTIONS.files,

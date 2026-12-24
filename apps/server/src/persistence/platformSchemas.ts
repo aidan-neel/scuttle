@@ -75,6 +75,12 @@ export const ensurePlatformSchemas = (db: Database): void => {
       project_id TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS dev_servers (
+      id TEXT PRIMARY KEY NOT NULL,
+      spec_json TEXT NOT NULL,
+      owners_json TEXT NOT NULL,
+      last_port INTEGER
+    );
     CREATE TABLE IF NOT EXISTS crew_findings (
       id INTEGER PRIMARY KEY,
       crew_thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
