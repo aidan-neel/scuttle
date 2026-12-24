@@ -119,6 +119,7 @@ describe("login-shell PATH probe", () => {
     expect(parseShellPath("motd without markers")).toBe(undefined);
   });
 
+  // Login shells are Unix programs.
   it.skipIf(IS_WINDOWS)("gives up on a hanging shell and falls back to the next one", async () => {
     const root = makeRoot();
     const hanging = writeScript(NodePath.join(root, "hanging"), "#!/bin/sh\nsleep 30\n");
@@ -340,6 +341,7 @@ describe("tool PATH in spawned provider processes", () => {
     expect(path).toBe(`${STRIPPED_PATH}:${localBin}`);
   });
 
+  // Windows does not read shebang lines.
   it.skipIf(IS_WINDOWS)(
     "runs an env-shebang CLI whose interpreter is outside the stripped PATH",
     async () => {
