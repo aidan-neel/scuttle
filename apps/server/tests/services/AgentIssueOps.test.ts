@@ -10,7 +10,7 @@ import type {
 import { AgentId, ProjectId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
-import { assembleAgentDelta } from "../../src/services/agent/agentContext.ts";
+import { assembleAgentDelta } from "../../src/services/agent/agentDelta.ts";
 import { makeAgentIssueOps } from "../../src/services/agent/agentIssueOps.ts";
 import { insertAgent, readAgentById } from "../../src/services/agent/agentStore.ts";
 import { AgentServiceError } from "../../src/services/agent/errors.ts";

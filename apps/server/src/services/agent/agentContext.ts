@@ -1,17 +1,13 @@
-import { readWorktreeStart } from "./workerWorktreeStore.ts";
-import { promptIssueTitle } from "./agentIssuePromptText.ts";
 import { formatGlobalAgentContext } from "./agentGlobalContext.ts";
 import type { Database } from "bun:sqlite";
 import {
   type Agent,
   type AgentDelegation,
   type AgentMemory,
-  isActiveDelegationStatus,
   type ProviderKind,
   resolveEffectiveModelTiers,
   type Thread,
 } from "@scuttle/contracts";
-import { formatResolvedApprovals, listResolvedPermissionApprovals } from "../approvalOutcomes.ts";
 import {
   joinedChars,
   type SectionTokens,
@@ -28,8 +24,8 @@ import { readSkillSettings } from "../skillSettings.ts";
 import { hasCompletedTurnInEpoch, readThreadContextHash } from "../threadStore.ts";
 import * as Autonomy from "./agentAutonomy.ts";
 import { formatModelStack } from "./agentModelStackText.ts";
+import { assembleAgentDelta, assembleThreadDelta, seenResults } from "./agentDelta.ts";
 import { workKeyPrefix } from "./agentIssueStore.ts";
-import { formatPrLink } from "./agentLinks.ts";
 import { readScratchpad } from "./agentScratchpadStore.ts";
 import { listMemories, readAgentByPrimaryThreadId } from "./agentStore.ts";
 import { AGENT_ORCHESTRATION_GUIDELINES, MAX_INSTRUCTIONS_CHARS } from "./agentOrchestration.ts";
@@ -39,18 +35,7 @@ import {
   omitRetiredVoiceSection,
   THREAD_VOICE_GUIDELINES,
 } from "./agentVoice.ts";
-import {
-  formatDelegationMention,
-  listDelegations,
-  listDelegationsByParentThread,
-  listIssuesAssignedToAgent,
-  listRecentUserIssueActivities,
-  listUnnotifiedSettledDelegations,
-  listUnnotifiedSettledDelegationsByParentThread,
-  readActiveDelegationByChildThread,
-  readAgentIdForThread,
-  type SeenResult,
-} from "./agentWorkStore.ts";
+import { readActiveDelegationByChildThread, readAgentIdForThread } from "./agentWorkStore.ts";
 import type { PendingContextEffects } from "./turnContextEffects.ts";
 import { formatMemoryLine, matchMemories } from "./memoryMatching.ts";
 import { addRepoTokens, composeContextHash, planRepoDelivery } from "./repoDelivery.ts";
@@ -147,88 +132,6 @@ const formatPinnedContext = (pinned: ReadonlyArray<AgentMemory>): string =>
     formatPinnedInvariants(pinned),
     "</scuttle_pinned_invariants>",
   ].join("\n");
-
-const formatSettledDelegation = (db: Database, d: AgentDelegation): string => {
-  const entry = `- [${d.status}] ${formatDelegationMention(d)} (delegation ${d.id})${d.prUrl ? ` PR ${formatPrLink(d.prUrl)}` : ""}${d.resultSummary ? `: ${truncate(d.resultSummary, 240)}` : ""}`;
-  const approvals = formatResolvedApprovals(listResolvedPermissionApprovals(db, d.childThreadId));
-
-  const start = readWorktreeStart(db, d.id);
-  const warnings =
-    start?.kind === "ready" ? start.warnings.map((w) => w.code + ": " + w.message) : [];
-  return [entry, ...warnings, approvals].filter(Boolean).join("\n");
-};
-
-const seenResults = (surfaced: ReadonlyArray<AgentDelegation>): ReadonlyArray<SeenResult> =>
-  surfaced.map((d) => ({ delegationId: d.id, completedAt: d.completedAt ?? null }));
-
-export const assembleAgentDelta = (input: {
-  readonly workerContext?: (() => string) | undefined;
-  readonly db: Database;
-  readonly agentId: string;
-  readonly profileHash: string;
-}): { readonly header: string; readonly surfacedDelegations: ReadonlyArray<AgentDelegation> } => {
-  const { db, agentId, profileHash } = input;
-  const unnotified = listUnnotifiedSettledDelegations(db, agentId);
-  const runningCount = listDelegations(db, agentId, 100).filter(
-    (d) => d.status !== "queued" && isActiveDelegationStatus(d.status),
-  ).length;
-  const openIssues = listIssuesAssignedToAgent(db, agentId).filter(
-    (i) => i.state !== "done" && i.state !== "canceled",
-  );
-  const assignedToMe = openIssues.filter(
-    (i) => i.assignee.kind === "agent" && i.assignee.agentId === agentId,
-  );
-  const needsYouIssues = openIssues.filter((i) => i.state === "needs_you");
-  const recentUserUpdates = listRecentUserIssueActivities(db, agentId, 4);
-  const empty = !unnotified.length && !runningCount && !openIssues.length;
-  if (empty) return { header: input.workerContext?.() ?? "", surfacedDelegations: [] };
-  const lines: string[] = [`<scuttle_agent_delta profileHash="${profileHash}">`];
-  if (unnotified.length > 0) {
-    lines.push("Newly settled delegations:");
-    for (const d of unnotified) lines.push(formatSettledDelegation(db, d));
-  }
-  if (input.workerContext) lines.push(input.workerContext());
-  lines.push(`Running delegations: ${runningCount}`, `Open issues: ${openIssues.length}`);
-  if (assignedToMe.length > 0) {
-    lines.push("Issues assigned to you:");
-    for (const issue of assignedToMe.slice(0, 6))
-      lines.push(
-        `- ${issue.key} [${issue.state}, ${issue.priority}] (${issue.id}): ${promptIssueTitle(issue)}`,
-      );
-  }
-  if (needsYouIssues.length > 0) {
-    lines.push("Issues waiting on user (needs_you):");
-    for (const issue of needsYouIssues.slice(0, 4))
-      lines.push(`- ${issue.key} (${issue.id}): ${promptIssueTitle(issue)}`);
-  }
-  if (recentUserUpdates.length > 0) {
-    lines.push("Recent user issue updates:");
-    for (const item of recentUserUpdates)
-      lines.push(
-        `- ${item.issueKey} (${item.activity.kind}): ${truncate(item.activity.body, 140)}`,
-      );
-  }
-  lines.push("</scuttle_agent_delta>");
-  return { header: lines.join("\n"), surfacedDelegations: unnotified };
-};
-
-const assembleThreadDelta = (
-  db: Database,
-  threadId: string,
-): { readonly header: string; readonly surfacedDelegations: ReadonlyArray<AgentDelegation> } => {
-  const unnotified = listUnnotifiedSettledDelegationsByParentThread(db, threadId);
-  const runningCount = listDelegationsByParentThread(db, threadId, 100).filter((d) =>
-    isActiveDelegationStatus(d.status),
-  ).length;
-  if (unnotified.length === 0 && runningCount === 0) return { header: "", surfacedDelegations: [] };
-  const lines: string[] = [`<scuttle_thread_delta threadId="${threadId}">`];
-  if (unnotified.length > 0) {
-    lines.push("Newly settled child delegations:");
-    for (const d of unnotified) lines.push(formatSettledDelegation(db, d));
-  }
-  lines.push(`Active child delegations: ${runningCount}`, "</scuttle_thread_delta>");
-  return { header: lines.join("\n"), surfacedDelegations: unnotified };
-};
 
 const formatChildDelegationContext = (
   delegation: AgentDelegation,
