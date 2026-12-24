@@ -6,6 +6,7 @@ import { CLOUD_PROJECT_SCENARIOS } from "./scenariosCloudProjects.ts";
 import { CONNECT_ACCOUNT_SCENARIOS } from "./scenariosConnectAccount.ts";
 import { AUTO_SCROLL_SCENARIOS } from "./scenariosAutoScroll.ts";
 import { BOT_IDENTICON_SCENARIOS } from "./scenariosBotIdenticons.ts";
+import { BOT_INTRO_SCENARIOS } from "./scenariosBotIntro.ts";
 import { BOT_STATE_SCENARIOS } from "./scenariosBotStates.ts";
 import { BOUNCE_SCENARIOS } from "./scenariosBounce.ts";
 import { COMPOSER_SCENARIOS } from "./scenariosComposer.ts";
@@ -123,6 +124,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...BOT_QUEUE_SCENARIOS,
   ...ENVIRONMENT_PICKER_SCENARIOS,
   ...FREEZE_SCENARIOS,
+  ...BOT_INTRO_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {
