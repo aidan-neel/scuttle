@@ -3,7 +3,11 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as Effect from "effect/Effect";
-import { pickBaseRemote, resolveStartPoint } from "../../src/services/worktree/startPoint.ts";
+import {
+  pickBaseRemote,
+  resolveRequestedStart,
+  resolveStartPoint,
+} from "../../src/services/worktree/startPoint.ts";
 import { gitSync, makeRepoWithLocalOrigin, makeTempGitRepo } from "../support/gitRepo.ts";
 import { removeDir } from "../support/removeDir.ts";
 
@@ -173,5 +177,70 @@ describe("resolveStartPoint", () => {
       ref: "origin/main",
       fromOrigin: false,
     });
+  });
+});
+
+describe("resolveRequestedStart", () => {
+  let root = "";
+  const resolve = (repoRoot: string, branch: string, startFromOrigin = true) =>
+    Effect.runPromise(resolveRequestedStart({ repoRoot, branch, startFromOrigin }));
+
+  beforeAll(() => {
+    root = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-rs-")));
+  });
+
+  afterAll(() => removeDir(root));
+
+  it("finds a branch that exists only on origin, whatever the start-from-origin setting", async () => {
+    const { repo } = makeRepoWithLocalOrigin(root, "remote-only");
+    gitSync(repo, "push", "-q", "origin", "main:release");
+    gitSync(repo, "update-ref", "-d", "refs/remotes/origin/release");
+
+    const expected = { ref: "origin/release", fromOrigin: true };
+    expect(await resolve(repo, "release", false)).toEqual(expected);
+    expect(await resolve(repo, "release", true)).toEqual(expected);
+  });
+
+  it("starts from a local branch that was never pushed", async () => {
+    const { repo } = makeRepoWithLocalOrigin(root, "local-only");
+    gitSync(repo, "branch", "feature");
+
+    expect(await resolve(repo, "feature")).toEqual({ ref: "feature", fromOrigin: false });
+    expect(await resolve(repo, "HEAD")).toEqual({ ref: "HEAD", fromOrigin: false });
+  });
+
+  it("names a branch that exists nowhere instead of picking the default", async () => {
+    const { repo } = makeRepoWithLocalOrigin(root, "nowhere");
+    gitSync(repo, "remote", "set-head", "origin", "main");
+
+    await expect(resolve(repo, "mian")).rejects.toThrow(
+      'Branch "mian" was not found locally or on origin.',
+    );
+    await expect(resolve(repo, "mian", false)).rejects.toThrow('Branch "mian"');
+  });
+
+  it("rejects a branch origin deleted, though a stale tracking ref is left", async () => {
+    const { repo, origin } = makeRepoWithLocalOrigin(root, "deleted");
+    gitSync(repo, "push", "-q", "origin", "main:gone");
+    gitSync(repo, "fetch", "-q", "origin");
+    gitSync(origin, "branch", "-D", "gone");
+
+    await expect(resolve(repo, "gone")).rejects.toThrow("or on origin");
+  });
+
+  it("says when origin could not be reached, and still uses what it last fetched", async () => {
+    const { repo } = makeRepoWithLocalOrigin(root, "offline-requested");
+    gitSync(repo, "fetch", "-q", "origin");
+    gitSync(repo, "remote", "set-url", "origin", NodePath.join(root, "missing.git"));
+
+    expect(await resolve(repo, "main")).toEqual({ ref: "origin/main", fromOrigin: true });
+    await expect(resolve(repo, "mian")).rejects.toThrow("origin could not be reached");
+  });
+
+  it("rejects names Git would read as an option or cannot store", async () => {
+    const repo = makeTempGitRepo(root, "invalid");
+
+    await expect(resolve(repo, "--upload-pack=x")).rejects.toThrow("not a valid branch name");
+    await expect(resolve(repo, "feat-*")).rejects.toThrow("not a valid branch name");
   });
 });

@@ -13,7 +13,7 @@ import {
 } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { CustomRoleKey, TASK_ROLES } from "./astack.ts";
+import { CustomRoleKey, ModelTierSize, TASK_ROLES } from "./astack.ts";
 import { AgentIssue } from "./agentIssue.ts";
 import { EnvironmentBinding, EnvironmentChoice, EnvironmentHandoff } from "./environment.ts";
 import { EffortLevel, ModelSelection, WorkerRuntimeMode } from "./provider.ts";
@@ -160,6 +160,16 @@ export const QueueReason = Schema.Literals(["cap", "cpu", "memory", "restart"]);
 export type QueueReason = typeof QueueReason.Type;
 export const WorkerQueue = Schema.Struct({ position: Schema.Int, reason: QueueReason });
 export type WorkerQueue = typeof WorkerQueue.Type;
+/** Models a worker could not run on. With a `size` it may still move to another tier's seat. */
+export const ModelFallback = Schema.Struct({
+  size: Schema.optionalKey(ModelTierSize),
+  effort: Schema.optionalKey(EffortLevel),
+  ruledOut: Schema.Array(
+    Schema.Struct({ providerId: ProviderId, model: Schema.String, reason: Schema.String }),
+  ),
+});
+export type ModelFallback = typeof ModelFallback.Type;
+
 export const AgentDelegation = Schema.Struct({
   queue: Schema.optionalKey(WorkerQueue),
   starting: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
@@ -174,6 +184,7 @@ export const AgentDelegation = Schema.Struct({
   title: Schema.String,
   brief: Schema.String,
   modelSelection: ModelSelection,
+  modelFallback: Schema.optionalKey(ModelFallback),
   status: AgentDelegationStatus,
   bounceCount: Schema.Number,
   maxBounces: Schema.Number,
@@ -320,6 +331,7 @@ export const DelegateAgentTaskInput = Schema.Struct({
   headBranch: Schema.optionalKey(NonEmpty),
   shareWorktreeWith: Schema.optionalKey(NonEmpty),
   issueId: Schema.optionalKey(AgentIssueId),
+  allowSecondWorker: Schema.optionalKey(Schema.Boolean),
   modelSelection: Schema.optionalKey(ModelSelection),
   effort: Schema.optionalKey(EffortLevel),
   helperModels: ModelSelection.fields.helperModels,
@@ -346,6 +358,7 @@ export const CreateThreadDelegationInput = Schema.Struct({
   headBranch: Schema.optionalKey(NonEmpty),
   shareWorktreeWith: Schema.optionalKey(NonEmpty),
   issueId: Schema.optionalKey(AgentIssueId),
+  allowSecondWorker: Schema.optionalKey(Schema.Boolean),
   maxBounces: Schema.optionalKey(
     Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 10 })),
   ),
@@ -384,6 +397,7 @@ export const AssignAgentIssueInput = Schema.Struct({
   runtime: Schema.optionalKey(ThreadRuntime),
   brief: Schema.optionalKey(Schema.String),
   modelSelection: Schema.optionalKey(ModelSelection),
+  allowSecondWorker: Schema.optionalKey(Schema.Boolean),
 });
 export type AssignAgentIssueInput = typeof AssignAgentIssueInput.Type;
 

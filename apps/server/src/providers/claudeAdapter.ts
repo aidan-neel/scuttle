@@ -33,6 +33,7 @@ import { countLiveBackgroundTasks, makeClaudeStdin } from "./claudeStdin.ts";
 import { claudeDuplicateBuiltIns, mergeDisallowedTools } from "./claudeToolGate.ts";
 import { asString, errorMessage, isObject } from "./guards.ts";
 import { safeErrorLine } from "./loginOutput.ts";
+import { claudeResultError, isClaudeLimitRejection } from "./quotaError.ts";
 import { superviseProvider } from "./providerTree.ts";
 import { readLines } from "./stdioJsonRpc.ts";
 import { presentToolActivity } from "./toolLabel.ts";
@@ -190,6 +191,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
     let textBlockBreakPending = false;
     let finalResultText: string | undefined;
     let resultError: string | undefined;
+    let limitRejected = false;
     let sessionCostUsd: number | undefined;
     let sessionModelCosts: HarnessTurnResult["sessionModelCosts"];
     let turnUsage: TurnUsage | undefined;
@@ -407,6 +409,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
           }
           return;
         case "rate_limit_event":
+          limitRejected = isClaudeLimitRejection(parsed);
           reportRateLimits(input.config, parseClaudeRateLimitEvent(parsed));
           return;
         case "result":
@@ -441,7 +444,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
     }
     await stderrPromise;
 
-    if (resultError) throw new Error(resultError);
+    if (resultError) throw claudeResultError(resultError, limitRejected);
     if (exitCode !== 0 && streamedAssistant.length === 0 && !finalResultText) {
       throw new Error(stderrText.trim() || `Claude CLI exited with status ${exitCode}.`);
     }

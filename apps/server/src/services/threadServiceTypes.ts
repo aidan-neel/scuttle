@@ -131,6 +131,7 @@ export interface ThreadServiceShape {
     readonly interactionMode?: CreateThreadInput["interactionMode"];
     readonly plannedWorktree?: import("./worktree/worktreeInputs.ts").PlannedLocation | undefined;
     readonly setupWorktree?: boolean;
+    readonly requireBase?: boolean | undefined;
     readonly headBranch?: string | undefined;
     readonly worktreePath?: string | undefined;
     readonly environment?: EnvironmentBinding | null;

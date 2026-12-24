@@ -11,6 +11,7 @@ import type {
   AgentIssue,
   AgentModelRole,
   CreateThreadDelegationInput,
+  ModelFallback,
   ModelSelection,
   Project,
   ProviderKind,
@@ -19,6 +20,7 @@ import type {
 } from "@scuttle/contracts";
 import { stricterRuntimeMode } from "@scuttle/contracts";
 import { AgentDelegationId, AgentId, type AgentIssueId, ThreadId } from "@scuttle/shared/ids";
+import { omitUndefined } from "@scuttle/shared/object";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "../EventBus.ts";
 import type * as GitService from "../GitService.ts";
@@ -52,7 +54,8 @@ import {
 } from "./agentWorkStore.ts";
 import type { WorkerSlot, WorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError, notFound } from "./errors.ts";
-import { listRoleModels } from "./roleModels.ts";
+import { saveModelFallback } from "./modelFallbackStore.ts";
+import { listRoleModels, readRoleTierSize } from "./roleModels.ts";
 import { modelStackSection } from "./workerBrief.ts";
 
 export interface DelegationRequest {
@@ -68,9 +71,12 @@ export interface DelegationRequest {
   readonly runtime?: CreateThreadDelegationInput["runtime"];
   readonly runtimeMode?: WorkerRuntimeMode;
   readonly branch?: string;
+  /** The caller named `branch` itself, instead of inheriting its parent's. */
+  readonly requireBase?: boolean;
   readonly headBranch?: string;
   readonly shareWorktreeWith?: string;
   readonly issueId?: AgentIssueId;
+  readonly allowSecondWorker?: boolean;
   readonly modelSelection?: ModelSelection;
   readonly providerId?: CreateThreadDelegationInput["providerId"];
   readonly model?: string;
@@ -79,6 +85,7 @@ export interface DelegationRequest {
   readonly maxBounces?: number;
   readonly callerProviderKind?: ProviderKind | null;
   readonly batchId?: string;
+  readonly modelFallback?: ModelFallback | undefined;
 }
 
 // Routine work should not pay for an advisor model that costs more than the worker.
@@ -127,6 +134,13 @@ export const makeAgentDelegationCore = (deps: {
 }) => {
   const { db, eventBus, providers, threads, git, slots, delegationLeftActive } = deps;
 
+  /** A dispatch that names no model runs on its role's seat, so it can fall back from there. */
+  const roleFallback = (input: DelegationRequest): ModelFallback | undefined => {
+    if (input.modelSelection || input.providerId || input.model) return undefined;
+    const size = readRoleTierSize(db, input.project.id, input.agent, input.role);
+    return size && { size, ruledOut: [], ...omitUndefined({ effort: input.effort }) };
+  };
+
   const resolve = Effect.fn("AgentService.resolveDelegation")(function* (input: DelegationRequest) {
     const automation = activeTriage(db, input.parentThreadId);
     if (automationWorker(db, input.parentThreadId))
@@ -140,6 +154,7 @@ export const makeAgentDelegationCore = (deps: {
       input = {
         ...input,
         modelSelection: automation.config.workerModel,
+        modelFallback: undefined,
         brief:
           input.brief +
           "\nRequired verification: " +
@@ -212,6 +227,7 @@ export const makeAgentDelegationCore = (deps: {
             threadId,
             titleHint: input.title,
             baseBranch: base,
+            requireBase: input.requireBase,
             branch: input.headBranch,
           })
           .pipe(Effect.mapError(rejected))
@@ -227,12 +243,15 @@ export const makeAgentDelegationCore = (deps: {
         detail: "headBranch needs the worktree runtime in a Git repository with a commit.",
       });
     }
+    if (input.requireBase && runtime === "worktree" && !shared)
+      yield* deps.worktrees.checkBase(input.project, base).pipe(Effect.mapError(rejected));
     const tracking = linkedIssue ? null : makeTrackingIssue(db, eventBus, input);
     return {
       input,
       linkedIssue,
       tracking,
       resolved,
+      modelFallback: input.modelFallback ?? roleFallback(input),
       runtime,
       shared,
       automation,
@@ -259,6 +278,7 @@ export const makeAgentDelegationCore = (deps: {
               threadId: plan.threadId,
               titleHint: input.title,
               baseBranch: plan.base,
+              requireBase: input.requireBase,
               branch: input.headBranch,
             })
             .pipe(Effect.mapError(rejected))
@@ -283,6 +303,7 @@ export const makeAgentDelegationCore = (deps: {
               worktreePath: planned.worktreePath,
             }
           : undefined,
+        requireBase: input.requireBase,
         setupWorktree: runtime === "worktree" && shared === null,
         headBranch: input.headBranch,
         worktreePath: shared?.worktreePath,
@@ -362,6 +383,7 @@ export const makeAgentDelegationCore = (deps: {
       title: input.title,
       brief: input.brief,
       modelSelection: selection,
+      ...omitUndefined({ modelFallback: plan.modelFallback }),
       status: slot.reason ? "queued" : "running",
       starting: !slot.reason && !!plan.planned,
       bounceCount: 0,
@@ -372,12 +394,17 @@ export const makeAgentDelegationCore = (deps: {
     const turn = { prompt, ...issueTurnAttachments(linkedIssue) };
     const retitled = db.transaction(() => {
       insertDelegation(db, delegation, input.batchId);
+      if (plan.modelFallback) saveModelFallback(db, delegation.id, plan.modelFallback);
       if (slot.reason)
         saveDispatch(db, delegation.id, slot.reason, {
           turn,
           automated: !!plan.automation,
           checkout: planned
-            ? { base: plan.base, ...(input.headBranch ? { head: input.headBranch } : {}) }
+            ? {
+                base: plan.base,
+                ...(input.requireBase ? { requireBase: true } : {}),
+                ...(input.headBranch ? { head: input.headBranch } : {}),
+              }
             : null,
         });
       else if (plan.planned) saveWorktreeStart(db, delegation.id, { kind: "preparing" });

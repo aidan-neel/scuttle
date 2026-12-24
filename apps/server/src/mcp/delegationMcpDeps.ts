@@ -15,6 +15,7 @@ import {
   listQuestionsByDelegationId,
   readDelegationByDelegationId,
 } from "../services/agent/agentWorkStore.ts";
+import { describeModelFallback } from "../services/agent/modelFallbackStore.ts";
 import type * as ModelPerformanceService from "../services/ModelPerformanceService.ts";
 import type * as ModelTierService from "../services/ModelTierService.ts";
 import type * as ProjectService from "../services/ProjectService.ts";
@@ -209,6 +210,12 @@ export const makeDelegationMcpHandlers = (deps: {
           ? await measuredRunTelemetry(measuredRun, detail?.turns, selection?.model, blockedFor)
           : undefined;
     const queuedMessages = listQueuedTurnsByThread(db, Ids.ThreadId.make(childThreadId)).length;
+    const worker = delegation ? readDelegationByDelegationId(db, delegation.id) : null;
+    const moved = worker ? describeModelFallback(worker) : undefined;
+    const warnings = [
+      ...(start?.kind === "ready" ? start.warnings : []),
+      ...(moved ? [{ code: "quota_fallback", message: moved }] : []),
+    ];
     const issue = linkedIssueRef(db, delegation?.agent_id, delegation?.issue_id);
     const approvals = listTaskApprovals(db, childThreadId);
     const resolvedApprovals = listResolvedPermissionApprovals(db, childThreadId);
@@ -226,7 +233,7 @@ export const makeDelegationMcpHandlers = (deps: {
         effort: selection?.effort || undefined,
         helperModels: selection?.helperModels,
       }),
-      ...(start?.kind === "ready" && start.warnings.length ? { warnings: start.warnings } : {}),
+      ...(warnings.length > 0 ? { warnings } : {}),
       summary,
       ...(summary === null
         ? {

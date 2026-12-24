@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { runCommand } from "../gitForge/processRunner.ts";
 import { isValidBranchName, refExists, runGit } from "./gitWorktree.ts";
 
@@ -9,6 +10,10 @@ export interface StartPoint {
   readonly ref: string;
   readonly fromOrigin: boolean;
 }
+
+export class UnknownBranch extends Schema.TaggedError<UnknownBranch>()("UnknownBranch", {
+  message: Schema.String,
+}) {}
 
 interface RemoteBranch {
   readonly remote: string;
@@ -145,3 +150,39 @@ export const resolveStartPoint = Effect.fn("startPoint.resolveStartPoint")(funct
   const knownMissing = fromRemote.kind === "missing" ? target : null;
   return (yield* remoteDefaultStart(repoRoot, startFromOrigin, knownMissing)) ?? HEAD;
 });
+
+/** Starts from a branch someone asked for by name, and fails rather than pick another one. */
+export const resolveRequestedStart = Effect.fn("startPoint.resolveRequestedStart")(
+  function* (input: {
+    readonly repoRoot: string;
+    readonly branch: string;
+    readonly startFromOrigin: boolean;
+  }) {
+    const { repoRoot, branch, startFromOrigin } = input;
+    const local: StartPoint = { ref: branch, fromOrigin: false };
+    if (!(yield* isValidBranchName(repoRoot, branch))) {
+      // HEAD and commit expressions are not branch names, but they do name a start.
+      if (!branch.startsWith("-") && (yield* refExists(repoRoot, branch))) return local;
+      return yield* new UnknownBranch({ message: `"${branch}" is not a valid branch name.` });
+    }
+
+    if (!startFromOrigin && (yield* refExists(repoRoot, branch))) return local;
+
+    const target = yield* resolveBaseRemote(repoRoot, branch);
+    const fromRemote = target === null ? UNAVAILABLE : yield* remoteStart(repoRoot, target);
+    if (fromRemote.kind === "found") return fromRemote.start;
+
+    const localRef = fromRemote.kind === "missing" ? `${HEADS}${branch}` : branch;
+    if (yield* refExists(repoRoot, localRef)) return local;
+
+    const elsewhere =
+      target === null
+        ? ", and this repository has no remote"
+        : fromRemote.kind === "missing"
+          ? ` or on ${target.remote}`
+          : `, and ${target.remote} could not be reached to look for it`;
+    return yield* new UnknownBranch({
+      message: `Branch "${branch}" was not found locally${elsewhere}. Check the name, or push the branch first.`,
+    });
+  },
+);

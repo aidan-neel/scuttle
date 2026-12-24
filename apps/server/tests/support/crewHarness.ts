@@ -194,10 +194,18 @@ export const makeCrewHarness = async (
       promise.catch(() => undefined);
       reject(new Error(`${key} crashed`));
     },
+    /** Ends the worker's current turn with `error`, so its next turn runs until settled again. */
+    failWith: (key: string, error: Error) => {
+      const { reject } = gate(key);
+      gates.delete(key);
+      emitters.delete(key);
+      reject(error);
+    },
     useStack: (config: ModelTierConfig) => {
       writeModelStackEnabled(db, true);
       writeModelTierScope(db, { kind: "global" }, config);
     },
+    /** Several workers may share an issue here, so tests can cover how they settle together. */
     delegate: (title: string, issueId?: string) =>
       run(
         agents.delegateTask(agent.id, {
@@ -206,7 +214,7 @@ export const makeCrewHarness = async (
           title,
           brief: title,
           runtime: "local",
-          ...(issueId ? { issueId: AgentIssueId.make(issueId) } : {}),
+          ...(issueId ? { issueId: AgentIssueId.make(issueId), allowSecondWorker: true } : {}),
         }),
       ),
     createIssue: () => run(agents.createIssue(agent.id, { title: "Shared issue" })),

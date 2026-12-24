@@ -16,6 +16,7 @@ export interface DispatchRequest {
   readonly environmentId: string | null;
   readonly projectId?: string | undefined;
   readonly issueId?: string | undefined;
+  readonly allowSecondWorker?: boolean | undefined;
 }
 
 export interface PendingDispatch {
@@ -34,7 +35,8 @@ const isSameRequest = (a: DispatchRequest, b: DispatchRequest) =>
   a.seats === b.seats &&
   a.environmentId === b.environmentId &&
   a.projectId === b.projectId &&
-  a.issueId === b.issueId;
+  a.issueId === b.issueId &&
+  a.allowSecondWorker === b.allowSecondWorker;
 
 /** Scuttle appends these to the brief of a remote worker with an issue, and of an automation fix. */
 const APPENDED_SECTIONS = ["\n\nIssue ", "\nRequired verification: "];

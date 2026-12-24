@@ -17,6 +17,7 @@ export const ensureDelegationColumns = (
   ensureColumn(db, "agent_delegations", "queue_reason", "TEXT");
   ensureColumn(db, "agent_delegations", "worktree_start_json", "TEXT");
   ensureColumn(db, "agent_delegations", "held_turn_id", "TEXT");
+  ensureColumn(db, "agent_delegations", "model_fallback_json", "TEXT");
   db.run(
     "CREATE INDEX IF NOT EXISTS idx_worker_queue ON agent_delegations(status) WHERE status='queued'",
   );

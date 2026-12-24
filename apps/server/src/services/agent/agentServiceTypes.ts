@@ -25,6 +25,7 @@ import type {
   MoveEnvironmentInput,
   PromoteThreadToAgentInput,
   PromoteThreadToAgentResult,
+  ModelFallback,
   MultiSeatRole,
   ProviderKind,
   SendTurnInput,
@@ -60,6 +61,8 @@ export interface DelegationCaller {
   readonly callerProviderKind: ProviderKind | null;
   /** The thread that delegates. A worker's own workers report to it instead of to the agent. */
   readonly callerThreadId?: ThreadId;
+  /** The seat the caller picked the model from, for when that model runs out of quota. */
+  readonly modelFallback?: ModelFallback | undefined;
 }
 
 export type SeatParent =

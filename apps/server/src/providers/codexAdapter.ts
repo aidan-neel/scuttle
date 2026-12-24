@@ -25,6 +25,7 @@ import {
 } from "./codexHelpers.ts";
 import { answerCodexServerRequest, codexThreadPolicy } from "./codexApprovals.ts";
 import { asString, isObject } from "./guards.ts";
+import { codexTurnError } from "./quotaError.ts";
 import { StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
 import type { ApprovalDecision, HarnessTurnInput, HarnessTurnResult } from "./types.ts";
 import {
@@ -302,8 +303,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
           resolveDone();
           return;
         }
-        const error = isObject(turn?.error) ? turn.error : undefined;
-        rejectDone(new Error(asString(error?.message) ?? "Codex turn failed."));
+        rejectDone(codexTurnError(turn?.error));
       }
     }
   };
