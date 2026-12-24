@@ -118,7 +118,8 @@ export const applySnapshot = (
     }
 
     db.query(`UPDATE agent_delegations SET status = ?, result_summary = ?, pr_url = ?,
-    bounce_count = ?, completed_at = ? WHERE id = ?`).run(
+    bounce_count = ?, completed_at = ?, model_selection_json = COALESCE(?, model_selection_json),
+    model_fallback_json = COALESCE(?, model_fallback_json) WHERE id = ?`).run(
       status,
       remote
         ? (remote.resultSummary ?? null)
@@ -126,6 +127,8 @@ export const applySnapshot = (
       remote?.prUrl ?? null,
       remote?.bounceCount ?? local.bounceCount,
       terminal ? (local.completedAt ?? now) : null,
+      JSON.stringify(remote?.modelSelection) ?? null,
+      JSON.stringify(remote?.modelFallback) ?? null,
       id,
     );
     if (cancelSummary !== undefined) {

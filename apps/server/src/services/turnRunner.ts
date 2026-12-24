@@ -33,6 +33,7 @@ import {
 import type { LiveTracker } from "./live/liveTracker.ts";
 import { LiveActivityBuffer } from "./liveActivityBuffer.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
+import { noteQuotaFailure } from "./quotaFailures.ts";
 import { logRuntimeEvent } from "./runtimeLog.ts";
 import { dismissPendingApprovalsForTurn } from "./threadApprovals.ts";
 import { capturePostTurnCheckpoint, capturePreTurnSnapshot } from "./threadCheckpointStore.ts";
@@ -472,6 +473,7 @@ export const launchTurnExecution = (
     .catch((error: unknown) => {
       const isInterrupted = controller.signal.aborted && timeout === undefined;
       const cause = timeout ?? error;
+      noteQuotaFailure(db, turn.id, cause);
       const { assistantText, latestUsage } = recorder.output();
       return settleTurn({
         status: isInterrupted ? "interrupted" : "failed",

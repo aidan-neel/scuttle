@@ -8,6 +8,7 @@ import {
   listActiveWorkers,
   readDelegationByChildThreadId,
 } from "./agentWorkStore.ts";
+import { describeModelFallback } from "./modelFallbackStore.ts";
 import { listUncreatedDispatches } from "./workerDispatches.ts";
 
 interface WorkerScope {
@@ -29,7 +30,8 @@ const formatWorker = (db: Database, worker: AgentDelegation, scope: WorkerScope)
       : readDelegationByChildThreadId(db, worker.parentThreadId);
   const helper = parent ? ` (helper of ${parent.key ?? parent.title})` : "";
   const pr = worker.prUrl ? ` PR ${formatPrLink(worker.prUrl)}` : "";
-  return `- [${worker.status}] ${formatDelegationLink(worker)}${title}${machine}${helper}${pr}`;
+  const moved = describeModelFallback(worker);
+  return `- [${worker.status}] ${formatDelegationLink(worker)}${title}${machine}${helper}${pr}${moved ? `. ${moved}` : ""}`;
 };
 
 const formatUncreated = (db: Database, parentThreadId: string): ReadonlyArray<string> => {

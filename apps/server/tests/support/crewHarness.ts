@@ -194,6 +194,13 @@ export const makeCrewHarness = async (
       promise.catch(() => undefined);
       reject(new Error(`${key} crashed`));
     },
+    /** Ends the worker's current turn with `error`, so its next turn runs until settled again. */
+    failWith: (key: string, error: Error) => {
+      const { reject } = gate(key);
+      gates.delete(key);
+      emitters.delete(key);
+      reject(error);
+    },
     useStack: (config: ModelTierConfig) => {
       writeModelStackEnabled(db, true);
       writeModelTierScope(db, { kind: "global" }, config);

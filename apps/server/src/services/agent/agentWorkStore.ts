@@ -11,6 +11,7 @@ import type {
 } from "@scuttle/contracts";
 import { AgentDelegationId, AgentId, AgentIssueId, ThreadId } from "@scuttle/shared/ids";
 import { FALLBACK_MODEL, lookupEnum, parseModelSelection } from "../rowDecoders.ts";
+import { decodeModelFallback } from "./modelFallbackStore.ts";
 import { decodeWorktreeStart } from "./workerWorktreeStore.ts";
 import { formatThreadLink } from "./agentLinks.ts";
 import { ACTIVE_STATUS_SQL, ensureDelegationSchema, SLOT_STATUS_SQL } from "./delegationSchema.ts";
@@ -62,6 +63,7 @@ interface DelegationRow {
   readonly title: string;
   readonly brief: string;
   readonly model_selection_json: string;
+  readonly model_fallback_json: string | null;
   readonly status: string;
   readonly bounce_count: number;
   readonly max_bounces: number;
@@ -142,6 +144,9 @@ const rowToDelegation = (db: Database, row: DelegationRow): AgentDelegation => (
   title: row.title,
   brief: row.brief,
   modelSelection: parseModelSelection(row.model_selection_json, FALLBACK_MODEL),
+  ...(row.model_fallback_json
+    ? { modelFallback: decodeModelFallback(row.model_fallback_json) }
+    : {}),
   starting:
     row.status === "running" &&
     !!row.worktree_start_json &&

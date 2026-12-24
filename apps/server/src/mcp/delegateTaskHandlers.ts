@@ -226,10 +226,18 @@ export const makeDelegateTaskHandlers = (deps: {
           ? { effort: input.effort }
           : {}),
     } as const;
+    const seated = {
+      ...caller,
+      modelFallback: choice.tierSeat && {
+        size: choice.tierSeat.size,
+        ruledOut: choice.ruledOut ?? [],
+        ...omitUndefined({ effort: input.effort }),
+      },
+    };
     const delegation = await run(
       agentId
-        ? agentSvc.delegateTask(agentId, request, caller)
-        : agentSvc.delegateFromThread(Ids.ThreadId.make(session.threadId), request, caller),
+        ? agentSvc.delegateTask(agentId, request, seated)
+        : agentSvc.delegateFromThread(Ids.ThreadId.make(session.threadId), request, seated),
     );
     return describeDelegated(session, input, delegation, choice.source, [
       ...modelChoiceWarnings(choice.source, input, delegation),

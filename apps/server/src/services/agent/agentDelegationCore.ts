@@ -11,6 +11,7 @@ import type {
   AgentIssue,
   AgentModelRole,
   CreateThreadDelegationInput,
+  ModelFallback,
   ModelSelection,
   Project,
   ProviderKind,
@@ -19,6 +20,7 @@ import type {
 } from "@scuttle/contracts";
 import { stricterRuntimeMode } from "@scuttle/contracts";
 import { AgentDelegationId, AgentId, type AgentIssueId, ThreadId } from "@scuttle/shared/ids";
+import { omitUndefined } from "@scuttle/shared/object";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "../EventBus.ts";
 import type * as GitService from "../GitService.ts";
@@ -52,7 +54,8 @@ import {
 } from "./agentWorkStore.ts";
 import type { WorkerSlot, WorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError, notFound } from "./errors.ts";
-import { listRoleModels } from "./roleModels.ts";
+import { saveModelFallback } from "./modelFallbackStore.ts";
+import { listRoleModels, readRoleTierSize } from "./roleModels.ts";
 import { modelStackSection } from "./workerBrief.ts";
 
 export interface DelegationRequest {
@@ -82,6 +85,7 @@ export interface DelegationRequest {
   readonly maxBounces?: number;
   readonly callerProviderKind?: ProviderKind | null;
   readonly batchId?: string;
+  readonly modelFallback?: ModelFallback | undefined;
 }
 
 // Routine work should not pay for an advisor model that costs more than the worker.
@@ -130,6 +134,13 @@ export const makeAgentDelegationCore = (deps: {
 }) => {
   const { db, eventBus, providers, threads, git, slots, delegationLeftActive } = deps;
 
+  /** A dispatch that names no model runs on its role's seat, so it can fall back from there. */
+  const roleFallback = (input: DelegationRequest): ModelFallback | undefined => {
+    if (input.modelSelection || input.providerId || input.model) return undefined;
+    const size = readRoleTierSize(db, input.project.id, input.agent, input.role);
+    return size && { size, ruledOut: [], ...omitUndefined({ effort: input.effort }) };
+  };
+
   const resolve = Effect.fn("AgentService.resolveDelegation")(function* (input: DelegationRequest) {
     const automation = activeTriage(db, input.parentThreadId);
     if (automationWorker(db, input.parentThreadId))
@@ -143,6 +154,7 @@ export const makeAgentDelegationCore = (deps: {
       input = {
         ...input,
         modelSelection: automation.config.workerModel,
+        modelFallback: undefined,
         brief:
           input.brief +
           "\nRequired verification: " +
@@ -239,6 +251,7 @@ export const makeAgentDelegationCore = (deps: {
       linkedIssue,
       tracking,
       resolved,
+      modelFallback: input.modelFallback ?? roleFallback(input),
       runtime,
       shared,
       automation,
@@ -370,6 +383,7 @@ export const makeAgentDelegationCore = (deps: {
       title: input.title,
       brief: input.brief,
       modelSelection: selection,
+      ...omitUndefined({ modelFallback: plan.modelFallback }),
       status: slot.reason ? "queued" : "running",
       starting: !slot.reason && !!plan.planned,
       bounceCount: 0,
@@ -380,6 +394,7 @@ export const makeAgentDelegationCore = (deps: {
     const turn = { prompt, ...issueTurnAttachments(linkedIssue) };
     const retitled = db.transaction(() => {
       insertDelegation(db, delegation, input.batchId);
+      if (plan.modelFallback) saveModelFallback(db, delegation.id, plan.modelFallback);
       if (slot.reason)
         saveDispatch(db, delegation.id, slot.reason, {
           turn,

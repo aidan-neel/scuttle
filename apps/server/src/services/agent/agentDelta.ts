@@ -15,6 +15,7 @@ import {
   listUnnotifiedSettledDelegationsByParentThread,
   type SeenResult,
 } from "./agentWorkStore.ts";
+import { describeModelFallback } from "./modelFallbackStore.ts";
 import { readWorktreeStart } from "./workerWorktreeStore.ts";
 
 const formatSettledDelegation = (db: Database, d: AgentDelegation): string => {
@@ -29,7 +30,10 @@ const formatSettledDelegation = (db: Database, d: AgentDelegation): string => {
     held > 0
       ? `  It never started ${held} queued ${held === 1 ? "message" : "messages"}. They run first if you message it with scuttle_task_message.`
       : "";
-  return [entry, ...warnings, approvals, heldNote].filter(Boolean).join("\n");
+  const moved = describeModelFallback(d);
+  return [entry, moved && `  ${moved}`, ...warnings, approvals, heldNote]
+    .filter(Boolean)
+    .join("\n");
 };
 
 export const seenResults = (surfaced: ReadonlyArray<AgentDelegation>): ReadonlyArray<SeenResult> =>

@@ -32,6 +32,7 @@ import {
 } from "./catalog.ts";
 import { SEND_TO_USER_TOOL } from "../mcp/speechMcpTools.ts";
 import { asString, isObject } from "./guards.ts";
+import { acpTurnError } from "./quotaError.ts";
 import { type ApprovalRequestKind, approvalDisposition } from "./runtimePolicy.ts";
 import type { ResolvedProviderRuntime } from "./shadowHomes.ts";
 import { JsonRpcResponseError, StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
@@ -398,7 +399,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       ) {
         throw new Error(antigravitySignInMessage, { cause: error });
       }
-      throw error;
+      throw acpTurnError(kind, error);
     } finally {
       input.signal.removeEventListener("abort", onAbort);
       if (kind === "antigravity") await rpc.close();

@@ -23,6 +23,7 @@ import type * as ProjectService from "../ProjectService.ts";
 import type * as ProviderService from "../ProviderService.ts";
 import type * as ThreadService from "../ThreadService.ts";
 import { defaultIssueBrief, promptIssueTitle } from "./agentIssuePromptText.ts";
+import { takeQuotaFailure } from "../quotaFailures.ts";
 import { hasQueuedTurns } from "../threadQueueStore.ts";
 import { readThreadById, readTurnsForThread } from "../threadStore.ts";
 import type { makeAgentBounceOps } from "./agentBounceOps.ts";
@@ -55,6 +56,7 @@ import { makeWorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError, notFound } from "./errors.ts";
 import { startIssueWorkerOnce } from "./issueWorkerGuard.ts";
 import { continuesWithQueue, makeWorkerDelivery } from "./workerDelivery.ts";
+import { makeWorkerQuotaFallback } from "./workerQuotaFallback.ts";
 
 export const makeAgentDelegationOps = (
   deps: StartupDeps & {
@@ -151,6 +153,14 @@ export const makeAgentDelegationOps = (
     scope: deps.scope,
     leftActive,
   });
+  const fallBackOnQuota = makeWorkerQuotaFallback({
+    db,
+    eventBus,
+    providers,
+    threads,
+    scope: deps.scope,
+    settleWorker,
+  });
   const reconciler = makeRestartReconciler({
     db,
     eventBus,
@@ -193,6 +203,7 @@ export const makeAgentDelegationOps = (
       followUp.reopenForAutomaticTurn(turn);
       return;
     }
+    const outOfQuota = takeQuotaFailure(db, turn.id) && turn.status === "failed";
     wakeup.parentTurnSettled(turn);
     const answersWorker = bounceOps.handlePrimaryOrParentTurnSettled(turn);
     const delegation = readActiveDelegationByChildThread(db, turn.threadId);
@@ -224,7 +235,8 @@ export const makeAgentDelegationOps = (
       { restoreDelegation: steered || awaiting || continues },
     );
     if (steered || awaiting || continues) return;
-    settleWorker(turn, delegation);
+    if (outOfQuota) fallBackOnQuota(turn, delegation);
+    else settleWorker(turn, delegation);
   };
 
   /** A worker that kept running for a queued message settles once nothing will start it. */

@@ -7,11 +7,13 @@ import {
   isTaskRole,
   MODEL_TIER_SIZES,
   type ModelSelection,
+  type ModelTierSize,
   type ModelTierSource,
   MultiSeatRole,
   resolveEffectiveModelTiers,
   type ResolvedModelTiers,
   resolveSlotForRole,
+  slotValue,
   TASK_ROLE_KEYS,
 } from "@scuttle/contracts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
@@ -40,6 +42,26 @@ export const resolveRoleModel = (
       ? agent?.modelStack[role as keyof Agent["modelStack"]]
       : undefined);
   return profile ? { model: profile, source: "agent-profile" } : undefined;
+};
+
+/** The size whose seat a role resolved to, or nothing for a profile, custom, or review model. */
+export const tierSizeOf = (
+  tiers: ResolvedModelTiers,
+  selection: ModelSelection | undefined,
+): ModelTierSize | undefined =>
+  selection && MODEL_TIER_SIZES.find((size) => slotValue(tiers.sizes[size]) === selection);
+
+export const readRoleTierSize = (
+  db: Database,
+  projectId: string,
+  agent: Agent | null,
+  role: AgentModelRole,
+): ModelTierSize | undefined => {
+  const tiers = resolveEffectiveModelTiers(readScopedModelTierConfigs(db), {
+    projectId,
+    ...(agent ? { agentId: agent.id } : {}),
+  });
+  return tierSizeOf(tiers, resolveRoleModel(tiers, agent, role)?.model);
 };
 
 /** What each tier runs in a project, as the one-line-per-tier list a worker reads. */
