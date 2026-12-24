@@ -10,6 +10,8 @@ import {
   isMultiSeatRole,
   type PendingApproval,
   type Project,
+  type QueuedTurn,
+  type Thread,
   type ThreadTurn,
   type TurnStatus,
 } from "@scuttle/contracts";
@@ -21,8 +23,9 @@ import type * as GitService from "../GitService.ts";
 import type * as ProjectService from "../ProjectService.ts";
 import type * as ProviderService from "../ProviderService.ts";
 import type * as ThreadService from "../ThreadService.ts";
-import { promptIssueDescription, promptIssueTitle } from "./agentIssuePromptText.ts";
+import { defaultIssueBrief, promptIssueTitle } from "./agentIssuePromptText.ts";
 import { refreshLocalThreadBranch } from "../threadLocationUpdate.ts";
+import { hasQueuedTurns } from "../threadQueueStore.ts";
 import { readThreadById, readTurnsForThread } from "../threadStore.ts";
 import type { makeAgentBounceOps } from "./agentBounceOps.ts";
 import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
@@ -50,14 +53,7 @@ import {
 } from "./agentWorkStore.ts";
 import { makeWorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError, notFound } from "./errors.ts";
-
-const defaultIssueBrief = (issue: AgentIssue): string =>
-  issue.github === undefined
-    ? issue.description || issue.title
-    : [
-        `Resolve GitHub issue ${issue.key}: ${promptIssueTitle(issue, 200)}`,
-        ...promptIssueDescription(issue),
-      ].join("\n");
+import { continuesWithQueue, makeWorkerDelivery } from "./workerDelivery.ts";
 
 export const makeAgentDelegationOps = (
   deps: StartupDeps & {
@@ -104,7 +100,12 @@ export const makeAgentDelegationOps = (
     settling: ReadonlyArray<TurnStatus> = ["completed"],
   ) => {
     const delegation = readActiveDelegationByChildThread(db, threadId);
-    if (delegation?.status !== "running" || hasRunningTurnOnThread(db, threadId)) return;
+    if (
+      delegation?.status !== "running" ||
+      hasRunningTurnOnThread(db, threadId) ||
+      continuesWithQueue(db, threadId)
+    )
+      return;
     const thread = readThreadById(db, threadId);
     const lastTurn = thread
       ? readTurnsForThread(db, thread).findLast((turn) => turn.origin !== "bounce")
@@ -126,13 +127,8 @@ export const makeAgentDelegationOps = (
     resume.drain();
   };
   const startup = makeWorkerStartup({ ...deps, delegationLeftActive: leftActive });
-  const peers = makeAgentPeerOps({
-    db,
-    eventBus,
-    threads,
-    slots,
-    waitForWorker: startup.waitForWorker,
-  });
+  const deliver = makeWorkerDelivery({ db, eventBus, threads, slots });
+  const peers = makeAgentPeerOps({ db, deliver, waitForWorker: startup.waitForWorker });
   const crew = makeCrewControl({
     cancelStartup: startup.cancel,
     cancelRemoteTask: deps.cancelRemoteTask,
@@ -154,6 +150,7 @@ export const makeAgentDelegationOps = (
   const reconciler = makeRestartReconciler({
     db,
     eventBus,
+    threads,
     awaitsWorkers: wakeup.awaitsWorkers,
     settleWorker,
   });
@@ -170,8 +167,8 @@ export const makeAgentDelegationOps = (
   const followUp = makeDelegationFollowUpOps({
     db,
     eventBus,
-    threads,
-    slots,
+    deliver,
+    waitForWorker: startup.waitForWorker,
     settleWorker,
   });
   const core = makeAgentDelegationCore({
@@ -213,15 +210,33 @@ export const makeAgentDelegationOps = (
     }
     const steered = turn.status === "interrupted" && hasRunningTurnOnThread(db, turn.threadId);
     const awaiting = turn.status === "completed" && wakeup.awaitsWorkers(turn.threadId);
+    const continues = continuesWithQueue(db, turn.threadId);
     bounceOps.cancelForDelegation(
       delegation.id,
       steered
         ? "The worker was steered before its parent answered."
         : "Child thread settled before parent answered.",
-      { restoreDelegation: steered || awaiting },
+      { restoreDelegation: steered || awaiting || continues },
     );
-    if (steered || awaiting) return;
+    if (steered || awaiting || continues) return;
     settleWorker(turn, delegation);
+  };
+
+  /** A worker that kept running for a queued message settles once nothing will start it. */
+  const settleWithoutQueue = (threadId: ThreadId) => {
+    if (!wakeup.awaitsWorkers(threadId))
+      settleWaitingWorker(threadId, ["completed", "interrupted"]);
+  };
+
+  const handleThreadUpserted = (thread: Thread) => {
+    wakeup.threadStatusChanged(thread);
+    if (thread.status.kind === "error" && hasQueuedTurns(db, thread.id))
+      settleWithoutQueue(thread.id);
+  };
+
+  const handleQueueUpdated = (threadId: ThreadId, queued: ReadonlyArray<QueuedTurn>) => {
+    wakeup.queueChanged(threadId, queued);
+    if (queued.length === 0) settleWithoutQueue(threadId);
   };
 
   const handleThreadDeleted = (threadId: ThreadId, parentThreadId?: ThreadId) => {
@@ -454,8 +469,8 @@ export const makeAgentDelegationOps = (
     delegationLeftActive: leftActive,
     handleTurnSettled,
     handleThreadDeleted,
-    handleThreadUpserted: wakeup.threadStatusChanged,
-    handleQueueUpdated: wakeup.queueChanged,
+    handleThreadUpserted,
+    handleQueueUpdated,
     handleApprovalUpdated,
     reconcileRecoveredDelegations: reconciler.reconcileAtStartup,
     settleRecoveredWorkers: reconciler.settlePendingAfterRestart,

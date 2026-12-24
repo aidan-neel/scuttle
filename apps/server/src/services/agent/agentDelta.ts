@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { AgentDelegation } from "@scuttle/contracts";
 import { formatResolvedApprovals, listResolvedPermissionApprovals } from "../approvalOutcomes.ts";
+import { listQueuedTurnsByThread } from "../threadQueueStore.ts";
 import { activeWorkersSection } from "./activeWorkers.ts";
 import { promptIssueTitle } from "./agentIssuePromptText.ts";
 import { formatPrLink } from "./agentLinks.ts";
@@ -23,7 +24,12 @@ const formatSettledDelegation = (db: Database, d: AgentDelegation): string => {
   const start = readWorktreeStart(db, d.id);
   const warnings =
     start?.kind === "ready" ? start.warnings.map((w) => w.code + ": " + w.message) : [];
-  return [entry, ...warnings, approvals].filter(Boolean).join("\n");
+  const held = listQueuedTurnsByThread(db, d.childThreadId).length;
+  const heldNote =
+    held > 0
+      ? `  It never started ${held} queued ${held === 1 ? "message" : "messages"}. They run first if you message it with scuttle_task_message.`
+      : "";
+  return [entry, ...warnings, approvals, heldNote].filter(Boolean).join("\n");
 };
 
 export const seenResults = (surfaced: ReadonlyArray<AgentDelegation>): ReadonlyArray<SeenResult> =>

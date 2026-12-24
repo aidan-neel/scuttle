@@ -18,6 +18,7 @@ import type * as ModelPerformanceService from "../services/ModelPerformanceServi
 import type * as ModelTierService from "../services/ModelTierService.ts";
 import type * as ProjectService from "../services/ProjectService.ts";
 import type * as ProviderService from "../services/ProviderService.ts";
+import { listQueuedTurnsByThread } from "../services/threadQueueStore.ts";
 import type * as ThreadService from "../services/ThreadService.ts";
 import type * as UsageLimitService from "../services/UsageLimitService.ts";
 import {
@@ -204,6 +205,7 @@ export const makeDelegationMcpHandlers = (deps: {
         : measuredRun
           ? await measuredRunTelemetry(measuredRun, detail?.turns, selection?.model, blockedFor)
           : undefined;
+    const queuedMessages = listQueuedTurnsByThread(db, Ids.ThreadId.make(childThreadId)).length;
     const issue = linkedIssueRef(db, delegation?.agent_id, delegation?.issue_id);
     const approvals = listTaskApprovals(db, childThreadId);
     const resolvedApprovals = listResolvedPermissionApprovals(db, childThreadId);
@@ -229,6 +231,7 @@ export const makeDelegationMcpHandlers = (deps: {
               "The worker has not written any reply text in this run yet; see currentActivity.",
           }
         : {}),
+      ...(queuedMessages > 0 ? { queuedMessages } : {}),
       ...(currentActivity && !question ? { currentActivity } : {}),
       ...(question
         ? {

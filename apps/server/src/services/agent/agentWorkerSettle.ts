@@ -7,6 +7,7 @@ import type * as ProjectService from "../ProjectService.ts";
 import { readThreadById } from "../threadStore.ts";
 import { extractPrFromText, settleChildDelegationOutcome } from "./agentBounceDispatcher.ts";
 import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
+import { continuesWithQueue } from "./workerDelivery.ts";
 import { readDelegationByDelegationId, updateDelegationRow } from "./agentWorkStore.ts";
 import {
   type CompletionEvidence,
@@ -51,7 +52,11 @@ export const makeWorkerSettle = (deps: {
   ) => {
     const latest = readDelegationByDelegationId(db, delegation.id);
     // A cancel, steer, or follow-up that landed during the check owns the worker now.
-    if (latest?.status !== "running" || hasRunningTurnOnThread(db, delegation.childThreadId))
+    if (
+      latest?.status !== "running" ||
+      hasRunningTurnOnThread(db, delegation.childThreadId) ||
+      continuesWithQueue(db, delegation.childThreadId)
+    )
       return;
     settleChildDelegationOutcome(db, eventBus, turn, latest, leftActive, verdictFor(latest));
   };

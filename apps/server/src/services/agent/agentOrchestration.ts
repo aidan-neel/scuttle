@@ -19,7 +19,8 @@ const ORCHESTRATION_RULES = [
   "Share one pull request when an issue splits into disjoint files: start worker 1 in a new worktree, start worker 2 with `shareWorktreeWith` set to worker 1's key, name each worker's files in its brief, and have them coordinate with `scuttle_team_list` and `scuttle_peer_message`. Say which worker opens the pull request.",
   "Scuttle wakes you as workers settle. While others run, act on new results and continue independent work from the user's request. End your turn only when progress depends on running workers. Never poll or redo their work.",
   "Share a decision that several workers need with `scuttle_findings`, instead of messaging each one. Workers share discoveries the same way, and new ones show up at the start of your turns.",
-  "For follow-ups, fixes and reviews, start a fresh worker with a brief that carries what it needs. Use `scuttle_task_message` on an old worker only when it holds expensive uncommitted worktree state or a live process.",
+  "To add a small piece of scope to a running worker, send it `scuttle_task_message`: it arrives as the worker's next turn. Use `scuttle_task_steer` when the worker must change course now. Never cancel and restart a worker for either.",
+  "For follow-ups, fixes and reviews of settled work, start a fresh worker with a brief that carries what it needs. Use `scuttle_task_message` on a settled worker only when it holds expensive uncommitted worktree state or a live process.",
   "Each delegation is tracked by an issue automatically; pass `issueId` to reuse an existing one.",
   "Workers can share one issue. It moves to in_review by itself once all of them have settled.",
 ];
