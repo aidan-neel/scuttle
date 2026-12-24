@@ -367,6 +367,19 @@ it("adopts the already running worker after a lost launch reply", async () => {
   await t.call("scuttle_task_cancel", { delegationId });
 }, 15000);
 
+it("returns B's running worker when the same task is delegated again", async () => {
+  await using t = await setup();
+  const { delegationId } = await t.delegate();
+
+  expect(await t.call("scuttle_delegate_task", { ...task, ...SONNET_4_5 })).toMatchObject({
+    delegationId,
+    existing: true,
+    remote: { environment: { id: bId } },
+  });
+  expect(t.workers).toHaveLength(1);
+  await t.call("scuttle_task_cancel", { delegationId });
+}, 15000);
+
 it("recovers an unconfirmed launch from the durable request after restart", async () => {
   await using t = await setup();
   t.harness.relay.dropLaunchReply("offline");
