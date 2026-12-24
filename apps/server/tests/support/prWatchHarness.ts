@@ -145,6 +145,7 @@ type CliReply = { readonly exitCode: number; readonly stdout: string; readonly s
 export const withHarness = async (
   handler: (argv: ReadonlyArray<string>) => CliReply,
   fn: (h: {
+    readonly db: Database;
     readonly dispatched: Wake[];
     readonly events: ServerPushEvent[];
     readonly cliCalls: Array<ReadonlyArray<string>>;
@@ -221,6 +222,7 @@ export const withHarness = async (
     );
   try {
     await fn({
+      db,
       dispatched,
       events,
       cliCalls,

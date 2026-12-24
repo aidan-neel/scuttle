@@ -128,6 +128,17 @@ export const parsePrUrl = (rawUrl: string): ParsedPrTarget | null => {
     : null;
 };
 
+export const isSamePr = (left: string, right: string): boolean => {
+  const [a, b] = [parsePrUrl(left), parsePrUrl(right)];
+  return (
+    a !== null &&
+    b !== null &&
+    a.host === b.host &&
+    a.number === b.number &&
+    a.repo.toLowerCase() === b.repo.toLowerCase()
+  );
+};
+
 export const runCliJson = <A>(
   runner: CommandRunner,
   target: PrTarget,

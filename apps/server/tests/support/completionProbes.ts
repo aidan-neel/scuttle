@@ -28,6 +28,7 @@ export const prSnapshot = (url: string, overrides: Partial<PrSnapshot> = {}): Pr
 
 export const foundPr = (url: string, overrides: Partial<PrSnapshot> = {}) => ({
   kind: "found" as const,
+  hasCi: false,
   snapshot: prSnapshot(url, overrides),
 });
 

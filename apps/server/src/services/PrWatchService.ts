@@ -29,6 +29,7 @@ import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import { isPrHeldForThread } from "./agent/workerHold.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
 import { ForgeAccounts } from "./gitForge/forgeAccounts.ts";
@@ -315,6 +316,8 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
         Effect.mapError(mapPollErr),
       );
       if (disposed) return existing;
+      const current = readWatch(db, watchId);
+      if (current?.updatedAt !== existing.updatedAt) return current ?? existing;
 
       const now = new Date().toISOString();
       const diff =
@@ -383,10 +386,11 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
     const pollAll = Effect.fn("PrWatchService.pollAll")(function* () {
       if (disposed) return [];
       const rows = db
-        .query<{ id: string }, []>(
-          "SELECT id FROM pr_watches WHERE status = 'watching' ORDER BY updated_at DESC",
+        .query<{ id: string; thread_id: string; url: string }, []>(
+          "SELECT id, thread_id, url FROM pr_watches WHERE status = 'watching' ORDER BY updated_at DESC",
         )
-        .all();
+        .all()
+        .filter((row) => !isPrHeldForThread(db, ThreadId.make(row.thread_id), row.url));
       const results: PrWatch[] = [];
       for (const row of rows) {
         if (disposed) break;

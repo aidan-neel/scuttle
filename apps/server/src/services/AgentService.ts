@@ -71,6 +71,7 @@ import {
 } from "./agent/agentWorkStore.ts";
 import { readThreadById } from "./threadStore.ts";
 import { refreshLocalThreadBranch } from "./threadLocationUpdate.ts";
+import { type ChecksWait, DEFAULT_CHECKS_WAIT } from "./agent/checksHold.ts";
 import { type CompletionProbe, makeCompletionProbe } from "./agent/completionCheck.ts";
 import {
   AgentServiceError,
@@ -96,6 +97,7 @@ export interface AgentServiceOptions {
   readonly askParentTimeoutMs?: number;
   readonly wakeupDebounceMs?: number;
   readonly completionProbe?: CompletionProbe;
+  readonly checksWait?: ChecksWait;
   readonly promotionModel?: PromotionModel;
 }
 
@@ -247,6 +249,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       completionProbe:
         options.completionProbe ??
         makeCompletionProbe(options.runner, makeGithubAccess(accounts, options.fetch)),
+      checksWait: options.checksWait ?? DEFAULT_CHECKS_WAIT,
       ...omitUndefined({ wakeupDebounceMs: options.wakeupDebounceMs }),
     });
 

@@ -1,10 +1,10 @@
 import type { AgentDelegation, AgentModelRole, PrSnapshot } from "@scuttle/contracts";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { CommandRunner } from "../gitForge/processRunner.ts";
 import { findPrForBranch } from "../prWatch/branchPr.ts";
 import type { GithubAccess } from "../prWatch/githubAccount.ts";
 import { fetchPrSnapshot, parsePrUrl } from "../prWatch/prPolling.ts";
+import { hasCiConfig } from "../prWatch/prWatchCreateInfo.ts";
 
 export type DiffEvidence =
   | { readonly kind: "known"; readonly commitsAhead: number; readonly uncommittedFiles: number }
@@ -13,7 +13,12 @@ export type DiffEvidence =
 export type PrEvidence =
   | { readonly kind: "none"; readonly branch: string }
   | { readonly kind: "lookup_failed"; readonly branch: string; readonly reason: string }
-  | { readonly kind: "found"; readonly snapshot: PrSnapshot }
+  | {
+      readonly kind: "found";
+      readonly snapshot: PrSnapshot;
+      /** True when the workspace configures CI, so a new PR without checks may still get some. */
+      readonly hasCi: boolean;
+    }
   | { readonly kind: "unreadable"; readonly url: string; readonly reason: string };
 
 export interface CompletionEvidence {
@@ -131,7 +136,11 @@ const readPrAt = (
   if (target === null)
     return Effect.succeed({ kind: "unreadable", url, reason: "it is not a pull request URL." });
   return fetchPrSnapshot(runner, access.withGithub({ ...target, cwd })).pipe(
-    Effect.map((snapshot): PrEvidence => ({ kind: "found", snapshot })),
+    Effect.map((snapshot): PrEvidence => ({
+      kind: "found",
+      snapshot,
+      hasCi: hasCiConfig(cwd, snapshot.forge),
+    })),
     Effect.catch((error) =>
       Effect.succeed<PrEvidence>({ kind: "unreadable", url, reason: error.message }),
     ),
@@ -161,38 +170,7 @@ const readPr = Effect.fn("completionCheck.readPr")(function* (
     : ({ kind: "lookup_failed", branch, reason: lookup.failure.message } satisfies PrEvidence);
 });
 
-export interface ChecksWait {
-  readonly totalMs: number;
-  readonly pollMs: number;
-}
-
-export const DEFAULT_CHECKS_WAIT: ChecksWait = { totalMs: 10 * 60_000, pollMs: 20_000 };
-
-const checksStillRunning = (evidence: CompletionEvidence) =>
-  evidence.pr.kind === "found" &&
-  evidence.pr.snapshot.pendingChecks > 0 &&
-  evidence.pr.snapshot.failedChecks === 0;
-
-/** Probes again while the PR's checks are still running, so a fresh push is judged on its result. */
-export const waitForChecks =
-  (probe: CompletionProbe, wait: ChecksWait): CompletionProbe =>
+export const makeCompletionProbe =
+  (runner: CommandRunner, access: GithubAccess): CompletionProbe =>
   (input) =>
-    Effect.gen(function* () {
-      const deadline = (yield* Clock.currentTimeMillis) + wait.totalMs;
-      let evidence = yield* probe(input);
-      while (checksStillRunning(evidence) && (yield* Clock.currentTimeMillis) < deadline) {
-        yield* Effect.sleep(wait.pollMs);
-        evidence = yield* probe(input);
-      }
-      return evidence;
-    });
-
-export const makeCompletionProbe = (
-  runner: CommandRunner,
-  access: GithubAccess,
-  wait: ChecksWait = DEFAULT_CHECKS_WAIT,
-): CompletionProbe =>
-  waitForChecks(
-    (input) => Effect.all({ diff: readDiff(runner, input), pr: readPr(runner, access, input) }),
-    wait,
-  );
+    Effect.all({ diff: readDiff(runner, input), pr: readPr(runner, access, input) });

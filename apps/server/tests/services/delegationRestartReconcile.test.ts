@@ -388,6 +388,45 @@ describe("reconciling delegation outcomes across restarts", () => {
     expect(row?.pr_url).toBe(prUrl);
   }, 15_000);
 
+  it("keeps holding a worker for its PR's checks across a restart and wakes the lead once", async () => {
+    const prUrl = "https://github.com/example/repo/pull/43";
+    let failedChecks = 0;
+    let looks = 0;
+    const host = makeHost({
+      completionProbe: () =>
+        Effect.sync(() => {
+          looks += 1;
+          return {
+            ...verifiedEvidence(prUrl),
+            pr: foundPr(prUrl, { failedChecks, pendingChecks: 3 }),
+          };
+        }),
+    });
+    host.hangWorkers(false);
+    await host.start();
+    const captain = await host.captain();
+    const worker = await host.delegate(captain, "Open PR", "pr");
+    const readStatus = () =>
+      host.withDb((db) =>
+        db
+          .query<{ status: string }, [string]>("SELECT status FROM agent_delegations WHERE id = ?")
+          .get(worker.id),
+      )?.status;
+    await until(() => looks === 1);
+    expect(readStatus()).toBe("running");
+    expect(await host.wakeups(captain.primaryThreadId)).toHaveLength(0);
+
+    await host.stop();
+    failedChecks = 1;
+    await host.start();
+    await until(async () => (await host.wakeups(captain.primaryThreadId)).length > 0);
+
+    expect(readStatus()).toBe("needs_review");
+    expect(looks).toBe(2);
+    expect(await host.wakeups(captain.primaryThreadId)).toHaveLength(1);
+    expect(host.prompts.some((prompt) => prompt.includes(RESUME_PROMPT))).toBe(false);
+  }, 15_000);
+
   it("keeps a lead worker waiting for its sub-worker across restart without sending RESUME_PROMPT to the lead", async () => {
     const host = makeHost();
     await host.start();

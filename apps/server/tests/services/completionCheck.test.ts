@@ -1,10 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import * as Effect from "effect/Effect";
 import {
   type CompletionEvidence,
   expectsVerification,
   judgeCompletion,
-  waitForChecks,
 } from "../../src/services/agent/completionCheck.ts";
 import { foundPr } from "../support/completionProbes.ts";
 
@@ -81,43 +79,5 @@ describe("completion checks", () => {
   it("does not hold an unreadable diff against the worker", () => {
     const unknown = evidence({ diff: { kind: "unknown", reason: "git failed" } });
     expect(judgeCompletion(pr, unknown)).toEqual({ kind: "verified" });
-  });
-
-  it("probes again while checks run and judges the result once they finish", async () => {
-    const pending = evidence({
-      pr: foundPr(URL, { pendingChecks: 2 }),
-    });
-    const answers = [pending, pending, evidence()];
-    let calls = 0;
-    const probe = () => Effect.sync(() => answers[Math.min(calls++, answers.length - 1)]!);
-    const found = await Effect.runPromise(
-      waitForChecks(probe, { totalMs: 5_000, pollMs: 1 })({
-        cwd: ".",
-        branch: "feat/widgets",
-        baseBranch: "main",
-        claimedPrUrl: URL,
-        knownPrUrl: undefined,
-      }),
-    );
-    expect(calls).toBe(3);
-    expect(judgeCompletion(pr, found)).toEqual({ kind: "verified" });
-  });
-
-  it("stops waiting on checks that never finish and reports them as not passing", async () => {
-    const pending = evidence({
-      pr: foundPr(URL, { pendingChecks: 1 }),
-    });
-    const found = await Effect.runPromise(
-      waitForChecks(() => Effect.succeed(pending), { totalMs: 20, pollMs: 5 })({
-        cwd: ".",
-        branch: "feat/widgets",
-        baseBranch: "main",
-        claimedPrUrl: URL,
-        knownPrUrl: undefined,
-      }),
-    );
-    expect(reasonsOf(pr, found)).toEqual([
-      `1 check on ${URL} had not finished, so they are not passing yet.`,
-    ]);
   });
 });
