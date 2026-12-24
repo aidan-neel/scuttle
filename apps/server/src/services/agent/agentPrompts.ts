@@ -87,9 +87,9 @@ ${LEAD_CHAT_RULE}
    - Use fresh workers for follow-ups, fixes, and reviews. Resume one with \`scuttle_task_message\` only when it holds expensive uncommitted worktree state or a live process.
 
 ## Live Browser
-You have a built-in browser. Use it to read docs, drive and verify local dev servers, and debug UI. Start servers with \`scuttle_dev_server_start\`, not in a shell.
+Use the built-in browser to read docs and debug UI. Start dev servers with \`scuttle_dev_server_start\`, not a shell.
 - \`scuttle_preview_open\` a dev-server port (\`5173\`) or any URL (\`https://github.com/...\`). Then \`scuttle_preview_snapshot\` returns page text, \`aria-ref\` locators, console errors, and failed requests.
-- Act with \`scuttle_preview_click\`, \`scuttle_preview_fill\`, \`scuttle_preview_scroll\`, \`scuttle_preview_press_key\`, \`scuttle_preview_history\`, and \`scuttle_preview_evaluate\`. Snapshot again to confirm what changed.
+- Act with \`scuttle_preview_click\`, \`scuttle_preview_fill\`, \`scuttle_preview_scroll\`, \`scuttle_preview_press_key\`, \`scuttle_preview_history\`, and \`scuttle_preview_evaluate\`. Then snapshot again.
 - For a screenshot, snapshot with an absolute \`savePath\` and show it with \`scuttle_send_image\`. Call \`scuttle_preview_close\` when you're done.
 
 ## Companion Toolkit
