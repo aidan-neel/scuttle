@@ -9,7 +9,6 @@ import {
   type DelegateAgentTaskInput,
   isMultiSeatRole,
   type PendingApproval,
-  type Project,
   type QueuedTurn,
   type Thread,
   type ThreadTurn,
@@ -24,7 +23,6 @@ import type * as ProjectService from "../ProjectService.ts";
 import type * as ProviderService from "../ProviderService.ts";
 import type * as ThreadService from "../ThreadService.ts";
 import { defaultIssueBrief, promptIssueTitle } from "./agentIssuePromptText.ts";
-import { refreshLocalThreadBranch } from "../threadLocationUpdate.ts";
 import { hasQueuedTurns } from "../threadQueueStore.ts";
 import { readThreadById, readTurnsForThread } from "../threadStore.ts";
 import type { makeAgentBounceOps } from "./agentBounceOps.ts";
@@ -41,11 +39,11 @@ import { makeDelegationFollowUpOps } from "./agentDelegationFollowUp.ts";
 import { makeDelegationWakeup, type SendTurn } from "./agentDelegationWakeup.ts";
 import { issueTurnAttachments } from "./agentIssueAttachments.ts";
 import { isStartable, saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
+import { makeDelegationRequests } from "./agentDelegationRequests.ts";
 import { makeAgentPeerOps } from "./agentPeerOps.ts";
 import { recordAgentReply } from "./agentReplySummary.ts";
 import { makeSeatFanOut } from "./agentSeatOps.ts";
 import type { DelegateSeatsInput, DelegationCaller, SeatParent } from "./agentServiceTypes.ts";
-import { readAgentByPrimaryThreadId } from "./agentStore.ts";
 import {
   readActiveDelegationByChildThread,
   readDelegationByChildThreadId,
@@ -249,71 +247,12 @@ export const makeAgentDelegationOps = (
     if (parentThreadId !== undefined) leftActive(parentThreadId);
   };
 
-  const getProject = (projectId: Project["id"]) =>
-    projects
-      .get(projectId)
-      .pipe(
-        Effect.mapError(
-          (err) => new AgentServiceError({ reason: "not-found", detail: err.message }),
-        ),
-      );
-
-  const workerThreadOf = (agentId: AgentId, threadId: ThreadId | undefined) =>
-    threadId !== undefined && readDelegationByChildThreadId(db, threadId)?.agentId === agentId
-      ? readThreadById(db, threadId)
-      : null;
-
-  const agentRequest = Effect.fn("AgentService.agentDelegationRequest")(function* (
-    agentId: AgentId,
-    input: DelegateAgentTaskInput,
-    caller?: DelegationCaller,
-  ) {
-    const agent = yield* requireAgent(agentId);
-    const project = yield* getProject(input.projectId ?? agent.projectId);
-    const worker = workerThreadOf(agentId, caller?.callerThreadId);
-    if (!worker && project.id === agent.projectId)
-      yield* refreshLocalThreadBranch({ db, eventBus, git, projects }, agent.primaryThreadId).pipe(
-        Effect.mapError(
-          (err) => new AgentServiceError({ reason: "not-found", detail: err.message }),
-        ),
-      );
-
-    return {
-      ...input,
-      ...caller,
-      ...(worker
-        ? {
-            fallbackSelection: worker.modelSelection,
-            ...(worker.projectId === project.id ? { branch: input.branch ?? worker.branch } : {}),
-          }
-        : {}),
-      parentThreadId: worker?.id ?? agent.primaryThreadId,
-      project,
-      agent,
-    } satisfies DelegationRequest & Partial<DelegationCaller>;
-  });
-
-  const threadRequest = Effect.fn("AgentService.threadDelegationRequest")(function* (
-    parentThreadId: ThreadId,
-    input: CreateThreadDelegationInput,
-    caller?: DelegationCaller,
-  ) {
-    const parentThread = readThreadById(db, parentThreadId);
-    if (!parentThread) return yield* notFound("Thread", parentThreadId);
-    const project = yield* getProject(input.projectId ?? parentThread.projectId);
-    return {
-      ...input,
-      ...caller,
-      parentThreadId: parentThread.id,
-      project,
-      agent: readAgentByPrimaryThreadId(db, parentThread.id),
-      fallbackSelection: parentThread.modelSelection,
-      role: input.role ?? "workhorse",
-      kind: input.kind ?? "task",
-      ...(project.id === parentThread.projectId
-        ? { branch: input.branch ?? parentThread.branch }
-        : {}),
-    } satisfies DelegationRequest & Partial<DelegationCaller>;
+  const { agentRequest, threadRequest } = makeDelegationRequests({
+    db,
+    eventBus,
+    projects,
+    git,
+    requireAgent,
   });
 
   const delegateOne = Effect.fn("AgentService.delegateOne")(function* (request: DelegationRequest) {
