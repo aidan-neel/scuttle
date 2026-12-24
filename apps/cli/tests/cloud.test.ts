@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { runCli } from "../src/cli.ts";
 import { credsPath } from "../src/creds.ts";
 import { type Call, json, makeHarness, saveCreds, TOKEN } from "./harness.ts";
+import { expectMode } from "./fileMode.ts";
 
 const POLL_SECRET = "poll_secret_0123456789abcdef";
 
@@ -53,8 +54,8 @@ describe("scuttle pair", () => {
 
     const file = credsPath(h.deps);
 
-    expect(statSync(file).mode & 0o777).toBe(0o600);
-    expect(statSync(join(h.home, ".scuttle")).mode & 0o777).toBe(0o700);
+    expectMode(file, 0o600);
+    expectMode(join(h.home, ".scuttle"), 0o700);
     expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
       server: "https://cloud.test",
       machineToken: TOKEN,

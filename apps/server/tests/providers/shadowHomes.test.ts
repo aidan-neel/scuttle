@@ -9,6 +9,8 @@ import {
   resolveProviderRuntime,
   ShadowHomeError,
 } from "../../src/providers/shadowHomes.ts";
+import { removeDir } from "../support/removeDir.ts";
+import { CAN_LINK_FILES } from "../support/platform.ts";
 
 const tempDirs: string[] = [];
 
@@ -21,7 +23,7 @@ const makeTempDir = (prefix: string): string => {
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!;
-    NodeFS.rmSync(dir, { recursive: true, force: true });
+    removeDir(dir);
   }
 });
 
@@ -164,62 +166,67 @@ describe("shadowHomes Claude isolation", () => {
 });
 
 describe("shadowHomes Codex authOverlay isolation", () => {
-  it("symlinks shared entries, keeps auth files private, sets marketplace flag, and strips ambient keys", () => {
-    const root = makeTempDir("scuttle-codex-overlay-");
-    const userHome = NodePath.join(root, "home");
-    const sharedHome = NodePath.join(userHome, ".codex");
-    const dataDir = NodePath.join(root, "data");
-    NodeFS.mkdirSync(NodePath.join(sharedHome, "skills"), { recursive: true });
-    NodeFS.mkdirSync(NodePath.join(sharedHome, "log"), { recursive: true });
-    NodeFS.mkdirSync(NodePath.join(sharedHome, "memories"), { recursive: true });
-    NodeFS.writeFileSync(NodePath.join(sharedHome, "auth.json"), '{"token":"shared"}\n');
-    NodeFS.writeFileSync(NodePath.join(sharedHome, "auth.lock"), "lock");
-    NodeFS.writeFileSync(NodePath.join(sharedHome, "models_cache.json"), "{}");
-    NodeFS.writeFileSync(NodePath.join(sharedHome, "config.toml"), 'model = "gpt-6"\n');
+  it.skipIf(!CAN_LINK_FILES)(
+    "symlinks shared entries, keeps auth files private, sets marketplace flag, and strips ambient keys",
+    () => {
+      const root = makeTempDir("scuttle-codex-overlay-");
+      const userHome = NodePath.join(root, "home");
+      const sharedHome = NodePath.join(userHome, ".codex");
+      const dataDir = NodePath.join(root, "data");
+      NodeFS.mkdirSync(NodePath.join(sharedHome, "skills"), { recursive: true });
+      NodeFS.mkdirSync(NodePath.join(sharedHome, "log"), { recursive: true });
+      NodeFS.mkdirSync(NodePath.join(sharedHome, "memories"), { recursive: true });
+      NodeFS.writeFileSync(NodePath.join(sharedHome, "auth.json"), '{"token":"shared"}\n');
+      NodeFS.writeFileSync(NodePath.join(sharedHome, "auth.lock"), "lock");
+      NodeFS.writeFileSync(NodePath.join(sharedHome, "models_cache.json"), "{}");
+      NodeFS.writeFileSync(NodePath.join(sharedHome, "config.toml"), 'model = "gpt-6"\n');
 
-    const runtime = materializeProviderRuntime(
-      {
-        instanceId: "codex/work:1",
-        kind: "codex",
-        dataDir,
-      },
-      {
-        userHome,
-        platform: "linux",
-        baseEnv: {
-          HOME: userHome,
-          OPENAI_API_KEY: "ambient-openai-key",
-          OPENAI_BASE_URL: "https://ambient.example",
+      const runtime = materializeProviderRuntime(
+        {
+          instanceId: "codex/work:1",
+          kind: "codex",
+          dataDir,
         },
-      },
-    );
+        {
+          userHome,
+          platform: "linux",
+          baseEnv: {
+            HOME: userHome,
+            OPENAI_API_KEY: "ambient-openai-key",
+            OPENAI_BASE_URL: "https://ambient.example",
+          },
+        },
+      );
 
-    const expectedShadow = NodePath.join(dataDir, "providers", "codex", "codex_work_1", "shadow");
-    expect(runtime.effectiveHomePath).toBe(expectedShadow);
-    expect(runtime.authDir).toBe(expectedShadow);
-    expect(runtime.env.CODEX_HOME).toBe(expectedShadow);
-    expect(runtime.env.OPENAI_API_KEY).toBeUndefined();
-    expect(runtime.env.OPENAI_BASE_URL).toBeUndefined();
-    expect(runtime.extraLaunchArgs).toEqual([
-      "-c",
-      `marketplaces.openai-bundled.source=${JSON.stringify(
-        NodePath.join(expectedShadow, ".tmp", "bundled-marketplaces", "openai-bundled"),
-      )}`,
-    ]);
+      const expectedShadow = NodePath.join(dataDir, "providers", "codex", "codex_work_1", "shadow");
+      expect(runtime.effectiveHomePath).toBe(expectedShadow);
+      expect(runtime.authDir).toBe(expectedShadow);
+      expect(runtime.env.CODEX_HOME).toBe(expectedShadow);
+      expect(runtime.env.OPENAI_API_KEY).toBeUndefined();
+      expect(runtime.env.OPENAI_BASE_URL).toBeUndefined();
+      expect(runtime.extraLaunchArgs).toEqual([
+        "-c",
+        `marketplaces.openai-bundled.source=${JSON.stringify(
+          NodePath.join(expectedShadow, ".tmp", "bundled-marketplaces", "openai-bundled"),
+        )}`,
+      ]);
 
-    expect(NodeFS.lstatSync(NodePath.join(expectedShadow, "sessions")).isSymbolicLink()).toBe(true);
-    expect(NodeFS.lstatSync(NodePath.join(expectedShadow, "skills")).isSymbolicLink()).toBe(true);
-    expect(NodeFS.lstatSync(NodePath.join(expectedShadow, "config.toml")).isSymbolicLink()).toBe(
-      true,
-    );
-    expect(NodeFS.existsSync(NodePath.join(expectedShadow, "auth.json"))).toBe(false);
-    expect(NodeFS.existsSync(NodePath.join(expectedShadow, "auth.lock"))).toBe(false);
-    expect(NodeFS.existsSync(NodePath.join(expectedShadow, "models_cache.json"))).toBe(false);
-    expect(NodeFS.existsSync(NodePath.join(expectedShadow, "log"))).toBe(false);
-    expect(NodeFS.existsSync(NodePath.join(expectedShadow, "memories"))).toBe(false);
-  });
+      expect(NodeFS.lstatSync(NodePath.join(expectedShadow, "sessions")).isSymbolicLink()).toBe(
+        true,
+      );
+      expect(NodeFS.lstatSync(NodePath.join(expectedShadow, "skills")).isSymbolicLink()).toBe(true);
+      expect(NodeFS.lstatSync(NodePath.join(expectedShadow, "config.toml")).isSymbolicLink()).toBe(
+        true,
+      );
+      expect(NodeFS.existsSync(NodePath.join(expectedShadow, "auth.json"))).toBe(false);
+      expect(NodeFS.existsSync(NodePath.join(expectedShadow, "auth.lock"))).toBe(false);
+      expect(NodeFS.existsSync(NodePath.join(expectedShadow, "models_cache.json"))).toBe(false);
+      expect(NodeFS.existsSync(NodePath.join(expectedShadow, "log"))).toBe(false);
+      expect(NodeFS.existsSync(NodePath.join(expectedShadow, "memories"))).toBe(false);
+    },
+  );
 
-  it("rejects when shadow auth.json is a symlink", () => {
+  it.skipIf(!CAN_LINK_FILES)("rejects when shadow auth.json is a symlink", () => {
     const root = makeTempDir("scuttle-codex-symlink-auth-");
     const userHome = NodePath.join(root, "home");
     const sharedHome = NodePath.join(userHome, ".codex");
@@ -248,84 +255,94 @@ describe("shadowHomes Codex authOverlay isolation", () => {
 });
 
 describe("shadowHomes Antigravity and XDG isolation", () => {
-  it("creates hashed Antigravity profile dir, symlinks user skills/rules, and strips ambient keys", () => {
-    const root = makeTempDir("scuttle-agy-");
-    const userHome = NodePath.join(root, "home");
-    const userGemini = NodePath.join(userHome, ".gemini");
-    const dataDir = NodePath.join(root, "data");
-    NodeFS.mkdirSync(NodePath.join(userGemini, "skills", "my-skill"), { recursive: true });
-    NodeFS.mkdirSync(NodePath.join(userGemini, "antigravity", "skills", "agy-skill"), {
-      recursive: true,
-    });
-    NodeFS.writeFileSync(NodePath.join(userGemini, "AGENTS.md"), "# Agents");
-    NodeFS.writeFileSync(NodePath.join(userGemini, "GEMINI.md"), "# Gemini");
+  it.skipIf(!CAN_LINK_FILES)(
+    "creates hashed Antigravity profile dir, symlinks user skills/rules, and strips ambient keys",
+    () => {
+      const root = makeTempDir("scuttle-agy-");
+      const userHome = NodePath.join(root, "home");
+      const userGemini = NodePath.join(userHome, ".gemini");
+      const dataDir = NodePath.join(root, "data");
+      NodeFS.mkdirSync(NodePath.join(userGemini, "skills", "my-skill"), { recursive: true });
+      NodeFS.mkdirSync(NodePath.join(userGemini, "antigravity", "skills", "agy-skill"), {
+        recursive: true,
+      });
+      NodeFS.writeFileSync(NodePath.join(userGemini, "AGENTS.md"), "# Agents");
+      NodeFS.writeFileSync(NodePath.join(userGemini, "GEMINI.md"), "# Gemini");
 
-    const instanceId = "antigravity-personal";
-    const idHash = NodeCrypto.createHash("sha256").update(instanceId).digest("hex");
-    const expectedProfile = NodePath.join(dataDir, "providers", "antigravity", idHash.slice(0, 24));
-    const expectedTemp = NodePath.join(dataDir, "antigravity-tmp", idHash.slice(0, 12));
-
-    const runtime = materializeProviderRuntime(
-      {
-        instanceId,
-        kind: "antigravity",
+      const instanceId = "antigravity-personal";
+      const idHash = NodeCrypto.createHash("sha256").update(instanceId).digest("hex");
+      const expectedProfile = NodePath.join(
         dataDir,
-      },
-      {
-        userHome,
-        platform: "linux",
-        baseEnv: {
-          GEMINI_API_KEY: "ambient-gemini",
-          GOOGLE_API_KEY: "ambient-google",
-          GOOGLE_APPLICATION_CREDENTIALS: "/tmp/creds.json",
+        "providers",
+        "antigravity",
+        idHash.slice(0, 24),
+      );
+      const expectedTemp = NodePath.join(dataDir, "antigravity-tmp", idHash.slice(0, 12));
+
+      const runtime = materializeProviderRuntime(
+        {
+          instanceId,
+          kind: "antigravity",
+          dataDir,
         },
-      },
-    );
+        {
+          userHome,
+          platform: "linux",
+          baseEnv: {
+            GEMINI_API_KEY: "ambient-gemini",
+            GOOGLE_API_KEY: "ambient-google",
+            GOOGLE_APPLICATION_CREDENTIALS: "/tmp/creds.json",
+          },
+        },
+      );
 
-    expect(runtime.effectiveHomePath).toBe(expectedProfile);
-    expect(runtime.extraLaunchArgs).toEqual([
-      "--gemini-dir",
-      expectedProfile,
-      "--app-data-dir",
-      "antigravity-acp",
-    ]);
-    expect(runtime.env.GEMINI_HOME).toBe(expectedProfile);
-    expect(runtime.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
-    expect(runtime.env.AGY_ACP_FORCE_FILE_STORAGE).toBe("1");
-    expect(runtime.env.AGY_CLI_DISABLE_AUTO_UPDATE).toBe("true");
-    expect(runtime.env.PYTHONUNBUFFERED).toBe("1");
-    expect(runtime.env.SSH_CONNECTION).toBe("127.0.0.1 0 127.0.0.1 0");
-    expect(runtime.env.TMPDIR).toBe(expectedTemp);
-    expect(runtime.env.GEMINI_API_KEY).toBeUndefined();
-    expect(runtime.env.GOOGLE_API_KEY).toBeUndefined();
-    expect(runtime.env.GOOGLE_APPLICATION_CREDENTIALS).toBeUndefined();
+      expect(runtime.effectiveHomePath).toBe(expectedProfile);
+      expect(runtime.extraLaunchArgs).toEqual([
+        "--gemini-dir",
+        expectedProfile,
+        "--app-data-dir",
+        "antigravity-acp",
+      ]);
+      expect(runtime.env.GEMINI_HOME).toBe(expectedProfile);
+      expect(runtime.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
+      expect(runtime.env.AGY_ACP_FORCE_FILE_STORAGE).toBe("1");
+      expect(runtime.env.AGY_CLI_DISABLE_AUTO_UPDATE).toBe("true");
+      expect(runtime.env.PYTHONUNBUFFERED).toBe("1");
+      expect(runtime.env.SSH_CONNECTION).toBe("127.0.0.1 0 127.0.0.1 0");
+      expect(runtime.env.TMPDIR).toBe(expectedTemp);
+      expect(runtime.env.GEMINI_API_KEY).toBeUndefined();
+      expect(runtime.env.GOOGLE_API_KEY).toBeUndefined();
+      expect(runtime.env.GOOGLE_APPLICATION_CREDENTIALS).toBeUndefined();
 
-    expect(NodeFS.lstatSync(NodePath.join(expectedProfile, "skills")).isSymbolicLink()).toBe(true);
-    expect(
-      NodeFS.lstatSync(NodePath.join(expectedProfile, "antigravity", "skills")).isSymbolicLink(),
-    ).toBe(true);
-    expect(NodeFS.lstatSync(NodePath.join(expectedProfile, "AGENTS.md")).isSymbolicLink()).toBe(
-      true,
-    );
-    expect(NodeFS.lstatSync(NodePath.join(expectedProfile, "GEMINI.md")).isSymbolicLink()).toBe(
-      true,
-    );
+      expect(NodeFS.lstatSync(NodePath.join(expectedProfile, "skills")).isSymbolicLink()).toBe(
+        true,
+      );
+      expect(
+        NodeFS.lstatSync(NodePath.join(expectedProfile, "antigravity", "skills")).isSymbolicLink(),
+      ).toBe(true);
+      expect(NodeFS.lstatSync(NodePath.join(expectedProfile, "AGENTS.md")).isSymbolicLink()).toBe(
+        true,
+      );
+      expect(NodeFS.lstatSync(NodePath.join(expectedProfile, "GEMINI.md")).isSymbolicLink()).toBe(
+        true,
+      );
 
-    const withConfiguredKey = materializeProviderRuntime(
-      {
-        instanceId,
-        kind: "antigravity",
-        dataDir,
-        env: { GEMINI_API_KEY: "instance-key" },
-      },
-      {
-        userHome,
-        platform: "linux",
-        baseEnv: { GEMINI_API_KEY: "ambient-gemini" },
-      },
-    );
-    expect(withConfiguredKey.env.GEMINI_API_KEY).toBe("instance-key");
-  });
+      const withConfiguredKey = materializeProviderRuntime(
+        {
+          instanceId,
+          kind: "antigravity",
+          dataDir,
+          env: { GEMINI_API_KEY: "instance-key" },
+        },
+        {
+          userHome,
+          platform: "linux",
+          baseEnv: { GEMINI_API_KEY: "ambient-gemini" },
+        },
+      );
+      expect(withConfiguredKey.env.GEMINI_API_KEY).toBe("instance-key");
+    },
+  );
 
   it("isolates Grok login files and inherited credentials for a second instance", () => {
     const root = makeTempDir("scuttle-grok-shadow-");

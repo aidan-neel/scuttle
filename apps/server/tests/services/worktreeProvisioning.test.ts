@@ -15,6 +15,7 @@ import * as WorktreeService from "../../src/services/WorktreeService.ts";
 import { removeWorktree } from "../../src/services/worktree/gitWorktree.ts";
 import { findBranchConflict, pickFreeName } from "../../src/services/worktree/worktreeNames.ts";
 import { gitSync, makeTempGitRepo } from "../support/gitRepo.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 type AppLayer = ReturnType<typeof makeAppLayer>;
 type AppServices = Layer.Success<AppLayer>;
@@ -57,7 +58,7 @@ describe("branch name conflicts", () => {
     });
     expect(picked).toEqual({
       branch: "scuttle-fix-abc123",
-      worktreePath: "/nowhere/worktrees/app/fix-abc123",
+      worktreePath: NodePath.join("/nowhere/worktrees/app/fix-abc123"),
     });
   });
 
@@ -75,7 +76,7 @@ describe("branch name conflicts", () => {
     });
     expect(picked).toEqual({
       branch: "scuttle/fix-abc123-2",
-      worktreePath: "/nowhere/worktrees/app/fix-abc123-2",
+      worktreePath: NodePath.join("/nowhere/worktrees/app/fix-abc123-2"),
     });
   });
 });
@@ -126,7 +127,7 @@ describe("worktree provisioning", () => {
 
   afterAll(async () => {
     await runtime.dispose();
-    NodeFS.rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   });
 
   it("refuses a requested branch that exists, naming the worktree that has it", async () => {
@@ -186,7 +187,7 @@ describe("worktree provisioning", () => {
   it("removes the worktree and its new branch when setup is cancelled", async () => {
     const repo = makeTempGitRepo(root, "cancelled");
     const marker = NodePath.join(root, "cancelled-setup-started");
-    const script = `touch ${marker}; sleep 30`;
+    const script = `touch '${marker.replaceAll("\\", "/")}'; sleep 30`;
 
     await run(
       Effect.gen(function* () {
@@ -205,7 +206,7 @@ describe("worktree provisioning", () => {
     const repo = makeTempGitRepo(root, "gone");
     const path = NodePath.join(root, "gone-wt");
     gitSync(repo, "worktree", "add", "-q", "-b", "gone-branch", path);
-    NodeFS.rmSync(path, { recursive: true, force: true });
+    removeDir(path);
     gitSync(repo, "worktree", "prune");
 
     await Effect.runPromise(removeWorktree(repo, path, false));
@@ -224,7 +225,7 @@ describe("worktree provisioning", () => {
         modelSelection: MODEL,
         ...(attachPath === undefined ? { setupWorktree: true } : { worktreePath: attachPath }),
       });
-      NodeFS.rmSync(thread.worktreePath!, { recursive: true, force: true });
+      removeDir(thread.worktreePath!);
       return thread;
     });
   const restoreFailure = (thread: { readonly id: ThreadId }) =>

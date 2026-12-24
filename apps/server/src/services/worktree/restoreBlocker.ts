@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import * as NodeFS from "node:fs";
 import * as Effect from "effect/Effect";
-import { canonicalPath, isInsideDir, refExists, runGit } from "./gitWorktree.ts";
+import { canonicalPath, fromGitPath, isInsideDir, refExists, runGit } from "./gitWorktree.ts";
 import { isOwnedWorktree } from "./worktreeSettings.ts";
 
 const isWorktreeLine = (line: string, path: string) =>
@@ -39,7 +39,7 @@ export const findRestoreBlocker = Effect.fn("worktree.findRestoreBlocker")(funct
     "--format=%(worktreepath)",
     `refs/heads/${branch}`,
   ]);
-  const holder = holders.stdout.trim();
+  const holder = fromGitPath(holders.stdout.trim());
   if (holder.length > 0 && canonicalPath(holder) !== canonicalPath(worktreePath)) {
     return `Branch "${branch}" is checked out at ${holder}. Attach that worktree or move to a new one.`;
   }

@@ -18,6 +18,7 @@ import {
   writeModelTierScope,
 } from "../../src/services/ModelTierService.ts";
 import { matchSkillInvocation, scanVendoredSkills } from "../../src/services/SkillService.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const VENDORED_ROOT = NodePath.resolve(import.meta.dir, "../../../../vendor/astack");
 
@@ -142,7 +143,7 @@ describe("astack vendored skills and scoped model tiers", () => {
     });
 
     expect(wrapped.prompt).toContain('<scuttle_skill command="/scuttle:go" name="go"');
-    expect(wrapped.prompt).toContain("skills/go/SKILL.md");
+    expect(wrapped.prompt).toContain(NodePath.join("skills", "go", "SKILL.md"));
     expect(wrapped.prompt).toContain("medium: codex/gpt-6.2-sol effort=high (global)");
     expect(wrapped.prompt).toContain("wire model tiers");
     db.close();
@@ -203,7 +204,7 @@ describe("astack vendored skills and scoped model tiers", () => {
       expect(traversalRes.status).toBe(404);
     } finally {
       await server.stop();
-      NodeFS.rmSync(tmpDir, { recursive: true, force: true });
+      removeDir(tmpDir);
     }
   });
 });

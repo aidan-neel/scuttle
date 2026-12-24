@@ -11,22 +11,11 @@ import { type ScuttleServerHandle, startScuttleServer } from "../../src/server.t
 import { RESUME_PROMPT } from "../../src/services/agent/agentWorkerResume.ts";
 import * as completionCheck from "../../src/services/agent/completionCheck.ts";
 import type { CompletionProbe } from "../../src/services/agent/completionCheck.ts";
-import { until } from "./crewHarness.ts";
+import { removeDir } from "./removeDir.ts";
 
 const decodeAgents = Schema.decodeUnknownSync(Schema.Array(Agent));
 const decodeDelegation = Schema.decodeUnknownSync(AgentDelegation);
 const decodeDetail = Schema.decodeUnknownSync(ThreadDetail);
-
-const removeDir = async (dir: string) => {
-  await until(() => {
-    try {
-      NodeFS.rmSync(dir, { recursive: true, force: true });
-      return !NodeFS.existsSync(dir);
-    } catch {
-      return false;
-    }
-  });
-};
 
 /** A server on a file database that can stop and start again over the same state. */
 export const makeRestartHost = (options: { readonly completionProbe?: CompletionProbe } = {}) => {
@@ -132,7 +121,7 @@ export const makeRestartHost = (options: { readonly completionProbe?: Completion
       await stop();
       spy.mockRestore();
       probeSpy?.mockRestore();
-      await removeDir(root);
+      removeDir(root);
     },
   };
 };

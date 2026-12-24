@@ -12,6 +12,7 @@ import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import * as ThreadWorktreeService from "../../src/services/ThreadWorktreeService.ts";
 import { gitSync, makeTempGitRepo } from "../support/gitRepo.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 type AppLayer = ReturnType<typeof makeAppLayer>;
 type AppServices = Layer.Success<AppLayer>;
@@ -63,7 +64,7 @@ describe("missing thread worktree", () => {
   afterAll(async () => {
     claudeSpy.mockRestore();
     await runtime.dispose();
-    NodeFS.rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   });
 
   it("reports an existing worktree as attached and present", async () => {
@@ -81,7 +82,7 @@ describe("missing thread worktree", () => {
     const { path, status } = await run(
       Effect.gen(function* () {
         const { thread, path } = yield* worktreeThread("deleted");
-        NodeFS.rmSync(path, { recursive: true, force: true });
+        removeDir(path);
         const status = yield* (yield* ThreadWorktreeService.ThreadWorktreeService).status(
           thread.id,
         );
@@ -104,7 +105,7 @@ describe("missing thread worktree", () => {
     const error = await run(
       Effect.gen(function* () {
         const { thread, path } = yield* worktreeThread("send-missing");
-        NodeFS.rmSync(path, { recursive: true, force: true });
+        removeDir(path);
         const threads = yield* ThreadService.ThreadService;
         return yield* Effect.flip(threads.sendTurn(thread.id, { prompt: "Hello" }));
       }),
@@ -122,7 +123,7 @@ describe("missing thread worktree", () => {
         NodeFS.writeFileSync(NodePath.join(path, "work.txt"), "agent work\n");
         gitSync(path, "add", ".");
         gitSync(path, "commit", "-qm", "agent work");
-        NodeFS.rmSync(path, { recursive: true, force: true });
+        removeDir(path);
         const handoffs = yield* ThreadWorktreeService.ThreadWorktreeService;
         const result = yield* handoffs.handoff(thread.id, { startFromOrigin: false });
         const status = yield* handoffs.status(thread.id);
@@ -149,7 +150,7 @@ describe("missing thread worktree", () => {
         NodeFS.writeFileSync(NodePath.join(path, "work.txt"), "agent work\n");
         gitSync(path, "add", ".");
         gitSync(path, "commit", "-qm", "agent work");
-        NodeFS.rmSync(path, { recursive: true, force: true });
+        removeDir(path);
         const handoffs = yield* ThreadWorktreeService.ThreadWorktreeService;
         const result = yield* handoffs.handoff(thread.id, { restore: true });
         const status = yield* handoffs.status(thread.id);
@@ -178,7 +179,7 @@ describe("missing thread worktree", () => {
     const { oldBranch, oldPath, result } = await run(
       Effect.gen(function* () {
         const { thread, path } = yield* worktreeThread("untouched");
-        NodeFS.rmSync(path, { recursive: true, force: true });
+        removeDir(path);
         const handoffs = yield* ThreadWorktreeService.ThreadWorktreeService;
         const result = yield* handoffs.handoff(thread.id, { startFromOrigin: false });
         return { oldBranch: thread.branch, oldPath: path, result };

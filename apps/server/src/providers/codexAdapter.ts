@@ -365,7 +365,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
     ]);
   } finally {
     input.signal.removeEventListener("abort", onAbort);
-    rpc.kill();
+    await rpc.finish();
   }
 
   // A turn that ends without a final answer still has to say something.

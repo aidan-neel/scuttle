@@ -12,6 +12,7 @@ import { join } from "node:path";
 
 import type { EmbeddedSkillFile } from "../src/embedded.ts";
 import { installSkills } from "../src/skills.ts";
+import { HAS_FILE_MODES } from "./fileMode.ts";
 
 function embedded(): { stateDir: string; skills: EmbeddedSkillFile[] } {
   const dir = mkdtempSync(join(tmpdir(), "scuttle-skills-test-"));
@@ -37,10 +38,12 @@ describe("installSkills", () => {
     expect(readFileSync(join(stateDir, "embedded-astack/skills/go/SKILL.md"), "utf8")).toBe(
       "# Go\n",
     );
-    expect(
-      statSync(join(stateDir, "embedded-astack/skills/go/scripts/audit.sh")).mode & 0o111,
-    ).not.toBe(0);
-    expect(statSync(join(stateDir, "embedded-astack/skills/go/SKILL.md")).mode & 0o111).toBe(0);
+    if (HAS_FILE_MODES) {
+      expect(
+        statSync(join(stateDir, "embedded-astack/skills/go/scripts/audit.sh")).mode & 0o111,
+      ).not.toBe(0);
+      expect(statSync(join(stateDir, "embedded-astack/skills/go/SKILL.md")).mode & 0o111).toBe(0);
+    }
     expect(readdirSync(stateDir)).toEqual(["embedded-astack"]);
   });
 

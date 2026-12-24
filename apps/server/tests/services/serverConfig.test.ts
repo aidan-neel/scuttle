@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as ServerConfig from "../../src/config.ts";
 import serverPackage from "../../package.json";
+import { removeDir } from "../support/removeDir.ts";
 
 const populateDataDir = async (overrides: Partial<ServerConfig.ServerConfigValues>) => {
   const runtime = ManagedRuntime.make(ServerConfig.layer(overrides));
@@ -38,7 +39,7 @@ describe("ServerConfig.layer", () => {
 
       expect(NodeFS.existsSync(explicit)).toBe(true);
     } finally {
-      NodeFS.rmSync(explicit, { recursive: true, force: true });
+      removeDir(explicit);
     }
   });
 });

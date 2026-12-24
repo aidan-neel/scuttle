@@ -7,6 +7,7 @@ import { makeClaudeCompactionTracker } from "../../src/providers/claudeCompactio
 import { buildClaudeTurnEnv, claudeAutoCompactWindow } from "../../src/providers/claudeEnv.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
 import { makeClaudeConfig, writeFakeScript } from "../support/fakeProvider.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const status = (value: string | null, extra: Record<string, unknown> = {}) => ({
   type: "system",
@@ -150,7 +151,7 @@ describe("claudeAdapter compaction", () => {
     else process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = previousPct;
     if (previousWindow === undefined) delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
     else process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = previousWindow;
-    while (tempDirs.length > 0) NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    while (tempDirs.length > 0) removeDir(tempDirs.pop()!);
   });
 
   const runFake = async (

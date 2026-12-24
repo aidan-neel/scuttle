@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ServerConfig from "../../src/config.ts";
 import * as SpeechModelStore from "../../src/speech/SpeechModelStore.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const makeTestModel = (bytes: Uint8Array, overrides: Partial<SpeechModelStore.ModelFile> = {}) => ({
   id: "test/model-gguf",
@@ -27,7 +28,7 @@ const makeTempDir = () => {
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0, tempDirs.length)) {
-    NodeFS.rmSync(dir, { recursive: true, force: true });
+    removeDir(dir);
   }
 });
 

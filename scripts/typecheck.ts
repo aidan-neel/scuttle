@@ -43,15 +43,14 @@ const run = async (label: string, cmd: readonly string[], cwd = REPO_ROOT): Prom
 };
 
 // Resolving the Vite config runs the TanStack Router plugin's configResolved hook, which writes
-// the route tree in under a second instead of a full `vite build`.
+// the route tree in under a second instead of a full `vite build`. It runs every time because the
+// file is untracked, so a merge that adds a route leaves an existing one stale.
 const GENERATE_ROUTES = `
 import { resolveConfig } from "vite";
 await resolveConfig({ configFile: "vite.config.ts", logLevel: "silent" }, "build");
 `;
 
 const generateRouteTree = async (): Promise<Result | null> => {
-  if (NodeFS.existsSync(ROUTE_TREE)) return null;
-
   const result = await run("apps/web route tree", ["bun", "-e", GENERATE_ROUTES], WEB_DIR);
   if (result.code === 0 && !NodeFS.existsSync(ROUTE_TREE)) {
     return {

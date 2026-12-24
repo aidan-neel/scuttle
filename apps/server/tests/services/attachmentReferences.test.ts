@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import { withUnreferencedAttachments } from "../../src/services/attachmentReferences.ts";
 import { deleteUnreferencedAttachments } from "../../src/services/AttachmentService.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const SCANNED = [
   ["turns", "attachments_json"],
@@ -49,7 +50,7 @@ describe("deleting unreferenced attachments", () => {
 
   afterEach(() => {
     db.close();
-    NodeFS.rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   });
 
   const imagePath = (id: string) => NodePath.join(root, "attachments", `${id}.png`);

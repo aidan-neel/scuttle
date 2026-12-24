@@ -5,6 +5,7 @@ import * as NodePath from "node:path";
 import * as Effect from "effect/Effect";
 import { pickBaseRemote, resolveStartPoint } from "../../src/services/worktree/startPoint.ts";
 import { gitSync, makeRepoWithLocalOrigin, makeTempGitRepo } from "../support/gitRepo.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 describe("pickBaseRemote", () => {
   const pick = (overrides: Partial<Parameters<typeof pickBaseRemote>[0]>) =>
@@ -55,7 +56,7 @@ describe("resolveStartPoint", () => {
     root = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-sp-")));
   });
 
-  afterAll(() => NodeFS.rmSync(root, { recursive: true, force: true }));
+  afterAll(() => removeDir(root));
 
   it("fetches the base branch and starts from the fresh remote commit", async () => {
     const { repo, pushUpstreamCommit } = makeRepoWithLocalOrigin(root, "fresh");

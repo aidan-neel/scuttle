@@ -9,7 +9,7 @@ import { setupFixture } from "./fixtures.ts";
 import { startHarness, type WebMode } from "./harness.ts";
 import { runScenarios, type ScenarioResult } from "./scenarioKit.ts";
 import { SCENARIOS } from "./scenarios.ts";
-import { parseShard, selectShard } from "./shard.ts";
+import { selectedScenarios, selectScenarioIds } from "./scenarioSelection.ts";
 import { runSteerLive } from "./steerLive.ts";
 
 const USAGE = `Usage: bun scripts/e2e/run.ts [--scenarios] [--dogfood] [--steer] [options]
@@ -56,25 +56,6 @@ const parseRuntime = (value: string | undefined): DogfoodRuntime => {
   if (value === undefined || value === "worktree") return "worktree";
   if (value === "local") return "local";
   throw new Error(`--runtime must be local or worktree (got ${value})`);
-};
-
-const parseOnly = (value: string | undefined): ReadonlySet<number> | null => {
-  if (value === undefined) return null;
-  const ids = value.split(",").map((part) => Number.parseInt(part.trim(), 10));
-  if (ids.some((id) => !Number.isFinite(id))) throw new Error(`Invalid --only value: ${value}`);
-  return new Set(ids);
-};
-
-const selectScenarioIds = (
-  only: string | undefined,
-  shard: string | undefined,
-): ReadonlySet<number> | null => {
-  if (shard === undefined) return parseOnly(only);
-  if (only !== undefined) throw new Error("Pass either --only or --shard, not both.");
-
-  const ids = [...new Set(SCENARIOS.map((scenario) => scenario.id))];
-
-  return new Set(selectShard(ids, parseShard(shard)));
 };
 
 export const summarize = (results: ReadonlyArray<ScenarioResult>) => {
@@ -219,7 +200,7 @@ export const main = async (argv: ReadonlyArray<string>): Promise<number> => {
 
   const selected = selectScenarioIds(values.only, values.shard);
   if (values["list-scenarios"]) {
-    const listed = SCENARIOS.filter((scenario) => selected === null || selected.has(scenario.id));
+    const listed = selectedScenarios(selected);
     for (const scenario of listed) log(`[${String(scenario.id).padStart(2)}] ${scenario.name}`);
     log(`${listed.length}/${SCENARIOS.length} scenarios selected`);
     return 0;

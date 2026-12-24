@@ -402,7 +402,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
     } finally {
       input.signal.removeEventListener("abort", onAbort);
       if (kind === "antigravity") await rpc.close();
-      else rpc.kill();
+      else await rpc.finish();
     }
   },
 });

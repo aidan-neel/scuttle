@@ -9,6 +9,7 @@ import { credentialsPath } from "../../src/providers/providerKeyStore.ts";
 import * as ProviderService from "../../src/services/ProviderService.ts";
 import { type AuthHarness, makeAuthHarness } from "../support/providerAuthHarness.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
+import { expectMode } from "../support/platform.ts";
 
 const temp = useTempDirs();
 const claude = ProviderId.make("claude");
@@ -79,7 +80,7 @@ describe("ProviderAuthService API keys", () => {
     expect(info.apiKey?.masked).toBe("••••9876");
     expect(info.status).toMatchObject({ kind: "connected", method: "api_key" });
     expect(JSON.stringify(info)).not.toContain(KEY);
-    expect(NodeFS.statSync(credentialsPath(h.dataDir)).mode & 0o777).toBe(0o600);
+    expectMode(credentialsPath(h.dataDir), 0o600);
 
     const config = await h.run(
       Effect.gen(function* () {

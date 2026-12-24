@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { CloudUserId } from "@scuttle/contracts";
@@ -16,6 +16,7 @@ import {
   setup,
   settled,
 } from "./localEnvironmentAutoPairHarness.ts";
+import { expectMode } from "../support/platform.ts";
 
 describe("local environment registration", () => {
   for (const accountLogin of [USER.login, undefined, " "]) {
@@ -285,7 +286,7 @@ describe("local environment registration", () => {
 
     await run(() => untilPaired);
     expect(readMachineCreds(path)).toEqual({ server: CLOUD_URL, ...approved, pairedAt: when });
-    if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600);
+    expectMode(path, 0o600);
     expect(state().autoPair).toEqual({
       server: CLOUD_URL,
       accountId: CloudUserId.make(PASSWORD_USER.id),

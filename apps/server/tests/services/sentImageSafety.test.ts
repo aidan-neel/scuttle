@@ -25,6 +25,7 @@ import * as ThreadService from "../../src/services/ThreadService.ts";
 import { insertTurnRow, readThreadById } from "../../src/services/threadStore.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
 import { taggedPng } from "../support/imageBytes.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 type AppLayer = ReturnType<typeof makeAppLayer>;
 type AppServices = Layer.Success<AppLayer>;
@@ -58,7 +59,7 @@ describe("images a message shows", () => {
   afterAll(async () => {
     spy.mockRestore();
     await runtime.dispose();
-    NodeFS.rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   });
 
   let agentSetup: Promise<{ agentId: AgentId; threadId: ThreadId; projectId: ProjectId }>;

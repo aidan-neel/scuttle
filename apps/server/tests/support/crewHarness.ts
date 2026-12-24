@@ -36,6 +36,7 @@ import {
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { makeTempGitRepo } from "./gitRepo.ts";
+import { removeDir } from "./removeDir.ts";
 
 const MOCKED: ReadonlyArray<ProviderKind> = ["claude", "codex", "antigravity"];
 
@@ -44,7 +45,7 @@ export const until = async (fn: () => boolean | Promise<boolean>, ms = 5_000) =>
   throw new Error("Timed out waiting for condition.");
 };
 
-/** A captain in a real Git repo. Each worker turn runs until `finish` or `fail` settles its brief. */
+/** A captain with its own project. Each worker turn runs until `finish` or `fail` settles its brief. */
 export const makeCrewHarness = async (
   limits: Partial<ServerLimits> = {},
   options: {
@@ -54,6 +55,8 @@ export const makeCrewHarness = async (
     readonly stopDelayMs?: number;
     /** The wakeup debounce; while other workers run, a partial wakeup waits 12 of these. */
     readonly wakeupDebounceMs?: number;
+    /** A plain folder spares each turn its Git snapshots, which are slow on Windows. */
+    readonly projectKind?: "git-repo" | "plain-folder";
   } = {},
 ) => {
   const root = NodeFS.realpathSync(
@@ -118,7 +121,11 @@ export const makeCrewHarness = async (
       db.exec(
         "UPDATE provider_configs SET enabled = 1 WHERE id IN ('claude', 'codex', 'antigravity')",
       );
-      const created = yield* projects.create({ path: makeTempGitRepo(root, "crew"), name: "crew" });
+      const path =
+        options.projectKind === "plain-folder"
+          ? NodeFS.mkdtempSync(NodePath.join(root, "crew-"))
+          : makeTempGitRepo(root, "crew");
+      const created = yield* projects.create({ path, name: "crew" });
       return {
         agents: agentService,
         worktrees: yield* WorktreeService,
@@ -228,7 +235,7 @@ export const makeCrewHarness = async (
       await runtime.dispose();
       for (const spy of spies) spy.mockRestore();
       await until(() => {
-        NodeFS.rmSync(root, { recursive: true, force: true });
+        removeDir(root);
         return !NodeFS.existsSync(root);
       });
     },

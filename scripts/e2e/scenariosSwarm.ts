@@ -101,7 +101,7 @@ const swarm: Scenario = {
     const uiReply = String(turnsOf(uiDetail)[0]?.assistantMessage);
     check(
       "scuttle_team_list names the peer with the shared worktree",
-      uiReply.includes(`"key":"${apiKey}"`) && uiReply.includes(path),
+      uiReply.includes(`"key":"${apiKey}"`) && uiReply.includes(JSON.stringify(path)),
       uiReply.slice(0, 900),
     );
     check(

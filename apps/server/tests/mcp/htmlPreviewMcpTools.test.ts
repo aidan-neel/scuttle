@@ -11,6 +11,7 @@ import {
   renderHtmlPreview,
 } from "../../src/services/browser/htmlPreview.ts";
 import { CHROMIUM_TEST_TIMEOUT_MS } from "../support/chromium.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const PAGE = `<!doctype html>
 <html>
@@ -42,7 +43,7 @@ beforeAll(() => {
 
 afterAll(async () => {
   await engine.dispose();
-  NodeFS.rmSync(root, { recursive: true, force: true });
+  removeDir(root);
 });
 
 const pngSize = (bytes: Buffer) => ({

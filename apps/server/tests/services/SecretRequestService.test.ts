@@ -14,13 +14,14 @@ import * as EventBus from "../../src/services/EventBus.ts";
 import * as SecretRequestService from "../../src/services/secrets/SecretRequestService.ts";
 import * as Vault from "../../src/services/secrets/SecretVaultService.ts";
 import { expectPrivate } from "./secretPermissions.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const SECRET = "sk-live-do-not-leak-0123456789";
 const threadId = ThreadId.make("thread-1");
 const tempDirs: string[] = [];
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) NodeFS.rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0)) removeDir(dir);
 });
 
 const makeLayer = () => {

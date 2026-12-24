@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TurnId } from "@scuttle/shared/ids";
@@ -15,6 +15,7 @@ import {
   threadId,
   turnId,
 } from "../support/turnCostHarness.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const resumedTurnId = TurnId.make("turn-2");
 const interruptedUsage = { input_tokens: 0, output_tokens: 30_000 };
@@ -22,7 +23,7 @@ const INTERRUPTED_USD = 0.75;
 const dirs: string[] = [];
 
 afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) removeDir(dir);
 });
 
 const makeThread = () => {

@@ -18,6 +18,7 @@ import * as PrWatchService from "../../src/services/PrWatchService.ts";
 import * as ScheduledTaskService from "../../src/services/ScheduledTaskService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { listDelegationsByParentThread } from "../../src/services/agent/agentWorkStore.ts";
+import { removeDir } from "./removeDir.ts";
 
 export const TOS = "Antigravity Terms of Service";
 
@@ -159,7 +160,7 @@ export const makeAntigravityHarness = async (
     dispose: async () => {
       for (const spy of spies) spy.mockRestore();
       await runtime.dispose();
-      NodeFS.rmSync(root, { recursive: true, force: true });
+      removeDir(root);
     },
   };
 };

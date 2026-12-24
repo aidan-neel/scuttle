@@ -16,6 +16,7 @@ import {
 } from "../../src/services/updateHelpers.ts";
 import * as UpdateService from "../../src/services/UpdateService.ts";
 import { handleUpdateApiRequest } from "../../src/updateRoutes.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const tmpDirs: string[] = [];
 
@@ -28,7 +29,7 @@ const makeTempDir = (): string => {
 afterEach(() => {
   while (tmpDirs.length > 0) {
     const dir = tmpDirs.pop()!;
-    NodeFS.rmSync(dir, { recursive: true, force: true });
+    removeDir(dir);
   }
 });
 

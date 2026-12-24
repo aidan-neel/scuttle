@@ -5,6 +5,7 @@ import * as NodePath from "node:path";
 import { CdpBrowserEngine } from "../../src/services/browser/CdpBrowserEngine.ts";
 import { reapOrphanedChromium } from "../../src/services/browser/chromiumProcess.ts";
 import { CHROMIUM_TEST_TIMEOUT_MS } from "../support/chromium.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const isAlive = (pid: number) => {
   try {
@@ -120,7 +121,7 @@ setInterval(() => {}, 1000);`,
 
       expect(result.killed).toBeGreaterThan(0);
       expect(await waitUntil(() => !isAlive(browserPid))).toBe(true);
-      NodeFS.rmSync(dir, { recursive: true, force: true });
+      removeDir(dir);
     },
     CHROMIUM_TEST_TIMEOUT_MS,
   );

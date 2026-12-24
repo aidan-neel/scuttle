@@ -410,11 +410,11 @@ it("recovers an unconfirmed launch from the durable request after restart", asyn
   t.harness.relay.setOffline(false);
   const a = await t.harness.restartA();
   const { db } = await a.runtime.runPromise(SqliteDatabase);
-  await waitUntil(() => listActiveDelegationLinks(db).length === 1);
-  expect(t.workers).toHaveLength(1);
+  await waitUntil(() => listActiveDelegationLinks(db).length === 1 && t.workers.length === 1);
   expect(db.query("SELECT 1 FROM remote_requests").get()).toBeNull();
   t.workers[0]!.finish({ finalText: "Recovered" });
   await waitUntil(() => t.wakeups().length === 1);
+  expect(t.workers).toHaveLength(1);
 }, 15000);
 
 it("keeps approvals in the mirror, stops remote crew, and reopens only on a message", async () => {

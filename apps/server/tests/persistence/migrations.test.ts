@@ -11,13 +11,14 @@ import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as SkillService from "../../src/services/SkillService.ts";
 import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 describe("versioned migrations and skill header scanning", () => {
   const tempDirs: string[] = [];
 
   afterEach(() => {
     while (tempDirs.length > 0) {
-      NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+      removeDir(tempDirs.pop()!);
     }
   });
 

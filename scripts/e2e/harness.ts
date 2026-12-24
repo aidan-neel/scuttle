@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { startConnectStub } from "../../apps/cli/tests/connectStub.ts";
+import { superviseProvider } from "../../apps/server/src/providers/providerTree.ts";
 import type { DesktopBundleLayout } from "./desktopBundle.ts";
 import { asRecord, getNumber, getString, isRecord, type JsonRecord } from "./json.ts";
 
@@ -178,6 +179,33 @@ const pipeToFile = (stream: ReadableStream<Uint8Array>, file: string) => {
   })();
 };
 
+const stopProcess = async (proc: Bun.Subprocess) => {
+  try {
+    if (proc.stdin !== undefined && typeof proc.stdin !== "number") void proc.stdin.end();
+  } catch {}
+  try {
+    proc.kill("SIGTERM");
+  } catch {}
+  const exited = await Promise.race([
+    proc.exited.then(() => true),
+    Bun.sleep(5_000).then(() => false),
+  ]);
+  if (!exited) proc.kill("SIGKILL");
+};
+
+/**
+ * Stops Vite with everything it started. `bun x` runs Vite as a child, and on Windows killing the
+ * launcher leaves that child running, so there a job object ends both, also when this run dies.
+ */
+const viteStopper = (vite: Bun.Subprocess): (() => Promise<void>) => {
+  if (process.platform !== "win32") return () => stopProcess(vite);
+
+  const tree = superviseProvider(vite);
+  return async () => {
+    if (!(await tree.stop())) throw new Error(`Vite (pid ${vite.pid}) is still running.`);
+  };
+};
+
 const writeViteConfig = (tempRoot: string): string => {
   const configPath = NodePath.join(tempRoot, "vite.e2e.config.mts");
   const baseConfig = JSON.stringify(NodePath.join(WEB_DIR, "vite.config.ts"));
@@ -331,22 +359,10 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
     stderr: "pipe",
   });
   pipeToFile(server.stderr, NodePath.join(tempRoot, "server.stderr.log"));
-  const processes: Array<ReturnType<typeof Bun.spawn>> = [server];
+  const stoppers = [() => stopProcess(server)];
 
   const stopAll = async () => {
-    for (const proc of processes.toReversed()) {
-      try {
-        if (proc.stdin !== undefined && typeof proc.stdin !== "number") void proc.stdin.end();
-      } catch {}
-      try {
-        proc.kill("SIGTERM");
-      } catch {}
-      const exited = await Promise.race([
-        proc.exited.then(() => true),
-        Bun.sleep(5_000).then(() => false),
-      ]);
-      if (!exited) proc.kill("SIGKILL");
-    }
+    for (const stop of stoppers.toReversed()) await stop();
     await serverLogWriter.end();
     await connect.stop();
   };
@@ -388,7 +404,7 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
           stderr: "pipe",
         },
       );
-      processes.push(vite);
+      stoppers.push(viteStopper(vite));
       pipeToFile(vite.stdout, NodePath.join(tempRoot, "vite.log"));
       pipeToFile(vite.stderr, NodePath.join(tempRoot, "vite.stderr.log"));
       webUrl = `http://127.0.0.1:${port}`;
