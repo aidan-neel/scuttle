@@ -15,6 +15,7 @@ import { PREVIEW_MCP_TOOLS } from "./previewMcpTools.ts";
 import { DELEGATION_MCP_TOOLS } from "./delegationMcpTools.ts";
 import { PULL_REQUEST_MCP_TOOLS } from "./pullRequestMcpTools.ts";
 import { PR_WATCH_MCP_TOOLS } from "./prWatchMcpTools.ts";
+import { SPEECH_MCP_TOOLS } from "./speechMcpTools.ts";
 import { SCHEDULE_MCP_TOOLS } from "./scheduleMcpTools.ts";
 import { WORKTREE_MCP_TOOLS } from "./worktreeMcpTools.ts";
 import { MODEL_STACK_TOOLS } from "./modelStackMcpTools.ts";
@@ -308,6 +309,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     ),
   },
   ...MEDIA_MCP_TOOLS,
+  ...SPEECH_MCP_TOOLS,
   ...PEER_MCP_TOOLS,
   ...PREVIEW_MCP_TOOLS,
   ...PR_WATCH_MCP_TOOLS,

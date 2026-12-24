@@ -32,7 +32,7 @@ import { listMemories, readAgentByPrimaryThreadId } from "./agentStore.ts";
 import { AGENT_ORCHESTRATION_GUIDELINES, MAX_INSTRUCTIONS_CHARS } from "./agentOrchestration.ts";
 import { truncate } from "./agentText.ts";
 import {
-  AGENT_VOICE_GUIDELINES,
+  leadVoiceGuidelines,
   omitRetiredVoiceSection,
   THREAD_VOICE_GUIDELINES,
 } from "./agentVoice.ts";
@@ -57,6 +57,14 @@ const selectPinnedMemories = (db: Database, agentId: string): ReadonlyArray<Agen
 const formatPinnedInvariants = (pinned: ReadonlyArray<AgentMemory>): string =>
   pinned.length > 0 ? pinned.map(formatMemoryLine).join("\n") : "(none yet)";
 
+const PROVIDERS_WITH_SCUTTLE_TOOLS: ReadonlySet<ProviderKind> = new Set([
+  "claude",
+  "codex",
+  "antigravity",
+  "opencode",
+  "muse",
+]);
+
 // Null moves pinned memories to the turn so the session system prompt stays byte-identical.
 const buildStableContext = (input: {
   readonly db: Database;
@@ -64,6 +72,7 @@ const buildStableContext = (input: {
   readonly apiBaseUrl: string;
   readonly pinned: ReadonlyArray<AgentMemory> | null;
   readonly includeRestBridge: boolean;
+  readonly speaksThroughTools: boolean;
 }): string => {
   const { db, agent, apiBaseUrl, pinned, includeRestBridge } = input;
   const skillsEnabled = readSkillSettings(db).enabled;
@@ -82,7 +91,7 @@ const buildStableContext = (input: {
     ...(agent.purpose.trim().length > 0 ? [`Purpose: ${truncate(agent.purpose, 400)}`] : []),
     "",
     "Messaging & Link Rules (always apply unless explicitly changed by the user):",
-    AGENT_VOICE_GUIDELINES,
+    leadVoiceGuidelines(input.speaksThroughTools),
     "",
     "Model Stack Orchestration:",
     AGENT_ORCHESTRATION_GUIDELINES,
@@ -125,6 +134,7 @@ export const buildAgentStableContext = (input: {
     ...input,
     pinned: selectPinnedMemories(input.db, input.agent.id),
     includeRestBridge: true,
+    speaksThroughTools: true,
   });
 
 const formatPinnedContext = (pinned: ReadonlyArray<AgentMemory>): string =>
@@ -174,6 +184,8 @@ interface WrappedThreadPrompt {
   readonly systemPromptAppend?: string;
   readonly agentId?: string;
   readonly isDefaultAgent?: boolean;
+  /** The lead was told that only its message tools reach the user. */
+  readonly speaksThroughTools?: boolean;
   readonly delegationId?: string;
   readonly pendingEffects: PendingContextEffects;
   /** What the turn's own sections weigh, whether or not this turn re-sends them. */
@@ -208,6 +220,7 @@ export const wrapPromptForThread = (input: {
   readonly skillsRoot?: string | undefined;
   readonly personalSkillsDir?: string | undefined;
   readonly providerKind?: ProviderKind | undefined;
+  readonly hasScuttleTools?: boolean | undefined;
   readonly userMessage?: string | undefined;
   readonly repoContextScan?: RepoContextSnapshot | undefined;
 }): WrappedThreadPrompt => {
@@ -319,12 +332,15 @@ export const wrapPromptForThread = (input: {
 
   const pinned = selectPinnedMemories(db, agent.id);
   const pinnedIds = pinned.map((memory) => memory.id);
+  const speaksThroughTools =
+    input.hasScuttleTools === true && PROVIDERS_WITH_SCUTTLE_TOOLS.has(effectiveKind);
   const stable = buildStableContext({
     db,
     agent,
     apiBaseUrl,
     pinned: useSystemAppend ? null : pinned,
     includeRestBridge: !useSystemAppend,
+    speaksThroughTools,
   });
   const checkout = agent.isDefault ? "" : formatCheckoutContext(thread);
   const instructionsChars = agentInstructions(agent).length;
@@ -382,6 +398,7 @@ export const wrapPromptForThread = (input: {
     ),
     agentId: agent.id,
     isDefaultAgent: agent.isDefault === true,
+    speaksThroughTools,
     sectionTokens: addRepoTokens(
       sectionTokensFromChars({
         system: stable.length - instructionsChars - stablePinnedChars + planNotice.length,

@@ -34,7 +34,7 @@ import { EnvironmentHandoffList } from "@/components/environment/EnvironmentHand
 import { placeHandoffs } from "@/components/environment/handoffPlacement.ts";
 import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
 import { ComposerDock } from "@/components/thread/ComposerDock.tsx";
-import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
+import { leadConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
@@ -95,7 +95,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   const [manualCompacting, setManualCompacting] = useState(false);
   const introTask = useTask();
   const { thread } = detail;
-  const turns = visibleConversationTurns(detail.turns);
+  const turns = leadConversationTurns(detail);
   const placedTurns = usePlacedTurns(turns);
   const handoffs = placeHandoffs(detail.environmentHandoffs, placedTurns);
   const waiting = useWaitingOn(thread, detail.turns);

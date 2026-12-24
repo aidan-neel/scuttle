@@ -69,6 +69,7 @@ import { makeMcpReadCache } from "./mcpReadCache.ts";
 import { buildAutomationMcpExtensions } from "./automationMcpWiring.ts";
 import { buildThreadMcpWiring } from "./threadMcpWiring.ts";
 import { dispatchMediaMcpTool, MEDIA_MCP_TOOL_NAMES } from "./mediaMcpTools.ts";
+import { dispatchSpeechMcpTool, SPEECH_MCP_TOOL_NAMES } from "./speechMcpTools.ts";
 import { dispatchPeerMcpTool, PEER_MCP_TOOL_NAMES } from "./peerMcpTools.ts";
 import {
   dispatchGlobalContextMcpTool,
@@ -266,6 +267,14 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
           },
           saveUpload: attachments.saveUpload,
           attachToRunningTurn,
+        }),
+    ],
+    [
+      SPEECH_MCP_TOOL_NAMES,
+      (name, args, session) =>
+        dispatchSpeechMcpTool(name, args, session, {
+          sendToUser: (threadId, message) =>
+            run(threadSvc.sendToUser(Ids.ThreadId.make(threadId), message)),
         }),
     ],
     [

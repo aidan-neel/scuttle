@@ -21,6 +21,7 @@ import { carryContextWindow, recordTurnTotals } from "./turnCost.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 import { recordTurnApprovalRequest } from "./turnApprovalRequests.ts";
 import { upsertActivityRow, updateActivityRow } from "./turnRunnerHelpers.ts";
+import { finishActivity, makeTurnThoughts } from "./turnThoughts.ts";
 import { makeTurnToolContext } from "./turnToolContext.ts";
 
 type HarnessEventOf<K extends HarnessEvent["kind"]> = Extract<HarnessEvent, { readonly kind: K }>;
@@ -57,6 +58,8 @@ export const makeTurnRecorder = (input: {
   readonly turnEpoch: number;
   readonly run: ActiveRun;
   readonly contextBudget?: PreTurnBudget | undefined;
+  /** The model's text stays private, and only `say` reaches the user. */
+  readonly speaksThroughTools?: boolean;
   readonly isClosed: () => boolean;
 }) => {
   const {
@@ -72,6 +75,7 @@ export const makeTurnRecorder = (input: {
     turnEpoch,
     run,
     contextBudget,
+    speaksThroughTools = false,
     isClosed,
   } = input;
   const startedMs = Date.parse(turn.startedAt);
@@ -82,7 +86,6 @@ export const makeTurnRecorder = (input: {
   const toolContext = makeTurnToolContext();
   let activitySeq = 0;
   const activitiesByKey = new Map<string, ActivityItem>();
-  let thinkingActivityKey: string | null = null;
   let currentPhase: "thinking" | "working" = "thinking";
   let latestUsage: TurnUsage | undefined;
   let turnTotals: TurnUsage | undefined;
@@ -99,42 +102,25 @@ export const makeTurnRecorder = (input: {
   let savedUsageKey: string | undefined;
   let savedTotalsKey: string | undefined;
 
-  const closeThinkingIfOpen = () => {
-    if (!thinkingActivityKey) return;
-    const item = activitiesByKey.get(thinkingActivityKey);
-    thinkingActivityKey = null;
-    if (!item || item.status !== "running") return;
-    const now = new Date().toISOString();
-    const updated: ActivityItem = {
-      ...item,
-      status: "completed",
-      completedAt: now,
-      durationMs: Math.max(0, Date.parse(now) - Date.parse(item.startedAt)),
-    };
-    activitiesByKey.set(item.id, updated);
-    liveActivityBuffer.update(updated);
-    eventBus.publishSync({ kind: "turn.activity", activity: updated });
-  };
-
-  const ensureThinkingActivity = () => {
-    if (thinkingActivityKey) return;
-    const id = ActivityId.make(crypto.randomUUID());
+  const insertActivity = (key: string, item: ActivityItem) => {
     activitySeq += 1;
-    const item: ActivityItem = {
-      id,
-      turnId: turn.id,
-      threadId: thread.id,
-      kind: "thinking",
-      label: "Thought",
-      activeLabel: "Thinking",
-      status: "running",
-      startedAt: new Date().toISOString(),
-    };
-    thinkingActivityKey = id;
-    activitiesByKey.set(id, item);
+    activitiesByKey.set(key, item);
     liveActivityBuffer.insert(activitySeq, item);
     eventBus.publishSync({ kind: "turn.activity", activity: item });
   };
+
+  const publishActivity = (key: string, item: ActivityItem) => {
+    activitiesByKey.set(key, item);
+    liveActivityBuffer.update(item);
+    eventBus.publishSync({ kind: "turn.activity", activity: item });
+  };
+
+  const thoughts = makeTurnThoughts(turn, {
+    read: (key) => activitiesByKey.get(key),
+    hold: (key, item) => activitiesByKey.set(key, item),
+    insert: insertActivity,
+    publish: publishActivity,
+  });
 
   const markFirstToken = () => {
     if (firstTokenMs === undefined) firstTokenMs = Math.max(0, Date.now() - startedMs);
@@ -207,7 +193,7 @@ export const makeTurnRecorder = (input: {
 
   const appendThinking = (event: HarnessEventOf<"thinking.delta">) => {
     markFirstToken();
-    ensureThinkingActivity();
+    thoughts.think();
     const offset = thinkingText.length;
     thinkingText.append(event.text);
     lastDeltaAt = Date.now();
@@ -222,15 +208,7 @@ export const makeTurnRecorder = (input: {
     });
   };
 
-  const appendAssistant = (event: HarnessEventOf<"assistant.delta">) => {
-    markFirstToken();
-    closeThinkingIfOpen();
-    let delta = event.text;
-    if (needsParagraphBreak && delta.length > 0) {
-      needsParagraphBreak = false;
-      delta = paragraphSeparator(assistantText.read(), delta) + delta;
-    }
-
+  const publishAssistant = (delta: string) => {
     const offset = assistantText.length;
     assistantText.append(delta);
     lastDeltaAt = Date.now();
@@ -245,8 +223,34 @@ export const makeTurnRecorder = (input: {
     });
   };
 
+  const appendAssistant = (event: HarnessEventOf<"assistant.delta">) => {
+    markFirstToken();
+    if (speaksThroughTools) return thoughts.note(event.text);
+    thoughts.close();
+    let delta = event.text;
+    if (needsParagraphBreak && delta.length > 0) {
+      needsParagraphBreak = false;
+      delta = paragraphSeparator(assistantText.read(), delta) + delta;
+    }
+    publishAssistant(delta);
+  };
+
+  /** Sends the user one message. The blank line after it lets clients show it while work goes on. */
+  const say = (message: string): boolean => {
+    if (isClosed() || run.controller.signal.aborted) return false;
+    thoughts.close();
+    publishAssistant(`${message.trim()}\n\n`);
+    return true;
+  };
+
   const replaceAssistant = (event: HarnessEventOf<"assistant.replace">) => {
-    closeThinkingIfOpen();
+    thoughts.close();
+    if (speaksThroughTools) {
+      // The CLI's own words, such as a usage limit notice, are not the lead's notes.
+      if (event.author === "harness") say(event.text);
+      else thoughts.note(event.text);
+      return;
+    }
     needsParagraphBreak = false;
     assistantText = new Transcript();
     assistantText.append(event.text);
@@ -259,7 +263,7 @@ export const makeTurnRecorder = (input: {
   };
 
   const startActivity = (event: HarnessEventOf<"activity.started">) => {
-    closeThinkingIfOpen();
+    thoughts.close();
     if (event.activityKind !== "thinking" && assistantText.length > 0) {
       needsParagraphBreak = true;
     }
@@ -273,8 +277,7 @@ export const makeTurnRecorder = (input: {
     }
     if (activitiesByKey.has(event.key)) return;
 
-    activitySeq += 1;
-    const item: ActivityItem = {
+    insertActivity(event.key, {
       id: ActivityId.make(crypto.randomUUID()),
       turnId: turn.id,
       threadId: thread.id,
@@ -284,10 +287,7 @@ export const makeTurnRecorder = (input: {
       ...(event.detail ? { detail: event.detail } : {}),
       status: "running",
       startedAt: new Date().toISOString(),
-    };
-    activitiesByKey.set(event.key, item);
-    liveActivityBuffer.insert(activitySeq, item);
-    eventBus.publishSync({ kind: "turn.activity", activity: item });
+    });
   };
 
   const updateActivity = (event: HarnessEventOf<"activity.updated">) => {
@@ -299,7 +299,7 @@ export const makeTurnRecorder = (input: {
     const durationMs = finished
       ? (event.durationMs ?? Math.max(0, Date.parse(now) - Date.parse(item.startedAt)))
       : item.durationMs;
-    const updated: ActivityItem = {
+    publishActivity(event.key, {
       ...item,
       status: event.status,
       label: event.label ?? item.label,
@@ -307,10 +307,7 @@ export const makeTurnRecorder = (input: {
       ...omitUndefined({ detail: event.detail }),
       ...(finished ? { completedAt: now } : {}),
       ...omitUndefined({ durationMs }),
-    };
-    activitiesByKey.set(event.key, updated);
-    liveActivityBuffer.update(updated);
-    eventBus.publishSync({ kind: "turn.activity", activity: updated });
+    });
   };
 
   const recordOutput = (event: HarnessEventOf<"activity.output">) => {
@@ -333,11 +330,14 @@ export const makeTurnRecorder = (input: {
     });
   };
 
+  /** Everything the model wrote, which is what its context holds, shown to the user or not. */
+  const writtenChars = () => assistantText.length + thinkingText.length + thoughts.noteChars();
+
   const recordUsage = (event: HarnessEventOf<"usage">) => {
     latestUsage = withContextBreakdown(
       carryContextWindow(event.usage, thread.lastUsage),
       contextBudget,
-      assistantText.length + thinkingText.length,
+      writtenChars(),
       toolContext.chars(),
     );
     if (event.turnTotals) turnTotals = event.turnTotals;
@@ -378,17 +378,6 @@ export const makeTurnRecorder = (input: {
     }
   };
 
-  const finishActivity = (
-    item: ActivityItem,
-    status: "completed" | "failed",
-    completedAt: string,
-  ): ActivityItem => ({
-    ...item,
-    status,
-    completedAt,
-    durationMs: Math.max(0, Date.parse(completedAt) - Date.parse(item.startedAt)),
-  });
-
   const usageKey = (totals: TurnUsage | undefined): string =>
     totals === undefined ? "" : JSON.stringify(totals);
 
@@ -397,7 +386,7 @@ export const makeTurnRecorder = (input: {
     finalStatus: "completed" | "failed",
   ): SettlementBatch => {
     const finalized: Array<ActivityItem> = [];
-    const thinkingId = thinkingActivityKey;
+    const thinkingId = thoughts.openKey();
     if (thinkingId !== null) {
       const thinking = activitiesByKey.get(thinkingId);
       if (thinking?.status === "running") {
@@ -469,7 +458,7 @@ export const makeTurnRecorder = (input: {
     unsavedUsage = undefined;
     clearTimeout(pendingUsageBroadcast);
     pendingUsageBroadcast = undefined;
-    thinkingActivityKey = null;
+    thoughts.release();
 
     const finalById = new Map(batch.finalized.map((item) => [item.id, item]));
     for (const [key, item] of activitiesByKey) {
@@ -481,12 +470,15 @@ export const makeTurnRecorder = (input: {
 
   return {
     handleEvent,
+    say,
     prepareSettlement,
     applySettlement,
     commitSettlement,
     output: () => ({
       assistantText: assistantText.read(),
       thinkingText: thinkingText.read(),
+      lastNote: thoughts.lastNote(),
+      noteChars: thoughts.noteChars(),
       toolChars: toolContext.chars(),
       latestUsage,
       turnTotals,
