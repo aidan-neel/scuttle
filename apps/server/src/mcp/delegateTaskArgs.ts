@@ -33,6 +33,7 @@ const DelegateTaskArgsSchema = Schema.Struct({
   headBranch: Schema.optionalKey(NonEmpty),
   shareWorktreeWith: Schema.optionalKey(NonEmpty),
   issueId: Schema.optionalKey(NonEmpty),
+  allowSecondWorker: Schema.optionalKey(Schema.Boolean),
 });
 export type DelegateTaskMcpInput = typeof DelegateTaskArgsSchema.Type;
 export type DelegateSeatsMcpInput = DelegateTaskMcpInput & { readonly role: MultiSeatRole };

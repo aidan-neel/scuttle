@@ -17,6 +17,7 @@ import type { McpSessionContext } from "../../../mcp/McpSessionRegistry.ts";
 import { SqliteDatabase } from "../../../persistence/Sqlite.ts";
 import { errorMessage } from "../../../providers/guards.ts";
 import { checkDelegationDepth, delegationDepth } from "../../agent/agentCrew.ts";
+import { startIssueWorkerOnce } from "../../agent/issueWorkerGuard.ts";
 import { reopenDelegationRow } from "../../agent/workerDelivery.ts";
 import { promptIssueDescription, promptIssueTitle } from "../../agent/agentIssuePromptText.ts";
 import {
@@ -231,11 +232,20 @@ export const makeOutboundDelegations = Effect.gen(function* () {
       }),
     };
     const task = decodeTask({ ...input, brief });
-    const result = yield* launch(request, { requestId, caller, task, project }).pipe(
+    const launchAndAdopt = launch(request, { requestId, caller, task, project }).pipe(
       Effect.ensuring(Effect.sync(() => supervisor.finish(requestId))),
+      Effect.map((result) => ({
+        result,
+        changes: supervisor.adopt(request, result.workers),
+      })),
+    );
+    const { result, changes } = yield* startIssueWorkerOnce(
+      db,
+      issue,
+      { ...input, parentThreadId: caller.threadId },
+      launchAndAdopt,
     );
     warnings.push(...result.warnings);
-    const changes = supervisor.adopt(request, result.workers);
     const delegations: DelegateTaskMcpResult[] = changes.map(
       ({ updatedDelegation, updatedThread }) => ({
         ...describe(updatedDelegation),

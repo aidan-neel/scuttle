@@ -194,8 +194,12 @@ describe("a crew of workers on one issue", () => {
     it("counts a nested worker on the same issue as a peer", async () => {
       const issue = await crew.createIssue();
       const first = await start("api", { issueId: issue.key });
-      const second = await start("ui", { issueId: issue.key });
-      const nested = await start("nested", { issueId: issue.key }, as(second));
+      const second = await start("ui", { issueId: issue.key, allowSecondWorker: true });
+      const nested = await start(
+        "nested",
+        { issueId: issue.key, allowSecondWorker: true },
+        as(second),
+      );
       const team = await call(as(first), "scuttle_team_list");
       expect(team).toMatchObject({ peers: [{ key: second.key }, { key: nested.key }] });
     });

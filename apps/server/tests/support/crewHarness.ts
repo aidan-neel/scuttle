@@ -198,6 +198,7 @@ export const makeCrewHarness = async (
       writeModelStackEnabled(db, true);
       writeModelTierScope(db, { kind: "global" }, config);
     },
+    /** Several workers may share an issue here, so tests can cover how they settle together. */
     delegate: (title: string, issueId?: string) =>
       run(
         agents.delegateTask(agent.id, {
@@ -206,7 +207,7 @@ export const makeCrewHarness = async (
           title,
           brief: title,
           runtime: "local",
-          ...(issueId ? { issueId: AgentIssueId.make(issueId) } : {}),
+          ...(issueId ? { issueId: AgentIssueId.make(issueId), allowSecondWorker: true } : {}),
         }),
       ),
     createIssue: () => run(agents.createIssue(agent.id, { title: "Shared issue" })),

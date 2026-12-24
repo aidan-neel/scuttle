@@ -49,9 +49,11 @@ import {
   readDelegationByChildThreadId,
   readDelegationById,
   readIssueById,
+  readIssueByIdOnly,
 } from "./agentWorkStore.ts";
 import { makeWorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError, notFound } from "./errors.ts";
+import { startIssueWorkerOnce } from "./issueWorkerGuard.ts";
 import { continuesWithQueue, makeWorkerDelivery } from "./workerDelivery.ts";
 
 export const makeAgentDelegationOps = (
@@ -266,7 +268,8 @@ export const makeAgentDelegationOps = (
         reason: "invalid",
         detail: `Role "${request.role}" starts one worker per seat, which only the scuttle_delegate_task MCP tool does. Use that tool, or name a model to start a single worker.`,
       });
-    return yield* core.delegate(request);
+    const issue = request.issueId && request.agent ? readIssueByIdOnly(db, request.issueId) : null;
+    return yield* startIssueWorkerOnce(db, issue, request, core.delegate(request));
   });
 
   const delegateTask = Effect.fn("AgentService.delegateTask")(function* (
@@ -361,6 +364,7 @@ export const makeAgentDelegationOps = (
       brief: input?.brief?.trim() || defaultIssueBrief(issue),
       runtime: input?.runtime ?? "worktree",
       issueId: issue.id,
+      ...(input?.allowSecondWorker ? { allowSecondWorker: true } : {}),
       ...(input?.modelSelection ? { modelSelection: input.modelSelection } : {}),
     });
     return {

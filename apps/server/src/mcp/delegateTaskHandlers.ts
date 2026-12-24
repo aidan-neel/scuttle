@@ -181,6 +181,7 @@ export const makeDelegateTaskHandlers = (deps: {
           headBranch: input.headBranch || undefined,
           shareWorktreeWith: input.shareWorktreeWith || undefined,
           helperModels: input.helperModels,
+          allowSecondWorker: input.allowSecondWorker,
         }),
         ...(agentId && input.issueId
           ? {

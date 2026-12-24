@@ -1,3 +1,4 @@
+import { AgentDelegationId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 
 export const AgentErrorReason = Schema.Literals(["not-found", "invalid", "rejected", "conflict"]);
@@ -8,6 +9,8 @@ export class AgentServiceError extends Schema.TaggedError<AgentServiceError>()(
   {
     reason: AgentErrorReason,
     detail: Schema.String,
+    /** The active worker that made this dispatch a duplicate. */
+    existingWorkerId: Schema.optionalKey(AgentDelegationId),
   },
 ) {
   override get message(): string {

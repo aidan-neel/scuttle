@@ -95,6 +95,21 @@ describe("delegating from a named branch", () => {
     });
   }, 30_000);
 
+  it("lets a worker that shares a worktree join an issue that already has one", async () => {
+    const issueId = (await crew.createIssue()).key;
+    await delegate({ issueId });
+    await crew.started(task.title);
+
+    const helper = await delegate({
+      title: "Help",
+      issueId,
+      shareWorktreeWith: crew.workers()[0]!.childThreadId,
+    });
+
+    expect(helper.status).toBe("running");
+    expect(crew.workers()).toHaveLength(2);
+  }, 30_000);
+
   it("ignores the branch of a worker that shares a worktree", async () => {
     await delegate();
     await crew.started(task.title);

@@ -73,6 +73,7 @@ export interface DelegationRequest {
   readonly headBranch?: string;
   readonly shareWorktreeWith?: string;
   readonly issueId?: AgentIssueId;
+  readonly allowSecondWorker?: boolean;
   readonly modelSelection?: ModelSelection;
   readonly providerId?: CreateThreadDelegationInput["providerId"];
   readonly model?: string;

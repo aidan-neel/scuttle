@@ -320,6 +320,7 @@ export const DelegateAgentTaskInput = Schema.Struct({
   headBranch: Schema.optionalKey(NonEmpty),
   shareWorktreeWith: Schema.optionalKey(NonEmpty),
   issueId: Schema.optionalKey(AgentIssueId),
+  allowSecondWorker: Schema.optionalKey(Schema.Boolean),
   modelSelection: Schema.optionalKey(ModelSelection),
   effort: Schema.optionalKey(EffortLevel),
   helperModels: ModelSelection.fields.helperModels,
@@ -346,6 +347,7 @@ export const CreateThreadDelegationInput = Schema.Struct({
   headBranch: Schema.optionalKey(NonEmpty),
   shareWorktreeWith: Schema.optionalKey(NonEmpty),
   issueId: Schema.optionalKey(AgentIssueId),
+  allowSecondWorker: Schema.optionalKey(Schema.Boolean),
   maxBounces: Schema.optionalKey(
     Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 10 })),
   ),
@@ -384,6 +386,7 @@ export const AssignAgentIssueInput = Schema.Struct({
   runtime: Schema.optionalKey(ThreadRuntime),
   brief: Schema.optionalKey(Schema.String),
   modelSelection: Schema.optionalKey(ModelSelection),
+  allowSecondWorker: Schema.optionalKey(Schema.Boolean),
 });
 export type AssignAgentIssueInput = typeof AssignAgentIssueInput.Type;
 

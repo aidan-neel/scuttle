@@ -17,12 +17,13 @@ const CREW_SCAN_LIMIT = 200;
 export const isActiveDelegation = (d: AgentDelegation): boolean =>
   isActiveDelegationStatus(d.status);
 
+/** Walks up from a thread to the top of its crew. `line` holds every thread on the way. */
 const crewAncestry = (db: Database, threadId: ThreadId) => {
   const seen = new Set<string>([threadId]);
   let root = threadId;
   for (;;) {
     const parent = readDelegationByChildThreadId(db, root)?.parentThreadId;
-    if (parent === undefined || seen.has(parent)) return { root, depth: seen.size - 1 };
+    if (parent === undefined || seen.has(parent)) return { root, depth: seen.size - 1, line: seen };
     seen.add(parent);
     root = parent;
   }
@@ -31,6 +32,10 @@ const crewAncestry = (db: Database, threadId: ThreadId) => {
 /** The thread at the top of a crew, which is the thread itself when nothing delegated it. */
 export const crewRoot = (db: Database, threadId: ThreadId): ThreadId =>
   crewAncestry(db, threadId).root;
+
+/** A thread and every thread above it in its crew. */
+export const crewLine = (db: Database, threadId: ThreadId): ReadonlySet<string> =>
+  crewAncestry(db, threadId).line;
 
 export const crewMemberLabel = (db: Database, threadId: ThreadId): string => {
   const own = readDelegationByChildThreadId(db, threadId);
