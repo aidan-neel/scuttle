@@ -1,6 +1,6 @@
 import type { Subprocess } from "bun";
 import { errorMessage, isObject } from "./guards.ts";
-import { terminateProcess } from "./processTermination.ts";
+import { ABORTED_RUN_WAIT_MS, terminateProcess } from "./processTermination.ts";
 import { type OnProviderStarted, type ProviderTree, superviseProvider } from "./providerTree.ts";
 import { trackWorker } from "./workerProcesses.ts";
 import { isBatchLauncher, resolveSpawnTarget } from "./windowsSpawn.ts";
@@ -211,6 +211,17 @@ export class StdioJsonRpcProcess {
     // Ending a cmd.exe launcher alone would leave the provider behind it running.
     if (this.runsBehindLauncher) void this.tree.stop();
     else terminateProcess(this.proc);
+  }
+
+  /**
+   * `kill` for the end of a turn. On Windows a process locks its folder until it is gone, which it
+   * soon is, so this waits for that. Elsewhere nothing is locked, and a slow exit must not delay
+   * the turn.
+   */
+  async finish(): Promise<void> {
+    this.kill();
+    if (process.platform !== "win32") return;
+    await Promise.race([this.tree.ended, Bun.sleep(ABORTED_RUN_WAIT_MS)]);
   }
 
   /** Ends the provider and everything it started. */
