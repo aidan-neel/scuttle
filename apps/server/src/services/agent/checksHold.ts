@@ -1,3 +1,4 @@
+import type { PrSnapshot } from "@scuttle/contracts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { CompletionEvidence } from "./completionCheck.ts";
@@ -18,17 +19,18 @@ export const DEFAULT_CHECKS_WAIT: ChecksWait = {
 
 type ChecksProgress = "running" | "not_started" | "unknown" | "finished";
 
+// Waiting longer cannot clear these. GitHub also starts no checks on a PR with conflicts.
+const isFinal = ({ state, failedChecks, mergeable }: PrSnapshot): boolean =>
+  state !== "open" || failedChecks > 0 || mergeable === "conflicting";
+
 const checksProgress = ({ pr }: CompletionEvidence): ChecksProgress => {
   if (pr.kind === "unreadable" || pr.kind === "lookup_failed") return "unknown";
   if (pr.kind === "none") return "finished";
-  const { state, checks, failedChecks, pendingChecks } = pr.snapshot;
-  if (state !== "open" || failedChecks > 0) return "finished";
+  const { checks, pendingChecks } = pr.snapshot;
+  if (isFinal(pr.snapshot)) return "finished";
   if (pendingChecks > 0) return "running";
   return checks.length === 0 && pr.hasCi ? "not_started" : "finished";
 };
-
-const isFinal = ({ pr }: CompletionEvidence): boolean =>
-  pr.kind === "found" && (pr.snapshot.state !== "open" || pr.snapshot.failedChecks > 0);
 
 export interface ChecksHold {
   readonly look: Effect.Effect<CompletionEvidence>;
@@ -51,7 +53,10 @@ export const holdForChecks = ({ look, reportedAtMs, resumed, isCurrent, wait }: 
       const progress = checksProgress(evidence);
       const elapsedMs = (yield* Clock.currentTimeMillis) - reportedAtMs;
       // Jobs that need other jobs appear only once those finish, so one more look confirms the end.
-      const shouldConfirm = progress === "finished" && !isConfirmed && !isFinal(evidence);
+      const shouldConfirm =
+        progress === "finished" &&
+        !isConfirmed &&
+        !(evidence.pr.kind === "found" && isFinal(evidence.pr.snapshot));
       const shouldWait =
         progress === "running" ||
         shouldConfirm ||

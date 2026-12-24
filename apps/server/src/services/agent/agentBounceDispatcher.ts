@@ -100,23 +100,31 @@ const settledStatus = (turn: ThreadTurn, verdict: CompletionVerdict) => {
   return turn.status === "failed" ? "failed" : "canceled";
 };
 
+const verdictLines = (
+  status: AgentDelegation["status"],
+  verdict: CompletionVerdict,
+): ReadonlyArray<string> => {
+  if (status === "needs_review" && verdict.kind === "needs_review")
+    return [
+      `Needs review, because Scuttle could not verify the work: ${verdict.reasons.join(" ")}`,
+    ];
+  return verdict.kind === "verified" ? verdict.notes : [];
+};
+
 export const settleChildDelegationOutcome = (
   db: Database,
   eventBus: EventBus.EventBus["Service"],
   turn: ThreadTurn,
   delegation: AgentDelegation,
   leftActive: (parentThreadId: ThreadId) => void,
-  verdict: CompletionVerdict = { kind: "verified" },
+  verdict: CompletionVerdict = { kind: "verified", notes: [] },
 ): void => {
   const latest = readDelegationByDelegationId(db, delegation.id) ?? delegation;
   const status = settledStatus(turn, verdict);
   const completedAt = turn.completedAt ?? new Date().toISOString();
   const finalReport = readTurnFinalReport(db, turn.id);
   const report = summarizeTurnOutput(turn, status, finalReport);
-  const resultSummary =
-    status === "needs_review" && verdict.kind === "needs_review"
-      ? `Needs review, because Scuttle could not verify the work: ${verdict.reasons.join(" ")}\n\n${report}`
-      : report;
+  const resultSummary = [...verdictLines(status, verdict), report].join("\n\n");
   const prUrl = extractPrFromText(turn.assistantMessage).url ?? latest.prUrl;
   const nextDelegation: AgentDelegation = {
     ...latest,

@@ -113,8 +113,8 @@ export const makeWorkerSettle = (deps: {
 
     const { snapshot } = evidence.pr;
     markPrSeenByWatches(db, eventBus, delegation.parentThreadId, snapshot);
-    // A worker that watches its own PR still wakes to fix a failed check.
-    if (snapshot.failedChecks === 0)
+    // A worker that watches its own PR still wakes to fix a failed check or a conflict.
+    if (snapshot.failedChecks === 0 && snapshot.mergeable !== "conflicting")
       markPrSeenByWatches(db, eventBus, delegation.childThreadId, snapshot);
   });
 

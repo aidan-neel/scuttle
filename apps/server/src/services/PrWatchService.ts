@@ -42,6 +42,7 @@ import {
   updatePullRequest,
 } from "./gitForge/pullRequestMutations.ts";
 import { fetchPrSections } from "./gitForge/pullRequestSections.ts";
+import { type MergeabilityRetry, withBaseStatus } from "./prWatch/baseStatus.ts";
 import { makeGithubAccess } from "./prWatch/githubAccount.ts";
 import {
   diffPrSnapshots,
@@ -85,6 +86,7 @@ interface PrWatchServiceOptions {
   readonly fetch?: FetchFn;
   readonly pollIntervalMs?: number;
   readonly enablePolling?: boolean;
+  readonly mergeabilityRetry?: MergeabilityRetry;
 }
 
 const rewatchBaseline = (prev: PrSnapshot): PrSnapshot => {
@@ -309,12 +311,18 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
         url: existing.url,
         cwd,
       });
-      const snapshot = yield* fetchPrSnapshot(runner, target).pipe(
+      const polled = yield* fetchPrSnapshot(runner, target).pipe(
         Effect.tapError((err) =>
           Effect.sync(() => recordError(watchId, err.message, new Date().toISOString())),
         ),
         Effect.mapError(mapPollErr),
       );
+      const isWaking =
+        existing.status === "watching" &&
+        diffPrSnapshots(existing.lastSnapshot, polled, existing.until).wakeReasons.length > 0;
+      const snapshot = isWaking
+        ? yield* withBaseStatus(runner, target, polled, options?.mergeabilityRetry)
+        : polled;
       if (disposed) return existing;
       const current = readWatch(db, watchId);
       if (current?.updatedAt !== existing.updatedAt) return current ?? existing;

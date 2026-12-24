@@ -1,4 +1,5 @@
 import type { PrSnapshot } from "@scuttle/contracts";
+import { staleBaseRisks } from "./mergeRisks.ts";
 
 export const formatWakePrompt = (
   prev: PrSnapshot | undefined,
@@ -22,6 +23,10 @@ export const formatWakePrompt = (
     if (next.mergeable === "conflicting" || /merge conflicts/i.test(triggerText))
       actions.push(
         "Merge conflicts: inspect the conflicts, resolve them, push the changes, and re-watch if needed.",
+      );
+    if (staleBaseRisks(next).length > 0)
+      actions.push(
+        `Checks ran on an older or unconfirmed base: before merging, bring ${next.baseBranch} into the branch (for example \`gh pr update-branch ${next.number}\`), then re-watch until CI passes again.`,
       );
     if (added.length > 0 || /new review comment/i.test(triggerText))
       actions.push(

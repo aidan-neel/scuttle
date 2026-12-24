@@ -1,8 +1,10 @@
 import type { AgentDelegation, AgentModelRole, PrSnapshot } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import type { CommandRunner } from "../gitForge/processRunner.ts";
+import { withBaseStatus } from "../prWatch/baseStatus.ts";
 import { findPrForBranch } from "../prWatch/branchPr.ts";
 import type { GithubAccess } from "../prWatch/githubAccount.ts";
+import { staleBaseRisks } from "../prWatch/mergeRisks.ts";
 import { fetchPrSnapshot, parsePrUrl } from "../prWatch/prPolling.ts";
 import { hasCiConfig } from "../prWatch/prWatchCreateInfo.ts";
 
@@ -27,7 +29,7 @@ export interface CompletionEvidence {
 }
 
 export type CompletionVerdict =
-  | { readonly kind: "verified" }
+  | { readonly kind: "verified"; readonly notes: ReadonlyArray<string> }
   | { readonly kind: "needs_review"; readonly reasons: ReadonlyArray<string> };
 
 export interface CompletionProbeInput {
@@ -57,13 +59,32 @@ export const expectsVerification = (
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-const foundReasons = ({ url, state, failedChecks, pendingChecks }: PrSnapshot) => [
+const foundReasons = ({
+  url,
+  state,
+  failedChecks,
+  pendingChecks,
+  mergeable,
+  baseBranch,
+}: PrSnapshot) => [
   ...(state === "closed" ? [`Its pull request ${url} is closed without a merge.`] : []),
   ...(failedChecks > 0 ? [`${plural(failedChecks, "check")} failed on ${url}.`] : []),
   ...(pendingChecks > 0
     ? [`${plural(pendingChecks, "check")} on ${url} had not finished, so they are not passing yet.`]
     : []),
+  ...(state === "open" && mergeable === "conflicting"
+    ? [`${url} has merge conflicts with ${baseBranch}.`]
+    : []),
 ];
+
+const foundNotes = (snapshot: PrSnapshot): ReadonlyArray<string> => {
+  const risks = staleBaseRisks(snapshot);
+  if (snapshot.state !== "open" || risks.length === 0) return [];
+  const checks = snapshot.checks.length > 0 ? "is green" : "has no checks";
+  return [
+    `${snapshot.url} ${checks}, but ${risks.join(" and ")}. Update its branch and let CI run again before merging.`,
+  ];
+};
 
 const prReasons = (pr: PrEvidence, expectsPr: boolean): ReadonlyArray<string> => {
   switch (pr.kind) {
@@ -102,7 +123,11 @@ export const judgeCompletion = (
   const isPr = delegation.kind === "pr";
   const hasPr = evidence.pr.kind === "found";
   const reasons = [...prReasons(evidence.pr, isPr), ...diffReasons(evidence.diff, isPr && !hasPr)];
-  return reasons.length === 0 ? { kind: "verified" } : { kind: "needs_review", reasons };
+  if (reasons.length > 0) return { kind: "needs_review", reasons };
+  return {
+    kind: "verified",
+    notes: evidence.pr.kind === "found" ? foundNotes(evidence.pr.snapshot) : [],
+  };
 };
 
 const countLines = (text: string) => text.split("\n").filter((line) => line.trim() !== "").length;
@@ -135,7 +160,9 @@ const readPrAt = (
   const target = parsePrUrl(url);
   if (target === null)
     return Effect.succeed({ kind: "unreadable", url, reason: "it is not a pull request URL." });
-  return fetchPrSnapshot(runner, access.withGithub({ ...target, cwd })).pipe(
+  const readable = access.withGithub({ ...target, cwd });
+  return fetchPrSnapshot(runner, readable).pipe(
+    Effect.flatMap((snapshot) => withBaseStatus(runner, readable, snapshot)),
     Effect.map((snapshot): PrEvidence => ({
       kind: "found",
       snapshot,

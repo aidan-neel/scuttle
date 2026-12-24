@@ -32,11 +32,11 @@ describe("completion checks", () => {
   });
 
   it("verify an open or merged PR with every check passing", () => {
-    expect(judgeCompletion(pr, evidence())).toEqual({ kind: "verified" });
+    expect(judgeCompletion(pr, evidence())).toEqual({ kind: "verified", notes: [] });
     const merged = evidence({
       pr: foundPr(URL, { state: "merged" }),
     });
-    expect(judgeCompletion(task, merged)).toEqual({ kind: "verified" });
+    expect(judgeCompletion(task, merged)).toEqual({ kind: "verified", notes: [] });
   });
 
   it("flag failed and unfinished checks", () => {
@@ -47,6 +47,21 @@ describe("completion checks", () => {
       `2 checks failed on ${URL}.`,
       `1 check on ${URL} had not finished, so they are not passing yet.`,
     ]);
+  });
+
+  it("flag a PR that conflicts with its base branch", () => {
+    const conflicting = evidence({ pr: foundPr(URL, { mergeable: "conflicting" }) });
+    expect(reasonsOf(pr, conflicting)).toEqual([`${URL} has merge conflicts with main.`]);
+  });
+
+  it("verify a green PR on a stale base, and say how far behind it is", () => {
+    const stale = evidence({ pr: foundPr(URL, { base: { kind: "behind", commits: 3 } }) });
+    expect(judgeCompletion(pr, stale)).toEqual({
+      kind: "verified",
+      notes: [
+        `${URL} is green, but the base is 3 commits behind main. Update its branch and let CI run again before merging.`,
+      ],
+    });
   });
 
   it("flag a closed PR and a PR link that cannot be read", () => {
@@ -78,6 +93,6 @@ describe("completion checks", () => {
 
   it("does not hold an unreadable diff against the worker", () => {
     const unknown = evidence({ diff: { kind: "unknown", reason: "git failed" } });
-    expect(judgeCompletion(pr, unknown)).toEqual({ kind: "verified" });
+    expect(judgeCompletion(pr, unknown)).toEqual({ kind: "verified", notes: [] });
   });
 });

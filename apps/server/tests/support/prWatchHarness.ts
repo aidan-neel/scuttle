@@ -158,7 +158,11 @@ export const withHarness = async (
       never
     >;
   }) => Promise<void>,
-  options?: { readonly dispatchFailure?: () => string | undefined },
+  options?: {
+    readonly dispatchFailure?: () => string | undefined;
+    /** Answers the comparison with the base branch, which is up to date by default. */
+    readonly compare?: () => CliReply;
+  },
 ) => {
   const db = new Database(":memory:");
   db.run("PRAGMA foreign_keys = ON;");
@@ -170,7 +174,9 @@ export const withHarness = async (
   const runner: CommandRunner = (argv) =>
     Effect.sync(() => {
       cliCalls.push(argv);
-      const r = handler(argv);
+      const r = argv.some((arg) => arg.includes("/compare/"))
+        ? (options?.compare?.() ?? { exitCode: 0, stdout: '{"behind_by":0}' })
+        : handler(argv);
       return { exitCode: r.exitCode, stdout: r.stdout, stderr: r.stderr ?? "", timedOut: false };
     });
 
@@ -184,7 +190,11 @@ export const withHarness = async (
       Layer.provide(git),
       Layer.provide(bus),
     );
-    const pr = PrWatchService.layer({ runner, enablePolling: false }).pipe(
+    const pr = PrWatchService.layer({
+      runner,
+      enablePolling: false,
+      mergeabilityRetry: { times: 1, delayMs: 0 },
+    }).pipe(
       Layer.provide(
         Layer.succeed(ForgeAccounts, {
           get: () => null,

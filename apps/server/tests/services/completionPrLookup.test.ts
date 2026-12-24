@@ -37,7 +37,7 @@ const GIT: Readonly<Record<string, Reply>> = {
   "git branch": { stdout: "feat/pr\n" },
   "git rev-parse": { stdout: `${HEAD}\n` },
   "git remote": { stdout: "git@github.com:acme/widgets.git\n" },
-  "gh api": { stdout: "[]" },
+  "gh api": { stdout: '{"behind_by":0}' },
 };
 
 const scriptedRunner = (replies: Readonly<Record<string, Reply>>) => {
@@ -82,7 +82,7 @@ describe("looking up a worker's PR when its report links none", () => {
       { branch: "stale/thread-branch" },
     );
 
-    expect(verdict).toEqual({ kind: "verified" });
+    expect(verdict).toEqual({ kind: "verified", notes: [] });
     expect(evidence.pr).toMatchObject({ kind: "found", snapshot: { url: PR_URL } });
     expect(calls.some((call) => call.startsWith("gh pr list --head feat/pr "))).toBe(true);
   });
@@ -104,7 +104,7 @@ describe("looking up a worker's PR when its report links none", () => {
       "gh pr list": listed("MERGED"),
       "gh pr view": { stdout: makeGhPr({ state: "MERGED" }) },
     });
-    expect(shipped.verdict).toEqual({ kind: "verified" });
+    expect(shipped.verdict).toEqual({ kind: "verified", notes: [] });
   });
 
   it("says the lookup failed instead of claiming there is no PR", async () => {
@@ -126,7 +126,7 @@ describe("looking up a worker's PR when its report links none", () => {
       { knownPrUrl: PR_URL },
     );
 
-    expect(verdict).toEqual({ kind: "verified" });
+    expect(verdict).toEqual({ kind: "verified", notes: [] });
   });
 
   it("finds a GitLab merge request by its source branch", async () => {

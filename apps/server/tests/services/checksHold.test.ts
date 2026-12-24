@@ -67,6 +67,11 @@ describe("holding a worker's verdict for its PR's checks", () => {
     expect(await hold([running, failed])).toMatchObject({ found: failed, endedAtMs: 10_000 });
   });
 
+  it("reports a merge conflict straight away, because GitHub starts no checks on one", async () => {
+    const conflicting = pr({ ...noChecks, mergeable: "conflicting" });
+    expect(await hold([conflicting])).toMatchObject({ found: conflicting, endedAtMs: 0 });
+  });
+
   it("does not wait on a repository without CI", async () => {
     const plain = pr(noChecks, false);
     expect(await hold([plain])).toMatchObject({ found: plain, endedAtMs: 0 });
