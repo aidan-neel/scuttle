@@ -13,6 +13,7 @@ import type * as EventBus from "../EventBus.ts";
 import type * as ThreadService from "../ThreadService.ts";
 import { checkParentControl } from "../antigravityOrchestration.ts";
 import { logRuntimeEvent } from "../runtimeLog.ts";
+import { publishQueue } from "../threadQueueDispatch.ts";
 import { type ApprovalRow, rowToApproval } from "../turnQueries.ts";
 import type { makeAgentBounceOps } from "./agentBounceOps.ts";
 import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
@@ -21,6 +22,7 @@ import { advanceLinkedIssue } from "./agentIssueTransitions.ts";
 import { readAgentById } from "./agentStore.ts";
 import { readDelegationByDelegationId, updateDelegationRow } from "./agentWorkStore.ts";
 import { AgentServiceError } from "./errors.ts";
+import { dropQueuedMessages } from "./workerDelivery.ts";
 
 export const STOP_ALL_REASON = "The user stopped these workers with Stop all.";
 
@@ -68,12 +70,20 @@ export const makeCrewControl = (deps: {
       restoreDelegation: false,
       ...(reason ? { answer: reason } : {}),
     });
+    // A stopped run starts the next queued message, so they go before the stop.
+    const dropped = dropQueuedMessages(db, existing.childThreadId);
     if (existing.status !== "queued") {
       yield* deps.cancelStartup(existing.childThreadId);
       yield* threads.interrupt(existing.childThreadId).pipe(Effect.ignore);
     }
     const latest = readDelegationByDelegationId(db, existing.id) ?? existing;
-    if (!isActiveDelegationStatus(latest.status)) return latest;
+    const publishDropped = () => {
+      if (dropped) publishQueue(db, eventBus, existing.childThreadId);
+    };
+    if (!isActiveDelegationStatus(latest.status)) {
+      publishDropped();
+      return latest;
+    }
     const resultSummary =
       latest.resultSummary ?? (reason ? `Canceled: ${reason}` : "Canceled by user.");
     const { queue: _queue, ...rest } = latest;
@@ -89,6 +99,7 @@ export const makeCrewControl = (deps: {
       updateDelegationRow(db, ended);
       delegationLeftActive(existing.parentThreadId);
     })();
+    publishDropped();
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: ended });
     advanceLinkedIssue(db, eventBus, ended);
     if (existing.agentId) {

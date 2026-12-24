@@ -48,6 +48,7 @@ import {
   prWorkflowSection,
   worktreeBoundarySection,
 } from "./workerBrief.ts";
+import { USER_NOTE_CLOSE, USER_NOTE_OPEN } from "@scuttle/shared/questionReply";
 import type { AgentServiceError } from "./errors.ts";
 import { AGENT_SUMMARY_LIMIT } from "./agentReplySummary.ts";
 import type { CompletionVerdict } from "./completionCheck.ts";
@@ -100,37 +101,45 @@ const settledStatus = (turn: ThreadTurn, verdict: CompletionVerdict) => {
   return turn.status === "failed" ? "failed" : "canceled";
 };
 
+const verdictLines = (
+  status: AgentDelegation["status"],
+  verdict: CompletionVerdict,
+): ReadonlyArray<string> => {
+  if (status === "needs_review" && verdict.kind === "needs_review")
+    return [
+      `Needs review, because Scuttle could not verify the work: ${verdict.reasons.join(" ")}`,
+    ];
+  return verdict.kind === "verified" ? verdict.notes : [];
+};
+
 export const settleChildDelegationOutcome = (
   db: Database,
   eventBus: EventBus.EventBus["Service"],
   turn: ThreadTurn,
   delegation: AgentDelegation,
   leftActive: (parentThreadId: ThreadId) => void,
-  verdict: CompletionVerdict = { kind: "verified" },
+  verdict: CompletionVerdict = { kind: "verified", notes: [] },
 ): void => {
   const latest = readDelegationByDelegationId(db, delegation.id) ?? delegation;
   const status = settledStatus(turn, verdict);
   const completedAt = turn.completedAt ?? new Date().toISOString();
   const finalReport = readTurnFinalReport(db, turn.id);
   const report = summarizeTurnOutput(turn, status, finalReport);
-  const resultSummary =
-    status === "needs_review" && verdict.kind === "needs_review"
-      ? `Needs review, because Scuttle could not verify the work: ${verdict.reasons.join(" ")}\n\n${report}`
-      : report;
-  const pr = extractPrFromText(turn.assistantMessage);
+  const resultSummary = [...verdictLines(status, verdict), report].join("\n\n");
+  const prUrl = extractPrFromText(turn.assistantMessage).url ?? latest.prUrl;
   const nextDelegation: AgentDelegation = {
     ...latest,
     status,
     resultSummary,
     completedAt,
-    ...(pr.url ? { prUrl: pr.url } : latest.prUrl ? { prUrl: latest.prUrl } : {}),
+    ...(prUrl ? { prUrl } : {}),
   };
   db.transaction(() => {
     updateDelegationRow(db, nextDelegation);
     leftActive(nextDelegation.parentThreadId);
   })();
   eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: nextDelegation });
-  advanceLinkedIssue(db, eventBus, nextDelegation, pr);
+  advanceLinkedIssue(db, eventBus, nextDelegation, extractPrFromText(prUrl ?? ""));
   if (delegation.agentId) {
     const parent = readAgentById(db, delegation.agentId);
     if (parent && parent.primaryThreadId === delegation.parentThreadId) {
@@ -239,6 +248,8 @@ const formatParentQuestionPrompt = (
     delegation?.remote
       ? `Send your decision to the waiting remote worker with scuttle_task_answer using delegationId "${delegation.id}".`
       : "Reply directly in this message with the concrete answer, decision, or fix guidance, or tell the worker to stop cleanly. Do not call `POST .../cancel` from inside this reply turn; your response goes straight back to the waiting worker so it can resume.",
+    `The user does not see this reply. If they should hear something now, such as a merged PR or a red main branch, put it after the answer as ${USER_NOTE_OPEN}your message to the user${USER_NOTE_CLOSE}. Scuttle shows it to them as a normal message here and never sends it to the worker. Leave it out when you only answer the worker.`,
+    "Results of settled workers that the Scuttle delta lists in this turn come up again in a turn the user sees, so report on them there.",
   );
   return lines.join("\n");
 };

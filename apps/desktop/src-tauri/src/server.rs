@@ -11,7 +11,8 @@ use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 
-use crate::background_service::endpoint::{self, Endpoint};
+use crate::background_service::endpoint::Endpoint;
+use crate::health::{self, Probe};
 use crate::log::{RotatingLog, redact_secrets};
 use crate::wsl::{self, SIGNAL_TIMEOUT, StopSignal};
 
@@ -56,13 +57,6 @@ pub struct ServerSpec {
     pub log: RotatingLog,
     pub wsl_distro: Option<String>,
     pub start_timeout: Duration,
-}
-
-pub async fn is_healthy(client: &reqwest::Client, url: &str, limit: Duration) -> bool {
-    let health = format!("{}/api/health", url.trim_end_matches('/'));
-    let response = client.get(health).timeout(limit).send().await;
-
-    response.is_ok_and(|r| r.status().is_success())
 }
 
 struct Process {
@@ -116,13 +110,13 @@ impl ServerHandle {
         matches!(self.owner, Ownership::Service(_))
     }
 
-    pub async fn healthy(&self, client: &reqwest::Client, limit: Duration) -> bool {
-        match &self.owner {
-            Ownership::Child(_) => is_healthy(client, &self.url, limit).await,
-            Ownership::Service(instance) => {
-                endpoint::healthy(client, &self.url, instance, limit).await
-            }
-        }
+    pub async fn probe(&self, client: &reqwest::Client, limit: Duration) -> Probe {
+        let instance = match &self.owner {
+            Ownership::Child(_) => None,
+            Ownership::Service(instance) => Some(instance.as_str()),
+        };
+
+        health::probe(client, &self.url, instance, limit).await
     }
 
     pub async fn stop(&self, hung: bool) {
@@ -271,7 +265,8 @@ async fn await_ready(
         if exit.borrow().is_some() {
             return Err(exited(exit.borrow().clone()));
         }
-        if is_healthy(client, &ready.url, STARTUP_PROBE_TIMEOUT).await {
+        let seen = health::probe(client, &ready.url, None, STARTUP_PROBE_TIMEOUT).await;
+        if seen == Probe::Healthy {
             return Ok(ready.url);
         }
         sleep(STARTUP_PROBE_INTERVAL).await;

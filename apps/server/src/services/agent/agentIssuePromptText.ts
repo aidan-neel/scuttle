@@ -30,3 +30,11 @@ export const promptIssueDescription = (issue: PromptIssue): ReadonlyArray<string
     CLOSE,
   ];
 };
+
+export const defaultIssueBrief = (issue: AgentIssue): string =>
+  issue.github === undefined
+    ? issue.description || issue.title
+    : [
+        `Resolve GitHub issue ${issue.key}: ${promptIssueTitle(issue, 200)}`,
+        ...promptIssueDescription(issue),
+      ].join("\n");

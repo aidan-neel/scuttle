@@ -8,8 +8,11 @@ import { readAgentByPrimaryThreadId, updateAgentRow } from "./agentStore.ts";
 export const AGENT_SUMMARY_LIMIT = 400;
 
 const turnReplySummary = (db: Database, turn: ThreadTurn): string | undefined => {
-  if (turn.status !== "completed" || turn.origin === "bounce") return undefined;
-  const reply = (readTurnFinalReport(db, turn.id) ?? turn.assistantMessage).trim();
+  if (turn.status !== "completed") return undefined;
+  const reply =
+    turn.origin === "bounce"
+      ? (turn.userNote ?? "")
+      : (readTurnFinalReport(db, turn.id) ?? turn.assistantMessage).trim();
 
   return reply.length === 0 ? undefined : reply.slice(0, AGENT_SUMMARY_LIMIT);
 };

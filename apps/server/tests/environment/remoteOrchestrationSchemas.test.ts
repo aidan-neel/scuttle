@@ -176,7 +176,7 @@ describe("remote orchestration SQLite schema", () => {
       expect(
         reopened.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()
           ?.user_version,
-      ).toBe(15);
+      ).toBe(18);
       reopened.close();
     } finally {
       removeDir(dir);

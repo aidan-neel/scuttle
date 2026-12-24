@@ -1,5 +1,6 @@
 import { SCUTTLE_MCP_TOOLS } from "../mcp/mcpToolDefs.ts";
 import { QUESTION_TOOL_NAMES, TOOL_CALL_NAME, TOOL_SEARCH_NAME } from "../mcp/sessionTools.ts";
+import { SEND_TO_USER_TOOL } from "../mcp/speechMcpTools.ts";
 import { asString, isObject } from "./guards.ts";
 
 const SCUTTLE_TOOL_PREFIX = "mcp__scuttle__";
@@ -32,6 +33,7 @@ const ASK_MODE_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   "scuttle_perf_record",
   "scuttle_perf_query",
   "scuttle_send_image",
+  SEND_TO_USER_TOOL,
   "scuttle_worktree_list",
   "scuttle_worktree_status",
   "scuttle_pr_read",
@@ -83,13 +85,12 @@ export const isAskModeAllowedScuttleTool = (
   return call !== undefined && ASK_MODE_ALLOWED_TOOLS.has(call.name);
 };
 
-/** Asking a question changes nothing, so it needs no approval even in plan mode. */
-export const isScuttleQuestionTool = (
-  toolName: string,
-  input: Record<string, unknown>,
-): boolean => {
+/** Talking to the user changes nothing, so it needs no approval even in plan mode. */
+export const isScuttleSpeechTool = (toolName: string, input: Record<string, unknown>): boolean => {
   const call = effectiveScuttleCall(toolName, input);
-  return call !== undefined && QUESTION_TOOL_NAMES.has(call.name);
+  return (
+    call !== undefined && (call.name === SEND_TO_USER_TOOL || QUESTION_TOOL_NAMES.has(call.name))
+  );
 };
 
 const truncate = (value: string, max: number): string =>

@@ -182,6 +182,14 @@ export const cancelQueuedTurnRow = (db: Database, threadId: ThreadId, queuedId: 
     )
     .run(new Date().toISOString(), queuedId, threadId).changes > 0;
 
+/** Cancels every queued message the user did not write. Returns how many there were. */
+export const cancelAutomatedQueuedTurns = (db: Database, threadId: ThreadId): number =>
+  db
+    .query(
+      "UPDATE queued_turns SET status = 'canceled', updated_at = ? WHERE thread_id = ? AND status = 'queued' AND origin IS NOT NULL AND origin != 'user'",
+    )
+    .run(new Date().toISOString(), threadId).changes;
+
 export const claimQueuedTurn = (db: Database, threadId: ThreadId, queuedId: string): void => {
   const claimed = db
     .query(

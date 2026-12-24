@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import * as C from "@scuttle/contracts";
 import { AgentId, ProjectId } from "@scuttle/shared/ids";
 import { omitUndefined } from "@scuttle/shared/object";
@@ -11,16 +12,16 @@ import type {
   TaskStatusMcpResult,
 } from "../../../mcp/delegationMcpTypes.ts";
 import { linkedIssueRef } from "../../../mcp/delegationRows.ts";
+import { findAgentIssue } from "../../../mcp/issueRefs.ts";
 import type { McpSessionContext } from "../../../mcp/McpSessionRegistry.ts";
 import { SqliteDatabase } from "../../../persistence/Sqlite.ts";
+import { errorMessage } from "../../../providers/guards.ts";
 import { checkDelegationDepth, delegationDepth } from "../../agent/agentCrew.ts";
-import { reopenDelegationRow } from "../../agent/agentDelegationFollowUp.ts";
+import { reopenDelegationRow } from "../../agent/workerDelivery.ts";
 import { promptIssueDescription, promptIssueTitle } from "../../agent/agentIssuePromptText.ts";
 import {
   formatDelegationLink,
   readAgentIdForThread,
-  readIssueById,
-  readIssueByKey,
   readPendingThreadQuestionForDelegation,
   updateThreadQuestionRow,
 } from "../../agent/agentWorkStore.ts";
@@ -31,6 +32,7 @@ import { GitService } from "../../GitService.ts";
 import { readThreadById } from "../../threadStore.ts";
 import { EnvironmentDirectory } from "../EnvironmentDirectory.ts";
 import { EnvironmentTransport } from "./EnvironmentTransport.ts";
+import { missingProjectMessage } from "./launchRejection.ts";
 import { RemoteDelegationSupervisor } from "./RemoteDelegationSupervisor.ts";
 import { RemoteEnvironmentClient } from "./RemoteEnvironmentClient.ts";
 import {
@@ -58,6 +60,20 @@ const projectTarget = Effect.fn("OutboundDelegations.projectTarget")(function* (
 
   return { kind: "git-remote", cloudProjectId: origin.projectId };
 });
+
+const requireIssue = (db: Database, agentId: AgentId, ref: string) =>
+  Effect.try({
+    try: () => findAgentIssue(db, agentId, ref),
+    catch: (error) => rejected(errorMessage(error)),
+  });
+
+/** An older linked machine sends neither field. */
+const decodeDelivery = Schema.decodeUnknownSync(
+  Schema.Struct({
+    delivery: Schema.optionalKey(Schema.String),
+    queuedMessages: Schema.optionalKey(Schema.Number),
+  }),
+);
 
 const decodeTask = Schema.decodeUnknownSync(C.InboundDelegationTask);
 
@@ -102,7 +118,16 @@ export const makeOutboundDelegations = Effect.gen(function* () {
     const { failure } = result;
     if (failure.status && failure.status < 500 && ![408, 409].includes(failure.status)) {
       deleteRemoteRequest(db, requestId);
-      return yield* failure;
+      if (failure.status !== 400) return yield* failure;
+
+      const resolved = yield* client
+        .resolveProject(environment.id, payload.project)
+        .pipe(Effect.option);
+      return yield* rejected(
+        resolved._tag === "Some" && resolved.value.kind === "unresolved"
+          ? missingProjectMessage(environment, payload.project, resolved.value)
+          : `No worker started: ${environment.name} rejected the request. ${failure.detail}`,
+      );
     }
 
     const lookup = yield* client
@@ -181,12 +206,9 @@ export const makeOutboundDelegations = Effect.gen(function* () {
 
     const owner = session.agentId ?? readAgentIdForThread(db, caller.threadId);
     const agentId = owner ? AgentId.make(owner) : undefined;
-    const issue =
-      agentId && input.issueId
-        ? (readIssueById(db, agentId, input.issueId) ??
-          readIssueByKey(db, agentId, input.issueId.trim().toUpperCase()))
-        : null;
-    if (input.issueId && !issue) return yield* rejected("No matching issue belongs to this agent.");
+    if (input.issueId && !agentId)
+      return yield* rejected("This thread has no agent, so it has no issues. Leave out issueId.");
+    const issue = agentId && input.issueId ? yield* requireIssue(db, agentId, input.issueId) : null;
     const brief = issue
       ? [
           input.brief,
@@ -201,6 +223,7 @@ export const makeOutboundDelegations = Effect.gen(function* () {
       parentThreadId: caller.threadId,
       environment,
       origin: caller.environment?.id ?? "remote",
+      title: input.title,
       ...omitUndefined({
         agentId,
         issueId: issue?.id,
@@ -282,7 +305,9 @@ export const makeOutboundDelegations = Effect.gen(function* () {
       args: { ...args, delegationId: remote.delegationId },
     });
     if (result.kind === "error") return yield* rejected(result.message);
-    if (supervisor.generation(id) !== version) return yield* getRemoteTaskStatus(local);
+    const delivered = decodeDelivery(result.result);
+    if (supervisor.generation(id) !== version)
+      return { ...(yield* getRemoteTaskStatus(local)), ...delivered };
     supervisor.bump(id);
 
     if (tool === "scuttle_task_message") {
@@ -308,7 +333,7 @@ export const makeOutboundDelegations = Effect.gen(function* () {
 
     const status = yield* getRemoteTaskStatus(readRemoteDelegationById(db, id) ?? local);
 
-    return tool === "scuttle_task_steer" ? { ...status, delivery: "new_turn" } : status;
+    return { ...status, ...delivered };
   });
 
   return {

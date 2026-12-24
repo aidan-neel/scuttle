@@ -28,6 +28,10 @@
       "types": "./src/crewSteer.ts",
       "default": "./src/crewSteer.ts"
     },
+    "./questionReply": {
+      "types": "./src/questionReply.ts",
+      "default": "./src/questionReply.ts"
+    },
     "./identicon": {
       "types": "./src/identicon.ts",
       "default": "./src/identicon.ts"
@@ -55,6 +59,10 @@
     "./object": {
       "types": "./src/object.ts",
       "default": "./src/object.ts"
+    },
+    "./partialWakeup": {
+      "types": "./src/partialWakeup.ts",
+      "default": "./src/partialWakeup.ts"
     },
     "./searchText": {
       "types": "./src/searchText.ts",

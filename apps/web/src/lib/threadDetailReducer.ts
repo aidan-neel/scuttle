@@ -3,6 +3,7 @@ import type {
   QueuedTurn,
   RewindThreadResult,
   ServerPushEvent,
+  Thread,
   ThreadAttachment,
   ThreadCheckpoint,
   ThreadDetail,
@@ -218,6 +219,17 @@ export const mergeThreadDetailSnapshot = (
   const thread = shareLeaf(existing.thread, merged.thread);
   const rest = { ...merged, thread, turns };
   return sameData(existing, rest) ? existing : rest;
+};
+
+/** A response can arrive after the socket has already delivered a newer copy of its thread. */
+export const withNewestThread = (
+  detail: ThreadDetail,
+  threads: ReadonlyArray<Thread>,
+): ThreadDetail => {
+  const known = threads.find((thread) => thread.id === detail.thread.id);
+  return known !== undefined && known.updatedAt > detail.thread.updatedAt
+    ? { ...detail, thread: known }
+    : detail;
 };
 
 export const applyChannelDelta = (

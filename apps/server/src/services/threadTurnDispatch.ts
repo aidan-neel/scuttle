@@ -12,6 +12,7 @@ import type {
   TurnOrigin,
 } from "@scuttle/contracts";
 import { type ThreadId, TurnId } from "@scuttle/shared/ids";
+import { isPartialWakeup } from "@scuttle/shared/partialWakeup";
 import * as Effect from "effect/Effect";
 import { helperModelEnv } from "../providers/claudeEnv.ts";
 import { ingestAssistantImages } from "./assistantImageIngest.ts";
@@ -138,6 +139,7 @@ const stageThreadTurn = (input: {
     skillsRoot,
     personalSkillsDir: input.personalSkillsDir,
     providerKind: providerConfig.kind,
+    hasScuttleTools: runnerMcpRegistry(runnerDeps) !== undefined,
     userMessage: origin === "user" ? prompt : undefined,
     repoContextScan: peekRepoContext(thread),
   });
@@ -197,6 +199,11 @@ const stageThreadTurn = (input: {
       pendingEffects:
         origin === "bounce" ? { ...wrapped.pendingEffects, results: [] } : wrapped.pendingEffects,
       waitBeforeStart,
+      // Another agent or a waiting worker reads the turn's normal reply, so it stays public there.
+      speech:
+        wrapped.speaksThroughTools && origin !== "agent" && origin !== "bounce"
+          ? { mayStaySilent: isPartialWakeup(origin, prompt) }
+          : undefined,
     });
   };
   return { turn, launch };

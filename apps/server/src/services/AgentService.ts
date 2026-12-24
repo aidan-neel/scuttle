@@ -69,8 +69,10 @@ import {
   listIssues,
   readDelegationByDelegationId,
 } from "./agent/agentWorkStore.ts";
+import { endLeftoverProcesses } from "./sessionProcesses.ts";
 import { readThreadById } from "./threadStore.ts";
 import { refreshLocalThreadBranch } from "./threadLocationUpdate.ts";
+import { type ChecksWait, DEFAULT_CHECKS_WAIT } from "./agent/checksHold.ts";
 import { type CompletionProbe, makeCompletionProbe } from "./agent/completionCheck.ts";
 import {
   AgentServiceError,
@@ -85,6 +87,7 @@ import {
 } from "./agent/agentPromoteOps.ts";
 import type { FetchFn } from "./gitForge/forgeHttp.ts";
 import { type CommandRunner, runCommand } from "./gitForge/processRunner.ts";
+import { makeGithubAccess } from "./prWatch/githubAccount.ts";
 
 export { AgentServiceError } from "./agent/errors.ts";
 
@@ -95,6 +98,7 @@ export interface AgentServiceOptions {
   readonly askParentTimeoutMs?: number;
   readonly wakeupDebounceMs?: number;
   readonly completionProbe?: CompletionProbe;
+  readonly checksWait?: ChecksWait;
   readonly promotionModel?: PromotionModel;
 }
 
@@ -198,13 +202,14 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     const crewFindingOps = makeCrewFindingOps(db);
     const memoryOps = makeAgentMemoryOps({ db, eventBus, requireAgent });
     const scratchpadOps = makeAgentScratchpadOps({ db, requireAgent });
+    const accounts = yield* ForgeAccounts;
     const issueOps = makeAgentIssueOps({
       db,
       eventBus,
       git,
       runner: options.runner,
       fetch: options.fetch,
-      accounts: yield* ForgeAccounts,
+      accounts,
       requireAgent,
       sendAgentTurn: sendTurn,
     });
@@ -242,7 +247,10 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       bounceOps,
       workerBlock: () => watcher.workerBlock(),
       maxActiveWorkers: watcher.limit,
-      completionProbe: options.completionProbe ?? makeCompletionProbe(options.runner),
+      completionProbe:
+        options.completionProbe ??
+        makeCompletionProbe(options.runner, makeGithubAccess(accounts, options.fetch)),
+      checksWait: options.checksWait ?? DEFAULT_CHECKS_WAIT,
       ...omitUndefined({ wakeupDebounceMs: options.wakeupDebounceMs }),
     });
 
@@ -476,11 +484,13 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       messagePeer: delegationOps.messagePeer,
       crewFindings: crewFindingOps.crewFindings,
       resumeAfterRestart: () =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
+          yield* Effect.promise(() => endLeftoverProcesses(db));
           delegationOps.settleRecoveredWorkers();
           delegationOps.wakeOwedCoordinators();
           delegationOps.resumeQueuedWorkers();
-        }).pipe(Effect.andThen(threadResume.resumeInterruptedThreads())),
+          yield* threadResume.resumeInterruptedThreads();
+        }),
       askParentByDelegation: bounceOps.askParentByDelegation,
       listDelegationQuestionsById: bounceOps.listDelegationQuestionsById,
     });

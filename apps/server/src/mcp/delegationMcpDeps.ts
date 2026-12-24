@@ -1,5 +1,6 @@
 import { queueDetails } from "../services/agent/workerQueueStore.ts";
 import { readWorktreeStart } from "../services/agent/workerWorktreeStore.ts";
+import { isHeld } from "../services/agent/workerHold.ts";
 import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type * as C from "@scuttle/contracts";
@@ -18,6 +19,7 @@ import type * as ModelPerformanceService from "../services/ModelPerformanceServi
 import type * as ModelTierService from "../services/ModelTierService.ts";
 import type * as ProjectService from "../services/ProjectService.ts";
 import type * as ProviderService from "../services/ProviderService.ts";
+import { listQueuedTurnsByThread } from "../services/threadQueueStore.ts";
 import type * as ThreadService from "../services/ThreadService.ts";
 import type * as UsageLimitService from "../services/UsageLimitService.ts";
 import {
@@ -182,7 +184,9 @@ export const makeDelegationMcpHandlers = (deps: {
                 questions.findLast((q) => q.status === "answered")?.answeredAt,
               )
             : "Starting the worker's first turn"
-          : undefined;
+          : delegation && isHeld(db, delegation.id)
+            ? "Finished. Scuttle is checking its pull request and settles it when CI ends"
+            : undefined;
     const finalText = turn
       ? (readTurnFinalReport(db, turn.id) ?? turn.assistantMessage.trim())
       : undefined;
@@ -204,6 +208,7 @@ export const makeDelegationMcpHandlers = (deps: {
         : measuredRun
           ? await measuredRunTelemetry(measuredRun, detail?.turns, selection?.model, blockedFor)
           : undefined;
+    const queuedMessages = listQueuedTurnsByThread(db, Ids.ThreadId.make(childThreadId)).length;
     const issue = linkedIssueRef(db, delegation?.agent_id, delegation?.issue_id);
     const approvals = listTaskApprovals(db, childThreadId);
     const resolvedApprovals = listResolvedPermissionApprovals(db, childThreadId);
@@ -229,6 +234,7 @@ export const makeDelegationMcpHandlers = (deps: {
               "The worker has not written any reply text in this run yet; see currentActivity.",
           }
         : {}),
+      ...(queuedMessages > 0 ? { queuedMessages } : {}),
       ...(currentActivity && !question ? { currentActivity } : {}),
       ...(question
         ? {

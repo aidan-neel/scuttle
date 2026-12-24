@@ -29,6 +29,7 @@ import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import { isPrHeldForThread } from "./agent/workerHold.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
 import { ForgeAccounts } from "./gitForge/forgeAccounts.ts";
@@ -41,14 +42,13 @@ import {
   updatePullRequest,
 } from "./gitForge/pullRequestMutations.ts";
 import { fetchPrSections } from "./gitForge/pullRequestSections.ts";
-import type { GithubHttp } from "./prWatch/githubHttp.ts";
+import { type MergeabilityRetry, withBaseStatus } from "./prWatch/baseStatus.ts";
+import { makeGithubAccess } from "./prWatch/githubAccount.ts";
 import {
   diffPrSnapshots,
   fetchCiLogs,
   fetchPrSnapshot,
-  parsePrUrl,
   type PrCiRerunResult,
-  type PrTarget,
   rerunFailedChecks,
 } from "./prWatch/prPolling.ts";
 import type { PrPollingError } from "./prWatch/prPollingError.ts";
@@ -86,6 +86,7 @@ interface PrWatchServiceOptions {
   readonly fetch?: FetchFn;
   readonly pollIntervalMs?: number;
   readonly enablePolling?: boolean;
+  readonly mergeabilityRetry?: MergeabilityRetry;
 }
 
 const rewatchBaseline = (prev: PrSnapshot): PrSnapshot => {
@@ -184,18 +185,7 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
         return rows.map(rowToWatch);
       });
 
-    const githubFor = (host: string | null): GithubHttp | undefined => {
-      if (host === null) return undefined;
-      const account = accounts.get("github");
-      return account && account.host.toLowerCase() === host.toLowerCase()
-        ? { fetch: fetchFn, host: account.host, token: account.token }
-        : undefined;
-    };
-    const withGithub = <T extends PrTarget & { readonly url: string }>(target: T): T => {
-      if (target.forge !== "github") return target;
-      const github = githubFor(parsePrUrl(target.url)?.host ?? null);
-      return github ? { ...target, github } : target;
-    };
+    const { githubFor, withGithub } = makeGithubAccess(accounts, fetchFn);
 
     const links = makePrLinkStore(db);
     const savedTargets = (threadId: ThreadId): ReadonlyArray<SavedPrTarget> => {
@@ -321,13 +311,21 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
         url: existing.url,
         cwd,
       });
-      const snapshot = yield* fetchPrSnapshot(runner, target).pipe(
+      const polled = yield* fetchPrSnapshot(runner, target).pipe(
         Effect.tapError((err) =>
           Effect.sync(() => recordError(watchId, err.message, new Date().toISOString())),
         ),
         Effect.mapError(mapPollErr),
       );
+      const isWaking =
+        existing.status === "watching" &&
+        diffPrSnapshots(existing.lastSnapshot, polled, existing.until).wakeReasons.length > 0;
+      const snapshot = isWaking
+        ? yield* withBaseStatus(runner, target, polled, options?.mergeabilityRetry)
+        : polled;
       if (disposed) return existing;
+      const current = readWatch(db, watchId);
+      if (current?.updatedAt !== existing.updatedAt) return current ?? existing;
 
       const now = new Date().toISOString();
       const diff =
@@ -396,10 +394,11 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
     const pollAll = Effect.fn("PrWatchService.pollAll")(function* () {
       if (disposed) return [];
       const rows = db
-        .query<{ id: string }, []>(
-          "SELECT id FROM pr_watches WHERE status = 'watching' ORDER BY updated_at DESC",
+        .query<{ id: string; thread_id: string; url: string }, []>(
+          "SELECT id, thread_id, url FROM pr_watches WHERE status = 'watching' ORDER BY updated_at DESC",
         )
-        .all();
+        .all()
+        .filter((row) => !isPrHeldForThread(db, ThreadId.make(row.thread_id), row.url));
       const results: PrWatch[] = [];
       for (const row of rows) {
         if (disposed) break;

@@ -16,6 +16,7 @@ export const ensureDelegationColumns = (
   ensureColumn(db, "agent_delegations", "dispatch_json", "TEXT");
   ensureColumn(db, "agent_delegations", "queue_reason", "TEXT");
   ensureColumn(db, "agent_delegations", "worktree_start_json", "TEXT");
+  ensureColumn(db, "agent_delegations", "held_turn_id", "TEXT");
   db.run(
     "CREATE INDEX IF NOT EXISTS idx_worker_queue ON agent_delegations(status) WHERE status='queued'",
   );
@@ -74,6 +75,12 @@ export const ensurePlatformSchemas = (db: Database): void => {
       project_id TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS dev_servers (
+      id TEXT PRIMARY KEY NOT NULL,
+      spec_json TEXT NOT NULL,
+      owners_json TEXT NOT NULL,
+      last_port INTEGER
+    );
     CREATE TABLE IF NOT EXISTS crew_findings (
       id INTEGER PRIMARY KEY,
       crew_thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
@@ -99,6 +106,14 @@ export const ensurePlatformSchemas = (db: Database): void => {
     );
     CREATE TABLE IF NOT EXISTS owed_restart_resumes (
       thread_id TEXT PRIMARY KEY NOT NULL REFERENCES threads(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS provider_processes (
+      pid INTEGER NOT NULL,
+      started_at INTEGER NOT NULL,
+      thread_id TEXT NOT NULL,
+      server_pid INTEGER NOT NULL,
+      server_started_at INTEGER NOT NULL,
+      PRIMARY KEY (pid, started_at)
     );
     CREATE TABLE IF NOT EXISTS pr_watches (
       id TEXT PRIMARY KEY NOT NULL,

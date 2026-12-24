@@ -26,6 +26,18 @@ IF EXIST "%dp0%\\node.exe" (
 endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\muse\\bin\\muse.js" %*
 `;
 
+// The same tool's launcher for a package whose bin is a native program, as Claude Code's is.
+const NPM_NATIVE_SHIM = `@ECHO off
+GOTO start
+:find_dp0
+SET dp0=%~dp0
+EXIT /b
+:start
+SETLOCAL
+CALL :find_dp0
+"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe"   %*
+`;
+
 const MUSE_ARGS = ["serve", "-c", 'reasoning_effort="high"'];
 
 const writeNpmShim = (root: string, options: { readonly withBundledNode?: boolean } = {}) => {
@@ -51,6 +63,20 @@ describe("Windows launcher spawning", () => {
       NodePath.join(root, "node_modules", "muse", "bin", "muse.js"),
       ...MUSE_ARGS,
     ]);
+  });
+
+  it("runs the native program an npm shim wraps", () => {
+    const root = temp.make("scuttle-npm-native-shim-");
+    const bin = NodePath.join(root, "node_modules", "@anthropic-ai", "claude-code", "bin");
+    NodeFS.mkdirSync(bin, { recursive: true });
+    NodeFS.writeFileSync(NodePath.join(bin, "claude.exe"), "");
+    const shim = NodePath.join(root, "claude.cmd");
+    NodeFS.writeFileSync(shim, NPM_NATIVE_SHIM);
+
+    expect(resolveSpawnTarget(shim, ["--print"], "win32")).toEqual({
+      command: NodePath.join(bin, "claude.exe"),
+      args: ["--print"],
+    });
   });
 
   it("falls back to node on PATH when the shim has no node beside it", () => {

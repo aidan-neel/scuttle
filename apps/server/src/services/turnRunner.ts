@@ -37,6 +37,7 @@ import { logRuntimeEvent } from "./runtimeLog.ts";
 import { dismissPendingApprovalsForTurn } from "./threadApprovals.ts";
 import { capturePostTurnCheckpoint, capturePreTurnSnapshot } from "./threadCheckpointStore.ts";
 import { type PreTurnBudget, withContextBreakdown } from "./contextBudgetTelemetry.ts";
+import { endSessionProcesses } from "./sessionProcesses.ts";
 import { readThreadById } from "./threadStore.ts";
 import {
   estimateTurnCost,
@@ -50,7 +51,9 @@ import {
   ingestReplyImages,
   persistFirstUserTurnTitle,
   persistSettledTurn,
+  turnActivitySummary,
 } from "./turnRunnerHelpers.ts";
+import { settledReply, type ToolSpeech } from "./turnThoughts.ts";
 import { runWithTurnTimeout, type TurnTimeoutError } from "./turnTimeout.ts";
 
 const SETTLE_RETRY = { attempts: 6, delayMs: 1_000 };
@@ -62,6 +65,8 @@ export interface ActiveRun {
   readonly donePromise: Promise<void>;
   superseded?: boolean;
   settling?: boolean;
+  /** Set on a lead's turn, whose normal text stays private. False once the turn is over. */
+  say?: (message: string) => boolean;
 }
 
 export interface PendingApprovalResolver {
@@ -121,6 +126,7 @@ export interface TurnLaunchOptions extends Pick<
   readonly pendingEffects?: PendingContextEffects | undefined;
   readonly contextBudget?: PreTurnBudget | undefined;
   readonly waitBeforeStart?: Promise<void> | undefined;
+  readonly speech?: ToolSpeech | undefined;
 }
 
 export const launchTurnExecution = (
@@ -142,6 +148,7 @@ export const launchTurnExecution = (
     isDisposed,
   } = deps;
   const isClosed = () => isDisposed?.() === true;
+  const speech = launchOptions?.speech;
   const liveTurnBuffer = deps.liveTurnBuffer ?? new LiveTurnBuffer(db);
   const liveActivityBuffer = deps.liveActivityBuffer ?? new LiveActivityBuffer(db);
   const turnEpoch = turn.sessionEpoch ?? thread.sessionEpoch ?? 0;
@@ -172,8 +179,10 @@ export const launchTurnExecution = (
     turnEpoch,
     run: activeRun,
     contextBudget: launchOptions?.contextBudget,
+    speaksThroughTools: speech !== undefined,
     isClosed: () => activeRun.settling === true || isClosed(),
   });
+  if (speech !== undefined) activeRun.say = recorder.say;
 
   let promptAccepted = false;
   const acceptPrompt = () => {
@@ -248,20 +257,22 @@ export const launchTurnExecution = (
     if (isClosed()) return;
     dismissPendingApprovalsForTurn(db, eventBus, pendingApprovals, turn.id);
 
-    const trimmedReport = (report ?? result?.finalText)?.trim();
+    // Readers prefer the final report over the reply, and a lead's final text is a private note.
+    const trimmedReport = speech ? undefined : (report ?? result?.finalText)?.trim();
     const finalReport =
       trimmedReport !== undefined && trimmedReport.length > 0 ? trimmedReport : undefined;
-    const { assistantText, thinkingText, turnTotals, firstTokenMs, toolChars } = recorder.output();
+    const { assistantText, thinkingText, noteChars, turnTotals, firstTokenMs, toolChars } =
+      recorder.output();
     const budgetedUsage = withContextBreakdown(
       outcome.usage,
       launchOptions?.contextBudget,
-      assistantText.length + thinkingText.length,
+      assistantText.length + thinkingText.length + noteChars,
       toolChars,
     );
     const reportedUsage = result?.turnTotals ?? turnTotals ?? outcome.usage;
     const interrupted = outcome.status === "interrupted";
     const billedUsage = interrupted
-      ? interruptedTurnUsage(reportedUsage, assistantText.length)
+      ? interruptedTurnUsage(reportedUsage, assistantText.length + noteChars)
       : reportedUsage;
     const { model, providerId, effort } = turn.modelSelection;
     const batch = recorder.prepareSettlement(
@@ -381,7 +392,8 @@ export const launchTurnExecution = (
     eventBus.publishSync({ kind: "turn.upserted", turn: settledTurn });
     if (ownsThread && outcome.status !== "failed") {
       if (outcome.status === "completed" && turn.origin !== "bounce") {
-        onProjectActivity(thread, finalMessage.trim() || turn.userMessage);
+        const summary = turnActivitySummary(turn, finalMessage);
+        if (summary.length > 0) onProjectActivity(thread, summary);
       }
       deps.onTurnSettled?.(thread.id, outcome.status);
     }
@@ -392,6 +404,7 @@ export const launchTurnExecution = (
   const adapter = getHarnessAdapter(thread.modelSelection.providerKind);
   const runAdapter = async (): Promise<HarnessTurnResult> => {
     if (launchOptions?.waitBeforeStart) await launchOptions.waitBeforeStart;
+    await endSessionProcesses(db, thread.id);
     if (deps.checkpointService && !controller.signal.aborted && !isClosed()) {
       await waitForCheckpointWork({ cwd: thread.cwd, threadId: thread.id });
       preTurnCommitOid = await capturePreTurnSnapshot({
@@ -444,14 +457,13 @@ export const launchTurnExecution = (
     )
     .then((result) => {
       const isInterrupted = Boolean(result.interrupted || controller.signal.aborted);
-      const { assistantText, latestUsage } = recorder.output();
-      const settledUsage = result.usage ?? latestUsage;
+      const output = recorder.output();
+      const settledUsage = result.usage ?? output.latestUsage;
       const completedStatus = isInterrupted ? "interrupted" : "completed";
       return settleTurn({
         status: timeout ? "failed" : completedStatus,
         errorMessage: timeout?.message,
-        finalMessage:
-          assistantText.length > 0 ? assistantText : (result.finalText ?? assistantText),
+        finalMessage: settledReply(output, result.finalText, speech, isInterrupted),
         result,
         usage: settledUsage,
         commitEffects: !isInterrupted,

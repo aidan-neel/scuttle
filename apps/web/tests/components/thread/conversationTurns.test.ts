@@ -2,17 +2,20 @@ import { describe, expect, test } from "bun:test";
 import {
   type AgentDelegation,
   type PendingApproval,
+  type ThreadCheckpoint,
   type ThreadTurn,
   type ThreadVisualization,
   VisualizationId,
 } from "@scuttle/contracts";
 import { formatParentSteer } from "@scuttle/shared/crewSteer";
+import { PARTIAL_WAKEUP_PROMPT } from "@scuttle/shared/partialWakeup";
 import { AgentDelegationId, ApprovalId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { groupDelegationsByTurn } from "../../../src/components/agents/crewModel.ts";
 import {
   hiddenPermissionRequests,
+  leadConversationTurns,
   visibleConversationTurns,
 } from "../../../src/components/thread/conversationTurns.ts";
 import { briefTurnId } from "../../../src/components/thread/CrewBriefCard.tsx";
@@ -140,6 +143,23 @@ describe("visibleConversationTurns", () => {
     expect(visibleConversationTurns(all)).toEqual([ask, wake, peer]);
   });
 
+  test("shows only the user's note of a bounce turn, as a reply without a prompt", () => {
+    const html = renderList([
+      ask,
+      turn("noted", 11, {
+        origin: "bounce",
+        assistantMessage: "Use port 4100. <user_note>PR 12 is merged.</user_note>",
+        userNote: "PR 12 is merged.",
+        thinkingText: "Secret thought",
+      }),
+    ]);
+
+    expect(html).toContain("PR 12 is merged.");
+    expect(html).not.toContain("Use port 4100.");
+    expect(html).not.toContain("prompt noted");
+    expect(html).not.toContain("Secret thought");
+  });
+
   test("groups a delegation created during a bounce turn onto the visible turn before it", () => {
     const grouped = groupDelegationsByTurn(visibleConversationTurns(all), [
       delegation("before", "2026-11-30T10:30:00.000Z"),
@@ -158,6 +178,47 @@ describe("visibleConversationTurns", () => {
     const visible = visibleConversationTurns([...hidden, ...shown]);
     expect(computeInitialVisibleStart(visible.length, INITIAL_VISIBLE_TURNS)).toBe(0);
     expect(briefTurnId(visibleConversationTurns([answer, ask]), delegation("d", ""))).toBe("ask");
+  });
+});
+
+describe("leadConversationTurns", () => {
+  const partial = (overrides: Partial<ThreadTurn> = {}) =>
+    turn("partial", 12, {
+      origin: "system",
+      userMessage: PARTIAL_WAKEUP_PROMPT,
+      assistantMessage: "",
+      ...overrides,
+    });
+  const shown = (candidate: ThreadTurn, checkpoints: ReadonlyArray<ThreadCheckpoint> = []) =>
+    leadConversationTurns({ turns: [ask, candidate], checkpoints }).includes(candidate);
+
+  test("leaves out a wake-up that has said nothing while other workers run", () => {
+    expect(shown(partial())).toBe(false);
+    expect(shown(partial({ status: "running" }))).toBe(false);
+    expect(shown(answer)).toBe(false);
+  });
+
+  test("keeps every wake-up that holds something for the user", () => {
+    expect(shown(partial({ assistantMessage: "The cache fix landed." }))).toBe(true);
+    expect(shown(partial({ status: "running", approvals: [approval("permission")] }))).toBe(true);
+    expect(shown(partial({ status: "failed" }))).toBe(true);
+    expect(shown(partial({ status: "interrupted" }))).toBe(true);
+    expect(shown(turn("wake", 12, { origin: "system", assistantMessage: "" }))).toBe(true);
+    expect(shown(partial({ origin: "user" }))).toBe(true);
+    const checkpoint = {
+      id: "checkpoint",
+      threadId: THREAD_ID,
+      turnId: TurnId.make("partial"),
+      ordinal: 1,
+      ref: "ref",
+      commitOid: "oid",
+      filesChanged: 2,
+      insertions: 4,
+      deletions: 0,
+      createdAt: "2026-11-30T12:00:00.000Z",
+    };
+    expect(shown(partial(), [checkpoint])).toBe(true);
+    expect(shown(partial(), [{ ...checkpoint, filesChanged: 0 }])).toBe(false);
   });
 });
 
@@ -234,6 +295,9 @@ describe("bounce turns elsewhere", () => {
         ctx,
       );
     expect(finish(answer)).toHaveLength(0);
+    expect(finish(turn("noted", 11, { origin: "bounce", userNote: "Merged." }))).toMatchObject([
+      { body: "Merged." },
+    ]);
     expect(finish(wake)).toHaveLength(1);
     expect(
       tracker.evaluateEvents([{ kind: "approval.updated", approval: approval("permission") }], ctx),

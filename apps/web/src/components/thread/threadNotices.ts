@@ -4,7 +4,7 @@ import { visibleConversationTurns } from "./conversationTurns.ts";
 export const threadNotices = (input: {
   readonly submitError: string | null;
   readonly status: ThreadStatus;
-  readonly turns: ReadonlyArray<Pick<ThreadTurn, "status" | "origin">>;
+  readonly turns: ReadonlyArray<Pick<ThreadTurn, "status" | "origin" | "userNote">>;
 }): ReadonlyArray<string> => {
   const { submitError, status, turns } = input;
   // A run that fails reports the thread's error a moment before its turn settles as failed, and

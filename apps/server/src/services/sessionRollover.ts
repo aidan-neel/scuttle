@@ -25,6 +25,7 @@ import {
   buildSummarizerPrompt,
   parseSemanticHandoff,
   resolveSummarizerModel,
+  transcriptBudget,
 } from "./agent/handoffSummarizer.ts";
 import { consolidateDuplicateMemories } from "./agent/memoryConsolidation.ts";
 import { buildMemoryFlushPrompt } from "./agent/memoryFlush.ts";
@@ -32,6 +33,7 @@ import { buildLiveStateSections, formatHandoffHeader, singleLine } from "./compa
 import { buildCompactionSummary, MAX_SUMMARY_CHARS } from "./compactionSummary.ts";
 import { controllerProviderKind, targetProviderKind } from "./antigravityOrchestration.ts";
 import type * as EventBus from "./EventBus.ts";
+import { trackSessionProcess } from "./sessionProcesses.ts";
 import { decideAutoRollover, decideOverflowRecovery } from "./sessionRolloverPolicy.ts";
 import { activeSkillsRoot } from "./skillSettings.ts";
 import { rolloverThreadSession } from "./threadCompaction.ts";
@@ -45,7 +47,7 @@ import { readTurnById } from "./turnQueries.ts";
 import { insertActivityRow } from "./turnRunnerHelpers.ts";
 
 export const FLUSH_TIMEOUT_MS = 90_000;
-export const SUMMARY_TIMEOUT_MS = 45_000;
+export const SUMMARY_TIMEOUT_MS = 75_000;
 
 type RolloverReason = CompactionReason;
 
@@ -60,6 +62,7 @@ export interface SessionRolloverDeps {
     readonly threadId: string;
     readonly projectId: string;
     readonly agentId: string;
+    readonly isDefaultAgent?: boolean | undefined;
     readonly providerId: string;
   }) => HarnessTurnInput["mcpServer"];
   readonly apiBaseUrl: () => string;
@@ -113,6 +116,7 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
       threadId: thread.id,
       projectId: thread.projectId,
       agentId: agent.id,
+      isDefaultAgent: agent.isDefault || undefined,
       providerId: config.id,
     });
     const outcome = await runOneShotTurn({
@@ -127,6 +131,7 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
         interactionMode: "default",
         dataDir: deps.dataDir,
         providerSessionId: sessionId,
+        onProviderStarted: trackSessionProcess(db, thread.id),
         extraEnv: {
           SCUTTLE_API_URL: deps.apiBaseUrl(),
           SCUTTLE_AGENT_ID: agent.id,
@@ -169,7 +174,7 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
         prompt: buildSummarizerPrompt({
           thread,
           draft,
-          transcript: buildEpochTranscript(turns),
+          transcript: buildEpochTranscript(turns, transcriptBudget(config.kind, thread, draft)),
           ...(focus ? { focus } : {}),
         }),
         model: selection.model,

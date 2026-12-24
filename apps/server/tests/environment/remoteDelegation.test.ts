@@ -315,6 +315,28 @@ it("mirrors a worker's MCP question and sends the parent answer back to B", asyn
   await waitUntil(() => readRemoteDelegationById(t.db, delegationId)?.status === "completed");
 }, 15000);
 
+it("queues a message for a running remote worker and wakes the parent after it", async () => {
+  await using t = await setup();
+  const { delegationId } = await t.delegate();
+
+  expect(
+    await t.call("scuttle_task_message", { delegationId, message: "Resume inspection of docs" }),
+  ).toMatchObject({ status: "running", delivery: "queued", queuedMessages: 1 });
+  expect(t.workers).toHaveLength(1);
+
+  t.workers[0]!.finish({ finalText: "First part" });
+  await waitUntil(() => t.workers.length === 2);
+  expect(readRemoteDelegationById(t.db, delegationId)?.status).toBe("running");
+  expect(t.wakeups()).toHaveLength(0);
+
+  t.workers[1]!.finish({ finalText: "Both parts" });
+  await waitUntil(() => t.wakeups().length === 1);
+  expect(readRemoteDelegationById(t.db, delegationId)).toMatchObject({
+    status: "completed",
+    resultSummary: "Both parts",
+  });
+}, 15000);
+
 it("delivers a cancellation queued by the parent delete trigger", async () => {
   await using t = await setup();
   const { delegationId } = await t.delegate();
@@ -364,6 +386,19 @@ it("adopts the already running worker after a lost launch reply", async () => {
   expect(readRemoteDelegationById(t.db, delegationId)?.status).toBe("running");
   expect(t.workers).toHaveLength(1);
   expect(t.db.query("SELECT 1 FROM remote_requests").get()).toBeNull();
+  await t.call("scuttle_task_cancel", { delegationId });
+}, 15000);
+
+it("returns B's running worker when the same task is delegated again", async () => {
+  await using t = await setup();
+  const { delegationId } = await t.delegate();
+
+  expect(await t.call("scuttle_delegate_task", { ...task, ...SONNET_4_5 })).toMatchObject({
+    delegationId,
+    existing: true,
+    remote: { environment: { id: bId } },
+  });
+  expect(t.workers).toHaveLength(1);
   await t.call("scuttle_task_cancel", { delegationId });
 }, 15000);
 

@@ -491,6 +491,8 @@ const make = Effect.gen(function* () {
     remove,
     respondApproval,
     askUser,
+    sendToUser: (threadId, message) =>
+      Effect.sync(() => activeRuns.get(threadId)?.say?.(message) ?? false),
   });
 });
 

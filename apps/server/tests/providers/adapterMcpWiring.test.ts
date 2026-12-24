@@ -181,6 +181,7 @@ rl.on("line", (line) => {
         url: "http://127.0.0.1:4310/mcp",
         http_headers: { Authorization: "Bearer tok-codex" },
         tool_timeout_sec: 3900,
+        tools: { scuttle_send_to_user: { approval_mode: "approve" } },
       },
     });
   });

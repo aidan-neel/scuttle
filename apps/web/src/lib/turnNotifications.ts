@@ -1,7 +1,14 @@
 import { createLruCache } from "./lruCache.ts";
 import type { WorkspaceTarget } from "@scuttle/client-runtime";
 import { LOCAL, scopedKey } from "./workspaceScope.ts";
-import type { DesktopPlatform, ServerPushEvent, Thread, TurnStatus } from "@scuttle/contracts";
+import type {
+  DesktopPlatform,
+  ServerPushEvent,
+  Thread,
+  ThreadTurn,
+  TurnStatus,
+} from "@scuttle/contracts";
+import { isPartialWakeup } from "@scuttle/shared/partialWakeup";
 import { readPreferences } from "@/components/settings/preferences.ts";
 
 const notificationsUnsupported = () =>
@@ -90,6 +97,13 @@ interface TurnNotificationDecision {
   readonly tag: string;
 }
 
+/** A lead checked one worker's result while others run and had nothing to tell the user. */
+const isWordlessWakeup = (turn: ThreadTurn): boolean =>
+  turn.status === "completed" &&
+  isPartialWakeup(turn.origin, turn.userMessage) &&
+  turn.assistantMessage.trim().length === 0 &&
+  (turn.assistantAttachments?.length ?? 0) === 0;
+
 export const createTurnNotificationTracker = (target: WorkspaceTarget = LOCAL) => {
   const turnStatuses = createLruCache<string, TurnStatus>(2048);
   const notifiedTurnIds = createLruCache<string, boolean>(2048);
@@ -129,14 +143,14 @@ export const createTurnNotificationTracker = (target: WorkspaceTarget = LOCAL) =
           prev === "running" && (turn.status === "completed" || turn.status === "failed");
         if (
           !justFinished ||
-          turn.origin === "bounce" ||
+          (turn.origin === "bounce" && turn.userNote === undefined) ||
           notifiedTurnIds.get(turn.id) === true ||
           lookup(turn.threadId)?.worker !== undefined
         )
           continue;
         notifiedTurnIds.set(turn.id, true);
 
-        if (!shouldNotify(turn.threadId)) continue;
+        if (!shouldNotify(turn.threadId) || isWordlessWakeup(turn)) continue;
         const failed = turn.status === "failed";
         decisions.push({
           threadId: turn.threadId,
@@ -144,7 +158,7 @@ export const createTurnNotificationTracker = (target: WorkspaceTarget = LOCAL) =
           body: truncateBody(
             failed
               ? turn.error || "The turn ended with an error."
-              : turn.assistantMessage || "Finished running.",
+              : (turn.userNote ?? turn.assistantMessage) || "Finished running.",
           ),
           tag: scopedKey(target, `scuttle-turn-${turn.id}`),
         });

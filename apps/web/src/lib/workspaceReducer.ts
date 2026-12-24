@@ -46,6 +46,7 @@ import {
   touchThreadDetail,
   activateThreadDetail,
   upsertTurnWithOptimisticCleanup,
+  withNewestThread,
 } from "./threadDetailReducer.ts";
 
 export interface WorkspaceState extends AgentSlice {
@@ -350,7 +351,10 @@ const withLoadedThreadDetail = (
   extra?: Partial<WorkspaceState>,
   markLoaded = true,
 ): WorkspaceState => {
-  const merged = mergeThreadDetailSnapshot(state.threadDetails[incoming.thread.id], incoming);
+  const merged = mergeThreadDetailSnapshot(
+    state.threadDetails[incoming.thread.id],
+    withNewestThread(incoming, state.threads),
+  );
   const threadDetails = touchThreadDetail(
     state.threadDetails,
     merged.thread.id,

@@ -107,7 +107,7 @@ describe("WorkProgress compaction presentation", () => {
     expect(html).not.toContain("Working for");
   });
 
-  test("marks completed turns that compacted in both standalone and agent receipts", () => {
+  test("marks a completed thread turn that compacted, and leaves a lead chat clean", () => {
     const turn = makeTurn("thread-1", "turn-1", {
       status: "completed",
       completedAt: "2026-12-04T10:02:00.000Z",
@@ -115,9 +115,7 @@ describe("WorkProgress compaction presentation", () => {
       activities: [makeCompactionStep("completed", { durationMs: 30_000 })],
     });
     expect(renderToStaticMarkup(<WorkProgress turn={turn} />)).toContain("· compacted");
-    expect(renderToStaticMarkup(<WorkProgress turn={turn} sender="Lead" />)).toContain(
-      "Activity · compacted",
-    );
+    expect(renderToStaticMarkup(<WorkProgress turn={turn} sender="Lead" />)).toBe("");
   });
 });
 

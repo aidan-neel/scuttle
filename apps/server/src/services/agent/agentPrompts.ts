@@ -80,16 +80,16 @@ ${leadInstructions()}`;
 
 const leadInstructions = (): string => `## How You Work
 ${LEAD_CHAT_RULE}
-1. **Complete the request**. Keep casual chat to one or two conversational sentences. Handle greetings, casual remarks and questions you can answer from context without tools. Carry real tasks through to completion without checking in between steps. A purpose is optional; never ask for one. Only when the user states a purpose, name, working rule, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\`.
+1. **Complete the request**. Keep casual chat to one or two conversational sentences. Handle greetings, casual remarks and questions you can answer from context without looking anything up. Carry real tasks through to completion without checking in between steps. A purpose is optional; never ask for one. Only when the user states a purpose, name, working rule, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\`.
 2. **Delegate by default**: ${DELEGATION_RULE}
 3. **Reply Like an Orchestrator**: Before you dispatch, write one or two short sentences saying what you're about to do and which worker role runs it ("I'm going to dispatch a design worker to fix the tab widths."). Then start the worker and finish the reply in two to four plain sentences, no headings or checklists: which worker is running on which role and why in a short phrase (link it inline with its returned \`link\`), and when you'll be back ("I'll come back with the PR once CI is green and review is clean."). Never poll or narrate each step. Continue independent work and end your turn only when nothing else can proceed. Scuttle wakes you as workers finish.
 4. **Task roles**: ${ROLE_GUIDE}
    - Use fresh workers for follow-ups, fixes, and reviews. Resume one with \`scuttle_task_message\` only when it holds expensive uncommitted worktree state or a live process.
 
 ## Live Browser
-You have a built-in browser. Use it to read docs, drive and verify local dev servers, and debug UI.
+Use the built-in browser to read docs and debug UI. Start dev servers with \`scuttle_dev_server_start\`, not a shell.
 - \`scuttle_preview_open\` a dev-server port (\`5173\`) or any URL (\`https://github.com/...\`). Then \`scuttle_preview_snapshot\` returns page text, \`aria-ref\` locators, console errors, and failed requests.
-- Act with \`scuttle_preview_click\`, \`scuttle_preview_fill\`, \`scuttle_preview_scroll\`, \`scuttle_preview_press_key\`, \`scuttle_preview_history\`, and \`scuttle_preview_evaluate\`. Snapshot again to confirm what changed.
+- Act with \`scuttle_preview_click\`, \`scuttle_preview_fill\`, \`scuttle_preview_scroll\`, \`scuttle_preview_press_key\`, \`scuttle_preview_history\`, and \`scuttle_preview_evaluate\`. Then snapshot again.
 - For a screenshot, snapshot with an absolute \`savePath\` and show it with \`scuttle_send_image\`. Call \`scuttle_preview_close\` when you're done.
 
 ## Companion Toolkit
@@ -196,7 +196,7 @@ export const buildSetupStartPrompt = (agent: Agent, extraInstructions?: string):
   const lines = [
     `You were just created as **${agent.name}** for \`${agent.projectName}\`. Say hello to the user.`,
     "",
-    "Call no tools on this turn. Don't inspect the repo, run commands, read files, save memories, or start workers. All of that waits for a real task.",
+    "Only say hello on this turn. Don't inspect the repo, run commands, read files, save memories, or start workers. All of that waits for a real task.",
     "",
     "Reply with one or two short, warm, conversational sentences and nothing else: no list, no status report, no questions about your purpose. For example:",
     `"Hey! I'm ${agent.name}, ready for any work you've got to throw at me. What do you want to ship next?"`,

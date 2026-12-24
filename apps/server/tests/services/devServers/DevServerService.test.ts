@@ -7,6 +7,7 @@ import type { DevServerSnapshot, ServerPushEvent } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
+import { SqliteDatabase } from "../../../src/persistence/Sqlite.ts";
 import * as EventBus from "../../../src/services/EventBus.ts";
 import {
   DevServerService,
@@ -14,6 +15,7 @@ import {
   type DevServerServiceOptions,
 } from "../../../src/services/devServers/DevServerService.ts";
 import { probePort } from "../../../src/services/devServers/portProbe.ts";
+import { makeMemoryDb } from "../../support/memoryDb.ts";
 import { removeDir } from "../../support/removeDir.ts";
 
 const HTTP_SERVER = `const s = Bun.serve({port: 0, fetch: () => new Response("ok")}); console.log("\\u001B[32mLocal: http://localhost:" + s.port + "\\u001B[0m");`;
@@ -25,6 +27,15 @@ const runScript = (cwd: string, script: string) => {
   return `bun "${path}"`;
 };
 
+const layerFor = (options: DevServerServiceOptions, { db } = makeMemoryDb()) =>
+  Layer.provideMerge(
+    devServerLayer({ stopGraceMs: 1_000, startWaitMs: 8_000, ...options }),
+    Layer.merge(
+      EventBus.layer,
+      Layer.succeed(SqliteDatabase, SqliteDatabase.of({ db, ping: () => Effect.succeed(true) })),
+    ),
+  );
+
 let cleanups: Array<() => Promise<void>> = [];
 
 afterEach(async () => {
@@ -34,12 +45,7 @@ afterEach(async () => {
 
 const setup = async (options: DevServerServiceOptions = {}) => {
   const cwd = await mkdtemp(join(tmpdir(), "devserver-test-"));
-  const runtime = ManagedRuntime.make(
-    Layer.provideMerge(
-      devServerLayer({ stopGraceMs: 1_000, startWaitMs: 8_000, ...options }),
-      EventBus.layer,
-    ),
-  );
+  const runtime = ManagedRuntime.make(layerFor(options));
   const events: ServerPushEvent[] = [];
   const bus = await runtime.runPromise(EventBus.EventBus);
   bus.subscribe((event) => events.push(event));
@@ -204,9 +210,7 @@ describe("DevServerService", () => {
   it("stops every managed server when the layer shuts down", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "devserver-test-"));
     cleanups.push(async () => removeDir(cwd));
-    const runtime = ManagedRuntime.make(
-      Layer.provideMerge(devServerLayer({ stopGraceMs: 1_000 }), EventBus.layer),
-    );
+    const runtime = ManagedRuntime.make(layerFor({}));
     const { server } = await runtime.runPromise(
       Effect.flatMap(DevServerService, (s) =>
         s.start({ command: runScript(cwd, HTTP_SERVER), cwd }),

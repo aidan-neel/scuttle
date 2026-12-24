@@ -30,6 +30,9 @@ const subscribe = (listener: () => void) => {
   };
 };
 
+/** Stands in for the scratch project until the server has created it. */
+export const PENDING_PROJECT_ID = ProjectId.make("pending-project");
+
 export const isPendingThreadId = (id: string): boolean => id.startsWith("pending-");
 
 export const pendingTitleFromPrompt = (prompt: string): string => {
@@ -53,7 +56,7 @@ export const buildPendingThreadDetail = (input: {
 }): ThreadDetail => {
   const now = new Date().toISOString();
   const threadId = ThreadId.make(`pending-${crypto.randomUUID()}`);
-  const projectId = input.project?.id ?? ProjectId.make("pending-project");
+  const projectId = input.project?.id ?? PENDING_PROJECT_ID;
 
   return {
     thread: {

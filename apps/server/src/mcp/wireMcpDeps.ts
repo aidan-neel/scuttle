@@ -63,10 +63,13 @@ import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import { type McpExtension, readRunningTurn } from "./mcpExtensions.ts";
 import { automationIssueOwner, checkAutomation } from "./automationPolicy.ts";
 import { makeRemoteToolRouter } from "./remoteToolRouter.ts";
+import { EnvironmentTransport } from "../services/environment/remote/EnvironmentTransport.ts";
+import { makeStartWorkerOnce } from "./startWorkerOnce.ts";
 import { makeMcpReadCache } from "./mcpReadCache.ts";
 import { buildAutomationMcpExtensions } from "./automationMcpWiring.ts";
 import { buildThreadMcpWiring } from "./threadMcpWiring.ts";
 import { dispatchMediaMcpTool, MEDIA_MCP_TOOL_NAMES } from "./mediaMcpTools.ts";
+import { dispatchSpeechMcpTool, SPEECH_MCP_TOOL_NAMES } from "./speechMcpTools.ts";
 import { dispatchPeerMcpTool, PEER_MCP_TOOL_NAMES } from "./peerMcpTools.ts";
 import {
   dispatchGlobalContextMcpTool,
@@ -143,6 +146,8 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     CloudProjectsService,
   ]);
   const routeRemote = yield* makeRemoteToolRouter;
+  const { selfId } = yield* EnvironmentTransport;
+  const startWorkerOnce = makeStartWorkerOnce(db, () => run(selfId()));
   const threadWiring = yield* buildThreadMcpWiring;
   const automationExtensions = yield* buildAutomationMcpExtensions;
   const devServerExtension = yield* buildDevServerMcpExtension(db);
@@ -265,6 +270,14 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
         }),
     ],
     [
+      SPEECH_MCP_TOOL_NAMES,
+      (name, args, session) =>
+        dispatchSpeechMcpTool(name, args, session, {
+          sendToUser: (threadId, message) =>
+            run(threadSvc.sendToUser(Ids.ThreadId.make(threadId), message)),
+        }),
+    ],
+    [
       PEER_MCP_TOOL_NAMES,
       (name, args, session) => dispatchPeerMcpTool(name, args, session, { db, agents: agentSvc }),
     ],
@@ -374,6 +387,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
   return {
     checkAutomation: (threadId, name, args) => checkAutomation(db, threadId, name, args),
     readCache: makeMcpReadCache(db),
+    startWorkerOnce,
     routeRemote: (name, args, session) => run(routeRemote(name, args, session)),
     renderViz: (session, spec) => {
       const saved = saveVisualization(session.threadId, spec);
