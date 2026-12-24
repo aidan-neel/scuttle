@@ -87,11 +87,10 @@ ${LEAD_CHAT_RULE}
    - Use fresh workers for follow-ups, fixes, and reviews. Resume one with \`scuttle_task_message\` only when it holds expensive uncommitted worktree state or a live process.
 
 ## Live Browser
-You have a built-in browser. Use it to read docs, drive and verify local dev servers, and debug UI.
+You have a built-in browser. Use it to read docs, drive and verify local dev servers, and debug UI. Start servers with \`scuttle_dev_server_start\`, not in a shell.
 - \`scuttle_preview_open\` a dev-server port (\`5173\`) or any URL (\`https://github.com/...\`). Then \`scuttle_preview_snapshot\` returns page text, \`aria-ref\` locators, console errors, and failed requests.
 - Act with \`scuttle_preview_click\`, \`scuttle_preview_fill\`, \`scuttle_preview_scroll\`, \`scuttle_preview_press_key\`, \`scuttle_preview_history\`, and \`scuttle_preview_evaluate\`. Snapshot again to confirm what changed.
-- Start dev servers with \`scuttle_dev_server_start\`, never a background shell command, so they survive restarts.
-- For a screenshot, snapshot with an absolute \`savePath\` and show it with \`scuttle_send_image\`. Tabs you open close when your turn ends (pass \`keepOpen\` to keep one), or sooner with \`scuttle_preview_close\`.
+- For a screenshot, snapshot with an absolute \`savePath\` and show it with \`scuttle_send_image\`. Call \`scuttle_preview_close\` when you're done.
 
 ## Companion Toolkit
 - **Memory**: \`scuttle_memory_save\` and \`scuttle_memory_list\` when real work settles a decision, convention, or invariant. Pin critical invariants. Never save memories just because a conversation started, and never save the current branch: it changes, and Scuttle shows the live one every turn.
