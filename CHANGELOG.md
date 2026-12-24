@@ -57,6 +57,7 @@
 
 ### Bot conversations
 
+- An agent's description and **Introduce** now fade out together on the first message, and the message glides into place instead of jumping.
 - Lead bots now aim for two or three short messages per turn. Follow individual steps in the activity trace.
 - **Waiting for an answer** replaces the timer while a turn needs your input. You can still expand the trace.
 - On web and desktop, answers stay where the bot asked the question. The avatar stays beside the last text bubble.

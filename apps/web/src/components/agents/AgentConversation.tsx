@@ -50,9 +50,7 @@ import { botMoodFor } from "@/lib/botMood.ts";
 import { HeightStepContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
-import { type IntroduceAction } from "./AgentIntroActions.tsx";
-import { InlineShow } from "./InlineMotion.tsx";
+import { AgentIntro } from "./AgentIntro.tsx";
 import { BotLiveTail } from "./BotLiveTail.tsx";
 import { groupCrewRounds } from "./crewRounds.ts";
 import { useCrewTail, usePlacedTurns } from "./useCrewTail.tsx";
@@ -219,15 +217,9 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     void stopWorkers(thread.id);
   };
 
-  const introduce: IntroduceAction =
-    detail.turns.length === 0 && !isRunning
-      ? {
-          kind: "ready",
-          busy: introTask.busy,
-          onIntroduce: () =>
-            void introTask.run(() => startAgentSetup(agent.id), "Could not start introduction."),
-        }
-      : { kind: "hidden" };
+  const startIntroduction = () => {
+    void introTask.run(() => startAgentSetup(agent.id), "Could not start introduction.");
+  };
 
   return (
     <HeightStepContext value={layoutStepped}>
@@ -257,29 +249,14 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                     {agent.name}
                   </h2>
                 </button>
-                {detail.turns.length === 0 && agent.purpose.trim().length > 0 && (
-                  <p className="mt-1 max-w-[23.75rem] text-label text-balance text-fg-secondary">
-                    {agent.purpose.trim()}
-                  </p>
-                )}
-                <InlineShow when={introduce.kind === "ready"}>
-                  {introduce.kind === "ready" && (
-                    <div className="mt-1.5 flex items-center justify-center text-label">
-                      <button
-                        type="button"
-                        tabIndex={0}
-                        disabled={introduce.busy}
-                        onClick={introduce.onIntroduce}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm text-fg-muted outline-none transition-colors hover:text-fg focus-visible:shadow-focus disabled:opacity-50"
-                      >
-                        {introduce.busy && (
-                          <DotSpinner variant="working" label="Starting introduction" />
-                        )}
-                        Introduce
-                      </button>
-                    </div>
-                  )}
-                </InlineShow>
+                <AgentIntro
+                  purpose={agent.purpose}
+                  introduce={
+                    detail.turns.length === 0 && !isRunning
+                      ? { kind: "ready", busy: introTask.busy, onIntroduce: startIntroduction }
+                      : { kind: "hidden" }
+                  }
+                />
                 {introTask.error !== null && (
                   <p role="alert" className="mt-2 text-label text-danger">
                     {introTask.error}
