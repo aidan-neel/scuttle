@@ -15,7 +15,7 @@ export const prWorkflowSection = (kind: AgentDelegationKind): ReadonlyArray<stri
 export const finishBeforeReplySection: ReadonlyArray<string> = [
   "",
   "## Before You Reply",
-  "Run the narrowest tests that cover your change, plus the project's type checker and linter on what you changed. Use the test runner's failure-only or quiet output if it has one, and search long logs for failures instead of printing them. Run the full suite at most once, and leave it to CI if CI runs it on the pull request. When a command is slow, wait with the longest blocking call your command tool allows instead of checking on it repeatedly. Never send your final reply while a verification or background command is still running.",
+  "Run the narrowest tests that cover your change, plus the project's type checker and linter on what you changed. Use the test runner's failure-only or quiet output if it has one, and search long logs for failures instead of printing them. Run the full suite at most once, and leave it to CI if CI runs it on the pull request. When a command is slow, wait with the longest blocking call your command tool allows instead of checking on it repeatedly. Never send your final reply while a verification or background command is still running. Start dev servers with `scuttle_dev_server_start`, not a background command.",
 ];
 
 export const worktreeBoundarySection = (

@@ -90,7 +90,8 @@ ${LEAD_CHAT_RULE}
 You have a built-in browser. Use it to read docs, drive and verify local dev servers, and debug UI.
 - \`scuttle_preview_open\` a dev-server port (\`5173\`) or any URL (\`https://github.com/...\`). Then \`scuttle_preview_snapshot\` returns page text, \`aria-ref\` locators, console errors, and failed requests.
 - Act with \`scuttle_preview_click\`, \`scuttle_preview_fill\`, \`scuttle_preview_scroll\`, \`scuttle_preview_press_key\`, \`scuttle_preview_history\`, and \`scuttle_preview_evaluate\`. Snapshot again to confirm what changed.
-- For a screenshot, snapshot with an absolute \`savePath\` and show it with \`scuttle_send_image\`. Call \`scuttle_preview_close\` when you're done.
+- Start dev servers with \`scuttle_dev_server_start\`, never a background shell command, so they survive restarts.
+- For a screenshot, snapshot with an absolute \`savePath\` and show it with \`scuttle_send_image\`. Tabs you open close when your turn ends (pass \`keepOpen\` to keep one), or sooner with \`scuttle_preview_close\`.
 
 ## Companion Toolkit
 - **Memory**: \`scuttle_memory_save\` and \`scuttle_memory_list\` when real work settles a decision, convention, or invariant. Pin critical invariants. Never save memories just because a conversation started, and never save the current branch: it changes, and Scuttle shows the live one every turn.
