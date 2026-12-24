@@ -85,6 +85,7 @@ import {
 } from "./agent/agentPromoteOps.ts";
 import type { FetchFn } from "./gitForge/forgeHttp.ts";
 import { type CommandRunner, runCommand } from "./gitForge/processRunner.ts";
+import { makeGithubAccess } from "./prWatch/githubAccount.ts";
 
 export { AgentServiceError } from "./agent/errors.ts";
 
@@ -198,13 +199,14 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     const crewFindingOps = makeCrewFindingOps(db);
     const memoryOps = makeAgentMemoryOps({ db, eventBus, requireAgent });
     const scratchpadOps = makeAgentScratchpadOps({ db, requireAgent });
+    const accounts = yield* ForgeAccounts;
     const issueOps = makeAgentIssueOps({
       db,
       eventBus,
       git,
       runner: options.runner,
       fetch: options.fetch,
-      accounts: yield* ForgeAccounts,
+      accounts,
       requireAgent,
       sendAgentTurn: sendTurn,
     });
@@ -242,7 +244,9 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       bounceOps,
       workerBlock: () => watcher.workerBlock(),
       maxActiveWorkers: watcher.limit,
-      completionProbe: options.completionProbe ?? makeCompletionProbe(options.runner),
+      completionProbe:
+        options.completionProbe ??
+        makeCompletionProbe(options.runner, makeGithubAccess(accounts, options.fetch)),
       ...omitUndefined({ wakeupDebounceMs: options.wakeupDebounceMs }),
     });
 

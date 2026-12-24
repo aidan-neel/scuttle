@@ -16,10 +16,16 @@ import {
   judgeCompletion,
 } from "./completionCheck.ts";
 
-const unknownEvidence = (reason: string): CompletionEvidence => ({
+const unknownEvidence = (branch: string, reason: string): CompletionEvidence => ({
   diff: { kind: "unknown", reason },
-  pr: { kind: "none" },
+  pr: { kind: "lookup_failed", branch, reason },
 });
+
+interface Judgement {
+  readonly verdict: CompletionVerdict;
+  /** The PR the check found, which the worker's report may not link. */
+  readonly prUrl: string | undefined;
+}
 
 export const makeWorkerSettle = (deps: {
   readonly db: Database;
@@ -30,16 +36,24 @@ export const makeWorkerSettle = (deps: {
 }) => {
   const { db, eventBus, projects, probe, leftActive } = deps;
 
-  const gather = (delegation: AgentDelegation, prUrl: string | undefined) =>
+  const gather = (delegation: AgentDelegation, claimedPrUrl: string | undefined) =>
     Effect.gen(function* () {
       const thread = readThreadById(db, delegation.childThreadId);
-      if (!thread) return unknownEvidence("the worker's thread is gone");
+      if (!thread) return unknownEvidence("", "the worker's thread is gone");
       const project = yield* projects.get(thread.projectId).pipe(Effect.option);
       const baseBranch = project._tag === "Some" ? project.value.defaultBranch : thread.branch;
-      return yield* probe({ cwd: thread.cwd, baseBranch, prUrl }).pipe(
+      return yield* probe({
+        cwd: thread.cwd,
+        branch: thread.branch,
+        baseBranch,
+        claimedPrUrl,
+        knownPrUrl: delegation.prUrl,
+      }).pipe(
         Effect.timeoutOption("15 minutes"),
         Effect.map((found) =>
-          found._tag === "Some" ? found.value : unknownEvidence("the check timed out"),
+          found._tag === "Some"
+            ? found.value
+            : unknownEvidence(thread.branch, "the check timed out"),
         ),
       );
     });
@@ -47,13 +61,16 @@ export const makeWorkerSettle = (deps: {
   const settleIfStillWaiting = (
     turn: ThreadTurn,
     delegation: AgentDelegation,
-    verdictFor: (latest: AgentDelegation) => CompletionVerdict,
+    judge: (latest: AgentDelegation) => Judgement,
   ) => {
     const latest = readDelegationByDelegationId(db, delegation.id);
     // A cancel, steer, or follow-up that landed during the check owns the worker now.
     if (latest?.status !== "running" || hasRunningTurnOnThread(db, delegation.childThreadId))
       return;
-    settleChildDelegationOutcome(db, eventBus, turn, latest, leftActive, verdictFor(latest));
+    const { verdict, prUrl } = judge(latest);
+    // Settling reads the row again, so a PR found by its branch reaches the result and the issue.
+    if (prUrl !== undefined) updateDelegationRow(db, { ...latest, prUrl });
+    settleChildDelegationOutcome(db, eventBus, turn, latest, leftActive, verdict);
   };
 
   const verifyThenSettle = Effect.fn("AgentService.verifyWorker")(function* (
@@ -62,7 +79,10 @@ export const makeWorkerSettle = (deps: {
     prUrl: string | undefined,
   ) {
     const evidence = yield* gather(delegation, prUrl);
-    settleIfStillWaiting(turn, delegation, (latest) => judgeCompletion(latest, evidence));
+    settleIfStillWaiting(turn, delegation, (latest) => ({
+      verdict: judgeCompletion(latest, evidence),
+      prUrl: evidence.pr.kind === "found" ? evidence.pr.snapshot.url : undefined,
+    }));
   });
 
   return (turn: ThreadTurn, delegation: AgentDelegation): void => {
@@ -87,8 +107,11 @@ export const makeWorkerSettle = (deps: {
             Effect.andThen(
               Effect.sync(() =>
                 settleIfStillWaiting(turn, delegation, () => ({
-                  kind: "needs_review",
-                  reasons: ["Scuttle could not check its work."],
+                  verdict: {
+                    kind: "needs_review",
+                    reasons: ["Scuttle could not check its work."],
+                  },
+                  prUrl: undefined,
                 })),
               ),
             ),

@@ -41,14 +41,12 @@ import {
   updatePullRequest,
 } from "./gitForge/pullRequestMutations.ts";
 import { fetchPrSections } from "./gitForge/pullRequestSections.ts";
-import type { GithubHttp } from "./prWatch/githubHttp.ts";
+import { makeGithubAccess } from "./prWatch/githubAccount.ts";
 import {
   diffPrSnapshots,
   fetchCiLogs,
   fetchPrSnapshot,
-  parsePrUrl,
   type PrCiRerunResult,
-  type PrTarget,
   rerunFailedChecks,
 } from "./prWatch/prPolling.ts";
 import type { PrPollingError } from "./prWatch/prPollingError.ts";
@@ -184,18 +182,7 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
         return rows.map(rowToWatch);
       });
 
-    const githubFor = (host: string | null): GithubHttp | undefined => {
-      if (host === null) return undefined;
-      const account = accounts.get("github");
-      return account && account.host.toLowerCase() === host.toLowerCase()
-        ? { fetch: fetchFn, host: account.host, token: account.token }
-        : undefined;
-    };
-    const withGithub = <T extends PrTarget & { readonly url: string }>(target: T): T => {
-      if (target.forge !== "github") return target;
-      const github = githubFor(parsePrUrl(target.url)?.host ?? null);
-      return github ? { ...target, github } : target;
-    };
+    const { githubFor, withGithub } = makeGithubAccess(accounts, fetchFn);
 
     const links = makePrLinkStore(db);
     const savedTargets = (threadId: ThreadId): ReadonlyArray<SavedPrTarget> => {

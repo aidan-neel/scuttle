@@ -20,6 +20,7 @@ import type {
   CompletionProbe,
 } from "../../src/services/agent/completionCheck.ts";
 import { listInboundDelegations } from "../../src/services/environment/remote/inboundDelegations.ts";
+import { foundPr } from "../support/completionProbes.ts";
 import { makeCrewHarness, until } from "../support/crewHarness.ts";
 
 const decodeAgents = Schema.decodeUnknownSync(Schema.Array(Agent));
@@ -28,7 +29,7 @@ const decodeDetail = Schema.decodeUnknownSync(ThreadDetail);
 
 const verifiedEvidence = (url: string): CompletionEvidence => ({
   diff: { kind: "known", commitsAhead: 1, uncommittedFiles: 0 },
-  pr: { kind: "found", url, state: "open", failedChecks: 0, pendingChecks: 0 },
+  pr: foundPr(url),
 });
 
 const removeDir = async (dir: string) => {

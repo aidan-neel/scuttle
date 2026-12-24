@@ -117,20 +117,20 @@ export const settleChildDelegationOutcome = (
     status === "needs_review" && verdict.kind === "needs_review"
       ? `Needs review, because Scuttle could not verify the work: ${verdict.reasons.join(" ")}\n\n${report}`
       : report;
-  const pr = extractPrFromText(turn.assistantMessage);
+  const prUrl = extractPrFromText(turn.assistantMessage).url ?? latest.prUrl;
   const nextDelegation: AgentDelegation = {
     ...latest,
     status,
     resultSummary,
     completedAt,
-    ...(pr.url ? { prUrl: pr.url } : latest.prUrl ? { prUrl: latest.prUrl } : {}),
+    ...(prUrl ? { prUrl } : {}),
   };
   db.transaction(() => {
     updateDelegationRow(db, nextDelegation);
     leftActive(nextDelegation.parentThreadId);
   })();
   eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: nextDelegation });
-  advanceLinkedIssue(db, eventBus, nextDelegation, pr);
+  advanceLinkedIssue(db, eventBus, nextDelegation, extractPrFromText(prUrl ?? ""));
   if (delegation.agentId) {
     const parent = readAgentById(db, delegation.agentId);
     if (parent && parent.primaryThreadId === delegation.parentThreadId) {
