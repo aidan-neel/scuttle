@@ -16,6 +16,8 @@ interface PreviousTurnRow {
   readonly completed_at: string | null;
 }
 
+// The new turn's row is already written. A turn it replaces is still running, because its run only
+// settles once the new turn has launched.
 const readPreviousTurn = (
   db: Database,
   threadId: string,
@@ -24,7 +26,8 @@ const readPreviousTurn = (
   db
     .query<PreviousTurnRow, [string, number]>(
       `SELECT id, status, error, assistant_message, started_at, completed_at FROM turns
-       WHERE thread_id = ? AND session_epoch = ? AND status != 'running'
+       WHERE thread_id = ?1 AND session_epoch = ?2
+         AND seq < (SELECT MAX(seq) FROM turns WHERE thread_id = ?1)
        ORDER BY seq DESC LIMIT 1`,
     )
     .get(threadId, sessionEpoch);
@@ -32,6 +35,8 @@ const readPreviousTurn = (
 const describeEnding = (turn: PreviousTurnRow): string => {
   if (turn.status === "failed")
     return `Your previous turn failed${turn.error ? `: ${turn.error}` : ""}.`;
+  if (turn.status === "running")
+    return "Your previous turn was stopped partway by the new message below.";
   return turn.error === RESTART_ERROR
     ? "Your previous turn was cut off when Scuttle restarted."
     : "Your previous turn was stopped mid-response.";
@@ -55,21 +60,24 @@ const startedWorkers = (db: Database, threadId: string, turn: PreviousTurnRow) =
     .toReversed()
     .map((d) => `- Started ${formatDelegationMention(d)} on the ${d.role} role.`);
 
-const finishedSteps = (db: Database, turnId: string) =>
+// Settling an interrupted turn marks the steps it cut off as completed, at the turn's own end time.
+// A step that finished in that same millisecond is left out too, which only costs a recheck.
+const finishedSteps = (db: Database, turn: PreviousTurnRow) =>
   db
-    .query<{ readonly label: string }, [string, number]>(
+    .query<{ readonly label: string }, [string, string | null, number]>(
       `SELECT label FROM activities
        WHERE turn_id = ? AND kind NOT IN ('thinking', 'compaction') AND status = 'completed'
+         AND completed_at IS NOT ?
        ORDER BY seq ASC LIMIT ?`,
     )
-    .all(turnId, MAX_STEPS)
+    .all(turn.id, turn.completed_at, MAX_STEPS)
     .map((row) => `- ${inertTags(truncate(row.label, 160))}`);
 
 // Steps only help a bot finish its report; a plain thread's excerpt already says where it stopped.
 const formatDoneWork = (db: Database, threadId: string, turn: PreviousTurnRow) => {
   const workers = startedWorkers(db, threadId, turn);
   const isBot = readAgentByPrimaryThreadId(db, threadId) !== null;
-  const steps = isBot ? finishedSteps(db, turn.id) : [];
+  const steps = isBot ? finishedSteps(db, turn) : [];
   const stepLines = steps.length > 0 ? ["Steps that finished before it stopped:", ...steps] : [];
   if (workers.length === 0) return stepLines;
   return [
@@ -87,8 +95,7 @@ export const formatPreviousTurnInterruption = (
   sessionEpoch: number,
 ): string => {
   const previous = readPreviousTurn(db, threadId, sessionEpoch);
-  if (previous === null || (previous.status !== "interrupted" && previous.status !== "failed"))
-    return "";
+  if (previous === null || previous.status === "completed") return "";
   return [
     "<scuttle_previous_turn_interrupted>",
     describeEnding(previous),

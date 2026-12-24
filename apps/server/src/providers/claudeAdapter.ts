@@ -22,6 +22,12 @@ import {
 import { makeClaudeCompactionTracker } from "./claudeCompaction.ts";
 import { buildClaudeTurnEnv } from "./claudeEnv.ts";
 import {
+  assistantText,
+  type HarnessNotice,
+  isSynthetic,
+  readHarnessNotice,
+} from "./claudeHarnessNotice.ts";
+import {
   buildClaudeUserContent,
   hasClaudeAuthHints,
   writeClaudeMcpConfigFile,
@@ -129,14 +135,6 @@ export const probeClaude = Effect.fn("Claude.probe")(function* (
   };
 });
 
-// Claude Code marks the frames it writes itself, such as API errors, with this model.
-const isSynthetic = (message: Record<string, unknown>) => message.model === "<synthetic>";
-
-// Its stand-in reply for a turn with nothing to say, as after an interruption, is not the model's
-// answer. Other synthetic frames still show.
-const isNoResponsePlaceholder = (message: Record<string, unknown>, text: string) =>
-  isSynthetic(message) && text.trim() === "No response requested.";
-
 const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
   const spec = getBuiltInProviderSpec("claude");
   const executable = resolveExecutable(input.config.binaryPath, spec.defaultBinary);
@@ -183,7 +181,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
 
     let providerSessionId = input.providerSessionId;
     let streamedAssistant = "";
-    let placeholderReply: string | undefined;
+    let harnessNotice: HarnessNotice | undefined;
     let textBlockBreakPending = false;
     let finalResultText: string | undefined;
     let resultError: string | undefined;
@@ -264,6 +262,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
       if (typeof parsed.parent_tool_use_id === "string") return;
       // A call's input is billed from its start, so a turn stopped before the call ends still has a price.
       if (innerType === "message_start" && isObject(inner.message)) {
+        harnessNotice = undefined;
         const call = parseClaudeStreamedCall(inner.message);
         currentCall = { priorTotals: turnTotals, usage: call };
         if (call) {
@@ -294,19 +293,17 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
     };
 
     const onAssistantMessage = (
+      frame: Record<string, unknown>,
       message: Record<string, unknown>,
       content: ReadonlyArray<unknown>,
     ) => {
-      let messageText = "";
       for (const block of content) {
-        if (!isObject(block)) continue;
-        if (block.type === "tool_use") onToolUse(block, true);
-        else if (block.type === "text" && typeof block.text === "string") messageText += block.text;
+        if (isObject(block) && block.type === "tool_use") onToolUse(block, true);
       }
-      if (isNoResponsePlaceholder(message, messageText)) {
-        placeholderReply = messageText;
-        return;
-      }
+      const messageText = assistantText(content);
+      const notice = readHarnessNotice(frame, message, messageText);
+      if (typeof frame.parent_tool_use_id !== "string") harnessNotice = notice;
+      if (notice) return;
       if (messageText.length > 0 && streamedAssistant.length === 0) {
         firstToken.mark();
         streamedAssistant = messageText;
@@ -349,7 +346,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
       } else if (
         typeof parsed.result === "string" &&
         parsed.result.length > 0 &&
-        !(streamedAssistant.length === 0 && parsed.result === placeholderReply)
+        parsed.result !== harnessNotice?.text
       ) {
         finalResultText = parsed.result;
         if (streamedAssistant.length === 0) {
@@ -395,7 +392,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
           return;
         case "assistant":
           if (isObject(parsed.message) && Array.isArray(parsed.message.content)) {
-            onAssistantMessage(parsed.message, parsed.message.content);
+            onAssistantMessage(parsed, parsed.message, parsed.message.content);
           }
           return;
         case "user":
@@ -439,6 +436,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
     await stderrPromise;
 
     if (resultError) throw new Error(resultError);
+    if (harnessNotice?.kind === "api-error") throw new Error(harnessNotice.text);
     if (exitCode !== 0 && streamedAssistant.length === 0 && !finalResultText) {
       throw new Error(stderrText.trim() || `Claude CLI exited with status ${exitCode}.`);
     }
