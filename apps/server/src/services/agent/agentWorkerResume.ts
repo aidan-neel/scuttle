@@ -82,7 +82,7 @@ export const makeWorkerResume = (deps: {
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: running });
     if (dispatch) markStarted(db, eventBus, running, dispatch.automated);
     if (dispatch?.checkout) {
-      const { base, head } = dispatch.checkout;
+      const { base, head, requireBase } = dispatch.checkout;
       const prepare = Effect.gen(function* () {
         const project = yield* deps.projects.get(thread.projectId);
         const plan = yield* deps.worktrees.planWorker({
@@ -90,6 +90,7 @@ export const makeWorkerResume = (deps: {
           threadId: thread.id,
           titleHint: queued.title,
           baseBranch: base,
+          requireBase,
           branch: head,
         });
         if (!plan || plan.branch !== thread.branch || plan.worktreePath !== thread.worktreePath)

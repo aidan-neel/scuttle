@@ -8,6 +8,7 @@ const Dispatch = Schema.Struct({
   checkout: Schema.NullOr(
     Schema.Struct({
       base: Schema.String,
+      requireBase: Schema.optionalKey(Schema.Boolean),
       head: Schema.optionalKey(Schema.String),
     }),
   ),

@@ -60,6 +60,7 @@ export const makeDelegationRequests = (deps: {
     return {
       ...input,
       ...caller,
+      requireBase: Boolean(input.branch?.trim()),
       ...(worker
         ? {
             fallbackSelection: worker.modelSelection,
@@ -83,6 +84,7 @@ export const makeDelegationRequests = (deps: {
     return {
       ...input,
       ...caller,
+      requireBase: Boolean(input.branch?.trim()),
       parentThreadId: parentThread.id,
       project,
       agent: readAgentByPrimaryThreadId(db, parentThread.id),

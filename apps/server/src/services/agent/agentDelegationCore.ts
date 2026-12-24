@@ -68,6 +68,8 @@ export interface DelegationRequest {
   readonly runtime?: CreateThreadDelegationInput["runtime"];
   readonly runtimeMode?: WorkerRuntimeMode;
   readonly branch?: string;
+  /** The caller named `branch` itself, instead of inheriting its parent's. */
+  readonly requireBase?: boolean;
   readonly headBranch?: string;
   readonly shareWorktreeWith?: string;
   readonly issueId?: AgentIssueId;
@@ -212,6 +214,7 @@ export const makeAgentDelegationCore = (deps: {
             threadId,
             titleHint: input.title,
             baseBranch: base,
+            requireBase: input.requireBase,
             branch: input.headBranch,
           })
           .pipe(Effect.mapError(rejected))
@@ -227,6 +230,8 @@ export const makeAgentDelegationCore = (deps: {
         detail: "headBranch needs the worktree runtime in a Git repository with a commit.",
       });
     }
+    if (input.requireBase && runtime === "worktree" && !shared)
+      yield* deps.worktrees.checkBase(input.project, base).pipe(Effect.mapError(rejected));
     const tracking = linkedIssue ? null : makeTrackingIssue(db, eventBus, input);
     return {
       input,
@@ -259,6 +264,7 @@ export const makeAgentDelegationCore = (deps: {
               threadId: plan.threadId,
               titleHint: input.title,
               baseBranch: plan.base,
+              requireBase: input.requireBase,
               branch: input.headBranch,
             })
             .pipe(Effect.mapError(rejected))
@@ -283,6 +289,7 @@ export const makeAgentDelegationCore = (deps: {
               worktreePath: planned.worktreePath,
             }
           : undefined,
+        requireBase: input.requireBase,
         setupWorktree: runtime === "worktree" && shared === null,
         headBranch: input.headBranch,
         worktreePath: shared?.worktreePath,
@@ -377,7 +384,11 @@ export const makeAgentDelegationCore = (deps: {
           turn,
           automated: !!plan.automation,
           checkout: planned
-            ? { base: plan.base, ...(input.headBranch ? { head: input.headBranch } : {}) }
+            ? {
+                base: plan.base,
+                ...(input.requireBase ? { requireBase: true } : {}),
+                ...(input.headBranch ? { head: input.headBranch } : {}),
+              }
             : null,
         });
       else if (plan.planned) saveWorktreeStart(db, delegation.id, { kind: "preparing" });

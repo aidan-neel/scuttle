@@ -33,6 +33,17 @@ const setup = async () => {
 
   return {
     root,
+    /** Adds a project to the linked machine and returns its folder there. */
+    addRemoteProject: async () => {
+      const path = makeTempGitRepo(root, "remote-widgets");
+      const response = await fetch(`${harness.b.url}/api/projects`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ path, name: "remote-widgets" }),
+      });
+      if (!response.ok) throw new Error(await response.text());
+      return path;
+    },
     delegate: (args: Record<string, unknown>) =>
       executeMcpTool(
         "scuttle_delegate_task",
@@ -66,6 +77,15 @@ it("passes on any other reason the linked machine gives", async () => {
 
   expect(message).toContain("env_b rejected the request.");
   expect(message).toContain("headBranch needs the worktree runtime");
+}, 15000);
+
+it("names a branch the linked machine does not have", async () => {
+  await using t = await setup();
+  const cwd = await t.addRemoteProject();
+  const message = await t.delegate({ cwd, branch: "mian" });
+
+  expect(message).toContain("env_b rejected the request.");
+  expect(message).toContain('Branch "mian" was not found locally');
 }, 15000);
 
 it("says this thread has no issue to link before contacting the machine", async () => {
