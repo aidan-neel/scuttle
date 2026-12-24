@@ -373,7 +373,7 @@ describe("worktree root defaults", () => {
     delete process.env.SCUTTLE_DB_PATH;
     try {
       expect(defaultServerConfig({ dataDir: "/srv/scuttle" }).worktreeRoot).toBe(
-        "/srv/scuttle/worktrees",
+        NodePath.join("/srv/scuttle/worktrees"),
       );
       expect(defaultServerConfig({ dbPath: "/var/scuttle/state.sqlite" }).worktreeRoot).toBe(
         NodePath.join(NodeOS.homedir(), ".scuttle", "worktrees"),

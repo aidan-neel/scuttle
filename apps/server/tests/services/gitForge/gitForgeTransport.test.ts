@@ -133,9 +133,12 @@ describe("forge CLI arguments", () => {
 
 describe("runCommand", () => {
   it("returns at the deadline even when a child process keeps the pipe open", async () => {
+    const pipeHolder = `
+      const child = [process.execPath, "-e", "setTimeout(() => {}, 5000)"];
+      await Bun.spawn(child, { stdout: "inherit", stderr: "inherit" }).exited;`;
     const started = Date.now();
     const result = await Effect.runPromise(
-      runCommand(["sh", "-c", "sleep 5; true"], { timeoutMs: 200 }),
+      runCommand([process.execPath, "-e", pipeHolder], { timeoutMs: 200 }),
     );
     expect(result.timedOut).toBe(true);
     expect(Date.now() - started).toBeLessThan(2_000);

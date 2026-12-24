@@ -58,7 +58,7 @@ describe("branch name conflicts", () => {
     });
     expect(picked).toEqual({
       branch: "scuttle-fix-abc123",
-      worktreePath: "/nowhere/worktrees/app/fix-abc123",
+      worktreePath: NodePath.join("/nowhere/worktrees/app/fix-abc123"),
     });
   });
 

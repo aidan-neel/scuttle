@@ -8,7 +8,9 @@ import { sampleTurnClock, TurnTimeoutError } from "../../src/services/turnTimeou
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 import { makeQueueHarness } from "../support/queueHarness.ts";
 
-const LIMIT_MS = 150;
+// The clock also covers the Git snapshot taken before the provider starts, which alone takes
+// hundreds of milliseconds on Windows.
+const LIMIT_MS = 1_000;
 
 describe("the working time of a turn", () => {
   const clock = { workedMs: 1_000, sampledAt: 10_000 };
@@ -188,7 +190,8 @@ describe("a turn that works past the time limit", () => {
       return { finalText: `Answered ${decision}.` };
     });
     await send("Ask");
-    await Bun.sleep(LIMIT_MS * 3);
+    await until(async () => (await lastTurn())?.approvals?.[0]?.status === "pending");
+    await Bun.sleep(LIMIT_MS * 2);
     const [approval] = (await lastTurn())?.approvals ?? [];
     expect(approval?.status).toBe("pending");
     await crew.run(

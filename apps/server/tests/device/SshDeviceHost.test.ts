@@ -141,21 +141,28 @@ describe("SSH command arguments", () => {
     ]);
   });
 
-  it("passes every remote argument through the remote shell unchanged", () => {
-    const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-ssh-quote-"));
-    try {
-      const args = ["%s\\n", "a b;rm -rf ~", "it's", "$(whoami)"];
-      const result = Bun.spawnSync(["sh", "-c", remoteExec("owner1", "printf", args)], {
-        env: { HOME: home, PATH: process.env.PATH ?? "/usr/bin:/bin" },
-      });
+  // The quoted line runs in the login shell of the remote Unix host, never on Windows.
+  it.skipIf(process.platform === "win32")(
+    "passes every remote argument through the remote shell unchanged",
+    () => {
+      const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-ssh-quote-"));
+      try {
+        const args = ["%s\\n", "a b;rm -rf ~", "it's", "$(whoami)"];
+        const result = Bun.spawnSync(["sh", "-c", remoteExec("owner1", "printf", args)], {
+          env: { HOME: home, PATH: process.env.PATH ?? "/usr/bin:/bin" },
+        });
 
-      expect(result.stdout.toString()).toBe("a b;rm -rf ~\nit's\n$(whoami)\n");
-      expect(NodeFS.existsSync(NodePath.join(home, ".scuttle", "device", "hosts", "owner1"))).toBe(
-        true,
-      );
-    } finally {
-      removeDir(home);
-    }
+        expect(result.stdout.toString()).toBe("a b;rm -rf ~\nit's\n$(whoami)\n");
+        expect(
+          NodeFS.existsSync(NodePath.join(home, ".scuttle", "device", "hosts", "owner1")),
+        ).toBe(true);
+      } finally {
+        removeDir(home);
+      }
+    },
+  );
+
+  it("escapes a single quote inside a remote argument", () => {
     expect(quoteRemoteArg("it's")).toBe(`'it'"'"'s'`);
   });
 });

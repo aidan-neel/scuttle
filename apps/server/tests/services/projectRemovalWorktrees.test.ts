@@ -65,7 +65,7 @@ describe("removing a project with thread worktrees", () => {
       worktree,
       projectFolder: NodePath.dirname(worktree),
       branch: created.thread.branch,
-      registered: listed.includes(worktree),
+      registered: listed.split("\n").includes(`worktree ${worktree.replaceAll(NodePath.sep, "/")}`),
       branches: branches.split("\n"),
     };
   };

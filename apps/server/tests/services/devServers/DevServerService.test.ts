@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +17,13 @@ import { probePort } from "../../../src/services/devServers/portProbe.ts";
 import { removeDir } from "../../support/removeDir.ts";
 
 const HTTP_SERVER = `const s = Bun.serve({port: 0, fetch: () => new Response("ok")}); console.log("\\u001B[32mLocal: http://localhost:" + s.port + "\\u001B[0m");`;
-const quote = (script: string) => `bun -e '${script.replaceAll("'", "'\\''")}'`;
+
+/** A command line that runs `script` in both sh and cmd.exe, which quote inline code differently. */
+const runScript = (cwd: string, script: string) => {
+  const path = join(cwd, `script-${Bun.hash(script)}.ts`);
+  writeFileSync(path, script);
+  return `bun "${path}"`;
+};
 
 let cleanups: Array<() => Promise<void>> = [];
 
@@ -63,7 +70,9 @@ const expectRunning = (server: DevServerSnapshot) => {
 describe("DevServerService", () => {
   it("detects the url from ANSI output, reports running, and serves requests", async () => {
     const { cwd, run, events } = await setup();
-    const { server, reused } = await run((s) => s.start({ command: quote(HTTP_SERVER), cwd }));
+    const { server, reused } = await run((s) =>
+      s.start({ command: runScript(cwd, HTTP_SERVER), cwd }),
+    );
     const running = expectRunning(server);
 
     expect(reused).toBe(false);
@@ -77,7 +86,7 @@ describe("DevServerService", () => {
 
   it("reuses a healthy server for the same command and spawns one process", async () => {
     const { cwd, run } = await setup();
-    const command = quote(HTTP_SERVER);
+    const command = runScript(cwd, HTTP_SERVER);
     const first = await run((s) => s.start({ command, cwd }));
     const second = await run((s) => s.start({ command: `  ${command}`, cwd }));
     const all = await run((s) => s.list());
@@ -90,7 +99,9 @@ describe("DevServerService", () => {
   it("keeps at most 500 log lines and flags truncation", async () => {
     const { cwd, run } = await setup({ startWaitMs: 400 });
     const script = `for (let i = 0; i < 800; i++) console.log("row " + i); setInterval(() => {}, 1000);`;
-    const { server } = await run((s) => s.start({ command: quote(script), cwd, name: "spam" }));
+    const { server } = await run((s) =>
+      s.start({ command: runScript(cwd, script), cwd, name: "spam" }),
+    );
     await Bun.sleep(500);
     const logs = await run((s) => s.logs(server.id));
 
@@ -101,17 +112,23 @@ describe("DevServerService", () => {
 
   it("stop kills the whole process group and frees the port", async () => {
     const { cwd, run } = await setup();
-    const command = `sleep 300 & ${quote(HTTP_SERVER)}`;
+    const pidFile = join(cwd, "child.pid");
+    const command = runScript(
+      cwd,
+      `const child = Bun.spawn([process.execPath, "-e", "setTimeout(() => {}, 300_000)"]);
+      await Bun.write(${JSON.stringify(pidFile)}, String(child.pid));
+      ${HTTP_SERVER}`,
+    );
     const { server } = await run((s) => s.start({ command, cwd }));
     const running = expectRunning(server);
     const leader = running.pid ?? 0;
-    const sleepers = (await Bun.$`pgrep -g ${leader} sleep`.nothrow().text()).trim().split("\n");
+    const child = Number(readFileSync(pidFile, "utf8"));
 
-    expect(sleepers[0]).not.toBe("");
+    expect(isAlive(child)).toBe(true);
     const stopped = await run((s) => s.stop(running.id));
     expect(stopped.status).toBe("stopped");
     expect(isAlive(leader)).toBe(false);
-    for (const pid of sleepers) expect(isAlive(Number(pid))).toBe(false);
+    expect(isAlive(child)).toBe(false);
     expect(await probePort(running.port)).toBe(false);
 
     const again = await run((s) => s.stop(running.id));
@@ -151,7 +168,11 @@ describe("DevServerService", () => {
   it("marks a process that exits on its own as crashed with its exit code", async () => {
     const { cwd, run } = await setup();
     const { server } = await run((s) =>
-      s.start({ command: `echo boom >&2; exit 3`, cwd, name: "bad" }),
+      s.start({
+        command: runScript(cwd, `console.error("boom"); process.exit(3);`),
+        cwd,
+        name: "bad",
+      }),
     );
 
     expect(server.status).toBe("crashed");
@@ -163,7 +184,7 @@ describe("DevServerService", () => {
 
   it("refuses to start past the server limit", async () => {
     const { cwd, run } = await setup({ maxServers: 1 });
-    await run((s) => s.start({ command: quote(HTTP_SERVER), cwd }));
+    await run((s) => s.start({ command: runScript(cwd, HTTP_SERVER), cwd }));
     const error = await run((s) => Effect.flip(s.start({ command: "sleep 100", cwd, name: "b" })));
 
     expect(error.reason).toBe("limit");
@@ -171,7 +192,7 @@ describe("DevServerService", () => {
 
   it("restarts under the same id with a fresh process", async () => {
     const { cwd, run } = await setup();
-    const { server } = await run((s) => s.start({ command: quote(HTTP_SERVER), cwd }));
+    const { server } = await run((s) => s.start({ command: runScript(cwd, HTTP_SERVER), cwd }));
     const before = expectRunning(server);
     const after = expectRunning(await run((s) => s.restart(server.id)));
 
@@ -187,7 +208,9 @@ describe("DevServerService", () => {
       Layer.provideMerge(devServerLayer({ stopGraceMs: 1_000 }), EventBus.layer),
     );
     const { server } = await runtime.runPromise(
-      Effect.flatMap(DevServerService, (s) => s.start({ command: quote(HTTP_SERVER), cwd })),
+      Effect.flatMap(DevServerService, (s) =>
+        s.start({ command: runScript(cwd, HTTP_SERVER), cwd }),
+      ),
     );
     const running = expectRunning(server);
 
