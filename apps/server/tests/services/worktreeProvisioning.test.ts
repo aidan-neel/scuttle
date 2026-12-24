@@ -187,7 +187,7 @@ describe("worktree provisioning", () => {
   it("removes the worktree and its new branch when setup is cancelled", async () => {
     const repo = makeTempGitRepo(root, "cancelled");
     const marker = NodePath.join(root, "cancelled-setup-started");
-    const script = `touch ${marker}; sleep 30`;
+    const script = `touch '${marker.replaceAll("\\", "/")}'; sleep 30`;
 
     await run(
       Effect.gen(function* () {

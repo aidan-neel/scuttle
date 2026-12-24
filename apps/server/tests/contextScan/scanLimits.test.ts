@@ -165,8 +165,12 @@ describe("cache eviction", () => {
       const root = makeFixture({ git: false });
       root.write("AGENTS.md", `rules ${i}`);
       roots.push(root);
-      await scanRepoContext(root.dir, { nowMs: NOW_MS, force: true });
     }
+    const [oldest, secondOldest, ...rest] = roots.map((root) => root.dir);
+    const scan = (dir: string) => scanRepoContext(dir, { nowMs: NOW_MS, force: true });
+    await scan(oldest!);
+    await scan(secondOldest!);
+    await Promise.all(rest.map(scan));
     expect(peekRepoContext({ cwd: roots[0]!.dir })).toBeDefined();
     await scanRepoContext(fixture.dir, { nowMs: NOW_MS, force: true });
     expect(peekRepoContext({ cwd: roots[1]!.dir })).toBeUndefined();

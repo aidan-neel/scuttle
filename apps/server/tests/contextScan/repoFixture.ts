@@ -1,6 +1,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { initGitRepo } from "../support/gitRepo.ts";
 import { removeDir } from "../support/removeDir.ts";
 
 export const NOW_MS = Date.parse("2026-12-09T00:00:00.000Z");
@@ -29,11 +30,7 @@ export interface Fixture {
 
 export const makeFixture = (options: { readonly git: boolean }): Fixture => {
   const dir = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "ctxscan-")));
-  if (options.git) {
-    git(dir, ["init", "-q", "-b", "main"]);
-    git(dir, ["config", "user.email", "scan@example.com"]);
-    git(dir, ["config", "user.name", "Scan"]);
-  }
+  if (options.git) initGitRepo(dir, "Scan", "scan@example.com");
   return {
     dir,
     write: (relPath, content) => {
@@ -48,7 +45,10 @@ export const makeFixture = (options: { readonly git: boolean }): Fixture => {
         GIT_AUTHOR_DATE: date,
         GIT_COMMITTER_DATE: date,
       });
-      return git(dir, ["rev-parse", "HEAD"]);
+      return NodeFS.readFileSync(
+        NodePath.join(dir, ".git", "refs", "heads", "main"),
+        "utf8",
+      ).trim();
     },
     dispose: () => removeDir(dir),
   };

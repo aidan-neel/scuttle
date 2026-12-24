@@ -6,10 +6,10 @@ import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { makeClaudeConfig, writeFakeScript } from "../support/fakeProvider.ts";
 import { removeDir } from "../support/removeDir.ts";
 
-const readPid = async (path: string): Promise<number> => {
+const readPids = async (path: string): Promise<ReadonlyArray<number>> => {
   for (;;) {
-    const pid = NodeFS.existsSync(path) ? NodeFS.readFileSync(path, "utf8") : "";
-    if (pid !== "") return Number(pid);
+    const pids = NodeFS.existsSync(path) ? NodeFS.readFileSync(path, "utf8") : "";
+    if (pids !== "") return pids.split(" ").map(Number);
     await Bun.sleep(10);
   }
 };
@@ -58,26 +58,26 @@ NodeFS.writeFileSync(${JSON.stringify(pidPath)}, String(process.pid));`,
       emit: () => {},
     });
 
-    const pid = await readPid(pidPath);
+    const pids = await readPids(pidPath);
     try {
       controller.abort();
       const result = await turnPromise;
       expect(result.interrupted).toBe(true);
     } finally {
-      killIfAlive(pid);
+      pids.forEach(killIfAlive);
     }
   });
 
   it("settles an aborted turn even when a grandchild still holds the CLI's stdout and stderr", async () => {
     const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-claude-orphan-"));
     tempDirs.push(dir);
-    const pidPath = NodePath.join(dir, "grandchild.pid");
+    const pidPath = NodePath.join(dir, "orphan.pids");
     const scriptPath = writeFakeScript(
       dir,
       "fake-claude-orphan",
       `import * as NodeFS from "node:fs";
 const child = Bun.spawn([process.execPath, "-e", "setTimeout(() => {}, 30_000)"], { stdout: "inherit", stderr: "inherit" });
-NodeFS.writeFileSync(${JSON.stringify(pidPath)}, String(child.pid));
+NodeFS.writeFileSync(${JSON.stringify(pidPath)}, [child.pid, process.pid].join(" "));
 setInterval(() => {}, 1000);`,
     );
 
@@ -93,13 +93,13 @@ setInterval(() => {}, 1000);`,
       emit: () => {},
     });
 
-    const pid = await readPid(pidPath);
+    const pids = await readPids(pidPath);
     try {
       controller.abort();
       const result = await turnPromise;
       expect(result.interrupted).toBe(true);
     } finally {
-      killIfAlive(pid);
+      pids.forEach(killIfAlive);
     }
   });
 });
