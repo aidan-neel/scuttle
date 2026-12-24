@@ -125,6 +125,58 @@ describe("Bounce turn visibility", () => {
     expect(summary()).toBe(BOUNCE_ANSWER);
   });
 
+  it("sends the worker its answer without the note, which the user's thread carries", async () => {
+    await planWithUser();
+    const emitted = await recordTurnEvents();
+    answerWorker = async () => ({
+      finalText: `${BOUNCE_ANSWER}\n\n<user_note>PR 12 is merged.</user_note>`,
+    });
+
+    const question = await ask(await crew.delegate("Server worker"));
+
+    expect(question).toMatchObject({ status: "answered", answer: BOUNCE_ANSWER });
+    expect((await bounceTurns())[0]).toMatchObject({
+      origin: "bounce",
+      userNote: "PR 12 is merged.",
+    });
+    expect(emitted.at(-1)?.userNote).toBe("PR 12 is merged.");
+    await until(() => summary() === "PR 12 is merged.");
+  });
+
+  it("carries the note of a turn that answered the worker with the tool", async () => {
+    await planWithUser();
+    const worker = await crew.delegate("Server worker");
+    answerWorker = async () => {
+      await until(() => crew.db.query(LINKED_QUESTION).get() !== null);
+      await crew.run(
+        crew.agents.answerDelegationQuestion(worker.id, crew.agent.primaryThreadId, "Explicit"),
+      );
+      return { finalText: "Answered.\n<user_note>Main is red.</user_note>" };
+    };
+
+    expect(await ask(worker)).toMatchObject({ status: "answered", answer: "Explicit" });
+    await until(async () => (await bounceTurns())[0]?.userNote === "Main is red.");
+  });
+
+  it("releases the worker without the note when the reply holds nothing else", async () => {
+    await planWithUser();
+    answerWorker = async () => ({ finalText: "<user_note>Main is red.</user_note>" });
+
+    const question = await ask(await crew.delegate("Server worker"));
+
+    expect(question.status).toBe("failed");
+    expect(question.error).toContain("gave no answer");
+    expect(JSON.stringify(question)).not.toContain("Main is red");
+  });
+
+  it("tells the lead how to reach the user from a question turn", async () => {
+    await planWithUser();
+    await ask(await crew.delegate("Server worker"));
+    const prompt = (await bounceTurns())[0]?.userMessage;
+    expect(prompt).toContain("<user_note>your message to the user</user_note>");
+    expect(prompt).toContain("The user does not see this reply");
+  });
+
   it("reads legacy system turns linked to a worker question as bounce turns", async () => {
     await planWithUser();
     await ask(await crew.delegate("Server worker"));

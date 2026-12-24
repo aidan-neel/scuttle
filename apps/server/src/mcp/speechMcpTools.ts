@@ -1,3 +1,4 @@
+import { USER_NOTE_CLOSE, USER_NOTE_OPEN } from "@scuttle/shared/questionReply";
 import * as Schema from "effect/Schema";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import type { McpToolDefinition } from "./mcpToolDefs.ts";
@@ -50,7 +51,7 @@ export const dispatchSpeechMcpTool = async (
   const { message } = decodeSendToUserArgs(args);
   if (!(await services.sendToUser(session.threadId, message))) {
     throw new Error(
-      "Nothing was sent. This turn is answered with your normal reply, so write the message there instead.",
+      `Nothing was sent. This turn is answered with your normal reply, so write the message there instead. If you are answering a waiting worker, wrap it in ${USER_NOTE_OPEN}...${USER_NOTE_CLOSE} after the answer, or it goes to the worker.`,
     );
   }
   return {

@@ -143,7 +143,7 @@ export const createTurnNotificationTracker = (target: WorkspaceTarget = LOCAL) =
           prev === "running" && (turn.status === "completed" || turn.status === "failed");
         if (
           !justFinished ||
-          turn.origin === "bounce" ||
+          (turn.origin === "bounce" && turn.userNote === undefined) ||
           notifiedTurnIds.get(turn.id) === true ||
           lookup(turn.threadId)?.worker !== undefined
         )
@@ -158,7 +158,7 @@ export const createTurnNotificationTracker = (target: WorkspaceTarget = LOCAL) =
           body: truncateBody(
             failed
               ? turn.error || "The turn ended with an error."
-              : turn.assistantMessage || "Finished running.",
+              : (turn.userNote ?? turn.assistantMessage) || "Finished running.",
           ),
           tag: scopedKey(target, `scuttle-turn-${turn.id}`),
         });

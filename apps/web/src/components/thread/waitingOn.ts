@@ -17,8 +17,9 @@ const MAX_ANNOUNCED_NAMES = 3;
 
 // Thread status can't decide this: the server marks a thread running before it sends the turn
 // that says whether the user will see it.
-const hasVisibleOpenTurn = (turns: ReadonlyArray<Pick<ThreadTurn, "status" | "origin">>) =>
-  visibleConversationTurns(turns).some((turn) => turn.status === "running");
+const hasVisibleOpenTurn = (
+  turns: ReadonlyArray<Pick<ThreadTurn, "status" | "origin" | "userNote">>,
+) => visibleConversationTurns(turns).some((turn) => turn.status === "running");
 
 const toWorker = (link: DelegationLink): WaitingWorker => ({
   threadId: link.childThreadId,
@@ -27,7 +28,7 @@ const toWorker = (link: DelegationLink): WaitingWorker => ({
 
 export const resolveWaitingOn = (input: {
   readonly thread: Pick<Thread, "id">;
-  readonly turns: ReadonlyArray<Pick<ThreadTurn, "status" | "origin">>;
+  readonly turns: ReadonlyArray<Pick<ThreadTurn, "status" | "origin" | "userNote">>;
   readonly links: ReadonlyArray<DelegationLink>;
 }): WaitingOn | null => {
   if (input.turns.length === 0 || hasVisibleOpenTurn(input.turns)) return null;

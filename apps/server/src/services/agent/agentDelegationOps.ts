@@ -193,6 +193,7 @@ export const makeAgentDelegationOps = (
     const answersWorker = bounceOps.handlePrimaryOrParentTurnSettled(turn);
     const delegation = readActiveDelegationByChildThread(db, turn.threadId);
     if (answersWorker || turn.origin === "bounce") {
+      if (turn.userNote !== undefined) recordAgentReply(db, eventBus, turn);
       if (delegation)
         bounceOps.cancelForDelegation(
           delegation.id,

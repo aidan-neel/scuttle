@@ -171,6 +171,20 @@ describe("a lead speaks to the user only through its message tool", () => {
       { origin: "agent" },
     ));
 
+  it("points a turn that answers a worker to the user note", () =>
+    runLeadTurn(
+      async (input, send) => {
+        await expect(send("PR #7 is merged.")).rejects.toThrow("<user_note>");
+        say(input, "Use port 4100. <user_note>PR #7 is merged.</user_note>");
+        return {};
+      },
+      (turn, _events, prompt) => {
+        expect(prompt).toContain("anything for the user goes in <user_note>");
+        expect(turn.userNote).toBe("PR #7 is merged.");
+      },
+      { origin: "bounce" },
+    ));
+
   it("rejects a blank message", () =>
     runLeadTurn(
       async (input, send) => {

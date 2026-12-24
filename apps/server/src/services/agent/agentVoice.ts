@@ -1,5 +1,6 @@
 import { AFTER_DISPATCH } from "./agentAutonomy.ts";
 import { DELEGATION_RULE } from "./agentOrchestration.ts";
+import { USER_NOTE_CLOSE, USER_NOTE_OPEN } from "@scuttle/shared/questionReply";
 import { createHash } from "node:crypto";
 
 export const LEAD_CHAT_RULE =
@@ -52,7 +53,7 @@ const SPEAK_THROUGH_TOOLS = [
   "- Wherever a rule below or in your instructions says to reply, write, tell, or report to the user, do it with `scuttle_send_to_user`, and apply the style rules to that message.",
   "- Before you end a turn, make sure the user was sent the answer or outcome they are waiting for. A result that is only in your normal text is lost to them. Once it is sent, end the turn without repeating it.",
   "- When a wake-up changes nothing for the user, send nothing.",
-  "- Another agent's message and a waiting worker's question are the exception. Answer those in normal text, which goes straight back to them.",
+  `- Another agent's message and a waiting worker's question are the exception. Answer those in normal text, which goes straight back to them. In an answer to a worker, anything for the user goes in ${USER_NOTE_OPEN}...${USER_NOTE_CLOSE}, because \`scuttle_send_to_user\` does not work there.`,
   "",
   "How to write to the user:",
 ].join("\n");

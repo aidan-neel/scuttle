@@ -143,6 +143,23 @@ describe("visibleConversationTurns", () => {
     expect(visibleConversationTurns(all)).toEqual([ask, wake, peer]);
   });
 
+  test("shows only the user's note of a bounce turn, as a reply without a prompt", () => {
+    const html = renderList([
+      ask,
+      turn("noted", 11, {
+        origin: "bounce",
+        assistantMessage: "Use port 4100. <user_note>PR 12 is merged.</user_note>",
+        userNote: "PR 12 is merged.",
+        thinkingText: "Secret thought",
+      }),
+    ]);
+
+    expect(html).toContain("PR 12 is merged.");
+    expect(html).not.toContain("Use port 4100.");
+    expect(html).not.toContain("prompt noted");
+    expect(html).not.toContain("Secret thought");
+  });
+
   test("groups a delegation created during a bounce turn onto the visible turn before it", () => {
     const grouped = groupDelegationsByTurn(visibleConversationTurns(all), [
       delegation("before", "2026-11-30T10:30:00.000Z"),
@@ -278,6 +295,9 @@ describe("bounce turns elsewhere", () => {
         ctx,
       );
     expect(finish(answer)).toHaveLength(0);
+    expect(finish(turn("noted", 11, { origin: "bounce", userNote: "Merged." }))).toMatchObject([
+      { body: "Merged." },
+    ]);
     expect(finish(wake)).toHaveLength(1);
     expect(
       tracker.evaluateEvents([{ kind: "approval.updated", approval: approval("permission") }], ctx),

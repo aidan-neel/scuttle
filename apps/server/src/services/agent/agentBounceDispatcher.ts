@@ -48,6 +48,7 @@ import {
   prWorkflowSection,
   worktreeBoundarySection,
 } from "./workerBrief.ts";
+import { USER_NOTE_CLOSE, USER_NOTE_OPEN } from "@scuttle/shared/questionReply";
 import type { AgentServiceError } from "./errors.ts";
 import { AGENT_SUMMARY_LIMIT } from "./agentReplySummary.ts";
 import type { CompletionVerdict } from "./completionCheck.ts";
@@ -239,6 +240,8 @@ const formatParentQuestionPrompt = (
     delegation?.remote
       ? `Send your decision to the waiting remote worker with scuttle_task_answer using delegationId "${delegation.id}".`
       : "Reply directly in this message with the concrete answer, decision, or fix guidance, or tell the worker to stop cleanly. Do not call `POST .../cancel` from inside this reply turn; your response goes straight back to the waiting worker so it can resume.",
+    `The user does not see this reply. If they should hear something now, such as a merged PR or a red main branch, put it after the answer as ${USER_NOTE_OPEN}your message to the user${USER_NOTE_CLOSE}. Scuttle shows it to them as a normal message here and never sends it to the worker. Leave it out when you only answer the worker.`,
+    "Results of settled workers that the Scuttle delta lists in this turn come up again in a turn the user sees, so report on them there.",
   );
   return lines.join("\n");
 };
