@@ -38,6 +38,7 @@ import type {
   UpdateMemoryInput,
   WriteScratchpadInput,
 } from "@scuttle/contracts";
+import type { WorkerDelivery } from "./workerDelivery.ts";
 import type {
   AgentDelegationId,
   AgentId,
@@ -262,7 +263,7 @@ export interface UnifiedAgentServiceShape extends AgentServiceShape {
   readonly messageDelegation: (
     delegationId: AgentDelegationId,
     message: string,
-  ) => Effect.Effect<{ delegation: AgentDelegation; turnId: TurnId }, AgentServiceError>;
+  ) => Effect.Effect<WorkerDelivery, AgentServiceError>;
   readonly askParentByDelegation: (
     delegationId: AgentDelegationId,
     input: AskDelegationParentInput,

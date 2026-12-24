@@ -9,6 +9,7 @@ import { markPrSeenByWatches } from "../prWatch/watchSeen.ts";
 import { readThreadById } from "../threadStore.ts";
 import { extractPrFromText, settleChildDelegationOutcome } from "./agentBounceDispatcher.ts";
 import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
+import { continuesWithQueue } from "./workerDelivery.ts";
 import { readDelegationByDelegationId, updateDelegationRow } from "./agentWorkStore.ts";
 import { type ChecksWait, holdForChecks } from "./checksHold.ts";
 import {
@@ -80,7 +81,8 @@ export const makeWorkerSettle = (deps: {
     if (
       latest === null ||
       !isHeldForTurn(db, delegation.id, turn.id) ||
-      hasRunningTurnOnThread(db, delegation.childThreadId)
+      hasRunningTurnOnThread(db, delegation.childThreadId) ||
+      continuesWithQueue(db, delegation.childThreadId)
     )
       return false;
     settleChildDelegationOutcome(db, eventBus, turn, latest, leftActive, judge(latest));

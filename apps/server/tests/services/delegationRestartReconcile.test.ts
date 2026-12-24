@@ -96,6 +96,34 @@ describe("reconciling delegation outcomes across restarts", () => {
     expect(host.prompts.at(-1)).toContain("Finish during restart");
   }, 15_000);
 
+  for (const cutOff of ["during its turn", "between its turn and the message"] as const) {
+    it(`delivers a queued message once after a restart that hit the worker ${cutOff}`, async () => {
+      const host = makeHost();
+      await host.start();
+      const captain = await host.captain();
+      const worker = await host.delegate(captain, "Restarted worker");
+      const sent = await host.request(`/api/delegations/${worker.id}/messages`, "POST", {
+        message: "Also strip env.",
+      });
+      expect(sent).toMatchObject({ delivery: "queued" });
+      await host.stop();
+      if (cutOff !== "during its turn")
+        host.withDb((db) => {
+          db.exec("UPDATE turns SET status = 'completed', error = NULL");
+          db.exec(`UPDATE threads SET status_json = '{"kind":"idle"}'`);
+          db.exec("UPDATE agent_delegations SET status = 'running'");
+        });
+
+      await host.start();
+      await until(async () => (await host.wakeups(captain.primaryThreadId)).length > 0);
+
+      const { turns } = decodeDetail(await host.request(`/api/threads/${worker.childThreadId}`));
+      expect(turns.at(-1)).toMatchObject({ userMessage: "Also strip env.", status: "completed" });
+      expect(turns.filter((turn) => turn.userMessage === "Also strip env.")).toHaveLength(1);
+      expect(await host.wakeups(captain.primaryThreadId)).toHaveLength(1);
+    }, 15_000);
+  }
+
   it("settles a failed worker turn instead of re-queuing it on restart", async () => {
     const host = makeHost();
     await host.start();

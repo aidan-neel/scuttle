@@ -121,6 +121,7 @@ export interface TaskStatusMcpResult {
         readonly askedAt: string;
       }
     | undefined;
+  readonly queuedMessages?: number | undefined;
   readonly startedAt?: string | undefined;
   readonly runStartedAt?: string | undefined;
   readonly issue?: LinkedIssueRef | undefined;

@@ -15,6 +15,7 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
     public let attachments: [ThreadAttachment]?
     public let assistantAttachments: [AssistantAttachment]?
     public let assistantMessage: String
+    public let userNote: String?
     public let thinkingText: String
     public let status: String
     public let startedAt: String
@@ -35,6 +36,7 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
         attachments: [ThreadAttachment]? = nil,
         assistantAttachments: [AssistantAttachment]? = nil,
         assistantMessage: String = "",
+        userNote: String? = nil,
         thinkingText: String = "",
         status: String = "completed",
         startedAt: String,
@@ -54,6 +56,7 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
         self.attachments = attachments
         self.assistantAttachments = assistantAttachments
         self.assistantMessage = assistantMessage
+        self.userNote = userNote
         self.thinkingText = thinkingText
 
         self.status = status

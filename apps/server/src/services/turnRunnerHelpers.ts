@@ -25,6 +25,7 @@ import {
   readTurnChildren,
   updateTurnOutcomeRow,
 } from "./turnQueries.ts";
+import { userNoteOf } from "./turnUserNote.ts";
 import type { TurnRunnerDeps } from "./turnRunner.ts";
 
 const ACTIVITY_COLUMNS =
@@ -224,6 +225,11 @@ export const persistSettledTurn = (
     assistantMessage: outcome.finalMessage,
     thinkingText: outcome.thinkingText,
     status: outcome.status,
+    ...userNoteOf({
+      origin: turn.origin,
+      status: outcome.status,
+      assistantMessage: outcome.finalMessage,
+    }),
     completedAt: outcome.completedAt,
     durationMs: outcome.durationMs,
     ...(outcome.costUsd !== undefined && outcome.costUsd > 0 ? { costUsd: outcome.costUsd } : {}),

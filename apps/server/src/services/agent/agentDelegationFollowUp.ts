@@ -1,53 +1,29 @@
-import { AFTER_DISPATCH } from "./agentAutonomy.ts";
 import type { Database } from "bun:sqlite";
 import type { AgentDelegation, ThreadTurn } from "@scuttle/contracts";
-import type { AgentDelegationId } from "@scuttle/shared/ids";
+import type { AgentDelegationId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "../EventBus.ts";
-import type * as ThreadService from "../ThreadService.ts";
 import { checkParentControl } from "../antigravityOrchestration.ts";
-import { readThreadById } from "../threadStore.ts";
 import type { SettleWorker } from "./agentWorkerSettle.ts";
-import {
-  readDelegationByChildThreadId,
-  readDelegationByDelegationId,
-  updateDelegationRow,
-} from "./agentWorkStore.ts";
-import type { WorkerSlots } from "./agentWorkerSlots.ts";
+import { readDelegationByChildThreadId, readDelegationByDelegationId } from "./agentWorkStore.ts";
 import { AgentServiceError, notFound } from "./errors.ts";
-import { isHeld } from "./workerHold.ts";
-
-const REOPENABLE = new Set<AgentDelegation["status"]>(["completed", "needs_review", "failed"]);
-
-export const isReopenable = (delegation: AgentDelegation): boolean =>
-  REOPENABLE.has(delegation.status);
-
-export const reopenDelegationRow = (db: Database, delegation: AgentDelegation): AgentDelegation => {
-  db.prepare(
-    "UPDATE agent_delegations SET status = 'running', result_summary = NULL, completed_at = NULL, parent_notified_at = NULL, held_turn_id = NULL WHERE id = ?",
-  ).run(delegation.id);
-  const {
-    resultSummary: _summary,
-    completedAt: _completed,
-    parentNotifiedAt: _notified,
-    ...rest
-  } = delegation;
-  return { ...rest, status: "running" };
-};
+import { type DeliverToWorker, isReopenable, reopenDelegationRow } from "./workerDelivery.ts";
 
 const isFollowUpTurn = (delegation: AgentDelegation, turn: ThreadTurn): boolean =>
-  REOPENABLE.has(delegation.status) &&
+  isReopenable(delegation) &&
   delegation.completedAt !== undefined &&
   turn.startedAt > delegation.completedAt;
+
+const rejected = (detail: string) => new AgentServiceError({ reason: "rejected", detail });
 
 export const makeDelegationFollowUpOps = (deps: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
-  readonly threads: ThreadService.ThreadService["Service"];
-  readonly slots: Pick<WorkerSlots, "requireFree">;
+  readonly deliver: DeliverToWorker;
+  readonly waitForWorker: (caller: ThreadId, target: string) => Effect.Effect<void>;
   readonly settleWorker: SettleWorker;
 }) => {
-  const { db, eventBus, threads, slots } = deps;
+  const { db, eventBus, deliver } = deps;
 
   const resettleFollowUpTurn = (turn: ThreadTurn): void => {
     const delegation = readDelegationByChildThreadId(db, turn.threadId);
@@ -60,50 +36,23 @@ export const makeDelegationFollowUpOps = (deps: {
     delegationId: AgentDelegationId,
     message: string,
   ) {
-    const delegation = readDelegationByDelegationId(db, delegationId);
-    if (!delegation) return yield* notFound("Delegation", delegationId);
+    const existing = readDelegationByDelegationId(db, delegationId);
+    if (!existing) return yield* notFound("Delegation", delegationId);
+    yield* deps.waitForWorker(existing.parentThreadId, existing.id);
+
+    const delegation = readDelegationByDelegationId(db, delegationId) ?? existing;
     const agyBlocked = checkParentControl(db, delegation, "messaging a worker");
-    if (agyBlocked !== null)
-      return yield* new AgentServiceError({ reason: "rejected", detail: agyBlocked });
-    const child = readThreadById(db, delegation.childThreadId);
+    if (agyBlocked !== null) return yield* rejected(agyBlocked);
     if (delegation.status === "queued")
-      return yield* new AgentServiceError({
-        reason: "rejected",
-        detail: "Worker is queued. Message it once it starts.",
-      });
+      return yield* rejected("Worker is queued. Message it once it starts.");
     if (delegation.status === "waiting_parent")
-      return yield* new AgentServiceError({
-        reason: "rejected",
-        detail: `Worker ${delegation.key ?? delegation.id} is blocked on a question. Reply with scuttle_task_answer.`,
-      });
-    if (child?.status.kind === "running")
-      return yield* new AgentServiceError({
-        reason: "rejected",
-        detail: `Worker ${delegation.key ?? delegation.id} is still running. ${AFTER_DISPATCH} Send the follow-up once this worker settles.`,
-      });
-    // Only an explicit follow-up resumes a canceled worker; automatic turns must not.
-    const resumes = isReopenable(delegation) || delegation.status === "canceled";
-    if (resumes || isHeld(db, delegation.id)) yield* slots.requireFree();
-    const reopened = resumes ? reopenDelegationRow(db, delegation) : delegation;
-    eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: reopened });
-    const turn = yield* threads
-      .sendTurn(delegation.childThreadId, { prompt: message }, { origin: "agent" })
-      .pipe(
-        Effect.tapError(() =>
-          Effect.sync(() => {
-            if (reopened === delegation) return;
-            updateDelegationRow(db, delegation);
-            eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
-          }),
-        ),
-        Effect.mapError(
-          (err) => new AgentServiceError({ reason: "rejected", detail: err.message }),
-        ),
+      return yield* rejected(
+        `Worker ${delegation.key ?? delegation.id} is blocked on a question. Reply with scuttle_task_answer.`,
       );
-    return { delegation: reopened, turnId: turn.id };
+    return yield* deliver(delegation, message);
   });
 
-  // A queued peer message or a wakeup starts a turn on a worker that already settled.
+  // A queued message or a wakeup starts a turn on a worker that already settled.
   const reopenForAutomaticTurn = (turn: ThreadTurn): void => {
     if (turn.origin !== "agent" && turn.origin !== "system") return;
     const delegation = readDelegationByChildThreadId(db, turn.threadId);

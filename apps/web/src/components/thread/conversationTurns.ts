@@ -5,10 +5,28 @@ import { isQuestionApproval } from "./questionModel.ts";
 
 const isBounce = (turn: Pick<ThreadTurn, "origin">): boolean => turn.origin === "bounce";
 
-/** The turns the user reads. A bounce turn answers a worker, so it stays out of the transcript. */
-export const visibleConversationTurns = <T extends Pick<ThreadTurn, "origin">>(
+type VisibleFields = Pick<ThreadTurn, "origin" | "userNote">;
+
+const noteTurn = <T extends VisibleFields>(turn: T, userNote: string): T => ({
+  ...turn,
+  origin: "system",
+  assistantMessage: userNote,
+  thinkingText: "",
+  activities: [],
+  approvals: [],
+});
+
+/**
+ * The turns the user reads. A bounce turn answers a worker, so it stays out of the transcript,
+ * except for a note it holds for the user, which reads as a turn of its own.
+ */
+export const visibleConversationTurns = <T extends VisibleFields>(
   turns: ReadonlyArray<T>,
-): ReadonlyArray<T> => turns.filter((turn) => !isBounce(turn));
+): ReadonlyArray<T> =>
+  turns.flatMap((turn) => {
+    if (!isBounce(turn)) return [turn];
+    return turn.userNote === undefined ? [] : [noteTurn(turn, turn.userNote)];
+  });
 
 /**
  * A wake-up while other workers run may end without a word. Until it holds something for the user

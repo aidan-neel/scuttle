@@ -17,7 +17,7 @@ import type { McpSessionContext } from "../../../mcp/McpSessionRegistry.ts";
 import { SqliteDatabase } from "../../../persistence/Sqlite.ts";
 import { errorMessage } from "../../../providers/guards.ts";
 import { checkDelegationDepth, delegationDepth } from "../../agent/agentCrew.ts";
-import { reopenDelegationRow } from "../../agent/agentDelegationFollowUp.ts";
+import { reopenDelegationRow } from "../../agent/workerDelivery.ts";
 import { promptIssueDescription, promptIssueTitle } from "../../agent/agentIssuePromptText.ts";
 import {
   formatDelegationLink,
@@ -66,6 +66,14 @@ const requireIssue = (db: Database, agentId: AgentId, ref: string) =>
     try: () => findAgentIssue(db, agentId, ref),
     catch: (error) => rejected(errorMessage(error)),
   });
+
+/** An older linked machine sends neither field. */
+const decodeDelivery = Schema.decodeUnknownSync(
+  Schema.Struct({
+    delivery: Schema.optionalKey(Schema.String),
+    queuedMessages: Schema.optionalKey(Schema.Number),
+  }),
+);
 
 const decodeTask = Schema.decodeUnknownSync(C.InboundDelegationTask);
 
@@ -297,7 +305,9 @@ export const makeOutboundDelegations = Effect.gen(function* () {
       args: { ...args, delegationId: remote.delegationId },
     });
     if (result.kind === "error") return yield* rejected(result.message);
-    if (supervisor.generation(id) !== version) return yield* getRemoteTaskStatus(local);
+    const delivered = decodeDelivery(result.result);
+    if (supervisor.generation(id) !== version)
+      return { ...(yield* getRemoteTaskStatus(local)), ...delivered };
     supervisor.bump(id);
 
     if (tool === "scuttle_task_message") {
@@ -323,7 +333,7 @@ export const makeOutboundDelegations = Effect.gen(function* () {
 
     const status = yield* getRemoteTaskStatus(readRemoteDelegationById(db, id) ?? local);
 
-    return tool === "scuttle_task_steer" ? { ...status, delivery: "new_turn" } : status;
+    return { ...status, ...delivered };
   });
 
   return {

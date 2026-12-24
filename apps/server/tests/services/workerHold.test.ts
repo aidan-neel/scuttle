@@ -6,7 +6,11 @@ import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type { ChecksWait } from "../../src/services/agent/checksHold.ts";
 import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
-import { countHeldWorkers, isPrHeldForThread } from "../../src/services/agent/workerHold.ts";
+import {
+  countHeldWorkers,
+  isHeld,
+  isPrHeldForThread,
+} from "../../src/services/agent/workerHold.ts";
 import { DevServerService } from "../../src/services/devServers/DevServerService.ts";
 import { foundPr, makeScriptedProbe } from "../support/completionProbes.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
@@ -89,6 +93,29 @@ describe("a worker held for its PR's checks", () => {
       Effect.result(crew.agents.messageDelegation(worker.id, "Also bump the version.")),
     );
     expect(followUp._tag).toBe("Failure");
+  }, 15_000);
+
+  it("starts a new turn for its lead's message, and only that turn's result wakes the lead", async () => {
+    const { scripted, worker } = await holdOne();
+    const release = crew.holdTurns();
+
+    const sent = await crew.run(crew.agents.messageDelegation(worker.id, "Also bump the version."));
+    expect(sent).toMatchObject({ delivery: "started", delegation: { status: "running" } });
+    expect(isHeld(crew.db, worker.id)).toBe(false);
+
+    scripted.set(green);
+    const looks = scripted.calls.length;
+    await until(() => scripted.calls.length > looks + 1);
+    expect(latest(worker)?.status).toBe("running");
+    expect(await crew.wakeups()).toHaveLength(0);
+
+    release();
+    await until(() => latest(worker)?.status === "completed");
+    await until(async () => (await crew.wakeups()).length === 1);
+    expect(latest(worker)?.resultSummary).toBe("Ok.");
+    expect(
+      (await crew.turns(worker.childThreadId)).map((turn) => turn.userMessage).slice(1),
+    ).toEqual(["Also bump the version."]);
   }, 15_000);
 
   it("keeps its dev server up until the hold ends, then stops it", async () => {

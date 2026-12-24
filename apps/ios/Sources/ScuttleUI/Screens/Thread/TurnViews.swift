@@ -53,6 +53,10 @@ struct TurnView: View, Equatable {
 
                 if turn.origin != "bounce" {
                     DeliveredReply(input: replyInput, bubbles: isBotThread)
+                } else if let note = turn.userNote {
+                    DeliveredReply(
+                        input: ReplyInput(text: note, status: turn.status, boundary: nil),
+                        bubbles: isBotThread)
                 }
             }
             .transition(responseTransition)
