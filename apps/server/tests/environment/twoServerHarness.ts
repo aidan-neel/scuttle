@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -29,6 +29,7 @@ import { EnvironmentTransport } from "../../src/services/environment/remote/Envi
 import { matchesSubscribeFilter } from "../../src/wsEventBatcher.ts";
 import { ACCOUNT_HASH, SESSION_TOKEN, USER } from "../cloud/cloudHarness.ts";
 import { waitUntil } from "../support/wait.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 export const aId = EnvironmentId.make("env_a");
 export const bId = EnvironmentId.make("env_b");
@@ -342,10 +343,7 @@ const startA = async (dataDir: string, url: string) => {
 export const twoServerHarness = async () => {
   const root = mkdtempSync(join(tmpdir(), "scuttle-relay-"));
   const relay = fakeRelay();
-  const cleanup: Array<() => void | Promise<void>> = [
-    () => rmSync(root, { recursive: true, force: true }),
-    relay.stop,
-  ];
+  const cleanup: Array<() => void | Promise<void>> = [() => removeDir(root), relay.stop];
   const stop = async () => {
     while (cleanup.length) await cleanup.pop()?.();
   };

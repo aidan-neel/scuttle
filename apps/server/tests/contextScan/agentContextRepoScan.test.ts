@@ -11,6 +11,7 @@ import type { RepoContextSnapshot } from "../../src/services/contextScan/snapsho
 import { updateThreadContextHash } from "../../src/services/threadStore.ts";
 import { setup, wrap } from "./agentFixture.ts";
 import { type Fixture, makeFixture, NOW_MS } from "./repoFixture.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 let fixture: Fixture;
 let db: Database | undefined;
@@ -137,7 +138,7 @@ describe("repo skill invocation", () => {
       expect(prompt).toContain(`Read and follow the skill instructions at \`${exact}\`.`);
       expect(prompt).toContain(`path="${exact.replaceAll('"', "&quot;")}"`);
     } finally {
-      NodeFS.rmSync(parent, { recursive: true, force: true });
+      removeDir(parent);
     }
   });
 
@@ -174,7 +175,7 @@ describe("repo skills never shadow built-in skills", () => {
       expect(repo.prompt).toContain('command="/repo:deploy"');
       expect(repo.prompt).toContain(`${fixture.dir}/.agents/skills/deploy/SKILL.md`);
     } finally {
-      NodeFS.rmSync(skillsRoot, { recursive: true, force: true });
+      removeDir(skillsRoot);
     }
   });
 

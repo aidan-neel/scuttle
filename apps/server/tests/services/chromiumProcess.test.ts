@@ -7,13 +7,14 @@ import {
   type ProcessEntry,
   reapOrphanedChromium,
 } from "../../src/services/browser/chromiumProcess.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const UID = 1000;
 const tempDirs: string[] = [];
 
 afterEach(() => {
   while (tempDirs.length > 0) {
-    NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    removeDir(tempDirs.pop()!);
   }
 });
 

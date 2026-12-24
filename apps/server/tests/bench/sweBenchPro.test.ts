@@ -34,6 +34,7 @@ import {
   shortId,
   SWE_BENCH_PRO_SLICE,
 } from "../../../../scripts/bench/sweBenchProSlice.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const [FIRST, SECOND, THIRD] = SWE_BENCH_PRO_SLICE;
 
@@ -182,7 +183,7 @@ describe("gold validation", () => {
 
 const tmpRoots: string[] = [];
 afterAll(() => {
-  for (const dir of tmpRoots) NodeFS.rmSync(dir, { recursive: true, force: true });
+  for (const dir of tmpRoots) removeDir(dir);
 });
 
 const git = (cwd: string, ...args: ReadonlyArray<string>) => {

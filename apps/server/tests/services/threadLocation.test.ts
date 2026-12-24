@@ -10,6 +10,7 @@ import { handleApiRequest } from "../../src/httpRoutes.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const runGitSync = (cwd: string, args: ReadonlyArray<string>) => {
   const proc = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
@@ -63,7 +64,7 @@ describe("Thread runtime and branch switching", () => {
       }
     }
     await appRuntime.dispose();
-    NodeFS.rmSync(tmpDir, { recursive: true, force: true });
+    removeDir(tmpDir);
   });
 
   it("switches a thread between local and worktree and persists branch checkouts", async () => {

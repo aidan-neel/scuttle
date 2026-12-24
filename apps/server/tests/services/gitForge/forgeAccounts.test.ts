@@ -9,6 +9,7 @@ import {
   makeForgeAccountStore,
   type StoredForgeAccount,
 } from "../../../src/services/gitForge/forgeAccounts.ts";
+import { removeDir } from "../../support/removeDir.ts";
 
 const TOKEN = "gho_abcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -34,7 +35,7 @@ const setup = () => {
 };
 
 afterEach(() => {
-  for (const dir of dirs.splice(0)) NodeFS.rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) removeDir(dir);
 });
 
 describe("forge account store", () => {

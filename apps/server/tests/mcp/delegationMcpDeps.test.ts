@@ -13,6 +13,7 @@ import * as ModelTierService from "../../src/services/ModelTierService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
 import { waitForTaskStatus } from "../support/taskStatus.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 type AppLayer = ReturnType<typeof makeAppLayer>;
 type AppServices = Layer.Success<AppLayer>;
@@ -59,7 +60,7 @@ describe("delegation MCP responses", () => {
     release();
     spy.mockRestore();
     await runtime.dispose();
-    NodeFS.rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   });
 
   it("reports model source, worker location, linked issue state, and a live running status", async () => {

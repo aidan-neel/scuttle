@@ -12,6 +12,7 @@ import { GIT_DATE_CONCURRENCY, readHeadSha } from "../../src/services/contextSca
 import { buildSnapshot, inspectCheckout } from "../../src/services/contextScan/repoContextScan.ts";
 import { discoverRepoContext } from "../../src/services/contextScan/scanDiscovery.ts";
 import { type Fixture, makeFixture, NOW_MS } from "./repoFixture.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 let fixture: Fixture;
 beforeEach(clearRepoContextCache);
@@ -22,7 +23,7 @@ describe("one shared git pool", () => {
   let shimDir: string;
   afterEach(() => {
     process.env.PATH = originalPath;
-    NodeFS.rmSync(shimDir, { recursive: true, force: true });
+    removeDir(shimDir);
   });
 
   const installCountingShim = () => {
@@ -75,7 +76,7 @@ describe("shared git pool across scans", () => {
   const roots: Fixture[] = [];
   afterEach(() => {
     process.env.PATH = originalPath;
-    NodeFS.rmSync(shimDir, { recursive: true, force: true });
+    removeDir(shimDir);
     for (const root of roots.splice(0)) root.dispose();
   });
 

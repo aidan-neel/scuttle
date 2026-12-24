@@ -5,6 +5,7 @@ import * as NodePath from "node:path";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { runCommand } from "../../../src/services/gitForge/processRunner.ts";
+import { removeDir } from "../../support/removeDir.ts";
 
 const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-runner-"));
 
@@ -18,7 +19,7 @@ const isAlive = (pid: number) => {
 };
 
 describe("runCommand", () => {
-  afterAll(() => NodeFS.rmSync(root, { recursive: true, force: true }));
+  afterAll(() => removeDir(root));
 
   it("passes extra environment variables to the command", async () => {
     const result = await Effect.runPromise(

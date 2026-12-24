@@ -14,6 +14,7 @@ import {
   listOpenPullRequests,
   openPullRequest,
 } from "../../../src/services/gitForge/pullRequests.ts";
+import { removeDir } from "../../support/removeDir.ts";
 
 const mergeRequest = (overrides: Record<string, unknown>) => ({
   iid: 12,
@@ -163,7 +164,7 @@ describe("thread-scoped git targets", () => {
   );
   afterAll(async () => {
     await runtime.dispose();
-    NodeFS.rmSync(tempDir, { recursive: true, force: true });
+    removeDir(tempDir);
   });
 
   const getJson = async (path: string, init?: RequestInit) => {

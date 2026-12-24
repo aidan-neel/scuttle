@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DevServerSnapshot, ServerPushEvent } from "@scuttle/contracts";
@@ -13,6 +13,7 @@ import {
   type DevServerServiceOptions,
 } from "../../../src/services/devServers/DevServerService.ts";
 import { probePort } from "../../../src/services/devServers/portProbe.ts";
+import { removeDir } from "../../support/removeDir.ts";
 
 const HTTP_SERVER = `const s = Bun.serve({port: 0, fetch: () => new Response("ok")}); console.log("\\u001B[32mLocal: http://localhost:" + s.port + "\\u001B[0m");`;
 const quote = (script: string) => `bun -e '${script.replaceAll("'", "'\\''")}'`;
@@ -37,7 +38,7 @@ const setup = async (options: DevServerServiceOptions = {}) => {
   bus.subscribe((event) => events.push(event));
   cleanups.push(async () => {
     await runtime.dispose();
-    await rm(cwd, { recursive: true, force: true });
+    removeDir(cwd);
   });
   const run = <A, E>(f: (s: DevServerService["Service"]) => Effect.Effect<A, E>) =>
     runtime.runPromise(Effect.flatMap(DevServerService, f));
@@ -181,7 +182,7 @@ describe("DevServerService", () => {
 
   it("stops every managed server when the layer shuts down", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "devserver-test-"));
-    cleanups.push(() => rm(cwd, { recursive: true, force: true }));
+    cleanups.push(async () => removeDir(cwd));
     const runtime = ManagedRuntime.make(
       Layer.provideMerge(devServerLayer({ stopGraceMs: 1_000 }), EventBus.layer),
     );

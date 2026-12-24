@@ -22,6 +22,7 @@ import { readTurnFinalReport } from "../../src/services/turnQueries.ts";
 import { until } from "../support/crewHarness.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
 import { PNG_BYTES, taggedPng } from "../support/imageBytes.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const STORED = /!\[([^\]]*)\]\(\/api\/attachments\/([0-9a-f-]{36})\)/g;
 
@@ -54,7 +55,7 @@ describe("assistant image ingest", () => {
 
   afterEach(async () => {
     await runtime.dispose();
-    NodeFS.rmSync(base, { recursive: true, force: true });
+    removeDir(base);
   });
 
   const write = (name: string, bytes: Uint8Array | string = taggedPng(name), dir = root) => {

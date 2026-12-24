@@ -12,6 +12,7 @@ import {
   makeResponseCache,
 } from "../src/responseCache.ts";
 import * as EventBus from "../src/services/EventBus.ts";
+import { removeDir } from "./support/removeDir.ts";
 
 const NOTES_SCHEMA = "CREATE TABLE IF NOT EXISTS cache_notes (id INTEGER PRIMARY KEY, body TEXT)";
 const tempDirs: Array<string> = [];
@@ -47,7 +48,7 @@ const storeJson = async (cache: ReturnType<typeof makeResponseCache>, key: strin
   await Effect.runPromise(cachedJsonResponse(cache, key, Effect.succeed(Response.json({ body }))));
 
 afterAll(() => {
-  for (const dir of tempDirs) NodeFS.rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs) removeDir(dir);
 });
 
 describe("response cache", () => {

@@ -19,6 +19,7 @@ import { insertAgent } from "../../src/services/agent/agentStore.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as ProviderService from "../../src/services/ProviderService.ts";
 import { insertThreadRow } from "../../src/services/threadStore.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const writeFakeAcpScript = (dir: string, filename: string, body: string): string => {
   if (process.platform === "win32") {
@@ -45,7 +46,7 @@ describe("Antigravity ACP & runtime compliance", () => {
 
   afterEach(() => {
     while (tempDirs.length > 0) {
-      NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+      removeDir(tempDirs.pop()!);
     }
   });
 

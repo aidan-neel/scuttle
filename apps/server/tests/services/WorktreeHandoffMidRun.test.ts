@@ -17,6 +17,7 @@ import { readThreadActiveRuntime, readThreadById } from "../../src/services/thre
 import { makeTempGitRepo } from "../support/gitRepo.ts";
 import { makeWaitUntil } from "../support/wait.ts";
 import { SONNET_4_5 } from "../support/appRun.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const waitUntil = makeWaitUntil(4_000);
 
@@ -32,7 +33,7 @@ describe("worktree handoff during a live run", () => {
   beforeAll(() => {
     root = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-wtm-")));
   });
-  afterAll(() => NodeFS.rmSync(root, { recursive: true, force: true }));
+  afterAll(() => removeDir(root));
 
   it("keeps the running turn in place, moves the next turn into the worktree with a fresh session, and ignores a repeated path", async () => {
     const repo = makeTempGitRepo(root, "midrun");

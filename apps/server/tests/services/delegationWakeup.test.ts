@@ -17,6 +17,7 @@ import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { runtimeLogLines } from "../support/runtimeLogLines.ts";
 import { makeWaitUntil } from "../support/wait.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const waitUntil = makeWaitUntil(4_000, 5);
 
@@ -56,7 +57,7 @@ const makeRuntime = (root: string, wakeupDebounceMs: number) =>
 
 const roots: string[] = [];
 afterEach(() => {
-  while (roots.length > 0) NodeFS.rmSync(roots.pop()!, { recursive: true, force: true });
+  while (roots.length > 0) removeDir(roots.pop()!);
 });
 
 const withCrew = async (

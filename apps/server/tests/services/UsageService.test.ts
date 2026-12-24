@@ -8,6 +8,7 @@ import * as Layer from "effect/Layer";
 import * as ServerConfig from "../../src/config.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import * as UsageService from "../../src/services/UsageService.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const tempDirs: string[] = [];
 
@@ -20,7 +21,7 @@ const makeTempDir = (): string => {
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
-    if (dir) NodeFS.rmSync(dir, { recursive: true, force: true });
+    if (dir) removeDir(dir);
   }
 });
 

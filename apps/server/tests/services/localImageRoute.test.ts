@@ -11,6 +11,7 @@ import { handleLocalImageApiRequest } from "../../src/localImageRoutes.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import * as LocalImageService from "../../src/services/LocalImageService.ts";
 import { JPEG_BYTES, PNG_BYTES } from "../support/imageBytes.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const THREAD_ID = "thread-local-image";
 
@@ -67,7 +68,7 @@ describe("GET /api/threads/:threadId/local-image", () => {
 
   afterEach(async () => {
     await runtime.dispose();
-    NodeFS.rmSync(base, { recursive: true, force: true });
+    removeDir(base);
   });
 
   it("serves a PNG by relative, absolute, and file:// path with safe headers", async () => {

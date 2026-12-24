@@ -4,6 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { makeClaudeConfig, writeFakeScript } from "../support/fakeProvider.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 describe("claudeAdapter abort", () => {
   const tempDirs: string[] = [];
@@ -11,7 +12,7 @@ describe("claudeAdapter abort", () => {
   afterEach(() => {
     while (tempDirs.length > 0) {
       const dir = tempDirs.pop()!;
-      NodeFS.rmSync(dir, { recursive: true, force: true });
+      removeDir(dir);
     }
   });
 

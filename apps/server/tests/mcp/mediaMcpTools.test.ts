@@ -22,6 +22,7 @@ import * as ThreadService from "../../src/services/ThreadService.ts";
 import { insertTurnRow, readThreadById } from "../../src/services/threadStore.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
 import { JPEG_BYTES, PNG_BYTES, WEBP_BYTES } from "../support/imageBytes.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 type AppLayer = ReturnType<typeof makeAppLayer>;
 type AppServices = Layer.Success<AppLayer>;
@@ -132,7 +133,7 @@ describe("scuttle_send_image", () => {
 
   afterAll(async () => {
     await runtime.dispose();
-    NodeFS.rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   });
 
   it("is listed with the other Scuttle tools", () => {

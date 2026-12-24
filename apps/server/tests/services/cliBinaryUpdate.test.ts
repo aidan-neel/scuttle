@@ -18,6 +18,7 @@ import {
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as ProviderService from "../../src/services/ProviderService.ts";
 import * as UpdateService from "../../src/services/UpdateService.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const sha256 = (data: Uint8Array | string) => createHash("sha256").update(data).digest("hex");
 
@@ -129,7 +130,7 @@ describe("installCliBinary", () => {
       expect(result.version).toBe("0.8.0");
       expect(NodeFS.readFileSync(binaryPath, "utf8")).toBe("new-binary-v0.8.0");
     } finally {
-      NodeFS.rmSync(dir, { recursive: true, force: true });
+      removeDir(dir);
     }
   });
 
@@ -161,7 +162,7 @@ describe("installCliBinary", () => {
 
       expect(NodeFS.readFileSync(binaryPath, "utf8")).toBe("old-binary");
     } finally {
-      NodeFS.rmSync(dir, { recursive: true, force: true });
+      removeDir(dir);
     }
   });
 });
@@ -245,7 +246,7 @@ describe("UpdateService CLI binary self-update and auto-update", () => {
         ),
       );
     } finally {
-      NodeFS.rmSync(dir, { recursive: true, force: true });
+      removeDir(dir);
     }
   });
 
@@ -314,7 +315,7 @@ describe("UpdateService CLI binary self-update and auto-update", () => {
         ),
       );
     } finally {
-      NodeFS.rmSync(dir, { recursive: true, force: true });
+      removeDir(dir);
     }
   });
 });

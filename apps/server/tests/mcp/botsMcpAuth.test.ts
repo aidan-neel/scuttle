@@ -14,6 +14,7 @@ import {
 import { botsMcpUrl, startBotsMcp } from "../../src/mcp/botsMcpStartup.ts";
 import type { BotMessaging } from "../../src/services/botMessaging.ts";
 import { decodeRpcBody, decodeToolList, rpcRequest } from "../support/botsMcpClient.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const fakeBots: BotMessaging = {
   listBots: () => Effect.succeed({ bots: [] }),
@@ -30,7 +31,7 @@ describe("Scuttle MCP token and discovery files", () => {
   beforeEach(() => {
     dataDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-bots-auth-"));
   });
-  afterEach(() => NodeFS.rmSync(dataDir, { recursive: true, force: true }));
+  afterEach(() => removeDir(dataDir));
 
   it("creates an owner-only token on first start and keeps it on the next", () => {
     const { dir, tokenPath } = botsMcpPaths(dataDir);
@@ -107,7 +108,7 @@ describe("Scuttle MCP endpoint auth", () => {
     handler = startBotsMcp({ dataDir, bots: fakeBots, warn: () => {} }).handler;
     token = readBotsMcpToken(botsMcpPaths(dataDir).tokenPath)!;
   });
-  afterEach(() => NodeFS.rmSync(dataDir, { recursive: true, force: true }));
+  afterEach(() => removeDir(dataDir));
 
   it("rejects a request with no token", async () => {
     const res = await handler(listRequest({}));

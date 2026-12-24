@@ -9,6 +9,7 @@ import {
   resolveProviderRuntime,
   ShadowHomeError,
 } from "../../src/providers/shadowHomes.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const tempDirs: string[] = [];
 
@@ -21,7 +22,7 @@ const makeTempDir = (prefix: string): string => {
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!;
-    NodeFS.rmSync(dir, { recursive: true, force: true });
+    removeDir(dir);
   }
 });
 

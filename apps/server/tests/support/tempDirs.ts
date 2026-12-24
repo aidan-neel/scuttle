@@ -3,12 +3,13 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { makeTempGitRepo } from "./gitRepo.ts";
+import { removeDir } from "./removeDir.ts";
 
 /** Temp directories made or tracked during a test are removed once it ends. */
 export const useTempDirs = () => {
   const dirs: string[] = [];
   afterEach(() => {
-    while (dirs.length > 0) NodeFS.rmSync(dirs.pop()!, { recursive: true, force: true });
+    while (dirs.length > 0) removeDir(dirs.pop()!);
   });
   const track = (dir: string) => {
     dirs.push(dir);

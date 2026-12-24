@@ -7,6 +7,7 @@ import { ProviderId } from "@scuttle/shared/ids";
 import { createAcpAdapter } from "../../src/providers/acpAdapter.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
 import { parseAcpUsage } from "../../src/providers/usageParsing.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const OPENCODE_TURN_TOTALS = {
   inputTokens: 21_000,
@@ -72,7 +73,7 @@ describe("OpenCode ACP context usage", () => {
   const tempDirs: string[] = [];
 
   afterEach(() => {
-    for (const dir of tempDirs.splice(0)) NodeFS.rmSync(dir, { recursive: true, force: true });
+    for (const dir of tempDirs.splice(0)) removeDir(dir);
   });
 
   const makeDir = () => {

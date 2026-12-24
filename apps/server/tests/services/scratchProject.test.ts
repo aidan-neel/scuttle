@@ -8,6 +8,7 @@ import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { SONNET_4_5 } from "../support/appRun.ts";
 import { useSharedApp } from "../support/sharedApp.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const app = useSharedApp("scuttle-scratch-");
 
@@ -37,7 +38,7 @@ describe("ProjectService.ensureScratch", () => {
 
   it("recreates the folder when it was deleted from disk", async () => {
     const scratch = await app.run(ensureScratch);
-    NodeFS.rmSync(scratch.path, { recursive: true, force: true });
+    removeDir(scratch.path);
 
     const again = await app.run(ensureScratch);
 
@@ -84,7 +85,7 @@ describe("ProjectService.ensureScratch", () => {
 describe("threads without a project", () => {
   it("run locally in the scratch folder even when a worktree is requested", async () => {
     const scratch = await app.run(ensureScratch);
-    NodeFS.rmSync(scratch.path, { recursive: true, force: true });
+    removeDir(scratch.path);
 
     const thread = await app.run(
       Effect.flatMap(ThreadService.ThreadService, (threads) =>

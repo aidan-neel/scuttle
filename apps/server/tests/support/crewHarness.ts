@@ -35,6 +35,7 @@ import {
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { makeTempGitRepo } from "./gitRepo.ts";
+import { removeDir } from "./removeDir.ts";
 
 const MOCKED: ReadonlyArray<ProviderKind> = ["claude", "codex", "antigravity"];
 
@@ -225,7 +226,7 @@ export const makeCrewHarness = async (
       await runtime.dispose();
       for (const spy of spies) spy.mockRestore();
       await until(() => {
-        NodeFS.rmSync(root, { recursive: true, force: true });
+        removeDir(root);
         return !NodeFS.existsSync(root);
       });
     },

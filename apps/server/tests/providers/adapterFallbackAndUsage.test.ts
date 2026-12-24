@@ -7,6 +7,7 @@ import { ProviderId } from "@scuttle/shared/ids";
 import { createAcpAdapter } from "../../src/providers/acpAdapter.ts";
 import { codexAdapter } from "../../src/providers/codexAdapter.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const writeFakeCliScript = (dir: string, filename: string, scriptBody: string): string => {
   const scriptPath = NodePath.join(dir, filename);
@@ -20,7 +21,7 @@ describe("adapter resume fallback and ACP usage_update", () => {
   afterEach(() => {
     while (tempDirs.length > 0) {
       const dir = tempDirs.pop()!;
-      NodeFS.rmSync(dir, { recursive: true, force: true });
+      removeDir(dir);
     }
   });
 

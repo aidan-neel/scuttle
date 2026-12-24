@@ -16,6 +16,7 @@ import {
   MAX_SCAN_DIRS,
 } from "../../src/services/contextScan/scanDiscovery.ts";
 import { type Fixture, makeFixture, NOW_MS } from "./repoFixture.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 let fixture: Fixture;
 let outside: string;
@@ -25,7 +26,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   fixture.dispose();
-  NodeFS.rmSync(outside, { recursive: true, force: true });
+  removeDir(outside);
 });
 
 const link = (target: string, relPath: string) => {

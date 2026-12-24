@@ -6,6 +6,7 @@ import { ProviderId } from "@scuttle/shared/ids";
 import { paragraphSeparator } from "../../src/providers/assistantTextJoin.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 describe("paragraphSeparator", () => {
   it("adds a blank line between sentences that would otherwise glue together", () => {
@@ -29,7 +30,7 @@ describe("paragraphSeparator", () => {
 describe("claudeAdapter text block joining", () => {
   const tempDirs: string[] = [];
   afterEach(() => {
-    while (tempDirs.length > 0) NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    while (tempDirs.length > 0) removeDir(tempDirs.pop()!);
   });
 
   it("separates consecutive text content blocks with a paragraph break", async () => {

@@ -28,6 +28,7 @@ import {
   buildHardSummary,
   renderHardMarkdown,
 } from "../../../../scripts/bench/hardCodingBenchReport.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const NOW = new Date("2026-12-08T09:30:15Z");
 const ROOT = "/bench-root";
@@ -232,8 +233,8 @@ describe("clean Claude config", () => {
         NodePath.join(realHome, ".claude", ".credentials.json"),
       );
     } finally {
-      NodeFS.rmSync(realHome, { recursive: true, force: true });
-      NodeFS.rmSync(root, { recursive: true, force: true });
+      removeDir(realHome);
+      removeDir(root);
     }
   });
 
@@ -242,7 +243,7 @@ describe("clean Claude config", () => {
     try {
       expect(() => cleanClaudeConfig(realHome, realHome)).toThrow(/claude \/login/);
     } finally {
-      NodeFS.rmSync(realHome, { recursive: true, force: true });
+      removeDir(realHome);
     }
   });
 });

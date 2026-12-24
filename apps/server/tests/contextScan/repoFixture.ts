@@ -1,6 +1,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { removeDir } from "../support/removeDir.ts";
 
 export const NOW_MS = Date.parse("2026-12-09T00:00:00.000Z");
 
@@ -49,6 +50,6 @@ export const makeFixture = (options: { readonly git: boolean }): Fixture => {
       });
       return git(dir, ["rev-parse", "HEAD"]);
     },
-    dispose: () => NodeFS.rmSync(dir, { recursive: true, force: true }),
+    dispose: () => removeDir(dir),
   };
 };

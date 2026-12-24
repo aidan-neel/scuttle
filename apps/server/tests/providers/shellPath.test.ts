@@ -12,13 +12,14 @@ import {
   toolPath,
   withToolPath,
 } from "../../src/providers/shellPath.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const STRIPPED_PATH = "/usr/bin:/bin";
 const tempDirs: string[] = [];
 
 afterEach(() => {
   while (tempDirs.length > 0) {
-    NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    removeDir(tempDirs.pop()!);
   }
 });
 

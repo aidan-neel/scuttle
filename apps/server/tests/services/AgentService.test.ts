@@ -24,6 +24,7 @@ import * as WorktreeService from "../../src/services/WorktreeService.ts";
 import { awaitDelegation } from "../support/appRun.ts";
 import { gitSync, makeTempGitRepo } from "../support/gitRepo.ts";
 import { makeWaitUntil } from "../support/wait.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const waitUntil = makeWaitUntil(2_000);
 
@@ -50,7 +51,7 @@ describe("AgentService", () => {
   });
 
   afterAll(() => {
-    NodeFS.rmSync(tempDir, { recursive: true, force: true });
+    removeDir(tempDir);
   });
 
   it("records the local checkout branch when creating a bot and refreshes it when reopened", async () => {

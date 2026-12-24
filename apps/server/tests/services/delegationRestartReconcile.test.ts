@@ -21,6 +21,7 @@ import type {
 } from "../../src/services/agent/completionCheck.ts";
 import { listInboundDelegations } from "../../src/services/environment/remote/inboundDelegations.ts";
 import { makeCrewHarness, until } from "../support/crewHarness.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const decodeAgents = Schema.decodeUnknownSync(Schema.Array(Agent));
 const decodeDelegation = Schema.decodeUnknownSync(AgentDelegation);
@@ -30,17 +31,6 @@ const verifiedEvidence = (url: string): CompletionEvidence => ({
   diff: { kind: "known", commitsAhead: 1, uncommittedFiles: 0 },
   pr: { kind: "found", url, state: "open", failedChecks: 0, pendingChecks: 0 },
 });
-
-const removeDir = async (dir: string) => {
-  await until(() => {
-    try {
-      NodeFS.rmSync(dir, { recursive: true, force: true });
-      return !NodeFS.existsSync(dir);
-    } catch {
-      return false;
-    }
-  });
-};
 
 const makeRestartHost = (options: { readonly completionProbe?: CompletionProbe } = {}) => {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-reconcile-"));
@@ -145,7 +135,7 @@ const makeRestartHost = (options: { readonly completionProbe?: CompletionProbe }
       await stop();
       spy.mockRestore();
       probeSpy?.mockRestore();
-      await removeDir(root);
+      removeDir(root);
     },
   };
 };

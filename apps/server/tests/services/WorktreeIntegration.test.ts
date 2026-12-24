@@ -28,6 +28,7 @@ import * as EventBus from "../../src/services/EventBus.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { gitSync, makeTempGitRepo } from "../support/gitRepo.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 type AppLayer = ReturnType<typeof makeAppLayer>;
 type AppServices = Layer.Success<AppLayer>;
@@ -70,7 +71,7 @@ describe("worktree integration", () => {
   afterAll(async () => {
     claudeSpy.mockRestore();
     await runtime.dispose();
-    NodeFS.rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   });
 
   it("serves worktree settings, project worktrees, thread status, and handoff over HTTP", async () => {

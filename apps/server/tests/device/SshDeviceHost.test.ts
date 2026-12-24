@@ -27,6 +27,7 @@ import {
   sshHostOwner,
   testSshHost,
 } from "../../src/services/device/SshDeviceHost.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const CONFIG = Schema.decodeUnknownSync(SshDeviceHostConfig)({
   id: "ssh-mac",
@@ -153,7 +154,7 @@ describe("SSH command arguments", () => {
         true,
       );
     } finally {
-      NodeFS.rmSync(home, { recursive: true, force: true });
+      removeDir(home);
     }
     expect(quoteRemoteArg("it's")).toBe(`'it'"'"'s'`);
   });

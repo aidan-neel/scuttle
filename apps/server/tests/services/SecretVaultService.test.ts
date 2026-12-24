@@ -9,6 +9,7 @@ import * as ServerConfig from "../../src/config.ts";
 import * as Vault from "../../src/services/secrets/SecretVaultService.ts";
 import { VaultFile } from "../../src/services/secrets/vaultCrypto.ts";
 import { expectPrivate } from "./secretPermissions.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const secret = "fixture-only-00012345";
 let root: string;
@@ -21,7 +22,7 @@ beforeEach(() => {
   key = join(root, "secrets", "vault.key");
 });
 
-afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+afterEach(() => removeDir(root));
 
 const run = <A, E>(body: (vault: Vault.SecretVaultService["Service"]) => Effect.Effect<A, E>) =>
   Effect.runPromise(

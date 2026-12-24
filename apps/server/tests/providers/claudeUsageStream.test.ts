@@ -6,6 +6,7 @@ import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
 import { carryContextWindow } from "../../src/services/turnCost.ts";
 import { makeClaudeConfig, writeFakeScript } from "../support/fakeProvider.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const callEnd = (
   input: number,
@@ -49,7 +50,7 @@ const result = {
 describe("claudeAdapter per-call usage", () => {
   const tempDirs: string[] = [];
   afterEach(() => {
-    while (tempDirs.length > 0) NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    while (tempDirs.length > 0) removeDir(tempDirs.pop()!);
   });
 
   const runFake = async (lines: ReadonlyArray<unknown>, abortOnUsage = false) => {

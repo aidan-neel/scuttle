@@ -13,6 +13,7 @@ import { formatPrLink, formatThreadLink } from "../../src/services/agent/agentLi
 import { waitForTaskStatus } from "../support/taskStatus.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 import { createProjectAgent } from "../support/appRun.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const decodeThreadList = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -179,7 +180,7 @@ describe("scuttle MCP task status report", () => {
     } finally {
       spy.mockRestore();
       await runtime.dispose();
-      NodeFS.rmSync(root, { recursive: true, force: true });
+      removeDir(root);
     }
   });
 });
