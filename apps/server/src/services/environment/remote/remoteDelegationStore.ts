@@ -59,6 +59,7 @@ const PendingRequest = Schema.Struct({
   agentId: Schema.optionalKey(AgentId),
   issueId: Schema.optionalKey(AgentIssueId),
   batchId: Schema.optionalKey(Schema.String),
+  title: Schema.optionalKey(Schema.String),
   environment: C.EnvironmentBinding,
   origin: Schema.String,
 });

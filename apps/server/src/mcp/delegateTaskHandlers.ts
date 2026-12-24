@@ -5,12 +5,7 @@ import { readWorktreeStart } from "../services/agent/workerWorktreeStore.ts";
 import { type AgentDelegation, isMultiSeatRole } from "@scuttle/contracts";
 import * as Ids from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import { readIssueById, readIssueByKey } from "../services/agent/agentIssueStore.ts";
-import {
-  formatDelegationLink,
-  listDelegations,
-  readAgentIdForThread,
-} from "../services/agent/agentWorkStore.ts";
+import { formatDelegationLink, readAgentIdForThread } from "../services/agent/agentWorkStore.ts";
 import type * as AgentService from "../services/AgentService.ts";
 import { isInboundParentThread } from "../services/environment/remote/inboundParents.ts";
 import { readCallerProviderKind } from "../services/antigravityOrchestration.ts";
@@ -38,7 +33,7 @@ import {
   singleSeatWarning,
 } from "./delegationModels.ts";
 import { linkedIssueRef, threadLocation } from "./delegationRows.ts";
-import { unknownIssueMessage } from "./issueRefs.ts";
+import { findAgentIssue } from "./issueRefs.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 
 const run = Effect.runPromise;
@@ -96,20 +91,6 @@ export const makeDelegateTaskHandlers = (deps: {
         message: `The worker was cut from branch "${requested}", but your current checkout branch is "${current}". If that branch came from a memory or an earlier turn, it may be stale: cancel this worker and delegate again with branch "${current}".`,
       },
     ];
-  };
-
-  const resolveIssueId = (agentId: string, ref: string) => {
-    const issue =
-      readIssueById(db, agentId, ref) ?? readIssueByKey(db, agentId, ref.trim().toUpperCase());
-    if (!issue) {
-      const workers = listDelegations(db, agentId, Number.MAX_SAFE_INTEGER);
-      const linked = workers.flatMap((worker) => {
-        const linkedIssue = worker.issueId ? readIssueById(db, agentId, worker.issueId) : null;
-        return linkedIssue ? [linkedIssue] : [];
-      });
-      throw new Error(unknownIssueMessage(ref, workers, linked));
-    }
-    return issue.id;
   };
 
   const describeDelegated = async (
@@ -203,12 +184,13 @@ export const makeDelegateTaskHandlers = (deps: {
         }),
         ...(agentId && input.issueId
           ? {
-              issueId: resolveIssueId(
+              issueId: findAgentIssue(
+                db,
                 activeTriage(db, session.threadId)?.issues.find(
                   (i) => i.id === input.issueId || i.key === input.issueId,
                 )?.agentId ?? agentId,
                 input.issueId,
-              ),
+              ).id,
             }
           : {}),
       },
