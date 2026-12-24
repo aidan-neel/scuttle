@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { getPriority } from "node:os";
 import {
   FINISH,
   isAlive,
@@ -88,6 +89,18 @@ describe("a session's provider processes", () => {
       expect(resumed.overlap).toEqual([]);
       expect(host.runningProviders()).toEqual([resumed]);
       await waitUntil(() => host.recordedProcesses() === 1);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "run below the server's priority",
+    async () => {
+      await host.send("Work");
+      const { provider, tool } = await host.start(1);
+
+      expect(getPriority(provider)).toBeGreaterThan(getPriority(host.serverPid()));
+      expect(getPriority(tool)).toBeGreaterThan(getPriority(host.serverPid()));
     },
     TEST_TIMEOUT_MS,
   );

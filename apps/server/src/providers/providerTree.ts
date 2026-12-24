@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import * as NodeOS from "node:os";
 import type { Subprocess } from "bun";
 import { unwatchWithReaper, watchWithReaper } from "./posixReaper.ts";
 import { makePosixTrees } from "./posixTree.ts";
@@ -14,6 +15,8 @@ import {
 } from "./windowsKernel.ts";
 
 const POLL_MS = 25;
+const AGENT_NICENESS = 5;
+const MAX_NICENESS = 19;
 const IS_WINDOWS = process.platform === "win32";
 
 const posixTrees = makePosixTrees(execFile);
@@ -119,7 +122,17 @@ const controlWindowsTree = (proc: Subprocess): TreeControl => {
   };
 };
 
+// Everything the provider starts inherits this, so a busy agent does not starve the server.
+const lowerPosixPriority = (pid: number) => {
+  try {
+    NodeOS.setPriority(pid, Math.min(MAX_NICENESS, NodeOS.getPriority() + AGENT_NICENESS));
+  } catch (error) {
+    warn(`Provider process ${pid} keeps the server's priority`, error);
+  }
+};
+
 const controlPosixTree = ({ pid }: Subprocess): TreeControl => {
+  lowerPosixPriority(pid);
   watchWithReaper(pid);
   return {
     end: async () => {

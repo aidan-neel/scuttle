@@ -2,8 +2,10 @@ import { dlopen, FFIType, ptr } from "bun:ffi";
 
 // Layouts and constants follow winnt.h, winbase.h and tlhelp32.h for 64-bit Windows.
 const JOB_BASIC_ACCOUNTING = { infoClass: 1, bytes: 48, activeProcessesAt: 40 } as const;
-const JOB_EXTENDED_LIMITS = { infoClass: 9, bytes: 144, limitFlagsAt: 16 } as const;
+const JOB_EXTENDED_LIMITS = { infoClass: 9, bytes: 144, limitFlagsAt: 16, priorityAt: 56 } as const;
 const JOB_LIMIT_KILL_ON_CLOSE = 0x2000;
+const JOB_LIMIT_PRIORITY_CLASS = 0x20;
+const BELOW_NORMAL_PRIORITY_CLASS = 0x4000;
 const PROCESS_TERMINATE = 0x0001;
 const PROCESS_SET_QUOTA = 0x0100;
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
@@ -143,6 +145,7 @@ export interface WindowsJob {
 const setJobLimits = (job: Handle, limitFlags: number): boolean => {
   const limits = new DataView(new ArrayBuffer(JOB_EXTENDED_LIMITS.bytes));
   limits.setUint32(JOB_EXTENDED_LIMITS.limitFlagsAt, limitFlags, true);
+  limits.setUint32(JOB_EXTENDED_LIMITS.priorityAt, BELOW_NORMAL_PRIORITY_CLASS, true);
   const { infoClass, bytes } = JOB_EXTENDED_LIMITS;
 
   return kernel32().SetInformationJobObject(job, infoClass, ptr(limits), bytes) !== 0;
@@ -172,14 +175,15 @@ const adoptEarlyChildren = (job: Handle, rootPid: number) => {
 
 /**
  * Puts a process and everything it starts in a job that Windows ends when the server's handle
- * closes, however the server dies. Null when the process already exited or cannot join a job.
+ * closes, however the server dies. The job also keeps them below normal priority, so a busy agent
+ * does not starve the server. Null when the process already exited or cannot join a job.
  *
  * The job must not allow breakaway: Git Bash then starts every command outside it.
  */
 export const openWindowsJob = (pid: number): WindowsJob | null => {
   const job = kernel32().CreateJobObjectW(null, null);
   if (!isOpen(job)) return null;
-  if (!setJobLimits(job, JOB_LIMIT_KILL_ON_CLOSE) || !assign(job, pid)) {
+  if (!setJobLimits(job, JOB_LIMIT_KILL_ON_CLOSE | JOB_LIMIT_PRIORITY_CLASS) || !assign(job, pid)) {
     kernel32().CloseHandle(job);
     return null;
   }

@@ -116,6 +116,16 @@ const readReadyUrl = async (stdout: ReadableStream<Uint8Array>): Promise<string>
   }
 };
 
+// Windows locks a folder until the last process working in it, such as a killed server's git, exits.
+const tryRemove = (dir: string): boolean => {
+  try {
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /** A real Scuttle server in its own process, on its own port, state and fake Claude CLI. */
 export const makeProviderProcessHost = async () => {
   const root = NodeFS.realpathSync(
@@ -190,6 +200,7 @@ export const makeProviderProcessHost = async () => {
           runtime: "local",
         }),
       ),
+    serverPid: () => server.pid,
     killServer: async () => {
       server.kill("SIGKILL");
       await server.exited;
@@ -208,7 +219,7 @@ export const makeProviderProcessHost = async () => {
       const pids = starts().flatMap(({ provider, tool }) => [provider, tool]);
       for (const pid of pids.filter(isAlive)) process.kill(pid, "SIGKILL");
       await waitUntil(() => !pids.some(isAlive), 10_000);
-      NodeFS.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+      await waitUntil(() => tryRemove(root), 15_000);
     },
   };
 };
