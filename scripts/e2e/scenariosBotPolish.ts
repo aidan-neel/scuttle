@@ -9,7 +9,7 @@ import {
 } from "./botPolishProbes.ts";
 import { createAgent, waitForIdle, waitForRunning } from "./fixtures.ts";
 import { asArray, asRecord } from "./json.ts";
-import { js, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit.ts";
+import { js, mcpDirective, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit.ts";
 import { type CrewSeed, delegateFromCaptain, settleCrew } from "./scenariosCrew.ts";
 
 const THEME_KEY = "scuttle.preferences.v1";
@@ -95,15 +95,12 @@ const workInset = (ctx: ScenarioContext) =>
     return column ? button.getBoundingClientRect().left - column.getBoundingClientRect().left : null;
   })()`);
 
-const checkSenderAlignment = async (ctx: ScenarioContext, timer: unknown, width: number) => {
-  const sender = await workInset(ctx);
+const checkTimerInset = async (ctx: ScenarioContext, width: number) => {
+  const timer = await workInset(ctx);
   ctx.check(
-    `At ${width}px the timer and sender share the same inset within 1px`,
-    typeof timer === "number" &&
-      typeof sender === "number" &&
-      Math.abs(timer - sender) <= 1 &&
-      Math.abs(sender - 44) <= 1,
-    { timer, sender },
+    `At ${width}px the timer sits at the sender's 44px inset within 1px`,
+    typeof timer === "number" && Math.abs(timer - 44) <= 1,
+    timer,
   );
 };
 
@@ -124,7 +121,12 @@ const workingBeforeOutput = async (ctx: ScenarioContext, lead: Lead) => {
     JSON.stringify(style) === JSON.stringify({ weight: "400", size: "13px", spinner: false }),
     style,
   );
-  const wideTimer = await workInset(ctx);
+  await checkTimerInset(ctx, 1440);
+  check(
+    "The lead's running steps stay private: the row neither opens nor lists one",
+    (await page.eval(`document.querySelector(${js(WORK_ROW)})?.disabled`)) === true &&
+      !(await page.exists("[data-work-steps]")),
+  );
   check(
     "No separate Thinking row or Lead line repeats the work row's clock",
     !(await page.exists("[data-bot-lead], [data-presence]")),
@@ -137,23 +139,40 @@ const workingBeforeOutput = async (ctx: ScenarioContext, lead: Lead) => {
     mood,
   );
   await ctx.shot("working-pre-output");
-  const narrowTimer = await narrowWorking(ctx);
+  await narrowWorking(ctx);
   await waitForIdle(h, lead.primaryThreadId);
-  await page.waitForSelector('[data-work-row="receipt"]', 10_000);
-  const receipt = String(await page.text(WORK_ROW)).trim();
   check(
-    "A quiet Activity toggle replaces the timer when work finishes",
-    receipt === "Activity",
-    receipt,
+    "The timer leaves with no activity receipt when work finishes",
+    await succeeds(
+      page.waitFor(`document.querySelector("[data-work-row], [data-work-steps]") === null`, 10_000),
+    ),
   );
-  const named = await page.eval(
-    `[...document.querySelectorAll("[data-work-row]")].filter((row) => /Scuttle Lead|failed/.test(row.innerText)).length`,
+  await leadSpeaks(ctx, lead);
+};
+
+/** The lead's only way to the user is a tool call; what it writes around the call stays private. */
+const leadSpeaks = async (ctx: ScenarioContext, lead: Lead) => {
+  const { h, page, check } = ctx;
+  const message = "Stripe retries the webhook, so each order charges twice.";
+  await h.apiOk("POST", `/api/threads/${lead.primaryThreadId}/turns`, {
+    prompt: `What did you find? ${mcpDirective("scuttle_send_to_user", { message })}[tool][slow:6]`,
+  });
+  const chat = `document.querySelector("[data-reading-column]")?.innerText ?? ""`;
+  await page.waitFor(`(${chat}).includes(${js(message)})`, 20_000);
+  check(
+    "The lead's message lands while its turn still runs",
+    await page.exists('[data-work-row="working"]'),
   );
-  check("No work row repeats the bot's name or a failed count", named === 0, named);
-  await checkSenderAlignment(ctx, wideTimer, 1440);
-  await page.resize(760, 900);
-  await checkSenderAlignment(ctx, narrowTimer, 760);
-  await page.resize(1440, 900);
+  await ctx.shot("lead-message-while-working");
+  await waitForIdle(h, lead.primaryThreadId);
+  await page.waitFor(`document.querySelector("[data-work-row]") === null`, 10_000);
+  const text = String(await page.eval(chat));
+  check(
+    "The chat shows the message once and none of the lead's own notes",
+    text.split(message).length === 2 && !/tick \d|returned \{|fake-acp model=/.test(text),
+    text.slice(-400),
+  );
+  await ctx.shot("lead-message-settled");
 };
 
 const narrowWorking = async (ctx: ScenarioContext) => {
@@ -161,10 +180,9 @@ const narrowWorking = async (ctx: ScenarioContext) => {
   await page.resize(760, 900);
   await Bun.sleep(700);
   check("Narrow, the work row still carries no face", (await page.eval(WORK_ROW_FACES)) === 0);
-  const timer = await workInset(ctx);
+  await checkTimerInset(ctx, 760);
   await page.resize(1440, 900);
   await Bun.sleep(500);
-  return timer;
 };
 
 const startCrew = async (ctx: ScenarioContext, lead: Lead) => [

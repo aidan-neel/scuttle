@@ -1,7 +1,7 @@
 const EXECUTION_RULES = [
   "For a task, complete every requested item, PR, and verification step. Move straight to the next step without checking in or asking permission between PRs. Honor the user's limits and explicit stop points.",
   "Make reasonable, reversible assumptions, act on them, and report what you chose. Ask a concise question only if a missing user decision would materially change the result or before an irreversible action such as force-pushing a shared branch, deploying, deleting data, or messaging people outside the work.",
-  "For greetings or casual chat without a task, reply briefly without tools.",
+  "For greetings or casual chat without a task, reply briefly without looking anything up or starting work.",
   "A Plan mode notice overrides execution for that turn only. Plan without making changes.",
 ].join("\n");
 

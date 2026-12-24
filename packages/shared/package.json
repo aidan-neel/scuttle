@@ -56,6 +56,10 @@
       "types": "./src/object.ts",
       "default": "./src/object.ts"
     },
+    "./partialWakeup": {
+      "types": "./src/partialWakeup.ts",
+      "default": "./src/partialWakeup.ts"
+    },
     "./searchText": {
       "types": "./src/searchText.ts",
       "default": "./src/searchText.ts"

@@ -4,6 +4,7 @@ import type {
   ProviderModel,
   UserInputQuestion,
 } from "@scuttle/contracts";
+import { SEND_TO_USER_TOOL } from "../mcp/speechMcpTools.ts";
 import { ALL_EFFORT_LEVELS, tokenizeLaunchArgs } from "./catalog.ts";
 import { asString, isObject, parseQuestionOptions } from "./guards.ts";
 import type { ResolvedProviderRuntime } from "./shadowHomes.ts";
@@ -138,6 +139,8 @@ export const buildCodexMcpConfig = (
       url: mcpServer.url,
       http_headers: { Authorization: mcpServer.authorizationHeader },
       tool_timeout_sec: SCUTTLE_MCP_TOOL_TIMEOUT_SEC,
+      // Codex asks before MCP calls outside full access, which would gate every message to the user.
+      tools: { [SEND_TO_USER_TOOL]: { approval_mode: "approve" } },
     };
   }
   for (const srv of externalMcpServers ?? []) {
