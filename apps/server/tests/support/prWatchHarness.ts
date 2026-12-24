@@ -137,6 +137,7 @@ const mockThreadLayer = (
     remove: unused,
     respondApproval: unused,
     askUser: unused,
+    sendToUser: () => Effect.succeed(false),
   });
 };
 

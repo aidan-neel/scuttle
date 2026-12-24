@@ -215,4 +215,6 @@ export interface ThreadServiceShape {
     threadId: ThreadId,
     input: AskUserInput,
   ) => Effect.Effect<AskUserResult, ThreadServiceError>;
+  /** Sends a message from the lead's running turn. False when that turn answers in normal text. */
+  readonly sendToUser: (threadId: ThreadId, message: string) => Effect.Effect<boolean>;
 }

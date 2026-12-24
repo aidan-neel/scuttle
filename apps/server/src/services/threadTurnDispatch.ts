@@ -17,6 +17,7 @@ import { helperModelEnv } from "../providers/claudeEnv.ts";
 import { ingestAssistantImages } from "./assistantImageIngest.ts";
 import type { AttachmentService } from "./AttachmentService.ts";
 import { wrapPromptForThread } from "./agent/agentContext.ts";
+import { isPartialWakeup } from "./agent/agentDelegationWakeup.ts";
 import { readDelegationByChildThreadId } from "./agent/agentWorkStore.ts";
 import { agentDeviceEnv } from "./device/agentDeviceEnv.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
@@ -138,6 +139,7 @@ const stageThreadTurn = (input: {
     skillsRoot,
     personalSkillsDir: input.personalSkillsDir,
     providerKind: providerConfig.kind,
+    hasScuttleTools: runnerMcpRegistry(runnerDeps) !== undefined,
     userMessage: origin === "user" ? prompt : undefined,
     repoContextScan: peekRepoContext(thread),
   });
@@ -197,6 +199,11 @@ const stageThreadTurn = (input: {
       pendingEffects:
         origin === "bounce" ? { ...wrapped.pendingEffects, results: [] } : wrapped.pendingEffects,
       waitBeforeStart,
+      // Another agent or a waiting worker reads the turn's normal reply, so it stays public there.
+      speech:
+        wrapped.speaksThroughTools && origin !== "agent" && origin !== "bounce"
+          ? { mayStaySilent: isPartialWakeup(origin, prompt) }
+          : undefined,
     });
   };
   return { turn, launch };

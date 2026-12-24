@@ -81,6 +81,11 @@ const LEGACY_PARTIAL_WAKEUP_PROMPT = [
 ].join("\n");
 
 const PARTIAL_WAKEUP_PROMPTS = new Set([PARTIAL_WAKEUP_PROMPT, LEGACY_PARTIAL_WAKEUP_PROMPT]);
+
+/** Whether a turn only reports one worker while others still run, so it may owe the user nothing. */
+export const isPartialWakeup = (origin: TurnOrigin, prompt: string): boolean =>
+  origin === "system" && PARTIAL_WAKEUP_PROMPTS.has(prompt);
+
 const WAKEUP_PROMPTS: ReadonlySet<string> = new Set([
   DELEGATION_WAKEUP_PROMPT,
   INLINE_DEFAULT_WAKEUP_PROMPT,

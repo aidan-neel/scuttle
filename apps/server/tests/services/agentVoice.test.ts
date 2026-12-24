@@ -105,7 +105,8 @@ describe("agent voice", () => {
 
     for (const text of [defaultInstructionsMd("Demo", "demo", "/tmp/demo"), delivered(wrapped)]) {
       expect(text).toContain("2–3 short conversational texts per turn");
-      expect(text).toContain("activity trace");
+      expect(text).toContain("Never narrate play-by-play edits");
+      expect(text).not.toContain("activity trace");
     }
   });
 
@@ -122,6 +123,29 @@ describe("agent voice", () => {
     expect(delivered(wrapped)).toContain("so it can proceed.");
     db.close();
   });
+
+  it.each(ProviderKind.literals)(
+    "tells %s to use the message tool only when it carries Scuttle's tools",
+    (kind) => {
+      const { db, thread } = setup(kind);
+      const wrap = (hasScuttleTools: boolean) =>
+        wrapPromptForThread({
+          db,
+          thread,
+          userPrompt: "hey",
+          apiBaseUrl: API,
+          providerKind: kind,
+          hasScuttleTools,
+        });
+      const carries = !["devin", "mistral-vibe", "cursor"].includes(kind);
+
+      expect(wrap(true).speaksThroughTools).toBe(carries);
+      expect(delivered(wrap(true)).includes("The user never sees your normal text")).toBe(carries);
+      expect(wrap(false).speaksThroughTools).toBe(false);
+      expect(delivered(wrap(false))).not.toContain("scuttle_send_to_user");
+      db.close();
+    },
+  );
 
   it.each(ProviderKind.literals)(
     "stays available to %s on a resumed session with an unchanged profile",
@@ -257,7 +281,7 @@ describe("agent voice", () => {
     const { db, agent } = setup("claude");
     const prompt = buildSetupStartPrompt(agent);
 
-    expect(prompt).toContain("Call no tools on this turn.");
+    expect(prompt).toContain("Only say hello on this turn.");
     expect(prompt).toContain("Don't inspect the repo");
     expect(prompt).toContain("save memories");
     expect(prompt).toContain("one or two short, warm, conversational sentences");
