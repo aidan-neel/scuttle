@@ -314,6 +314,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
     cwd: input.cwd,
     env: { ...runtime.env, ...input.extraEnv },
     replaceEnv: true,
+    onStarted: input.onProviderStarted,
     onNotification: ({ method, params }) => {
       if (isObject(params)) onNotification(method, params);
     },
@@ -332,7 +333,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
         .request("turn/interrupt", { threadId: providerThreadId, turnId: activeTurnId }, 3_000)
         .catch(() => {});
     }
-    rpc.kill();
+    rpc.abort();
     resolveDone();
   };
   if (input.signal.aborted) onAbort();

@@ -107,6 +107,14 @@ export const ensurePlatformSchemas = (db: Database): void => {
     CREATE TABLE IF NOT EXISTS owed_restart_resumes (
       thread_id TEXT PRIMARY KEY NOT NULL REFERENCES threads(id) ON DELETE CASCADE
     );
+    CREATE TABLE IF NOT EXISTS provider_processes (
+      pid INTEGER NOT NULL,
+      started_at INTEGER NOT NULL,
+      thread_id TEXT NOT NULL,
+      server_pid INTEGER NOT NULL,
+      server_started_at INTEGER NOT NULL,
+      PRIMARY KEY (pid, started_at)
+    );
     CREATE TABLE IF NOT EXISTS pr_watches (
       id TEXT PRIMARY KEY NOT NULL,
       thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,

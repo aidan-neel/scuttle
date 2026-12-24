@@ -8,9 +8,12 @@ export interface SpawnTarget {
 
 const BATCH_LAUNCHER = /\.(?:cmd|bat)$/i;
 
-// npm's cmd-shim launcher ends by running its package script with node:
+export const isBatchLauncher = (command: string): boolean => BATCH_LAUNCHER.test(command);
+
+// npm's cmd-shim launcher ends by running its package script with node, or its native program:
 //   "%_prog%"  "%dp0%\node_modules\<pkg>\bin\<name>.js" %*
-const NPM_SHIM_ENTRY = /"%dp0%\\?([^"\r\n]+?\.js)"/i;
+//   "%dp0%\node_modules\<pkg>\bin\<name>.exe"   %*
+const NPM_SHIM_ENTRY = /"%dp0%\\?(node_modules\\[^"\r\n]+?\.(?:js|exe))"/i;
 
 const segments = (path: string): string[] => path.split(/[\\/]+/).filter(Boolean);
 
@@ -28,6 +31,7 @@ const unwrapNpmShim = (launcher: string, directory: string): SpawnTarget | undef
 
   const script = NodePath.join(directory, ...segments(entry));
   if (!NodeFS.existsSync(script)) return undefined;
+  if (/\.exe$/i.test(script)) return { command: script, args: [] };
 
   const bundledNode = NodePath.join(directory, "node.exe");
   return {
@@ -39,14 +43,15 @@ const unwrapNpmShim = (launcher: string, directory: string): SpawnTarget | undef
 /**
  * Turns a Windows `.cmd`/`.bat` launcher into the program it runs. cmd.exe cannot carry an
  * argument like Muse's `-c reasoning_effort="high"` without a refusal or an injection risk, so an
- * npm shim is run as `node <script>` instead. Anything else stays as configured.
+ * npm shim is run as `node <script>`, or as the native program it wraps, instead. Anything else
+ * stays as configured.
  */
 export const resolveSpawnTarget = (
   command: string,
   args: ReadonlyArray<string>,
   platform: NodeJS.Platform = process.platform,
 ): SpawnTarget => {
-  if (platform !== "win32" || !BATCH_LAUNCHER.test(command)) return { command, args };
+  if (platform !== "win32" || !isBatchLauncher(command)) return { command, args };
 
   const launcher = readLauncher(command);
   if (launcher === undefined) return { command, args };
