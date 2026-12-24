@@ -54,8 +54,9 @@ const readTree = (dir: string): FileTree =>
  * Starting git is slow on Windows, and most tests need several repos.
  */
 const writeGitDir = (gitDir: string, config: string): void => {
-  NodeFS.mkdirSync(NodePath.join(gitDir, "objects"), { recursive: true });
-  NodeFS.mkdirSync(NodePath.join(gitDir, "refs", "heads"), { recursive: true });
+  for (const dir of ["hooks", "objects", NodePath.join("refs", "heads")]) {
+    NodeFS.mkdirSync(NodePath.join(gitDir, dir), { recursive: true });
+  }
   NodeFS.writeFileSync(NodePath.join(gitDir, "HEAD"), "ref: refs/heads/main\n");
   NodeFS.writeFileSync(NodePath.join(gitDir, "config"), config);
 };

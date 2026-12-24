@@ -13,7 +13,7 @@ import { extractAppImage, installNsisSilently, uninstallNsisSilently } from "../
 import { isWslHost, readWindowsHostDirs, toHostFsPath } from "../desktop-wsl.ts";
 import { checkBundleLayout, resolveBundleLayout } from "./desktopBundle.ts";
 import { runScenarioSuite, summarize } from "./run.ts";
-import { SCENARIOS } from "./scenarios.ts";
+import { parseOnly, selectedScenarios } from "./scenarioSelection.ts";
 
 const USAGE = `Usage: bun run desktop:verify [options]
 
@@ -24,10 +24,18 @@ layout, then boots the bundled server with the bundled web assets and runs every
 Options:
   --env dev|stable          Build channel (default: dev)
   --bundle <dir>            Verify an unpacked bundle (.app, AppImage root, or install folder)
+  --only <ids>              Run only these scenarios, e.g. --only 18,28 (a release needs them all)
+  --keep-bundle             Keep the unpacked bundle, to rerun it with --bundle without a rebuild
   --screenshots-dir <dir>   Keep screenshots and the report here (default: kept only on failure)
   --keep-temp               Keep the isolated server state for inspection
   --help                    Show this help
 `;
+
+interface VerifyOptions {
+  readonly only: ReadonlySet<number> | null;
+  readonly screenshotsDir: string | undefined;
+  readonly keepTemp: boolean;
+}
 
 const log = (line: string) => process.stdout.write(`${line}\n`);
 
@@ -50,9 +58,24 @@ const unpackBuild = async (build: TauriBuild, meta: DesktopChannelMeta, workDir:
   return installDir;
 };
 
+const removeBundle = async (bundleDir: string | null, workDir: string) => {
+  if (bundleDir !== null && NodeFS.existsSync(NodePath.join(bundleDir, "uninstall.exe"))) {
+    await uninstallNsisSilently(bundleDir, { wait: true });
+  }
+  await rmWithRetry(workDir);
+};
+
+const describeKeptBundle = (bundleDir: string) => {
+  log(`\nKept the unpacked bundle. Rerun scenarios against it without a rebuild:`);
+  log(`  bun run desktop:verify --bundle "${bundleDir}" --only <ids>`);
+  if (NodeFS.existsSync(NodePath.join(bundleDir, "uninstall.exe"))) {
+    log("Run uninstall.exe in that folder when you are done with it.");
+  }
+};
+
 const verifyFreshBuild = async (
   env: DesktopChannelMeta["env"],
-  options: { readonly screenshotsDir: string | undefined; readonly keepTemp: boolean },
+  options: VerifyOptions & { readonly keepBundle: boolean },
 ): Promise<boolean> => {
   const meta = DESKTOP_CHANNEL_META[env];
   const workDir = await makeWorkDir();
@@ -62,17 +85,12 @@ const verifyFreshBuild = async (
     bundleDir = await unpackBuild(build, meta, workDir);
     return await verifyBundle(bundleDir, options);
   } finally {
-    if (bundleDir !== null && NodeFS.existsSync(NodePath.join(bundleDir, "uninstall.exe"))) {
-      await uninstallNsisSilently(bundleDir, { wait: true });
-    }
-    await rmWithRetry(workDir);
+    if (options.keepBundle && bundleDir !== null) describeKeptBundle(bundleDir);
+    else await removeBundle(bundleDir, workDir);
   }
 };
 
-const verifyBundle = async (
-  bundleDir: string,
-  options: { readonly screenshotsDir: string | undefined; readonly keepTemp: boolean },
-): Promise<boolean> => {
+const verifyBundle = async (bundleDir: string, options: VerifyOptions): Promise<boolean> => {
   const layout = resolveBundleLayout(bundleDir);
   log(`\n=== Bundle layout: ${bundleDir} ===`);
   const checks = checkBundleLayout(layout);
@@ -90,14 +108,16 @@ const verifyBundle = async (
   const results = await runScenarioSuite({
     web: layout,
     keepTemp: options.keepTemp,
-    only: null,
+    only: options.only,
     screenshotsDir: artifactsDir,
   });
   summarize(results);
   const consoleErrors = results.reduce((sum, r) => sum + r.consoleErrors.length, 0);
   const failedRequests = results.reduce((sum, r) => sum + r.networkFailures.length, 0);
   log(`${consoleErrors} console errors, ${failedRequests} failed requests`);
-  const ok = results.length === SCENARIOS.length && results.every((r) => r.status === "pass");
+  const ok =
+    results.length === selectedScenarios(options.only).length &&
+    results.every((r) => r.status === "pass");
   if (ok && options.screenshotsDir === undefined) {
     NodeFS.rmSync(artifactsDir, { recursive: true, force: true });
   } else {
@@ -116,6 +136,8 @@ const main = async (argv: ReadonlyArray<string>): Promise<number> => {
     options: {
       env: { type: "string" },
       bundle: { type: "string" },
+      only: { type: "string" },
+      "keep-bundle": { type: "boolean", default: false },
       "screenshots-dir": { type: "string" },
       "keep-temp": { type: "boolean", default: false },
       help: { type: "boolean", default: false },
@@ -126,7 +148,12 @@ const main = async (argv: ReadonlyArray<string>): Promise<number> => {
     log(USAGE);
     return 0;
   }
+  if (values.bundle !== undefined && values["keep-bundle"]) {
+    throw new Error("--keep-bundle is for a fresh build; a --bundle folder is always kept.");
+  }
+
   const options = {
+    only: parseOnly(values.only),
     screenshotsDir:
       values["screenshots-dir"] === undefined
         ? undefined
@@ -140,9 +167,10 @@ const main = async (argv: ReadonlyArray<string>): Promise<number> => {
     const { env } = parseDesktopCompileArgs(
       values.env === undefined ? [] : [`--env=${values.env}`],
     );
-    ok = await verifyFreshBuild(env, options);
+    ok = await verifyFreshBuild(env, { ...options, keepBundle: values["keep-bundle"] });
   }
-  log(ok ? "\nDesktop bundle verified." : "\nDesktop bundle verification FAILED.");
+  const scope = options.only === null ? "" : ` for scenarios ${[...options.only].join(", ")} only`;
+  log(ok ? `\nDesktop bundle verified${scope}.` : "\nDesktop bundle verification FAILED.");
   return ok ? 0 : 1;
 };
 

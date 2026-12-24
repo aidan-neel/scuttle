@@ -40,7 +40,7 @@ export const gitWorktrees = (dir: string): ReadonlyArray<string> =>
   git(dir, ["worktree", "list", "--porcelain"])
     .split("\n")
     .filter((line) => line.startsWith("worktree "))
-    .map((line) => line.slice("worktree ".length));
+    .map((line) => NodePath.normalize(line.slice("worktree ".length)));
 
 export const addWorktree = (fx: Fixture, h: Harness, branch: string): string => {
   const path = NodePath.join(h.tempRoot, "extra-worktrees", branch.replace(/\//g, "-"));
