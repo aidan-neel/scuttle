@@ -19,6 +19,7 @@ import { SshEnvironmentService } from "../ssh/SshEnvironmentService.ts";
 import { sshFleetEnvironment } from "../ssh/sshFleet.ts";
 import { directOptions, type ResolveAddresses } from "./reachabilityGuard.ts";
 import { makeRemoteAccess } from "./remoteAccess.ts";
+import { readRemoteReason } from "./remoteReason.ts";
 import {
   makeRemoteSocket,
   type RemoteSocketFactory,
@@ -91,7 +92,7 @@ const signedOut = () => failure("signed-out", "Sign in to Scuttle Connect and tr
 const tooLarge = () =>
   failure("too-large", "The remote request or response exceeds the relay limit.");
 
-const httpFailure = (status: number) => {
+const httpFailure = (status: number, remoteReason: string | null) => {
   let reason: RemoteFailureReason = "rejected";
   if (status === 404 || status === 405) reason = "outdated";
   if (status === 413) reason = "too-large";
@@ -100,7 +101,7 @@ const httpFailure = (status: number) => {
 
   return new RemoteTransportError({
     reason,
-    detail: `Remote request failed with HTTP ${status}.`,
+    detail: `Remote request failed with HTTP ${status}${remoteReason ? `: ${remoteReason}` : "."}`,
     status,
   });
 };
@@ -273,9 +274,7 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
               ]),
             });
             if (!result.ok) {
-              void result.body?.cancel();
-
-              return { status: result.status };
+              return { status: result.status, remoteReason: await readRemoteReason(result) };
             }
 
             return {
@@ -294,7 +293,7 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
         ) {
           return yield* signedOut();
         }
-        if (!response.headers) return yield* httpFailure(response.status);
+        if (!response.headers) return yield* httpFailure(response.status, response.remoteReason);
         if (!response.body) return yield* tooLarge();
 
         return { status: response.status, headers: response.headers, body: response.body };
