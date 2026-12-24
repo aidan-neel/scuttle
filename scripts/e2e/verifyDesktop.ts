@@ -25,7 +25,7 @@ Options:
   --env dev|stable          Build channel (default: dev)
   --bundle <dir>            Verify an unpacked bundle (.app, AppImage root, or install folder)
   --only <ids>              Run only these scenarios, e.g. --only 18,28 (a release needs them all)
-  --keep-bundle             Keep the unpacked bundle, to rerun it with --bundle without a rebuild
+  --keep-bundle             Keep the unpacked bundle after a pass too (default: kept only on failure)
   --screenshots-dir <dir>   Keep screenshots and the report here (default: kept only on failure)
   --keep-temp               Keep the isolated server state for inspection
   --help                    Show this help
@@ -80,12 +80,14 @@ const verifyFreshBuild = async (
   const meta = DESKTOP_CHANNEL_META[env];
   const workDir = await makeWorkDir();
   let bundleDir: string | null = null;
+  let ok = false;
   try {
     const build = await buildDesktopApp(meta, { updaterArtifacts: false });
     bundleDir = await unpackBuild(build, meta, workDir);
-    return await verifyBundle(bundleDir, options);
+    ok = await verifyBundle(bundleDir, options);
+    return ok;
   } finally {
-    if (options.keepBundle && bundleDir !== null) describeKeptBundle(bundleDir);
+    if (bundleDir !== null && (options.keepBundle || !ok)) describeKeptBundle(bundleDir);
     else await removeBundle(bundleDir, workDir);
   }
 };

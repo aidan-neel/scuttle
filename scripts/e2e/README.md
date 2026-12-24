@@ -26,7 +26,7 @@ Screenshots and `scenarios-report.json` go to `--screenshots-dir`. If you don't 
 
 `bun run desktop:verify` (`verifyDesktop.ts`) builds the Tauri app without installing it and unpacks it into a private folder: the `.app` on macOS, the extracted AppImage on Linux, and a silent NSIS install on Windows (uninstalled again afterwards). It checks the bundle layout (`desktopBundle.ts`) and runs every scenario with the bundle's `server/server.mjs`, `web/` and `astack`. The run fails unless all scenarios pass. It keeps screenshots only after a failure or when you pass `--screenshots-dir`. In WSL the private folder is in the Windows `Temp` folder, so the run never touches the installed app.
 
-To rerun a failure without the build, pass `--keep-bundle`. The run then prints the unpacked folder to give to `--bundle`. `--only <ids>` limits any run to some scenarios, but a release needs a run without it.
+A failed run keeps the unpacked bundle and prints its folder, so you can rerun the failures with `--bundle <dir>` and no build. `--keep-bundle` keeps it after a pass too. `--only <ids>` limits any run to some scenarios, but a release needs a run without it.
 
 It does not launch the Tauri shell, so it does not cover the window, the webview, or the desktop bridge.
 
