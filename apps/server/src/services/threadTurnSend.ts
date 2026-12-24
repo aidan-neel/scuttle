@@ -90,6 +90,9 @@ export const makeThreadTurnSend = (deps: {
       return Effect.succeed(queued);
     }
 
+    if (origin === "user") {
+      dismissPendingApprovalsForThread(db, eventBus, pendingApprovals, threadId);
+    }
     const turn = startPreparedTurn({
       db,
       eventBus,
@@ -125,9 +128,6 @@ export const makeThreadTurnSend = (deps: {
       (input.modelSelection ?? existing.modelSelection).providerId,
     );
     const origin = options?.origin ?? "user";
-    if (origin === "user") {
-      dismissPendingApprovalsForThread(db, eventBus, pendingApprovals, threadId);
-    }
     const early = yield* deferDuringRollover(threadId, input, origin);
     if (early) return early;
     yield* Effect.promise(() => stopRunForPendingLocation(runState, threadId, input, origin));

@@ -16,7 +16,7 @@ import {
   discardComposerDrafts,
   drainImageDiscards,
 } from "@/components/home/composerImageDiscards.ts";
-import { isPendingThreadId } from "@/components/thread/pendingThread.ts";
+import { isPendingThreadId, PENDING_PROJECT_ID } from "@/components/thread/pendingThread.ts";
 import { createAgentActions } from "./agentActions.ts";
 import { getDesktopBridge } from "./desktopBridge.ts";
 import { createLiveStore, liveStore as localLive, type LiveStore } from "./liveStore.ts";
@@ -183,6 +183,7 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
     },
     loadBranches: cachedLoader(
       (s, projectId: ProjectId) => {
+        if (projectId === PENDING_PROJECT_ID) return [];
         const meta = branchCacheMeta.get(projectId);
         if (
           meta === undefined ||
