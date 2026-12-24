@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { ThreadDetail } from "@scuttle/contracts";
+import * as Schema from "effect/Schema";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { codexAdapter } from "../../src/providers/codexAdapter.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
@@ -268,6 +269,10 @@ rl.on("line", (line) => {
   NodeFS.renameSync(${JSON.stringify(`${configPath}.partial`)}, ${JSON.stringify(configPath)});
 });`;
 
+const decodeToolResponse = Schema.decodeUnknownSync(
+  Schema.Struct({ result: Schema.Struct({ structuredContent: Schema.Unknown }) }),
+);
+
 const askThroughMcp = async (configPath: string, args: unknown): Promise<unknown> => {
   const { scuttle } = JSON.parse(NodeFS.readFileSync(configPath, "utf8")).mcpServers;
   const response = await fetch(scuttle.url, {
@@ -280,7 +285,7 @@ const askThroughMcp = async (configPath: string, args: unknown): Promise<unknown
       params: { name: "scuttle_ask_user", arguments: args },
     }),
   });
-  return (await response.json()).result.structuredContent;
+  return decodeToolResponse(await response.json()).result.structuredContent;
 };
 
 describe("MCP scuttle_ask_user over live HTTP", () => {
