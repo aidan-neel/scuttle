@@ -32,6 +32,7 @@ import { makeCrewControl } from "./agentCrewControl.ts";
 import { makeRestartReconciler } from "./agentRestartReconcile.ts";
 import { makeWorkerResume } from "./agentWorkerResume.ts";
 import { makeWorkerSettle } from "./agentWorkerSettle.ts";
+import type { ChecksWait } from "./checksHold.ts";
 import type { CompletionProbe } from "./completionCheck.ts";
 import { makeDelegationFollowUpOps } from "./agentDelegationFollowUp.ts";
 import { makeDelegationWakeup, type SendTurn } from "./agentDelegationWakeup.ts";
@@ -80,6 +81,7 @@ export const makeAgentDelegationOps = (
     readonly workerBlock: () => "cpu" | "memory" | null;
     readonly maxActiveWorkers: () => number | null;
     readonly completionProbe: CompletionProbe;
+    readonly checksWait: ChecksWait;
   },
 ) => {
   const {
@@ -149,6 +151,8 @@ export const makeAgentDelegationOps = (
     eventBus,
     projects,
     probe: deps.completionProbe,
+    checksWait: deps.checksWait,
+    scope: deps.scope,
     leftActive,
   });
   const reconciler = makeRestartReconciler({

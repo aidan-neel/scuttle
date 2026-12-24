@@ -120,6 +120,9 @@ const runPlan = (plan: ReadonlyArray<CheckStep>) => {
   return Promise.all(running.values());
 };
 
+export const warningLines = (output: string): ReadonlyArray<string> =>
+  output.split(/\r?\n/).filter((line) => line.startsWith("warning: "));
+
 const report = (
   plan: ReadonlyArray<CheckStep>,
   outcomes: ReadonlyArray<Outcome>,
@@ -131,6 +134,10 @@ const report = (
     console.error(
       `\n━━ ${failure.name} failed (exit ${failure.code}) ━━\n${failure.output.trimEnd()}`,
     );
+  }
+
+  for (const outcome of outcomes.filter(({ code }) => code === 0)) {
+    for (const line of warningLines(outcome.output)) console.warn(line);
   }
 
   const width = Math.max(...plan.map((step) => step.name.length));

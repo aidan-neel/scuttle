@@ -175,7 +175,7 @@ describe("remote orchestration SQLite schema", () => {
       expect(
         reopened.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()
           ?.user_version,
-      ).toBe(16);
+      ).toBe(17);
       reopened.close();
     } finally {
       NodeFS.rmSync(dir, { recursive: true, force: true });

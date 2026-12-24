@@ -1,5 +1,6 @@
 import { queueDetails } from "../services/agent/workerQueueStore.ts";
 import { readWorktreeStart } from "../services/agent/workerWorktreeStore.ts";
+import { isHeld } from "../services/agent/workerHold.ts";
 import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type * as C from "@scuttle/contracts";
@@ -182,7 +183,9 @@ export const makeDelegationMcpHandlers = (deps: {
                 questions.findLast((q) => q.status === "answered")?.answeredAt,
               )
             : "Starting the worker's first turn"
-          : undefined;
+          : delegation && isHeld(db, delegation.id)
+            ? "Finished. Scuttle is checking its pull request and settles it when CI ends"
+            : undefined;
     const finalText = turn
       ? (readTurnFinalReport(db, turn.id) ?? turn.assistantMessage.trim())
       : undefined;

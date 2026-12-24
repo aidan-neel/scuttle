@@ -19,6 +19,9 @@ const FALLBACK_ROOTS = ["apps", "packages", "crates", "scripts"];
 const FALLBACK_EXTENSIONS = new Set([".ts", ".tsx", ".css", ".rs", ".sh"]);
 const FALLBACK_SKIPPED_DIRS = new Set(["node_modules", "dist", "target"]);
 
+// Two open changes can each pass near the limit and break it once both are merged.
+const WARNING_BAND = 20;
+
 const parseMax = (raw: string | undefined): number => {
   if (raw === undefined) return 500;
 
@@ -88,6 +91,8 @@ for (const file of files) {
   if (lines > max) {
     console.error(`error: ${file} has ${lines} lines (max ${max}). Split it by responsibility.`);
     failed = true;
+  } else if (lines >= max - WARNING_BAND) {
+    console.warn(`warning: ${file} has ${lines} lines, close to the max of ${max}.`);
   }
 }
 

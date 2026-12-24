@@ -84,7 +84,9 @@ test("sweeps idle tabs and recycles the sampled browser on tree RSS or critical 
 test("critical pressure queues claims through the recovery margin and grants one idle fallback", async () => {
   const { poll, watcher } = fixture();
   using db = new Database(":memory:");
-  db.run("CREATE TABLE agent_delegations (status TEXT, environment_id TEXT)");
+  db.run(
+    "CREATE TABLE agent_delegations (status TEXT, environment_id TEXT, child_thread_id TEXT, held_turn_id TEXT); CREATE TABLE turns (id TEXT, thread_id TEXT, seq INTEGER)",
+  );
   let now = 0;
   const slots = makeWorkerSlots(
     db,

@@ -11,6 +11,7 @@ import { isReopenable, reopenDelegationRow } from "./agentDelegationFollowUp.ts"
 import { updateDelegationRow } from "./agentWorkStore.ts";
 import type { WorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError } from "./errors.ts";
+import { isHeld } from "./workerHold.ts";
 
 export interface PeerMessageDelivery {
   readonly delivery: "queued" | "started";
@@ -56,7 +57,7 @@ export const makeAgentPeerOps = (deps: {
     const child = readThreadById(db, delegation.childThreadId);
     if (!child) return yield* rejected(`Worker ${name}'s thread no longer exists.`);
 
-    if (isReopenable(delegation)) yield* slots.requireFree();
+    if (isReopenable(delegation) || isHeld(db, delegation.id)) yield* slots.requireFree();
     const reopened = isReopenable(delegation) ? reopenDelegationRow(db, delegation) : delegation;
     if (reopened !== delegation)
       eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: reopened });

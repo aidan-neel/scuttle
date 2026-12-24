@@ -76,6 +76,7 @@ export const makeAppLayer = (
     | "enableCheckInScheduler"
     | "wakeupDebounceMs"
     | "completionProbe"
+    | "checksWait"
     | "promotionModel"
   >,
   mcpRegistry?: McpSessionRegistry,

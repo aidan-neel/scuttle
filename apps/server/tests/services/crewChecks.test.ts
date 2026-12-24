@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import type { AgentDelegation, AgentDelegationKind, AgentModelRole } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
-import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
-import { makeScriptedProbe, passingProbe } from "../support/completionProbes.ts";
+import {
+  readDelegationByDelegationId,
+  readIssueById,
+} from "../../src/services/agent/agentWorkStore.ts";
+import { foundPr, makeScriptedProbe, passingProbe } from "../support/completionProbes.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 
 const PR_URL = "https://github.com/acme/crew/pull/12";
@@ -35,7 +38,7 @@ describe("completion checks", () => {
   it("settle PR work as needs_review when it shows no PR and no diff", async () => {
     const scripted = makeScriptedProbe({
       diff: { kind: "known", commitsAhead: 0, uncommittedFiles: 0 },
-      pr: { kind: "none" },
+      pr: { kind: "none", branch: "feat/widgets" },
     });
     crew = await makeCrewHarness({}, { completionProbe: scripted.probe });
     const worker = await started("Ship", "pr");
@@ -45,15 +48,34 @@ describe("completion checks", () => {
     expect(latest(worker)?.resultSummary).toStartWith(
       "Needs review, because Scuttle could not verify the work:",
     );
-    expect(latest(worker)?.resultSummary).toContain("no pull request link");
+    expect(latest(worker)?.resultSummary).toContain("No open pull request exists");
     expect(scripted.calls[0]).toMatchObject({ baseBranch: crew.project.defaultBranch });
     await until(() => crew.prompts.some((prompt) => prompt.includes("[needs_review] ")));
+  });
+
+  it("complete PR work whose report links no PR when its branch has a green one", async () => {
+    const scripted = makeScriptedProbe({
+      diff: { kind: "known", commitsAhead: 1, uncommittedFiles: 0 },
+      pr: foundPr(PR_URL),
+    });
+    crew = await makeCrewHarness({}, { completionProbe: scripted.probe });
+    const issue = await crew.createIssue();
+    const worker = await crew.delegate("Ship", issue.id);
+    crew.db.query("UPDATE agent_delegations SET kind = 'pr' WHERE id = ?").run(worker.id);
+    crew.finish("Ship", "Done, all shipped.");
+
+    await until(() => latest(worker)?.status === "completed");
+    expect(latest(worker)?.prUrl).toBe(PR_URL);
+    expect(readIssueById(crew.db, crew.agent.id, issue.id)).toMatchObject({
+      prUrl: PR_URL,
+      prNumber: 12,
+    });
   });
 
   it("settle a claimed PR with failing checks as needs_review", async () => {
     const scripted = makeScriptedProbe({
       diff: { kind: "known", commitsAhead: 1, uncommittedFiles: 0 },
-      pr: { kind: "found", url: PR_URL, state: "open", failedChecks: 1, pendingChecks: 0 },
+      pr: foundPr(PR_URL, { failedChecks: 1 }),
     });
     crew = await makeCrewHarness({}, { completionProbe: scripted.probe });
     const worker = await started("Fix", "task");
@@ -61,7 +83,7 @@ describe("completion checks", () => {
 
     await until(() => latest(worker)?.status === "needs_review");
     expect(latest(worker)?.resultSummary).toContain(`1 check failed on ${PR_URL}.`);
-    expect(scripted.calls[0]?.prUrl).toBe(PR_URL);
+    expect(scripted.calls[0]?.claimedPrUrl).toBe(PR_URL);
   });
 
   it("move the linked issue to in_review when its worker needs review", async () => {
@@ -70,7 +92,7 @@ describe("completion checks", () => {
       {
         completionProbe: makeScriptedProbe({
           diff: { kind: "known", commitsAhead: 1, uncommittedFiles: 0 },
-          pr: { kind: "found", url: PR_URL, state: "open", failedChecks: 1, pendingChecks: 0 },
+          pr: foundPr(PR_URL, { failedChecks: 1 }),
         }).probe,
       },
     );
@@ -85,7 +107,7 @@ describe("completion checks", () => {
   it("leave a reviewer that links the PR it reviewed unchecked", async () => {
     const scripted = makeScriptedProbe({
       diff: { kind: "known", commitsAhead: 0, uncommittedFiles: 0 },
-      pr: { kind: "found", url: PR_URL, state: "open", failedChecks: 3, pendingChecks: 0 },
+      pr: foundPr(PR_URL, { failedChecks: 3 }),
     });
     crew = await makeCrewHarness({}, { completionProbe: scripted.probe });
     const reviewer = await started("Review", "task", "review");
@@ -107,7 +129,7 @@ describe("completion checks", () => {
   it("complete plain task work without checking anything", async () => {
     const scripted = makeScriptedProbe({
       diff: { kind: "known", commitsAhead: 0, uncommittedFiles: 0 },
-      pr: { kind: "none" },
+      pr: { kind: "none", branch: "feat/widgets" },
     });
     crew = await makeCrewHarness({}, { completionProbe: scripted.probe });
     const worker = await started("Look", "task");

@@ -25,6 +25,7 @@ import {
 } from "../../src/services/agent/agentDelegationWakeup.ts";
 import { readIssueById } from "../../src/services/agent/agentIssueStore.ts";
 import { listDelegationsByParentThread } from "../../src/services/agent/agentWorkStore.ts";
+import type { ChecksWait } from "../../src/services/agent/checksHold.ts";
 import type { CompletionProbe } from "../../src/services/agent/completionCheck.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
@@ -48,6 +49,7 @@ export const makeCrewHarness = async (
   limits: Partial<ServerLimits> = {},
   options: {
     readonly completionProbe?: CompletionProbe;
+    readonly checksWait?: ChecksWait;
     /** How long a worker takes to exit once its run is stopped, like a provider process does. */
     readonly stopDelayMs?: number;
     /** The wakeup debounce; while other workers run, a partial wakeup waits 12 of these. */
@@ -102,6 +104,7 @@ export const makeCrewHarness = async (
         wakeupDebounceMs: options.wakeupDebounceMs ?? 15,
         enableCheckInScheduler: false,
         ...(options.completionProbe ? { completionProbe: options.completionProbe } : {}),
+        ...(options.checksWait ? { checksWait: options.checksWait } : {}),
       },
     ),
   );
