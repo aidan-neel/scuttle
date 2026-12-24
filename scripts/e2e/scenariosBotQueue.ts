@@ -2,6 +2,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import {
   createAgent,
+  createThread,
   getThreadDetail,
   turnsOf,
   waitForIdle,
@@ -9,13 +10,22 @@ import {
   waitForThread,
 } from "./fixtures.ts";
 import { getString } from "./json.ts";
-import { COMPOSER, js, LOCATION, type Scenario, typeInComposer } from "./scenarioKit.ts";
+import {
+  COMPOSER,
+  js,
+  LOCATION,
+  mcpDirective,
+  type Scenario,
+  type ScenarioContext,
+  typeInComposer,
+} from "./scenarioKit.ts";
 
 const QUEUED = "Also check the footer [silent]";
 const STEERED = "Use the other file instead [silent]";
 const PAUSES = "⏸".repeat(6);
 const PARTIAL_LINK = `I'm going to steer [SCUT-4](scuttle-thread://missing${PAUSES}-thread) next.`;
 const TURN_TEXT = `[...document.querySelectorAll("article[data-turn-id]")].map((el) => el.innerText).join("\\n")`;
+const LAST_TURN_TEXT = `[...document.querySelectorAll("article[data-turn-id]")].at(-1)?.innerText ?? ""`;
 const STEER_NOW = `document.querySelector('[data-reading-column] button[aria-label="Steer now"]') !== null`;
 
 const turnRows = (detail: Parameters<typeof turnsOf>[0]) =>
@@ -70,23 +80,19 @@ const botMidTurnQueue: Scenario = {
     await page.waitFor(`!document.querySelector("[data-queued-bubble]")`, 10_000);
     await ctx.shot("queued-ran");
 
-    const reportPath = NodePath.join(h.tempRoot, "dispatch-report.md");
-    NodeFS.writeFileSync(reportPath, "Started the design worker. I'll be back with the PR.");
-    await typeInComposer(page, `Dispatch it [tool] [stream:${reportPath}]`);
-    await page.press("Enter");
+    const say = (message: string) => mcpDirective("scuttle_send_to_user", { message });
+    await h.apiOk("POST", `/api/threads/${thread}/turns`, {
+      prompt: `Dispatch it ${say("On it, picking a designer.")}${say("Started the design worker. I'll be back with the PR.")}`,
+    });
     await waitForThread(h, thread, (detail) => turnsOf(detail).length === 3, 15_000);
     await waitForIdle(h, thread, 15_000);
     await page.waitFor(`(${TURN_TEXT}).includes("I'll be back with the PR.")`, 10_000);
-    const lastTurn = String(
-      await page.eval(
-        `[...document.querySelectorAll("article[data-turn-id]")].at(-1)?.innerText ?? ""`,
-      ),
-    );
-    const before = lastTurn.indexOf("fake-acp model=");
-    const afterTool = lastTurn.indexOf("Started the design worker.");
+    const lastTurn = String(await page.eval(LAST_TURN_TEXT));
+    const before = lastTurn.indexOf("On it, picking a designer.");
+    const after = lastTurn.indexOf("Started the design worker.");
     check(
-      "Bot text stays in order without a completion timer",
-      before !== -1 && afterTool > before && !lastTurn.includes("Worked for"),
+      "Bot messages stay in order without a completion timer or the bot's own notes",
+      before !== -1 && after > before && !/Worked for|fake-acp model=/.test(lastTurn),
       lastTurn,
     );
     const latestAvatar = await page.eval(`(() => {
@@ -97,41 +103,68 @@ const botMidTurnQueue: Scenario = {
     check("Only the latest reply carries the bot avatar", latestAvatar === true);
     await ctx.shot("announce-then-report");
 
-    const replyPath = NodePath.join(h.tempRoot, "partial-link.md");
-    NodeFS.writeFileSync(replyPath, PARTIAL_LINK);
-    await typeInComposer(page, `Report back [stream:${replyPath}]`);
-    await page.press("Enter");
-    await waitForThread(h, thread, (detail) =>
-      String(turnsOf(detail).at(-1)?.assistantMessage).includes("scuttle-thread://missing"),
-    );
-    await page.waitForSelector("article[data-turn-live] [data-typing-bubble]", 5_000);
-    const streaming = String(await page.eval(TURN_TEXT));
-    check(
-      "A message containing an unfinished link stays behind the typing indicator",
-      !streaming.includes("I'm going to steer") &&
-        !streaming.includes("[SCUT") &&
-        !streaming.includes("scuttle-thread"),
-      streaming.slice(-200),
-    );
-    await ctx.shot("streaming-held-link");
-
+    await h.apiOk("POST", `/api/threads/${thread}/turns`, {
+      prompt: `Report back ${say("Reading the report.")}[slow:20]`,
+    });
+    await page.waitFor(`(${TURN_TEXT}).includes("Reading the report.")`, 10_000);
+    await waitForThread(h, thread, (detail) => JSON.stringify(detail).includes("tick 1"));
     await page.click(COMPOSER);
     await page.press("Escape");
-    const stopped = turnRows(await waitForIdle(h, thread, 15_000));
+    const stoppedBot = turnRows(await waitForIdle(h, thread, 15_000));
     await Bun.sleep(800);
-    const after = String(await page.eval(TURN_TEXT));
-    check("Esc stops the turn", stopped.at(-1)?.status === "interrupted", stopped);
+    const botText = String(await page.eval(LAST_TURN_TEXT));
+    check("Esc stops the turn", stoppedBot.at(-1)?.status === "interrupted", stoppedBot);
     check(
-      "A stopped reply drops the half-written link and keeps the text before it",
-      after.includes("I'm going to steer") && !after.includes("[SCUT"),
-      after.slice(-200),
+      "A stopped bot keeps the message it sent and never shows its notes",
+      botText.includes("Reading the report.") &&
+        botText.includes("Stopped after") &&
+        !/tick \d|fake-acp model=/.test(botText),
+      botText.slice(-200),
     );
-    check(
-      "The stopped reply is marked as stopped",
-      await page.eval(`document.body.innerText.includes("Stopped after")`).then(Boolean),
-    );
-    await ctx.shot("stopped-clean");
+    await ctx.shot("stopped-bot");
+
+    await stopInsideLink(ctx);
   },
+};
+
+/** A plain thread streams its reply, so it can be cut off inside a link. */
+const stopInsideLink = async (ctx: ScenarioContext) => {
+  const { h, fx, page, check } = ctx;
+  const thread = await createThread(h, fx, "Say hello");
+  await waitForIdle(h, thread);
+  await page.goto(ctx.url(`/threads/${thread}`));
+  await page.waitForSelector(COMPOSER, 20_000);
+  const replyPath = NodePath.join(h.tempRoot, "partial-link.md");
+  NodeFS.writeFileSync(replyPath, PARTIAL_LINK);
+  await typeInComposer(page, `Report back [stream:${replyPath}]`);
+  await page.press("Enter");
+  await waitForThread(h, thread, (detail) =>
+    String(turnsOf(detail).at(-1)?.assistantMessage).includes("scuttle-thread://missing"),
+  );
+  await page.waitFor(`(${TURN_TEXT}).includes("I'm going to steer")`, 5_000);
+  const streaming = String(await page.eval(TURN_TEXT));
+  check(
+    "A streaming reply never shows its unfinished link",
+    !streaming.includes("[SCUT") && !streaming.includes("scuttle-thread"),
+    streaming.slice(-200),
+  );
+  await ctx.shot("streaming-held-link");
+
+  await page.click(COMPOSER);
+  await page.press("Escape");
+  await waitForIdle(h, thread, 15_000);
+  await Bun.sleep(800);
+  const after = String(await page.eval(TURN_TEXT));
+  check(
+    "A stopped reply drops the half-written link and keeps the text before it",
+    after.includes("I'm going to steer") && !after.includes("[SCUT"),
+    after.slice(-200),
+  );
+  check(
+    "The stopped reply is marked as stopped",
+    await page.eval(`document.body.innerText.includes("Stopped after")`).then(Boolean),
+  );
+  await ctx.shot("stopped-clean");
 };
 
 const botMidTurnSteer: Scenario = {

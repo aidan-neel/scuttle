@@ -8,10 +8,19 @@ import {
 import { createAgent, createThread, getThreadDetail, turnsOf, waitForIdle } from "./fixtures.ts";
 import { asRecord } from "./json.ts";
 import { MIN_TRAVEL_MS } from "./questionMotionProbe.ts";
-import { COMPOSER, js, type Scenario, type ScenarioContext, within } from "./scenarioKit.ts";
+import {
+  COMPOSER,
+  js,
+  mcpDirective,
+  type Scenario,
+  type ScenarioContext,
+  within,
+} from "./scenarioKit.ts";
 
 const PREFERENCES = "scuttle.preferences.v1";
 const ASK = "Check the push [permission]";
+/** A lead that has spoken before it asks, so only the card moves when it is answered. */
+const LEAD_ASK = `Check the push ${mcpDirective("scuttle_send_to_user", { message: "Checking the push." })}[permission]`;
 /** No reply text before the request, so the card is the first row of its turn. */
 const SILENT_ASK = "[silent] [permission]";
 /** The furthest the rows after the card may move in one painted frame. */
@@ -178,7 +187,7 @@ const leadCard = async (ctx: ScenarioContext) => {
   for (const [theme, viewport, choice] of runs) {
     const label = `Lead ${theme} ${viewport[0]}`;
     await openIn(ctx, `/bots/${lead.agentId}`, theme, viewport);
-    const { arrival } = await ask(ctx, lead.primaryThreadId);
+    const { arrival } = await ask(ctx, lead.primaryThreadId, LEAD_ASK);
     checkArrival(ctx, label, arrival);
 
     await checkSpan(ctx, label, viewport === DESKTOP);

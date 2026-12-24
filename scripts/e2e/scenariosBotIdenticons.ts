@@ -32,7 +32,7 @@ const SHOWCASE: ReadonlyArray<ShowcaseBot> = [
     shape: "cloud",
     color: "violet",
     prompt: "Ponder [slow:120]",
-    sidebarMood: "streaming",
+    sidebarMood: "thinking",
   },
   {
     name: "Bolt Builds",
@@ -54,7 +54,7 @@ const SHOWCASE: ReadonlyArray<ShowcaseBot> = [
     shape: "bean",
     color: "teal",
     prompt: "Nap [slow:120]",
-    sidebarMood: "streaming",
+    sidebarMood: "thinking",
   },
 ];
 
@@ -225,7 +225,7 @@ const openBotFromSidebar = async (ctx: ScenarioContext, name: string, mood: stri
 
 const captureLiveStates = async (ctx: ScenarioContext) => {
   const { page, h, check } = ctx;
-  await openBotFromSidebar(ctx, "Pip Ponders", "streaming");
+  await openBotFromSidebar(ctx, "Pip Ponders", "thinking");
   await openBotFromSidebar(ctx, "Ivy Idle", "idle");
   const hop = await createAgent(h, ctx.fx, "Hop Hooray", {
     runtime: "local",
@@ -240,8 +240,8 @@ const captureLiveStates = async (ctx: ScenarioContext) => {
   await ctx.shot("live-states");
   const shown = new Set(Array.isArray(sidebarMoods) ? sidebarMoods : []);
   check(
-    "The sidebar shows working, streaming, waiting, happy, error and idle bots",
-    ["working", "streaming", "waiting", "happy", "error", "idle"].every((mood) => shown.has(mood)),
+    "The sidebar shows working, thinking, waiting, happy, error and idle bots",
+    ["working", "thinking", "waiting", "happy", "error", "idle"].every((mood) => shown.has(mood)),
     { sidebarMoods },
   );
 };
@@ -277,7 +277,7 @@ const botIdenticons: Scenario = {
     await captureLiveStates(ctx);
 
     await page.goto(ctx.url(`/bots/${nap.agentId}`));
-    await page.waitFor(`${HEADER_IDENTICON}?.dataset.mood === "streaming"`, 20_000);
+    await page.waitFor(`${HEADER_IDENTICON}?.dataset.mood === "thinking"`, 20_000);
     await h.apiOk("POST", `/api/threads/${nap.threadId}/interrupt`);
     const napMoods = await sampleMoods(page, ROW_IDENTICON("Nap Nori"));
     check("Stopping a run never celebrates", !napMoods.includes("happy"), { moods: napMoods });
@@ -287,8 +287,8 @@ const botIdenticons: Scenario = {
     await waitForIdle(h, nap.threadId);
     await checkStillBots(ctx, "after a bot falls asleep");
 
-    await checkHeaderMood(ctx, pip.agentId, "streaming");
-    await checkStillBots(ctx, "in a streaming bot's header");
+    await checkHeaderMood(ctx, pip.agentId, "thinking");
+    await checkStillBots(ctx, "in a thinking bot's header");
     await checkHeaderMood(ctx, nap.agentId, "sleeping");
     await checkHeaderMood(ctx, oops.agentId, "error");
     await checkHeaderMood(ctx, ask.agentId, "waiting");
