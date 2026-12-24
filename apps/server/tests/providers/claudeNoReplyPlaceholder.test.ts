@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ProviderId } from "@scuttle/shared/ids";
 import { readTurnById } from "../../src/services/threadStore.ts";
+import { readTurnFinalReport } from "../../src/services/turnQueries.ts";
 import {
   insertRunningTurn,
   makeDb,
@@ -26,17 +27,24 @@ const runTurnPrinting = async (lines: ReadonlyArray<unknown>) => {
   insertRunningTurn(db, {});
   await runFakeClaudeTurn({ db, dir, turnId, lines });
 
-  return readTurnById(db, turnId, {
+  const turn = readTurnById(db, turnId, {
     providerId: ProviderId.make("claude"),
     providerKind: "claude",
     model: MODEL,
   });
+  return { ...turn, finalReport: readTurnFinalReport(db, turnId) };
 };
 
 const synthetic = (text: string) => ({
   type: "assistant",
   session_id: "s1",
   message: { model: "<synthetic>", content: [{ type: "text", text }] },
+});
+
+const streamed = (text: string) => ({
+  type: "stream_event",
+  session_id: "s1",
+  event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } },
 });
 
 const modelReply = (text: string) => ({
@@ -57,6 +65,17 @@ describe("Claude's no-response placeholder", () => {
     const turn = await runTurnPrinting([synthetic(PLACEHOLDER), result(PLACEHOLDER)]);
 
     expect(turn).toMatchObject({ status: "completed", assistantMessage: "" });
+  });
+
+  it("leaves the placeholder out of the final report when text had streamed", async () => {
+    const turn = await runTurnPrinting([
+      streamed("Checking the build."),
+      synthetic(PLACEHOLDER),
+      result(PLACEHOLDER),
+    ]);
+
+    expect(turn).toMatchObject({ status: "completed", assistantMessage: "Checking the build." });
+    expect(turn.finalReport).not.toBe(PLACEHOLDER);
   });
 
   it("keeps a real reply that Claude sent without streaming", async () => {

@@ -80,6 +80,8 @@ export const runFakeClaudeTurn = async (options: {
   readonly dir: string;
   readonly turnId: TurnId;
   readonly lines: ReadonlyArray<unknown>;
+  /** Exits once the lines are printed, instead of waiting for stdin to close. */
+  readonly exits?: boolean;
   readonly onRun?: (run: ActiveRun) => void;
   readonly onEvent?: (event: ServerPushEvent, abort: () => void) => void;
 }) => {
@@ -89,7 +91,10 @@ export const runFakeClaudeTurn = async (options: {
     dir,
     "fake-claude",
     `const rl = (await import("node:readline")).createInterface({ input: process.stdin });
-       rl.once("line", () => console.log(${JSON.stringify(stream)}));`,
+       rl.once("line", () => {
+         console.log(${JSON.stringify(stream)});
+         ${options.exits ? "process.exit(0);" : ""}
+       });`,
   );
   const eventBus = await Effect.runPromise(Effect.provide(EventBus.EventBus, EventBus.layer));
   const thread = readThreadById(db, threadId);
