@@ -1,13 +1,13 @@
 import type { Database } from "bun:sqlite";
-import { type AgentDelegation, isActiveDelegationStatus } from "@scuttle/contracts";
+import type { AgentDelegation } from "@scuttle/contracts";
 import { formatResolvedApprovals, listResolvedPermissionApprovals } from "../approvalOutcomes.ts";
+import { activeWorkersSection } from "./activeWorkers.ts";
 import { promptIssueTitle } from "./agentIssuePromptText.ts";
 import { formatPrLink } from "./agentLinks.ts";
 import { truncate } from "./agentText.ts";
 import {
   formatDelegationMention,
-  listDelegations,
-  listDelegationsByParentThread,
+  listActiveWorkers,
   listIssuesAssignedToAgent,
   listRecentUserIssueActivities,
   listUnnotifiedSettledDelegations,
@@ -33,13 +33,15 @@ export const assembleAgentDelta = (input: {
   readonly workerContext?: (() => string) | undefined;
   readonly db: Database;
   readonly agentId: string;
+  readonly parentThreadId: string;
   readonly profileHash: string;
 }): { readonly header: string; readonly surfacedDelegations: ReadonlyArray<AgentDelegation> } => {
-  const { db, agentId, profileHash } = input;
+  const { db, agentId, parentThreadId, profileHash } = input;
   const unnotified = listUnnotifiedSettledDelegations(db, agentId);
-  const runningCount = listDelegations(db, agentId, 100).filter(
-    (d) => d.status !== "queued" && isActiveDelegationStatus(d.status),
+  const runningCount = listActiveWorkers(db, { parentThreadId, agentId }).filter(
+    (worker) => worker.status !== "queued",
   ).length;
+  const activeWorkers = activeWorkersSection(db, { parentThreadId, agentId });
   const openIssues = listIssuesAssignedToAgent(db, agentId).filter(
     (i) => i.state !== "done" && i.state !== "canceled",
   );
@@ -48,7 +50,7 @@ export const assembleAgentDelta = (input: {
   );
   const needsYouIssues = openIssues.filter((i) => i.state === "needs_you");
   const recentUserUpdates = listRecentUserIssueActivities(db, agentId, 4);
-  const empty = !unnotified.length && !runningCount && !openIssues.length;
+  const empty = !unnotified.length && !activeWorkers.length && !openIssues.length;
   if (empty) return { header: input.workerContext?.() ?? "", surfacedDelegations: [] };
   const lines: string[] = [`<scuttle_agent_delta profileHash="${profileHash}">`];
   if (unnotified.length > 0) {
@@ -56,7 +58,11 @@ export const assembleAgentDelta = (input: {
     for (const d of unnotified) lines.push(formatSettledDelegation(db, d));
   }
   if (input.workerContext) lines.push(input.workerContext());
-  lines.push(`Running delegations: ${runningCount}`, `Open issues: ${openIssues.length}`);
+  lines.push(
+    `Running delegations: ${runningCount}`,
+    ...activeWorkers,
+    `Open issues: ${openIssues.length}`,
+  );
   if (assignedToMe.length > 0) {
     lines.push("Issues assigned to you:");
     for (const issue of assignedToMe.slice(0, 6))
@@ -85,15 +91,19 @@ export const assembleThreadDelta = (
   threadId: string,
 ): { readonly header: string; readonly surfacedDelegations: ReadonlyArray<AgentDelegation> } => {
   const unnotified = listUnnotifiedSettledDelegationsByParentThread(db, threadId);
-  const runningCount = listDelegationsByParentThread(db, threadId, 100).filter((d) =>
-    isActiveDelegationStatus(d.status),
-  ).length;
-  if (unnotified.length === 0 && runningCount === 0) return { header: "", surfacedDelegations: [] };
+  const activeWorkers = activeWorkersSection(db, { parentThreadId: threadId });
+  if (unnotified.length === 0 && activeWorkers.length === 0)
+    return { header: "", surfacedDelegations: [] };
+  const activeCount = listActiveWorkers(db, { parentThreadId: threadId }).length;
   const lines: string[] = [`<scuttle_thread_delta threadId="${threadId}">`];
   if (unnotified.length > 0) {
     lines.push("Newly settled child delegations:");
     for (const d of unnotified) lines.push(formatSettledDelegation(db, d));
   }
-  lines.push(`Active child delegations: ${runningCount}`, "</scuttle_thread_delta>");
+  lines.push(
+    `Active child delegations: ${activeCount}`,
+    ...activeWorkers,
+    "</scuttle_thread_delta>",
+  );
   return { header: lines.join("\n"), surfacedDelegations: unnotified };
 };

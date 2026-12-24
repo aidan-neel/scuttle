@@ -201,6 +201,7 @@ export const makeOutboundDelegations = Effect.gen(function* () {
       parentThreadId: caller.threadId,
       environment,
       origin: caller.environment?.id ?? "remote",
+      title: input.title,
       ...omitUndefined({
         agentId,
         issueId: issue?.id,

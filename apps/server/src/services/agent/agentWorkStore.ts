@@ -196,6 +196,21 @@ export const listDelegationsByParentThread = (
   );
 };
 
+/** Every queued or running worker of a thread, or of an agent and its crew, oldest first. */
+export const listActiveWorkers = (
+  db: Database,
+  scope: { readonly parentThreadId: string; readonly agentId?: string | undefined },
+): ReadonlyArray<AgentDelegation> => {
+  ensureDelegationSchema(db);
+  return queryDelegations(
+    db,
+    `SELECT * FROM agent_delegations WHERE (parent_thread_id = ? OR agent_id = ?)
+     AND status IN ${ACTIVE_STATUS_SQL} ORDER BY created_at, rowid`,
+    scope.parentThreadId,
+    scope.agentId ?? "",
+  );
+};
+
 export const readDelegationById = (
   db: Database,
   agentId: string,

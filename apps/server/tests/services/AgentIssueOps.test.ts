@@ -176,7 +176,12 @@ describe("AgentIssueOps bidirectional loop", () => {
           expect(sentTurns.length).toBe(2);
           expect(sentTurns[1]?.prompt).toContain("Go ahead and drop the legacy migration.");
 
-          const delta = assembleAgentDelta({ db, agentId: agent.id, profileHash: "abc" }).header;
+          const delta = assembleAgentDelta({
+            db,
+            agentId: agent.id,
+            parentThreadId: agent.primaryThreadId,
+            profileHash: "abc",
+          }).header;
           expect(delta).toContain("Issues waiting on user (needs_you):");
           expect(delta).toContain("Recent user issue updates:");
           expect(delta).toContain(created.key);

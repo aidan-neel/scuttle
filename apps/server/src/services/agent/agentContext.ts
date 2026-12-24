@@ -13,6 +13,7 @@ import {
   type SectionTokens,
   sectionTokensFromChars,
 } from "../contextBudgetTelemetry.ts";
+import { withLiveDelegations } from "../compactionSections.ts";
 import { readPerformanceTrackingEnabled } from "../ModelPerformanceService.ts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
 import {
@@ -241,7 +242,10 @@ export const wrapPromptForThread = (input: {
     isFreshProviderSession,
   });
   const activeSummary = thread.activeSummary?.trim() ?? "";
-  const handoff = activeSummary.length > 0 ? Autonomy.formatSessionHandoff(activeSummary) : "";
+  const handoff =
+    activeSummary.length > 0
+      ? Autonomy.formatSessionHandoff(withLiveDelegations(db, thread, activeSummary))
+      : "";
   const interruption = isResumedSession
     ? formatPreviousTurnInterruption(db, thread.id, thread.sessionEpoch ?? 0)
     : "";
@@ -336,7 +340,13 @@ export const wrapPromptForThread = (input: {
   const profileHash = composeContextHash(hashContext(baseSections.join("\n")), repo.hash);
   const needsFullContext = isFreshProviderSession || storedHash !== profileHash;
   const { workerContext } = input;
-  const delta = assembleAgentDelta({ db, agentId: agent.id, profileHash, workerContext });
+  const delta = assembleAgentDelta({
+    db,
+    agentId: agent.id,
+    parentThreadId: thread.id,
+    profileHash,
+    workerContext,
+  });
   const stackNotice = readPendingModelStackNotice(db, agent);
   const notes = assembleTurnNotes(
     db,

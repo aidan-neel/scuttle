@@ -112,6 +112,8 @@ const wrapNextTurn = (db: Database, thread: Thread) => {
   };
 };
 
+const interruption = (prompt: string) => prompt.slice(prompt.indexOf(TAG));
+
 describe("previous turn interruption context", () => {
   it("tells a bot its last reply was cut off by a restart and shows what streamed", () => {
     const { db, thread } = setup({ bot: true });
@@ -185,7 +187,7 @@ describe("previous turn interruption context", () => {
     expect(wrapped.prompt).toContain(
       "- Started [DEMO-4](scuttle-thread://child-1) Fix tab widths on the design role.",
     );
-    expect(wrapped.prompt).not.toContain("DEMO-3");
+    expect(interruption(wrapped.prompt)).not.toContain("DEMO-3");
     expect(wrapped.prompt).toContain(
       "Steps that finished before it stopped:\n- Delegated Fix tab widths\nOpen",
     );
@@ -224,7 +226,7 @@ describe("previous turn interruption context", () => {
        VALUES ('d-2', ?, 'child-1', 'DEMO-5', 'small', 'task', 'Later', 'x', '{}', 'running', ?)`,
     ).run(thread.id, LATER);
     const wrapped = next({ status: "interrupted", assistant: "Half" });
-    expect(wrapped.prompt).not.toContain("DEMO-5");
+    expect(interruption(wrapped.prompt)).not.toContain("DEMO-5");
     db.close();
   });
 
