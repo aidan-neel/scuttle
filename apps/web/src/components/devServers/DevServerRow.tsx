@@ -41,6 +41,11 @@ const statusText = (server: Exclude<DevServerSnapshot, { readonly status: "runni
   }
 };
 
+const failureOf = (server: DevServerSnapshot): string | null => {
+  if (server.status === "crashed") return server.error;
+  return server.status === "starting" ? (server.notice ?? null) : null;
+};
+
 export function DevServerRow({ server }: { readonly server: DevServerSnapshot }) {
   const [logsOpen, setLogsOpen] = useState(false);
   const { busy, error, run } = usePendingAction();
@@ -123,7 +128,7 @@ export function DevServerRow({ server }: { readonly server: DevServerSnapshot })
           )}
         </>
       }
-      failure={server.status === "crashed" ? server.error : null}
+      failure={failureOf(server)}
       actionError={error}
     >
       <AnimatePresence initial={false}>

@@ -10,7 +10,14 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as EventBus from "../EventBus.ts";
-import { createDevServerRuntime, DevServerFailure } from "./devServerRuntime.ts";
+import { SqliteDatabase } from "../../persistence/Sqlite.ts";
+import { type FinishedThread, finishedOwners } from "./devServerLifetime.ts";
+import { spawnShell } from "./devServerProcess.ts";
+import { DevServerFailure } from "./devServerRecord.ts";
+import { DEFAULT_RESTART_POLICY, type RestartPolicy } from "./devServerRestart.ts";
+import { createDevServerRuntime } from "./devServerRuntime.ts";
+import { makeDevServerStore } from "./devServerStore.ts";
+import { findListeningHost } from "./portProbe.ts";
 
 export const DevServerErrorReason = Schema.Literals(["invalid", "not-found", "limit", "spawn"]);
 export type DevServerErrorReason = typeof DevServerErrorReason.Type;
@@ -42,6 +49,10 @@ export class DevServerService extends Context.Service<
     readonly stop: (id: DevServerId) => Effect.Effect<DevServerSnapshot, DevServerError>;
     readonly restart: (id: DevServerId) => Effect.Effect<DevServerSnapshot, DevServerError>;
     readonly logs: (id: DevServerId, tail?: number) => Effect.Effect<DevServerLogs, DevServerError>;
+    /** Stops the servers only this thread needed. */
+    readonly release: (finished: FinishedThread) => Effect.Effect<void, DevServerError>;
+    /** Starts the servers that were up when Scuttle last exited, unless their threads finished. */
+    readonly restore: () => Effect.Effect<void, DevServerError>;
   }
 >()("scuttle/server/DevServerService") {}
 
@@ -50,6 +61,8 @@ export interface DevServerServiceOptions {
   readonly readyTimeoutMs?: number;
   readonly stopGraceMs?: number;
   readonly startWaitMs?: number;
+  readonly portWaitMs?: number;
+  readonly restartPolicy?: RestartPolicy;
 }
 
 const toDevServerError = (cause: unknown): DevServerError =>
@@ -63,14 +76,21 @@ const toDevServerError = (cause: unknown): DevServerError =>
 export const make = (options: DevServerServiceOptions = {}) =>
   Effect.gen(function* () {
     const bus = yield* EventBus.EventBus;
+    const { db } = yield* SqliteDatabase;
     const runtime = createDevServerRuntime({
       baseEnv: { ...process.env },
       publish: bus.publishSync,
+      store: makeDevServerStore(db),
+      spawn: spawnShell,
+      findHost: findListeningHost,
+      now: Date.now,
       options: {
         maxServers: options.maxServers ?? 12,
         readyTimeoutMs: options.readyTimeoutMs ?? 60_000,
         stopGraceMs: options.stopGraceMs ?? 3_000,
         startWaitMs: options.startWaitMs ?? 15_000,
+        portWaitMs: options.portWaitMs ?? 10_000,
+        restartPolicy: options.restartPolicy ?? DEFAULT_RESTART_POLICY,
       },
     });
     const attempt = <A>(run: () => Promise<A>) =>
@@ -87,6 +107,15 @@ export const make = (options: DevServerServiceOptions = {}) =>
       stop: Effect.fn("DevServerService.stop")((id) => attempt(() => runtime.stop(id))),
       restart: Effect.fn("DevServerService.restart")((id) => attempt(() => runtime.restart(id))),
       logs: Effect.fn("DevServerService.logs")((id, tail) => attempt(() => runtime.logs(id, tail))),
+      release: Effect.fn("DevServerService.release")((finished) =>
+        attempt(() => runtime.release(finished)),
+      ),
+      restore: Effect.fn("DevServerService.restore")(() =>
+        Effect.try({
+          try: () => runtime.restore((owners) => finishedOwners(db, owners)),
+          catch: toDevServerError,
+        }),
+      ),
     });
   });
 
