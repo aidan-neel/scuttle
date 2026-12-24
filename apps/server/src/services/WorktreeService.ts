@@ -24,6 +24,7 @@ import {
   carryChangesInto,
   describeHead,
   dropUntouchedBranch,
+  fromGitPath,
   isDirty,
   isValidBranchName,
   listChangedFiles,
@@ -116,7 +117,7 @@ const make = Effect.gen(function* () {
   ) {
     const topLevel = yield* runGit(project.path, ["rev-parse", "--show-toplevel"]);
     if (topLevel.exitCode !== 0) return yield* invalid(`${project.path} is not a Git repository.`);
-    return topLevel.stdout.trim() || project.path;
+    return fromGitPath(topLevel.stdout.trim()) || project.path;
   });
 
   const registeredWorktrees = (root: string) => listWorktrees(root).pipe(Effect.mapError(invalid));
@@ -283,7 +284,7 @@ const make = Effect.gen(function* () {
     if (head.timedOut || head.exitCode === 127)
       return yield* invalid("Could not check the worker repository.");
     if (head.exitCode !== 0) return null;
-    const root = head.stdout.trim().split(/\r?\n/)[0] || input.project.path;
+    const root = fromGitPath(head.stdout.trim().split(/\r?\n/)[0] ?? "") || input.project.path;
     return yield* plan(input, root, branches);
   });
 
@@ -316,7 +317,7 @@ const make = Effect.gen(function* () {
   ) {
     const topLevel = yield* runGit(project.path, ["rev-parse", "--show-toplevel"]);
     if (topLevel.exitCode !== 0) return false;
-    const root = topLevel.stdout.trim() || project.path;
+    const root = fromGitPath(topLevel.stdout.trim()) || project.path;
     return (yield* restoreBlocker(root, { worktreePath, branch })) === null;
   });
 

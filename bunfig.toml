@@ -1,5 +1,6 @@
 [test]
 preload = [
+  "./apps/server/tests/support/gitConfig.ts",
   "./apps/server/tests/support/claudeProbe.ts",
   "./apps/web/tests/support/lexicalWithoutDom.ts",
   "./apps/web/tests/support/happyDomAnimationCancel.ts",

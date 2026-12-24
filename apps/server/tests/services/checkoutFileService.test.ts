@@ -17,6 +17,7 @@ import {
 } from "../../src/services/CheckoutFileService.ts";
 import { insertThreadRow } from "../../src/services/threadStore.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
+import { CAN_LINK_FILES } from "../support/platform.ts";
 
 const NOW = "2026-12-08T00:00:00.000Z";
 
@@ -68,7 +69,7 @@ describe("CheckoutFileService", () => {
     expect(failureOf(() => readCheckoutFileAt(repo, path)).reason).toBe("invalid");
   });
 
-  it("refuses a symlink that points outside the checkout", () => {
+  it.skipIf(!CAN_LINK_FILES)("refuses a symlink that points outside the checkout", () => {
     const { root, repo } = checkout();
     NodeFS.symlinkSync(NodePath.join(root, "outside.txt"), NodePath.join(repo, "leak.md"));
 
@@ -97,7 +98,7 @@ describe("CheckoutFileService", () => {
     expect(readCheckoutFileAt(repo, path).content).toBe("TOKEN=\n");
   });
 
-  it.each([
+  it.skipIf(!CAN_LINK_FILES).each([
     { target: ".env", message: "may hold secrets" },
     { target: ".git/config", message: "Git data" },
   ])("refuses a symlink inside the checkout that points at $target", ({ target, message }) => {

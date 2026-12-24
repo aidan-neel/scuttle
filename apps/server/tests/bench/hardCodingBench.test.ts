@@ -29,6 +29,7 @@ import {
   renderHardMarkdown,
 } from "../../../../scripts/bench/hardCodingBenchReport.ts";
 import { removeDir } from "../support/removeDir.ts";
+import { CAN_LINK_FILES } from "../support/platform.ts";
 
 const NOW = new Date("2026-12-08T09:30:15Z");
 const ROOT = "/bench-root";
@@ -41,7 +42,7 @@ describe("runner config", () => {
     expect(config.repeats).toBe(1);
     expect(config.timeoutMs).toBe(600_000);
     expect(config.run).toBe("2026-12-08T09-30-15");
-    expect(config.outDir).toBe("/bench-root/2026-12-08T09-30-15");
+    expect(config.outDir).toBe(NodePath.resolve("/bench-root/2026-12-08T09-30-15"));
     expect(config.validate).toBe(false);
   });
 
@@ -53,7 +54,7 @@ describe("runner config", () => {
     expect(config.tasks).toEqual(["ledger-outbox", "mini-sql-planner"]);
     expect(config.repeats).toBe(3);
     expect(config.timeoutMs).toBe(900_000);
-    expect(config.outDir).toBe("/bench-root/r2");
+    expect(config.outDir).toBe(NodePath.resolve("/bench-root/r2"));
   });
 
   it("rejects unknown tasks, bad numbers and unsafe run names", () => {
@@ -220,23 +221,26 @@ describe("telemetry", () => {
 });
 
 describe("clean Claude config", () => {
-  it("holds only a symlink to the host login, so no personal CLAUDE.md or skills load", () => {
-    const realHome = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "bench-home-"));
-    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "bench-run-"));
-    try {
-      NodeFS.mkdirSync(NodePath.join(realHome, ".claude", "skills", "tdd"), { recursive: true });
-      NodeFS.writeFileSync(NodePath.join(realHome, ".claude", "CLAUDE.md"), "personal");
-      NodeFS.writeFileSync(NodePath.join(realHome, ".claude", ".credentials.json"), "{}");
-      const dir = cleanClaudeConfig(root, realHome);
-      expect(NodeFS.readdirSync(dir)).toEqual([".credentials.json"]);
-      expect(NodeFS.readlinkSync(NodePath.join(dir, ".credentials.json"))).toBe(
-        NodePath.join(realHome, ".claude", ".credentials.json"),
-      );
-    } finally {
-      removeDir(realHome);
-      removeDir(root);
-    }
-  });
+  it.skipIf(!CAN_LINK_FILES)(
+    "holds only a symlink to the host login, so no personal CLAUDE.md or skills load",
+    () => {
+      const realHome = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "bench-home-"));
+      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "bench-run-"));
+      try {
+        NodeFS.mkdirSync(NodePath.join(realHome, ".claude", "skills", "tdd"), { recursive: true });
+        NodeFS.writeFileSync(NodePath.join(realHome, ".claude", "CLAUDE.md"), "personal");
+        NodeFS.writeFileSync(NodePath.join(realHome, ".claude", ".credentials.json"), "{}");
+        const dir = cleanClaudeConfig(root, realHome);
+        expect(NodeFS.readdirSync(dir)).toEqual([".credentials.json"]);
+        expect(NodeFS.readlinkSync(NodePath.join(dir, ".credentials.json"))).toBe(
+          NodePath.join(realHome, ".claude", ".credentials.json"),
+        );
+      } finally {
+        removeDir(realHome);
+        removeDir(root);
+      }
+    },
+  );
 
   it("fails with a login hint when the host has no Claude credentials", () => {
     const realHome = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "bench-home-"));

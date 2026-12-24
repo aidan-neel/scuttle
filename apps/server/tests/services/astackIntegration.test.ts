@@ -143,7 +143,7 @@ describe("astack vendored skills and scoped model tiers", () => {
     });
 
     expect(wrapped.prompt).toContain('<scuttle_skill command="/scuttle:go" name="go"');
-    expect(wrapped.prompt).toContain("skills/go/SKILL.md");
+    expect(wrapped.prompt).toContain(NodePath.join("skills", "go", "SKILL.md"));
     expect(wrapped.prompt).toContain("medium: codex/gpt-6.2-sol effort=high (global)");
     expect(wrapped.prompt).toContain("wire model tiers");
     db.close();

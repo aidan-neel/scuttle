@@ -17,6 +17,7 @@ import {
 } from "../../src/services/contextScan/scanDiscovery.ts";
 import { type Fixture, makeFixture, NOW_MS } from "./repoFixture.ts";
 import { removeDir } from "../support/removeDir.ts";
+import { CAN_LINK_FILES, linkDir } from "../support/platform.ts";
 
 let fixture: Fixture;
 let outside: string;
@@ -29,17 +30,19 @@ afterEach(() => {
   removeDir(outside);
 });
 
-const link = (target: string, relPath: string) => {
+const linkPath = (relPath: string) => {
   const abs = NodePath.join(fixture.dir, relPath);
   NodeFS.mkdirSync(NodePath.dirname(abs), { recursive: true });
-  NodeFS.symlinkSync(target, abs);
+  return abs;
 };
+const linkFile = (target: string, relPath: string) => NodeFS.symlinkSync(target, linkPath(relPath));
+const itLinksFiles = it.skipIf(!CAN_LINK_FILES);
 
 describe("symlink confinement", () => {
   it("rejects a rule directory that is a symlink to a directory outside the checkout", async () => {
     fixture = makeFixture({ git: false });
     NodeFS.writeFileSync(NodePath.join(outside, "secret.md"), "outside rule");
-    link(outside, ".claude/rules");
+    linkDir(outside, linkPath(".claude/rules"));
     expect((await discoverRepoContext(fixture.dir)).rules).toEqual([]);
   });
 
@@ -47,7 +50,7 @@ describe("symlink confinement", () => {
     fixture = makeFixture({ git: false });
     NodeFS.mkdirSync(NodePath.join(outside, "rules"));
     NodeFS.writeFileSync(NodePath.join(outside, "rules/secret.md"), "outside rule");
-    link(outside, ".cursor");
+    linkDir(outside, linkPath(".cursor"));
     expect((await discoverRepoContext(fixture.dir)).rules).toEqual([]);
   });
 
@@ -55,21 +58,21 @@ describe("symlink confinement", () => {
     fixture = makeFixture({ git: false });
     NodeFS.mkdirSync(NodePath.join(outside, "deploy"));
     NodeFS.writeFileSync(NodePath.join(outside, "deploy/SKILL.md"), "outside skill");
-    link(outside, ".agents/skills");
+    linkDir(outside, linkPath(".agents/skills"));
     expect((await discoverRepoContext(fixture.dir)).skills).toEqual([]);
   });
 
-  it("rejects a root instruction file that links outside the checkout", async () => {
+  itLinksFiles("rejects a root instruction file that links outside the checkout", async () => {
     fixture = makeFixture({ git: false });
     NodeFS.writeFileSync(NodePath.join(outside, "AGENTS.md"), "outside instructions");
-    link(NodePath.join(outside, "AGENTS.md"), "AGENTS.md");
+    linkFile(NodePath.join(outside, "AGENTS.md"), "AGENTS.md");
     expect((await discoverRepoContext(fixture.dir)).rules).toEqual([]);
   });
 
   it("follows an in-checkout rule directory link and still reads inside the checkout", async () => {
     fixture = makeFixture({ git: false });
     fixture.write("shared/rules/team.md", "team rule");
-    link("../shared/rules", ".claude/rules");
+    linkDir("../shared/rules", linkPath(".claude/rules"));
     const { rules } = await discoverRepoContext(fixture.dir);
     expect(rules.map((rule) => rule.relPath)).toEqual([".claude/rules/team.md"]);
     expect(rules[0]?.realPath).toBe(NodePath.join(fixture.dir, "shared/rules/team.md"));
@@ -83,10 +86,10 @@ describe("bounded fd reads", () => {
     expect(await readBoundedText(NodePath.join(fixture.dir, "a.md"), fixture.dir)).toBe("hello");
   });
 
-  it("refuses a symlink at the final path component", async () => {
+  itLinksFiles("refuses a symlink at the final path component", async () => {
     fixture = makeFixture({ git: false });
     fixture.write("a.md", "hello");
-    link("a.md", "b.md");
+    linkFile("a.md", "b.md");
     expect(await readBoundedText(NodePath.join(fixture.dir, "b.md"), fixture.dir)).toBeNull();
   });
 
@@ -107,7 +110,7 @@ describe("bounded reads re-verify confinement at open", () => {
 
     NodeFS.writeFileSync(NodePath.join(outside, "a.md"), "outside secret");
     NodeFS.rmSync(NodePath.join(fixture.dir, "rules"), { recursive: true });
-    link(outside, "rules");
+    linkDir(outside, linkPath("rules"));
     expect(await readBoundedText(discovered, fixture.dir)).toBeNull();
   });
 
@@ -119,11 +122,11 @@ describe("bounded reads re-verify confinement at open", () => {
   });
 });
 
-describe("in-checkout root instruction links", () => {
+describe.skipIf(!CAN_LINK_FILES)("in-checkout root instruction links", () => {
   const seedLinked = () => {
     fixture = makeFixture({ git: true });
     fixture.write("AGENTS.md", "SHARED-RULES-BODY");
-    link("AGENTS.md", "CLAUDE.md");
+    linkFile("AGENTS.md", "CLAUDE.md");
     fixture.commit("link", 5);
   };
 

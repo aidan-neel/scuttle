@@ -8,6 +8,7 @@ import {
   reapOrphanedChromium,
 } from "../../src/services/browser/chromiumProcess.ts";
 import { removeDir } from "../support/removeDir.ts";
+import { linkDir } from "../support/platform.ts";
 
 const UID = 1000;
 const tempDirs: string[] = [];
@@ -154,7 +155,7 @@ describe("reapOrphanedChromium", () => {
     for (const name of [stale, "scuttle-cdp-0badf00d", live, "scuttle-cdp-backup", "unrelated"]) {
       NodeFS.mkdirSync(NodePath.join(profileRoot, name));
     }
-    NodeFS.symlinkSync(outside, NodePath.join(profileRoot, link));
+    linkDir(outside, NodePath.join(profileRoot, link));
     NodeFS.writeFileSync(NodePath.join(profileRoot, file), "");
 
     const result = reapOrphanedChromium({ procRoot, profileRoot });

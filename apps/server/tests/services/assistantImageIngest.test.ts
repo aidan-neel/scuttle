@@ -23,6 +23,7 @@ import { until } from "../support/crewHarness.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
 import { PNG_BYTES, taggedPng } from "../support/imageBytes.ts";
 import { removeDir } from "../support/removeDir.ts";
+import { CAN_LINK_FILES, linkDir } from "../support/platform.ts";
 
 const STORED = /!\[([^\]]*)\]\(\/api\/attachments\/([0-9a-f-]{36})\)/g;
 
@@ -144,12 +145,18 @@ describe("assistant image ingest", () => {
     expect(await ingest("![Huge](huge.png)")).toBe("![Huge](huge.png)");
   });
 
-  it("leaves images outside the allowed directories untouched, even through a symlink", async () => {
+  it("leaves images outside the allowed directories untouched, even through a linked folder", async () => {
     const path = write("private.png", PNG_BYTES, outside);
-    NodeFS.symlinkSync(path, NodePath.join(root, "link.png"));
-    for (const target of [path, "../outside/private.png", "link.png"]) {
+    linkDir(outside, NodePath.join(root, "linked"));
+    for (const target of [path, "../outside/private.png", "linked/private.png"]) {
       expect(await ingest(`![P](${target})`)).toBe(`![P](${target})`);
     }
+  });
+
+  it.skipIf(!CAN_LINK_FILES)("leaves a symlink to an image outside untouched", async () => {
+    const path = write("private.png", PNG_BYTES, outside);
+    NodeFS.symlinkSync(path, NodePath.join(root, "link.png"));
+    expect(await ingest("![P](link.png)")).toBe("![P](link.png)");
   });
 
   it("ignores image syntax inside code", async () => {

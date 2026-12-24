@@ -8,12 +8,7 @@ import { createAcpAdapter } from "../../src/providers/acpAdapter.ts";
 import { codexAdapter } from "../../src/providers/codexAdapter.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
 import { removeDir } from "../support/removeDir.ts";
-
-const writeFakeCliScript = (dir: string, filename: string, scriptBody: string): string => {
-  const scriptPath = NodePath.join(dir, filename);
-  NodeFS.writeFileSync(scriptPath, `#!/usr/bin/env bun\n${scriptBody}\n`, { mode: 0o755 });
-  return scriptPath;
-};
+import { writeFakeScript } from "../support/fakeProvider.ts";
 
 describe("adapter resume fallback and ACP usage_update", () => {
   const tempDirs: string[] = [];
@@ -30,7 +25,7 @@ describe("adapter resume fallback and ACP usage_update", () => {
     tempDirs.push(dir);
     const capturePath = NodePath.join(dir, "captured.json");
 
-    const scriptPath = writeFakeCliScript(
+    const scriptPath = writeFakeScript(
       dir,
       "fake-codex",
       `
@@ -95,7 +90,7 @@ rl.on("line", (line) => {
     tempDirs.push(dir);
     const capturePath = NodePath.join(dir, "captured-acp.json");
 
-    const scriptPath = writeFakeCliScript(
+    const scriptPath = writeFakeScript(
       dir,
       "fake-acp",
       `

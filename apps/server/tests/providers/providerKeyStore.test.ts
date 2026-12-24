@@ -11,6 +11,7 @@ import {
   saveCredential,
 } from "../../src/providers/providerKeyStore.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
+import { expectMode } from "../support/platform.ts";
 
 const temp = useTempDirs();
 const SAVED_AT = "2026-01-01T00:00:00.000Z";
@@ -35,10 +36,10 @@ describe("providerKeyStore", () => {
 
     saveCredential(dataDir, "claude", envEntry());
 
-    const file = NodeFS.statSync(credentialsPath(dataDir));
-    expect(file.mode & 0o777).toBe(0o600);
-    expect(NodeFS.statSync(NodePath.dirname(credentialsPath(dataDir))).mode & 0o777).toBe(0o700);
-    expect(NodeFS.statSync(dataDir).mode & 0o777).toBe(0o755);
+    expect(NodeFS.existsSync(credentialsPath(dataDir))).toBe(true);
+    expectMode(credentialsPath(dataDir), 0o600);
+    expectMode(NodePath.dirname(credentialsPath(dataDir)), 0o700);
+    expectMode(dataDir, 0o755);
   });
 
   it("leaves no temp files behind after a save", () => {

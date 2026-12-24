@@ -10,6 +10,7 @@ import {
   ShadowHomeError,
 } from "../../src/providers/shadowHomes.ts";
 import { removeDir } from "../support/removeDir.ts";
+import { CAN_LINK_FILES } from "../support/platform.ts";
 
 const tempDirs: string[] = [];
 
@@ -220,7 +221,7 @@ describe("shadowHomes Codex authOverlay isolation", () => {
     expect(NodeFS.existsSync(NodePath.join(expectedShadow, "memories"))).toBe(false);
   });
 
-  it("rejects when shadow auth.json is a symlink", () => {
+  it.skipIf(!CAN_LINK_FILES)("rejects when shadow auth.json is a symlink", () => {
     const root = makeTempDir("scuttle-codex-symlink-auth-");
     const userHome = NodePath.join(root, "home");
     const sharedHome = NodePath.join(userHome, ".codex");

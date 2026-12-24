@@ -106,7 +106,8 @@ describe("install.ps1", () => {
   });
 });
 
-describe("install.sh", () => {
+// install.sh supports macOS, Linux and WSL. Native Windows has its own installer and no sh.
+describe.skipIf(process.platform === "win32")("install.sh", () => {
   test("picks the Apple Silicon disk image on arm64 macOS", () => {
     expect(shellMatches("darwin", "arm64")).toEqual(["Scuttle_0.6.0_aarch64.dmg"]);
   });

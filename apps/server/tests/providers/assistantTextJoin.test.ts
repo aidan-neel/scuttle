@@ -7,6 +7,7 @@ import { paragraphSeparator } from "../../src/providers/assistantTextJoin.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
 import { removeDir } from "../support/removeDir.ts";
+import { writeFakeScript } from "../support/fakeProvider.ts";
 
 describe("paragraphSeparator", () => {
   it("adds a blank line between sentences that would otherwise glue together", () => {
@@ -36,7 +37,6 @@ describe("claudeAdapter text block joining", () => {
   it("separates consecutive text content blocks with a paragraph break", async () => {
     const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-claude-join-"));
     tempDirs.push(dir);
-    const scriptPath = NodePath.join(dir, "fake-claude");
     const stream = (event: unknown) => ({ type: "stream_event", event });
     const lines = [
       stream({ type: "content_block_start", content_block: { type: "text", text: "" } }),
@@ -45,15 +45,15 @@ describe("claudeAdapter text block joining", () => {
       stream({ type: "content_block_delta", delta: { type: "text_delta", text: "Second block." } }),
       { type: "result", session_id: "sess-join", is_error: false, result: "ignored" },
     ];
-    NodeFS.writeFileSync(
-      scriptPath,
-      `#!/usr/bin/env bun
+    const scriptPath = writeFakeScript(
+      dir,
+      "fake-claude",
+      `
 const rl = (await import("node:readline")).createInterface({ input: process.stdin });
 rl.on("line", () => {
   for (const line of ${JSON.stringify(lines)}) process.stdout.write(JSON.stringify(line) + "\\n");
 });
 `,
-      { mode: 0o755 },
     );
 
     const events: HarnessEvent[] = [];

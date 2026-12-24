@@ -12,6 +12,7 @@ import { updateThreadContextHash } from "../../src/services/threadStore.ts";
 import { setup, wrap } from "./agentFixture.ts";
 import { type Fixture, makeFixture, NOW_MS } from "./repoFixture.ts";
 import { removeDir } from "../support/removeDir.ts";
+import { IS_WINDOWS } from "../support/platform.ts";
 
 let fixture: Fixture;
 let db: Database | undefined;
@@ -112,13 +113,16 @@ describe("repo context on a plain thread", () => {
   });
 });
 
+// Windows allows no quotes in a folder name.
+const CHECKOUT_NAME = IS_WINDOWS ? "my & quoted  repo" : 'my & "quoted"  repo';
+
 describe("repo skill invocation", () => {
   it("resolves a repo skill without vendored skills and points at its path", async () => {
     const env = setup("claude", { plain: true });
     db = env.db;
     const { prompt } = wrap(env, await snapshot(), { userPrompt: "/deploy to staging" });
     expect(prompt).toContain('source="repo"');
-    expect(prompt).toContain(`${fixture.dir}/.agents/skills/deploy/SKILL.md`);
+    expect(prompt).toContain(NodePath.join(fixture.dir, ".agents/skills/deploy/SKILL.md"));
     expect(prompt).not.toContain("Vendored sibling skills");
     expect(prompt.endsWith("to staging")).toBe(true);
   });
@@ -126,7 +130,7 @@ describe("repo skill invocation", () => {
   it("keeps the exact checkout path in the instruction text and escapes it only in attributes", async () => {
     const parent = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "ctxquote-"));
     try {
-      const checkout = NodePath.join(parent, 'my "quoted"  repo');
+      const checkout = NodePath.join(parent, CHECKOUT_NAME);
       const skillDir = NodePath.join(checkout, ".agents/skills/deploy");
       NodeFS.mkdirSync(skillDir, { recursive: true });
       NodeFS.writeFileSync(NodePath.join(skillDir, "SKILL.md"), "---\nname: Deploy\n---\nx");
@@ -134,9 +138,11 @@ describe("repo skill invocation", () => {
       db = env.db;
       const scan = await scanRepoContext(checkout, { nowMs: NOW_MS, force: true });
       const { prompt } = wrap(env, scan, { userPrompt: "/repo:deploy now" });
-      const exact = `${checkout}/.agents/skills/deploy/SKILL.md`;
+      const exact = NodePath.join(skillDir, "SKILL.md");
       expect(prompt).toContain(`Read and follow the skill instructions at \`${exact}\`.`);
-      expect(prompt).toContain(`path="${exact.replaceAll('"', "&quot;")}"`);
+      expect(prompt).toContain(
+        `path="${exact.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"`,
+      );
     } finally {
       removeDir(parent);
     }
@@ -167,13 +173,17 @@ describe("repo skills never shadow built-in skills", () => {
       db = env.db;
       const scan = await snapshot();
       const builtIn = wrap(env, scan, { userPrompt: "/scuttle:deploy now", skillsRoot });
-      expect(builtIn.prompt).toContain(`path="${skillsRoot}/skills/deploy/SKILL.md"`);
+      expect(builtIn.prompt).toContain(
+        `path="${NodePath.join(skillsRoot, "skills/deploy/SKILL.md")}"`,
+      );
       expect(builtIn.prompt).not.toContain('source="repo"');
       const bare = wrap(env, scan, { userPrompt: "/deploy now", skillsRoot });
-      expect(bare.prompt).toContain(`path="${skillsRoot}/skills/deploy/SKILL.md"`);
+      expect(bare.prompt).toContain(
+        `path="${NodePath.join(skillsRoot, "skills/deploy/SKILL.md")}"`,
+      );
       const repo = wrap(env, scan, { userPrompt: "/repo:deploy now", skillsRoot });
       expect(repo.prompt).toContain('command="/repo:deploy"');
-      expect(repo.prompt).toContain(`${fixture.dir}/.agents/skills/deploy/SKILL.md`);
+      expect(repo.prompt).toContain(NodePath.join(fixture.dir, ".agents/skills/deploy/SKILL.md"));
     } finally {
       removeDir(skillsRoot);
     }

@@ -8,6 +8,7 @@ import {
   scanPersonalSkillRoot,
 } from "../../src/services/skills/personalSkills.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
+import { CAN_LINK_FILES, linkDir } from "../support/platform.ts";
 
 const writeSkill = (root: string, id: string, content: string) => {
   NodeFS.mkdirSync(NodePath.join(root, id), { recursive: true });
@@ -91,27 +92,37 @@ describe("personal skill discovery", () => {
     expect(scan.errors.every((error) => error.reason.length > 0)).toBe(true);
   });
 
-  it("refuses skill folders and SKILL.md files that symlink outside the root", () => {
+  it("refuses skill folders that symlink outside the root and follows ones inside it", () => {
     const root = temp.make("scuttle-personal-");
     const outside = temp.make("scuttle-outside-");
     writeSkill(outside, "escape", skillMd("escape", "Lives elsewhere."));
+    linkDir(NodePath.join(outside, "escape"), NodePath.join(root, "escape"));
+    writeSkill(root, "inner", skillMd("inner", "Stays inside."));
+    linkDir(NodePath.join(root, "inner"), NodePath.join(root, "inner-alias"));
+
+    const scan = scanPersonalSkillRoot(root, { missingIsError: true });
+
+    expect(scan.skills.map((skill) => skill.id)).toEqual(["inner", "inner-alias"]);
+    expect(scan.errors).toHaveLength(1);
+    expect(scan.errors[0]!.path).toBe(NodePath.join(root, "escape"));
+    expect(scan.errors[0]!.reason).toContain("outside");
+  });
+
+  it.skipIf(!CAN_LINK_FILES)("refuses SKILL.md files that symlink outside the root", () => {
+    const root = temp.make("scuttle-personal-");
+    const outside = temp.make("scuttle-outside-");
     writeSkill(outside, "file-target", skillMd("file-target", "Linked file."));
-    NodeFS.symlinkSync(NodePath.join(outside, "escape"), NodePath.join(root, "escape"));
     NodeFS.mkdirSync(NodePath.join(root, "linked-file"));
     NodeFS.symlinkSync(
       NodePath.join(outside, "file-target", "SKILL.md"),
       NodePath.join(root, "linked-file", "SKILL.md"),
     );
-    writeSkill(root, "inner", skillMd("inner", "Stays inside."));
-    NodeFS.symlinkSync(NodePath.join(root, "inner"), NodePath.join(root, "inner-alias"));
 
     const scan = scanPersonalSkillRoot(root, { missingIsError: true });
 
-    expect(scan.skills.map((skill) => skill.id)).toEqual(["inner", "inner-alias"]);
-    expect(scan.errors).toHaveLength(2);
-    expect(scan.errors[0]!.path).toBe(NodePath.join(root, "escape"));
+    expect(scan.skills).toEqual([]);
+    expect(scan.errors).toHaveLength(1);
     expect(scan.errors[0]!.reason).toContain("outside");
-    expect(scan.errors[1]!.reason).toContain("outside");
   });
 });
 

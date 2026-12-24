@@ -264,7 +264,7 @@ describe("schedule, prompts and traces", () => {
     const config = parseProArgs({}, "/bench");
     expect(config.tasks).toHaveLength(10);
     expect(config.timeoutMs).toBe(900_000);
-    expect(config.outDir).toBe("/bench/round-1");
+    expect(config.outDir).toBe(NodePath.resolve("/bench/round-1"));
     expect(config.minFreeBytes).toBe(30e9);
     expect(() => parseProArgs({ run: "../x" }, "/bench")).toThrow(/--run/);
     expect(() => parseProArgs({ "timeout-sec": "5" }, "/bench")).toThrow(/--timeout-sec/);

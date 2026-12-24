@@ -18,6 +18,9 @@ let fixture: Fixture;
 beforeEach(clearRepoContextCache);
 afterEach(() => fixture.dispose());
 
+// The counting shim is a shell script named `git`. Windows only starts a `git.exe`.
+const CAN_SHIM_GIT = process.platform !== "win32";
+
 describe("one shared git pool", () => {
   const originalPath = process.env.PATH;
   let shimDir: string;
@@ -42,32 +45,35 @@ describe("one shared git pool", () => {
     process.env.PATH = `${shimDir}:${originalPath}`;
   };
 
-  it("never runs more than 8 git processes at once across rules and skills together", async () => {
-    fixture = makeFixture({ git: true });
-    for (let i = 0; i < 20; i += 1) {
-      fixture.write(`.capy/rules/rule-${i}.md`, `rule ${i}`);
-      fixture.write(`.agents/skills/skill-${i}/SKILL.md`, `---\nname: S${i}\n---\nx`);
-    }
-    fixture.commit("many", 3);
-    installCountingShim();
-    const headSha = await readHeadSha(fixture.dir);
-    const { stated } = await inspectCheckout(fixture.dir, Date.now() + 60_000);
-    NodeFS.writeFileSync(NodePath.join(shimDir, "peak.log"), "");
-    await buildSnapshot({
-      cwd: fixture.dir,
-      headSha,
-      stated,
-      nowMs: NOW_MS,
-      deadlineAtMs: Date.now() + 60_000,
-    });
-    const peaks = NodeFS.readFileSync(NodePath.join(shimDir, "peak.log"), "utf8")
-      .split("\n")
-      .filter((line) => line.length > 0)
-      .map(Number);
-    expect(peaks).toHaveLength(40);
-    expect(Math.max(...peaks)).toBeLessThanOrEqual(GIT_DATE_CONCURRENCY);
-    expect(Math.max(...peaks)).toBeGreaterThan(2);
-  });
+  it.skipIf(!CAN_SHIM_GIT)(
+    "never runs more than 8 git processes at once across rules and skills together",
+    async () => {
+      fixture = makeFixture({ git: true });
+      for (let i = 0; i < 20; i += 1) {
+        fixture.write(`.capy/rules/rule-${i}.md`, `rule ${i}`);
+        fixture.write(`.agents/skills/skill-${i}/SKILL.md`, `---\nname: S${i}\n---\nx`);
+      }
+      fixture.commit("many", 3);
+      installCountingShim();
+      const headSha = await readHeadSha(fixture.dir);
+      const { stated } = await inspectCheckout(fixture.dir, Date.now() + 60_000);
+      NodeFS.writeFileSync(NodePath.join(shimDir, "peak.log"), "");
+      await buildSnapshot({
+        cwd: fixture.dir,
+        headSha,
+        stated,
+        nowMs: NOW_MS,
+        deadlineAtMs: Date.now() + 60_000,
+      });
+      const peaks = NodeFS.readFileSync(NodePath.join(shimDir, "peak.log"), "utf8")
+        .split("\n")
+        .filter((line) => line.length > 0)
+        .map(Number);
+      expect(peaks).toHaveLength(40);
+      expect(Math.max(...peaks)).toBeLessThanOrEqual(GIT_DATE_CONCURRENCY);
+      expect(Math.max(...peaks)).toBeGreaterThan(2);
+    },
+  );
 });
 
 describe("shared git pool across scans", () => {
@@ -80,36 +86,39 @@ describe("shared git pool across scans", () => {
     for (const root of roots.splice(0)) root.dispose();
   });
 
-  it("never runs more than 8 git processes at once across two concurrent scans of different checkouts", async () => {
-    for (let r = 0; r < 2; r += 1) {
-      const root = makeFixture({ git: true });
-      for (let i = 0; i < 12; i += 1) root.write(`.capy/rules/rule-${i}.md`, `rule ${r}-${i}`);
-      root.commit("many", 3);
-      roots.push(root);
-    }
-    shimDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gitshim-"));
-    const script = [
-      "#!/bin/sh",
-      `d="${shimDir}"`,
-      'touch "$d/run.$$"',
-      'ls "$d" | grep -c "^run\\." >> "$d/peak.log"',
-      "sleep 0.1",
-      'rm -f "$d/run.$$"',
-      `exec "${Bun.which("git")!}" "$@"`,
-    ].join("\n");
-    NodeFS.writeFileSync(NodePath.join(shimDir, "git"), script, { mode: 0o755 });
-    process.env.PATH = `${shimDir}:${originalPath}`;
-    await Promise.all(
-      roots.map((root) => scanRepoContext(root.dir, { nowMs: NOW_MS, force: true })),
-    );
-    const peaks = NodeFS.readFileSync(NodePath.join(shimDir, "peak.log"), "utf8")
-      .split("\n")
-      .filter((line) => line.length > 0)
-      .map(Number);
-    expect(peaks.length).toBeGreaterThan(20);
-    expect(Math.max(...peaks)).toBeLessThanOrEqual(GIT_DATE_CONCURRENCY);
-    expect(Math.max(...peaks)).toBeGreaterThan(4);
-  });
+  it.skipIf(!CAN_SHIM_GIT)(
+    "never runs more than 8 git processes at once across two concurrent scans of different checkouts",
+    async () => {
+      for (let r = 0; r < 2; r += 1) {
+        const root = makeFixture({ git: true });
+        for (let i = 0; i < 12; i += 1) root.write(`.capy/rules/rule-${i}.md`, `rule ${r}-${i}`);
+        root.commit("many", 3);
+        roots.push(root);
+      }
+      shimDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gitshim-"));
+      const script = [
+        "#!/bin/sh",
+        `d="${shimDir}"`,
+        'touch "$d/run.$$"',
+        'ls "$d" | grep -c "^run\\." >> "$d/peak.log"',
+        "sleep 0.1",
+        'rm -f "$d/run.$$"',
+        `exec "${Bun.which("git")!}" "$@"`,
+      ].join("\n");
+      NodeFS.writeFileSync(NodePath.join(shimDir, "git"), script, { mode: 0o755 });
+      process.env.PATH = `${shimDir}:${originalPath}`;
+      await Promise.all(
+        roots.map((root) => scanRepoContext(root.dir, { nowMs: NOW_MS, force: true })),
+      );
+      const peaks = NodeFS.readFileSync(NodePath.join(shimDir, "peak.log"), "utf8")
+        .split("\n")
+        .filter((line) => line.length > 0)
+        .map(Number);
+      expect(peaks.length).toBeGreaterThan(20);
+      expect(Math.max(...peaks)).toBeLessThanOrEqual(GIT_DATE_CONCURRENCY);
+      expect(Math.max(...peaks)).toBeGreaterThan(4);
+    },
+  );
 });
 
 describe("scan deadline", () => {

@@ -8,6 +8,7 @@ import { createAcpAdapter } from "../../src/providers/acpAdapter.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
 import { parseAcpUsage } from "../../src/providers/usageParsing.ts";
 import { removeDir } from "../support/removeDir.ts";
+import { writeFakeScript } from "../support/fakeProvider.ts";
 
 const OPENCODE_TURN_TOTALS = {
   inputTokens: 21_000,
@@ -18,13 +19,13 @@ const OPENCODE_TURN_TOTALS = {
 };
 
 const fakeOpenCodeAcp = (dir: string, usageUpdate: Record<string, unknown> | null) => {
-  const scriptPath = NodePath.join(dir, "fake-opencode");
   const notify = usageUpdate
     ? `process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "oc-sess", update: ${JSON.stringify(usageUpdate)} } }) + "\\n");`
     : "";
-  NodeFS.writeFileSync(
-    scriptPath,
-    `#!/usr/bin/env bun
+  return writeFakeScript(
+    dir,
+    "fake-opencode",
+    `
 const rl = (await import("node:readline")).createInterface({ input: process.stdin });
 rl.on("line", (line) => {
   if (!line.trim()) return;
@@ -40,9 +41,7 @@ rl.on("line", (line) => {
   reply({});
 });
 `,
-    { mode: 0o755 },
   );
-  return scriptPath;
 };
 
 const runOpenCodeTurn = async (binaryPath: string) => {

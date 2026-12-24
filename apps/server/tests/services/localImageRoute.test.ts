@@ -12,6 +12,7 @@ import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import * as LocalImageService from "../../src/services/LocalImageService.ts";
 import { JPEG_BYTES, PNG_BYTES } from "../support/imageBytes.ts";
 import { removeDir } from "../support/removeDir.ts";
+import { CAN_LINK_FILES, linkDir } from "../support/platform.ts";
 
 const THREAD_ID = "thread-local-image";
 
@@ -91,12 +92,17 @@ describe("GET /api/threads/:threadId/local-image", () => {
     expect((await get(scratch)).status).toBe(200);
   });
 
-  it("rejects paths that leave the allowed folders by traversal or symlink", async () => {
+  it("rejects paths that leave the allowed folders by traversal or a linked folder", async () => {
     const outside = write("outside/private.png");
-    NodeFS.symlinkSync(outside, NodePath.join(work, "link.png"));
-    for (const target of [outside, "../outside/private.png", "link.png"]) {
+    linkDir(NodePath.dirname(outside), NodePath.join(work, "linked"));
+    for (const target of [outside, "../outside/private.png", "linked/private.png"]) {
       expect((await get(target)).status).toBe(404);
     }
+  });
+
+  it.skipIf(!CAN_LINK_FILES)("rejects a symlink to an image outside the folders", async () => {
+    NodeFS.symlinkSync(write("outside/private.png"), NodePath.join(work, "link.png"));
+    expect((await get("link.png")).status).toBe(404);
   });
 
   it("rejects credential folders even inside an allowed root", async () => {

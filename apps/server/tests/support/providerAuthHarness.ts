@@ -39,7 +39,7 @@ if (args[0] === "auth" && args[1] === "login") {
   record("env", process.env.ANTHROPIC_API_KEY ?? "");
   record("browser", process.env.BROWSER ?? "unset");
   if (mode === "tree") {
-    const child = spawn("sleep", ["300"], { stdio: "ignore" });
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 300_000)"], { stdio: "ignore" });
     record("grandchild", String(child.pid));
   }
   const signIn = () => fs.writeFileSync(credentials, "{}");
