@@ -2,12 +2,14 @@ import type { Scenario } from "./scenarioKit.ts";
 import { AGENT_REMOVAL_SCENARIOS } from "./scenariosAgentRemoval.ts";
 import { APPROVAL_CARD_SCENARIOS } from "./scenariosApprovalCard.ts";
 import { AUTH_GATE_SCENARIOS } from "./scenariosAuthGate.ts";
+import { CHAT_END_SCENARIOS } from "./scenariosChatEnd.ts";
 import { CLOUD_PROJECT_SCENARIOS } from "./scenariosCloudProjects.ts";
 import { CONNECT_ACCOUNT_SCENARIOS } from "./scenariosConnectAccount.ts";
 import { AUTO_SCROLL_SCENARIOS } from "./scenariosAutoScroll.ts";
 import { BOT_IDENTICON_SCENARIOS } from "./scenariosBotIdenticons.ts";
 import { BOT_STATE_SCENARIOS } from "./scenariosBotStates.ts";
 import { BOUNCE_SCENARIOS } from "./scenariosBounce.ts";
+import { COMPACTION_SCENARIOS } from "./scenariosCompaction.ts";
 import { COMPOSER_SCENARIOS } from "./scenariosComposer.ts";
 import { COMPOSER_CARET_SCENARIOS } from "./scenariosComposerCaret.ts";
 import { COMPOSER_IMAGE_SCENARIOS } from "./scenariosComposerImages.ts";
@@ -123,6 +125,8 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...BOT_QUEUE_SCENARIOS,
   ...ENVIRONMENT_PICKER_SCENARIOS,
   ...FREEZE_SCENARIOS,
+  ...CHAT_END_SCENARIOS,
+  ...COMPACTION_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

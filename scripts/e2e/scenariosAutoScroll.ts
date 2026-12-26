@@ -20,7 +20,7 @@ import {
 
 const AT_BOTTOM_PX = 32;
 const MAX_LINE_GAP_PX = 64;
-const MIN_ANCHOR_PX = 400;
+const END_PADDING_PX = 32;
 
 export const SCROLLER = `document.querySelector("article[data-turn-id]").closest(".overflow-y-auto")`;
 
@@ -179,9 +179,6 @@ const steerAutoScroll: Scenario = {
   },
 };
 
-/** The delegating turn's own reserve: a grown turn group, or the reserve box past its end. */
-const ANCHOR_RESERVE = '[data-turn-group][style*="min-height"], [data-anchor-reserve]';
-
 /**
  * The last turn is the captain's wake-up reply and its top has held still across ten frames, so
  * neither the reply's reveal nor the scroller is still moving it.
@@ -234,7 +231,7 @@ const probeWake = async (ctx: ScenarioContext) => {
 
 const crewLinePlacement: Scenario = {
   id: 33,
-  name: "The crew row sits right under an anchored turn's message",
+  name: "The crew row sits right under the delegating turn's message",
   run: async (ctx) => {
     const { h, page, check } = ctx;
     const captain = await startCaptain(ctx, "Captain Placement", "Plan the crew");
@@ -250,15 +247,17 @@ const crewLinePlacement: Scenario = {
     );
     await page.waitForSelector(LIVE_CREW_ROW, 10_000);
     await Bun.sleep(300);
-    const minHeight = Number(
-      await page.eval(
-        `parseFloat(document.querySelector(${js(ANCHOR_RESERVE)})?.style.minHeight ?? "0")`,
-      ),
+    const pastRow = Number(
+      await page.eval(`(() => {
+        const box = ${SCROLLER};
+        return box.scrollHeight - box.scrollTop - (document.querySelector(${js(LIVE_CREW_ROW)}).getBoundingClientRect().bottom - box.getBoundingClientRect().top);
+      })()`),
     );
+    const { overflow } = await scrollState(ctx);
     check(
-      "The delegating prompt is anchored with more than 400px reserved",
-      minHeight > MIN_ANCHOR_PX,
-      minHeight,
+      "The transcript ends right below the crew row, with no blank space to scroll into",
+      Number(overflow) === 0 || pastRow <= END_PADDING_PX + 1,
+      { pastRow, overflow },
     );
     check(
       "The live crew row ends the transcript instead of sitting in a turn",

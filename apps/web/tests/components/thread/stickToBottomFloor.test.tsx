@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, type Mock, spyOn, test } from "bun:test";
 import {
-  markAnchorReserve,
   markQuietEnd,
   QUIET_END,
   QUIET_SETTLE_MS,
@@ -63,16 +62,6 @@ const settleQuiet = async (view: View) => {
   await playFrames(view, QUIET_FRAMES + 1);
 };
 
-/** An anchored turn's reserve reaching `endPx` into the transcript, outside the content's flow. */
-const reserveTo = (view: View, endPx: number) => {
-  view.box.reserveEnd = endPx;
-  const reserve = document.createElement("div");
-  reserve.dataset["anchorReserve"] = "";
-  reserve.getBoundingClientRect = () => new DOMRect(0, -view.box.scrollTop, 0, endPx);
-  markAnchorReserve(reserve);
-  view.box.content?.append(reserve);
-};
-
 /** Plays frames until the room stops changing, returning the room each frame left. */
 const drainFrames = async (view: View) => {
   const rooms = [roomPxOf(view)];
@@ -107,44 +96,6 @@ describe("useStickToBottom when content leaves a live end the view follows", () 
     expect(roomOf(view)).toBe(`${CARD_PX}px`);
     expect(view.box.gap).toBe(0);
     expect(view.showsAtBottom()).toBe(true);
-  });
-
-  test("keeps no room once an anchored reserve reaches the end the view stands on", async () => {
-    const view = await openConversation(2_000);
-    const top = view.box.scrollTop;
-    reserveTo(view, 2_000);
-
-    await closeCard(view);
-    await view.settle();
-
-    expect(roomOf(view)).toBe("");
-    expect(view.box.scrollTop).toBe(top);
-    expect(view.box.gap).toBe(0);
-  });
-
-  test("gives up the room when a reserve that reaches the end arrives after it formed", async () => {
-    const view = await openConversation(2_000);
-    await closeCard(view);
-    const top = view.box.scrollTop;
-
-    reserveTo(view, 2_000);
-    await view.resize();
-
-    expect(roomOf(view)).toBe("");
-    expect(view.box.scrollTop).toBe(top);
-  });
-
-  test("keeps the whole room when a reserve stops short of the end", async () => {
-    const view = await openConversation(2_000);
-    const top = view.box.scrollTop;
-    reserveTo(view, 1_800);
-
-    await closeCard(view);
-    await view.settle();
-
-    expect(roomOf(view)).toBe(`${CARD_PX}px`);
-    expect(view.box.scrollTop).toBe(top);
-    expect(view.box.gap).toBe(0);
   });
 
   test("counts content that arrives while the box leaves against the room", async () => {

@@ -25,7 +25,7 @@ import { CheckoutFileProvider } from "./CheckoutFileViewer.tsx";
 import { ContextBoundaryDivider, contextTurnBoundary } from "./ContextClearedDivider.tsx";
 import { DeferredVizCard } from "./DeferredPanels.tsx";
 import { SecretRequestCards, useSecretRequests } from "./SecretRequestCard.tsx";
-import { TurnGroup, TurnReveal } from "./TurnReveal.tsx";
+import { TurnReveal } from "./TurnReveal.tsx";
 import { hiddenPermissionRequests, latestReplyTurn } from "./conversationTurns.ts";
 import { PlaceKeeper } from "./PlaceKeeper.tsx";
 import { ThreadTurnView } from "./ThreadTurnView.tsx";
@@ -93,33 +93,6 @@ const focusOnce = (article: HTMLElement) => {
   article.tabIndex = -1;
   article.addEventListener("blur", () => article.removeAttribute("tabindex"), { once: true });
   article.focus({ preventScroll: true });
-};
-
-type GroupableTurn = Pick<ThreadTurn, "id" | "origin">;
-
-interface TurnGroup<T extends GroupableTurn> {
-  readonly id: string;
-  readonly turns: ReadonlyArray<{ readonly turn: T; readonly index: number }>;
-}
-
-/**
- * A system turn joins the prompt before it, so an anchored prompt's reserved height also covers
- * the wake-up reply that follows instead of leaving blank space between them.
- */
-export const groupTurns = <T extends GroupableTurn>(
-  turns: ReadonlyArray<T>,
-  visibleStart: number,
-): ReadonlyArray<TurnGroup<T>> => {
-  const groups: Array<{ readonly id: string; readonly turns: Array<{ turn: T; index: number }> }> =
-    [];
-  turns.forEach((turn, index) => {
-    const open = groups.at(-1);
-    const group =
-      open === undefined || turn.origin !== "system" ? { id: turn.id, turns: [] } : open;
-    if (group !== open) groups.push(group);
-    if (index >= visibleStart) group.turns.push({ turn, index });
-  });
-  return groups.filter((group) => group.turns.length > 0);
 };
 
 type KeyedTurn = Pick<ThreadTurn, "id" | "userMessage">;
@@ -197,12 +170,6 @@ interface ThreadTurnListProps {
   readonly threadId: string;
   readonly scrollRef: RefObject<HTMLDivElement | null>;
   readonly scrollHold: ScrollHold;
-  readonly anchoredTurnId?: string | null;
-  /**
-   * `overflow` reserves the anchored turn's height without moving what renders after the list,
-   * so a live tail can follow the reply directly with the blank space below it.
-   */
-  readonly anchorReserve?: "group" | "overflow";
   /** A turn to mount even when it is older than the turns the window holds. */
   readonly revealTurnId?: string | null;
   readonly checkpoints?: ReadonlyArray<ThreadCheckpoint> | undefined;
@@ -229,8 +196,6 @@ export function ThreadTurnList({
   threadId,
   scrollRef,
   scrollHold,
-  anchoredTurnId = null,
-  anchorReserve = "group",
   revealTurnId = null,
   checkpoints = NO_CHECKPOINTS,
   visualizations = NO_VISUALIZATIONS,
@@ -321,69 +286,51 @@ export function ThreadTurnList({
             </button>
           </div>
         )}
-        {groupTurns(turns, turnWindow.start).map((group, groupIndex) => {
-          const anchored = anchoredTurnId !== null && keyOf(group.id) === keyOf(anchoredTurnId);
-          const overflowReserve = anchored && anchorReserve === "overflow";
-          const follows = groupIndex > 0 || earlierCount > 0;
-          const first = group.turns[0]?.turn.id;
+        {turns.slice(turnWindow.start).map((turn, offset) => {
+          const index = turnWindow.start + offset;
           return (
-            <TurnGroup
-              key={keyOf(group.id)}
-              pulls={follows && first !== undefined && keyed.entering.has(first)}
+            <TurnReveal
+              key={keyOf(turn.id)}
+              entering={keyed.entering.has(turn.id)}
               reduced={reducedMotion}
-              scrollHold={scrollHold}
-              anchored={anchored}
-              overflowReserve={overflowReserve}
+              follows={index > 0}
             >
-              {group.turns.map(({ turn, index }, turnIndex) => (
-                <TurnReveal
-                  key={keyOf(turn.id)}
-                  entering={keyed.entering.has(turn.id)}
-                  reduced={reducedMotion}
-                  lead={turnIndex > 0 ? "joins" : follows ? "follows" : "none"}
-                >
-                  {(opening) => {
-                    const prevTurn = index > 0 ? turns[index - 1] : undefined;
-                    return (
-                      <>
-                        <ContextBoundaryDivider
-                          placement="turn"
-                          boundary={contextTurnBoundary(prevTurn, turn)}
-                          providers={providers}
-                        />
-                        <ThreadTurnView
-                          turn={turn}
-                          pendingSecret={
-                            turn.status === "running" &&
-                            secrets.requests.some(
-                              (request) =>
-                                request.status === "pending" && request.createdAt >= turn.startedAt,
-                            )
-                          }
-                          latestReply={turn === latestReply}
-                          checkpoint={changes.get(turn.id)}
-                          timestamp={
-                            // The brief card above already shows when the first prompt was sent.
-                            turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
-                          }
-                          anchored={anchored}
-                          entering={keyed.entering.has(turn.id)}
-                          eager={rendersEagerly(turnWindow, index)}
-                          visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
-                          onRewind={canRewind && rewindable.has(turn.id) ? rewindTurn : undefined}
-                          hidePrompt={turn.id === hidePromptTurnId}
-                          agentPromptAuthor={agentPromptAuthor}
-                          returnFocusId={returnFocusId}
-                          onRespondApproval={onRespondApproval}
-                          opening={opening}
-                        />
-                        {renderAfterTurn && <AfterTurn turnId={turn.id} render={renderAfterTurn} />}
-                      </>
-                    );
-                  }}
-                </TurnReveal>
-              ))}
-            </TurnGroup>
+              {(opening) => (
+                <>
+                  <ContextBoundaryDivider
+                    placement="turn"
+                    boundary={contextTurnBoundary(turns[index - 1], turn)}
+                    providers={providers}
+                  />
+                  <ThreadTurnView
+                    turn={turn}
+                    pendingSecret={
+                      turn.status === "running" &&
+                      secrets.requests.some(
+                        (request) =>
+                          request.status === "pending" && request.createdAt >= turn.startedAt,
+                      )
+                    }
+                    latestReply={turn === latestReply}
+                    checkpoint={changes.get(turn.id)}
+                    timestamp={
+                      // The brief card above already shows when the first prompt was sent.
+                      turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
+                    }
+                    entering={keyed.entering.has(turn.id)}
+                    eager={rendersEagerly(turnWindow, index)}
+                    visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
+                    onRewind={canRewind && rewindable.has(turn.id) ? rewindTurn : undefined}
+                    hidePrompt={turn.id === hidePromptTurnId}
+                    agentPromptAuthor={agentPromptAuthor}
+                    returnFocusId={returnFocusId}
+                    onRespondApproval={onRespondApproval}
+                    opening={opening}
+                  />
+                  {renderAfterTurn && <AfterTurn turnId={turn.id} render={renderAfterTurn} />}
+                </>
+              )}
+            </TurnReveal>
           );
         })}
         {unlinked.length > 0 && (

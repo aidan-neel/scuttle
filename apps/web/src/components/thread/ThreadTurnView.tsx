@@ -44,7 +44,6 @@ interface ThreadTurnViewProps {
   readonly latestReply?: boolean;
   readonly pendingSecret?: boolean;
   readonly timestamp?: string | undefined;
-  readonly anchored?: boolean;
   /** A turn that just arrived, as opposed to one already on the page or loaded from history. */
   readonly entering?: boolean;
   /** The landing turn still opens around this one, so its reply leaves the height to it. */
@@ -211,7 +210,6 @@ function TurnContent({
   pendingSecret = false,
   checkpoint,
   timestamp,
-  anchored = false,
   entering = false,
   opening = false,
   eager = false,
@@ -236,7 +234,7 @@ function TurnContent({
   // A turn that has laid out in full keeps doing so: deferring it later sizes it at the
   // placeholder for a frame, before the browser sees it is in view, and the view jumps.
   const [laidOutInFull, setLaidOutInFull] = useState(false);
-  const inFull = streaming || anchored || eager || laidOutInFull;
+  const inFull = streaming || eager || laidOutInFull;
   if (inFull && !laidOutInFull) setLaidOutInFull(true);
   const isSystem = turn.origin === "system";
   const isAgent = turn.origin === "agent";

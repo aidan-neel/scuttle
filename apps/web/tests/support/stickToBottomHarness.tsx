@@ -43,8 +43,6 @@ const TURNS = [makeTurn("turn-1"), makeTurn("turn-2"), makeTurn("turn-3")];
 export class FakeScrollBox {
   contentHeight: number;
   viewport = VIEWPORT_PX;
-  /** Where an anchored turn's reserve, which sits outside the content's flow, ends. */
-  reserveEnd = 0;
   scrollPending = false;
   /** Like a browser, clamps the offset whenever script reads the layout. */
   clampOnRead = false;
@@ -63,7 +61,7 @@ export class FakeScrollBox {
   }
 
   get extent() {
-    return Math.max(this.viewport, this.laidOut, this.reserveEnd);
+    return Math.max(this.viewport, this.laidOut);
   }
 
   content: HTMLDivElement | null = null;

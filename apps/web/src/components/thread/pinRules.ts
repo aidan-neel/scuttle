@@ -3,19 +3,7 @@ import { AT_BOTTOM_PX, distanceFromBottom, type ScrollBox } from "./autoScroller
 
 export const STICK_THRESHOLD_PX = 220;
 export const UNPIN_SUPPRESS_MS = 800;
-export const SCROLL_VERTICAL_PADDING_PX = 60;
-
-export const computeAnchoredTurnMinHeight = (
-  viewportHeight: number,
-  verticalPaddingPx: number = SCROLL_VERTICAL_PADDING_PX,
-): number => Math.max(0, Math.floor(viewportHeight - verticalPaddingPx));
-
-export const isAnchorableTurn = (turn: Pick<ThreadTurn, "origin"> | undefined): boolean =>
-  turn !== undefined && turn.origin !== "system";
-
-// The first turn has no history to push out of view, so a minimum height would only add empty scroll.
-export const canAnchorTurn = (turns: ReadonlyArray<Pick<ThreadTurn, "origin">>): boolean =>
-  turns.length > 1 && isAnchorableTurn(turns.at(-1));
+const isPrompt = (turn: Pick<ThreadTurn, "origin">): boolean => turn.origin !== "system";
 
 interface PinTransitionInput {
   readonly currentlyPinned: boolean;
@@ -85,7 +73,7 @@ export const classifyTurnChange = (
 ): TurnChange => {
   if (prev.key !== next.key || lastTurn === undefined) return "none";
   if (next.lastTurnId === prev.lastTurnId || next.count < prev.count) return "none";
-  return isAnchorableTurn(lastTurn) ? "repin" : "follow";
+  return isPrompt(lastTurn) ? "repin" : "follow";
 };
 
 /**

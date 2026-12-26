@@ -5,6 +5,7 @@ import {
   startApprovalFrames,
   stopApprovalFrames,
 } from "./approvalCardProbe.ts";
+import { type EndFrame, recordEnd } from "./chatEndProbe.ts";
 import { createAgent, createThread, getThreadDetail, turnsOf, waitForIdle } from "./fixtures.ts";
 import { asRecord } from "./json.ts";
 import { MIN_TRAVEL_MS } from "./questionMotionProbe.ts";
@@ -25,6 +26,8 @@ const LEAD_ASK = `Check the push ${mcpDirective("scuttle_send_to_user", { messag
 const SILENT_ASK = "[silent] [permission]";
 /** The furthest the rows after the card may move in one painted frame. */
 const FOLLOW_STEP_PX = 24;
+/** The scroller's own padding under the last thing in it, plus rounding. */
+const REST_BLANK_PX = 42;
 const SHIFT_LIMIT = 0.005;
 const SPAN_TOLERANCE_PX = 2;
 
@@ -62,6 +65,19 @@ const ask = async (ctx: ScenarioContext, threadId: string, prompt = ASK) => {
   return { arrival: cardMotion(frames, shifts, "arrive"), approvalId: String(id) };
 };
 
+interface Leave {
+  readonly motion: CardMotion;
+  /** The chat was scrolled when the card was answered, so its end follows the card. */
+  readonly scrolled: boolean;
+  readonly restBlankPx: number;
+}
+
+const leaveOf = (motion: CardMotion, end: ReadonlyArray<EndFrame>): Leave => ({
+  motion,
+  scrolled: (end[0]?.top ?? 0) > 0,
+  restBlankPx: Math.round(end.at(-1)?.blank ?? Number.NaN),
+});
+
 /** Answers the card, by its button or a key, and samples its exit until it is gone. */
 const answer = async (ctx: ScenarioContext, how: Answer | "Enter" | "Escape") => {
   const { page } = ctx;
@@ -70,13 +86,18 @@ const answer = async (ctx: ScenarioContext, how: Answer | "Enter" | "Escape") =>
       ? null
       : await page.pick(`${PERMISSION_CARD} button`, { text: how, exact: true });
   await startApprovalFrames(page);
-  if (button !== null) await page.click(button);
-  else await page.press(how);
-  await page.waitForGone(PERMISSION_CARD, 10_000);
-  await Bun.sleep(600);
+  const end = await recordEnd(
+    page,
+    async () => {
+      if (button !== null) await page.click(button);
+      else await page.press(how);
+      await page.waitForGone(PERMISSION_CARD, 10_000);
+    },
+    600,
+  );
   const { frames, shifts } = await stopApprovalFrames(page);
 
-  return cardMotion(frames, shifts, "leave");
+  return leaveOf(cardMotion(frames, shifts, "leave"), end);
 };
 
 const checkSpan = async (ctx: ScenarioContext, label: string, desktop: boolean) => {
@@ -123,8 +144,24 @@ const checkArrival = (ctx: ScenarioContext, label: string, motion: CardMotion) =
   );
 };
 
-const checkLeave = (ctx: ScenarioContext, label: string, motion: CardMotion) => {
-  ctx.note(`${label} leave ${JSON.stringify(motion)}`);
+/**
+ * A chat that fits its view keeps the prompt still as the card leaves. One that is scrolled keeps
+ * its end in place instead, so what is above only ever comes down, by at most `stepPx` a frame.
+ */
+const checkAbove = (ctx: ScenarioContext, label: string, leave: Leave, stepPx: number) => {
+  const { motion, scrolled, restBlankPx } = leave;
+  const allowedPx = scrolled ? stepPx : 1;
+  ctx.check(
+    `${label}: the prompt above ${scrolled ? "only comes down with the card" : "stays still"}`,
+    motion.aboveStep <= allowedPx && motion.aboveUp <= 1,
+    leave,
+  );
+  ctx.check(`${label}: no blank space stays under the chat`, restBlankPx <= REST_BLANK_PX, leave);
+};
+
+const checkLeave = (ctx: ScenarioContext, label: string, leave: Leave) => {
+  const { motion } = leave;
+  ctx.note(`${label} leave ${JSON.stringify(leave)}`);
   ctx.check(
     `${label}: the card closes over several frames, shrinking steadily to nothing before removal`,
     motion.ms >= MIN_TRAVEL_MS && motion.wrongWay === 0 && motion.lastHeight <= 1,
@@ -141,25 +178,24 @@ const checkLeave = (ctx: ScenarioContext, label: string, motion: CardMotion) => 
     motion,
   );
   ctx.check(
-    `${label}: the prompt above and the composer stay still, with no layout shift`,
-    motion.aboveStep <= 1 && motion.composerStep <= 1 && motion.shift <= SHIFT_LIMIT,
+    `${label}: the composer stays still, with no layout shift`,
+    motion.composerStep <= 1 && motion.shift <= SHIFT_LIMIT,
     motion,
   );
+  checkAbove(ctx, label, leave, FOLLOW_STEP_PX);
 };
 
-const checkReducedLeave = (ctx: ScenarioContext, label: string, motion: CardMotion) => {
-  ctx.note(`${label} leave ${JSON.stringify(motion)}`);
+const checkReducedLeave = (ctx: ScenarioContext, label: string, leave: Leave) => {
+  const { motion } = leave;
+  ctx.note(`${label} leave ${JSON.stringify(leave)}`);
   const heights = new Set(motion.heights.split(",").filter((h) => h.length > 0));
   ctx.check(
     `${label}: the card keeps its height until it is removed in one step, never clipped`,
     heights.size <= 1 && motion.clippedVisible === 0,
     motion,
   );
-  ctx.check(
-    `${label}: the prompt above and the composer stay still`,
-    motion.aboveStep <= 1 && motion.composerStep <= 1,
-    motion,
-  );
+  ctx.check(`${label}: the composer stays still`, motion.composerStep <= 1, motion);
+  checkAbove(ctx, label, leave, motion.lastHeight + 1);
 };
 
 const selectedOption = async (ctx: ScenarioContext, threadId: string, approvalId: string) => {

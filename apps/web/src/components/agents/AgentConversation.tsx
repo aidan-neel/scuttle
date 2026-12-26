@@ -10,7 +10,10 @@ import {
   type ComposerHandle,
   type ComposerSubmitPayload,
 } from "@/components/home/Composer.tsx";
-import { resolveCompactingNotice } from "@/components/thread/CompactingRow.tsx";
+import {
+  CompactingNoticeContext,
+  resolveCompactingNotice,
+} from "@/components/thread/CompactingRow.tsx";
 import { ContextTailDividers } from "@/components/thread/ContextClearedDivider.tsx";
 import { useClearThread } from "@/components/thread/useClearThread.ts";
 import {
@@ -100,6 +103,8 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   const handoffs = placeHandoffs(detail.environmentHandoffs, placedTurns);
   const waiting = useWaitingOn(thread, detail.turns);
   const live = useThreadLive(thread.id);
+  // Once the server reports the compaction, its own events say when it ends.
+  if (manualCompacting && live?.activity.kind === "compacting") setManualCompacting(false);
   const compactingNotice = resolveCompactingNotice({
     live,
     turns: detail.turns,
@@ -137,8 +142,12 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   });
   const rewind = useRewindFlow({ detail, composerRef });
   const pendingQuestion = findPendingQuestion(detail.turns);
-  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, scrollHold, layoutStepped } =
-    useStickToBottom(scrollRef, contentRef, turns, thread.id);
+  const { isAtBottom, scrollToBottom, unpin, scrollHold, layoutStepped } = useStickToBottom(
+    scrollRef,
+    contentRef,
+    turns,
+    thread.id,
+  );
   const revealTurnId = useTurnJump({ ...jump, turns, scrollRef, unpin });
   const contextUsage = estimateContextUsage({
     turns: detail.turns,
@@ -288,34 +297,39 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
               </header>
 
               <EnvironmentHandoffList handoffs={handoffs.leading} />
-              <ThreadTurnList
+              <CompactingNoticeContext value={compactingNotice}>
+                <ThreadTurnList
+                  providers={providers}
+                  turns={turns}
+                  allTurns={detail.turns}
+                  threadId={thread.id}
+                  scrollRef={scrollRef}
+                  scrollHold={scrollHold}
+                  revealTurnId={revealTurnId}
+                  checkpoints={detail.checkpoints}
+                  visualizations={detail.visualizations}
+                  onRewind={rewind.requestRewind}
+                  canRewind={!isRunning}
+                  renderAfterTurn={(turnId) => (
+                    <>
+                      <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
+                      {turnCrewRow(turnId)}
+                    </>
+                  )}
+                  returnFocusId={composerId}
+                  onRespondApproval={respondApproval}
+                />
+              </CompactingNoticeContext>
+              <ContextTailDividers
+                key={`tail-${thread.id}`}
+                turns={detail.turns}
+                thread={thread}
                 providers={providers}
-                turns={turns}
-                allTurns={detail.turns}
-                threadId={thread.id}
-                scrollRef={scrollRef}
-                scrollHold={scrollHold}
-                anchoredTurnId={anchoredTurnId}
-                anchorReserve="overflow"
-                revealTurnId={revealTurnId}
-                checkpoints={detail.checkpoints}
-                visualizations={detail.visualizations}
-                onRewind={rewind.requestRewind}
-                canRewind={!isRunning}
-                renderAfterTurn={(turnId) => (
-                  <>
-                    <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
-                    {turnCrewRow(turnId)}
-                  </>
-                )}
-                returnFocusId={composerId}
-                onRespondApproval={respondApproval}
+                notice={compactingNotice}
               />
-              <ContextTailDividers turns={detail.turns} thread={thread} providers={providers} />
               <HoldEndContext value={scrollHold.holdEnd}>
                 <BotLiveTail
                   {...liveTail}
-                  compactingNotice={compactingNotice}
                   crew={crew}
                   returnFocusId={composerId}
                   onOpenWorker={(childThreadId) =>

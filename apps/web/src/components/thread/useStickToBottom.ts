@@ -11,9 +11,7 @@ import {
   makeAutoScroller,
 } from "./autoScroller.ts";
 import {
-  canAnchorTurn,
   classifyTurnChange,
-  computeAnchoredTurnMinHeight,
   computeNextPinned,
   consumesKey,
   makeScrollMark,
@@ -23,13 +21,12 @@ import {
   UNPIN_SUPPRESS_MS,
 } from "./pinRules.ts";
 import { SETTLE_END } from "./crew/readerHold.ts";
-import { bottomPaddingOf, makeEndRoom, markAnchorReserve } from "./endRoom.ts";
+import { bottomPaddingOf, makeEndRoom } from "./endRoom.ts";
 import {
   contentOf,
   keepNothing,
   landAtBottom,
   makeScrollHold,
-  type ReserveRef,
   type ScrollHold,
 } from "./scrollHold.ts";
 
@@ -44,7 +41,6 @@ interface StickToBottom {
   readonly isAtBottom: boolean;
   readonly scrollToBottom: () => void;
   readonly unpin: () => void;
-  readonly anchoredTurnId: string | null;
   readonly scrollHold: ScrollHold;
   /**
    * A height engine calls this right after it paints a step, in the same frame, so a view at the
@@ -61,17 +57,8 @@ export function useStickToBottom(
 ): StickToBottom {
   const lastTurn = turns.at(-1);
   const lastTurnId = lastTurn?.id ?? null;
-  const lastTurnAnchorable = canAnchorTurn(turns);
-  const lastTurnRunning = lastTurnAnchorable && lastTurn?.status === "running";
 
   const [isAtBottom, setIsAtBottom] = useState(true);
-  const [anchor, setAnchor] = useState<{
-    readonly key: string | undefined;
-    readonly turnId: string | null;
-  }>(() => ({
-    key: resetKey,
-    turnId: lastTurnRunning ? lastTurnId : null,
-  }));
 
   const pinnedRef = useRef(true);
   const touchingRef = useRef(false);
@@ -103,38 +90,6 @@ export function useStickToBottom(
   // moves on toward the end, never back up to ease down again.
   const followToBottom = (el: HTMLDivElement) => scroller.toBottom(el, followSmoothly());
 
-  const [reserves] = useState(() => new Map<HTMLElement, number>());
-  const writeReserve = (box: HTMLElement, viewportPx: number, extraPx: number) => {
-    const minHeight = `${computeAnchoredTurnMinHeight(viewportPx) + extraPx}px`;
-    if (box.style.minHeight !== minHeight) box.style.minHeight = minHeight;
-  };
-  const resizeReserves = (viewportPx: number) => {
-    for (const [box, extraPx] of reserves) writeReserve(box, viewportPx, extraPx);
-  };
-  const reserveRef =
-    (overflows: boolean, extraPx: number): ReserveRef =>
-    (box) => {
-      if (box === null) return undefined;
-      reserves.set(box, extraPx);
-      const viewportPx = viewportPxRef.current ?? scrollRef.current?.clientHeight ?? 0;
-      viewportPxRef.current = viewportPx;
-      writeReserve(box, viewportPx, extraPx);
-      const unmark = overflows ? markAnchorReserve(box) : undefined;
-      return () => {
-        reserves.delete(box);
-        box.style.minHeight = "";
-        unmark?.();
-      };
-    };
-  const [anchorReserves] = useState(() => new Map<number, ReserveRef>());
-  const anchorReserve = (extraPx: number) => {
-    const known = anchorReserves.get(extraPx);
-    if (known !== undefined) return known;
-    const ref = reserveRef(false, extraPx);
-    anchorReserves.set(extraPx, ref);
-    return ref;
-  };
-
   const holdEnd = () => {
     const el = scrollRef.current;
     const content = contentOf(scrollRef, contentRef);
@@ -157,40 +112,30 @@ export function useStickToBottom(
       room,
       scroller,
       holdEnd,
-      anchorReserve,
-      overflowReserve: reserveRef(true, 0),
     }),
   );
-
-  const anchoredTurnId =
-    anchor.key === resetKey ? anchor.turnId : lastTurnRunning ? lastTurnId : null;
 
   useLayoutEffect(() => {
     const prev = prevTrackRef.current;
     const next: TurnTrack = { key: resetKey, lastTurnId, count: turns.length };
     prevTrackRef.current = next;
 
-    if (prev.key !== resetKey) {
-      setAnchor({ key: resetKey, turnId: lastTurnRunning ? lastTurnId : null });
-      return;
-    }
-
     const change = classifyTurnChange(prev, next, lastTurn);
     if (change === "none" || (change === "follow" && !pinnedRef.current)) return;
     pinnedRef.current = true;
     suppressPinUntilRef.current = 0;
     pendingScrollRef.current = true;
-    if (lastTurnAnchorable) setAnchor({ key: resetKey, turnId: lastTurnId });
-  }, [lastTurn, lastTurnAnchorable, lastTurnId, lastTurnRunning, resetKey, turns.length]);
+    // Once every layout effect of this commit has run, so a jump to another turn can unpin first.
+    queueMicrotask(() => {
+      if (!pendingScrollRef.current) return;
+      pendingScrollRef.current = false;
+      if (scrollRef.current) followToBottom(scrollRef.current);
+    });
+  }, [lastTurn, lastTurnId, resetKey, scroller, scrollRef, turns.length]);
 
-  // Runs after the anchor's minimum height is in the DOM, so the scroll targets the new bottom.
-  useLayoutEffect(() => {
-    const el = scrollRef.current;
-    if (!el || !pendingScrollRef.current) return;
-    if (lastTurnAnchorable && anchoredTurnId !== lastTurnId) return;
-    pendingScrollRef.current = false;
-    followToBottom(el);
-  }, [anchoredTurnId, lastTurnAnchorable, lastTurnId, scroller, scrollRef]);
+  // A turn that settles moves its reply below its work row. The browser clamps the offset while the
+  // reply is out of the page, which no resize reports, so the commit that moves it puts it back.
+  useLayoutEffect(() => settleRef.current?.(false), [lastTurn?.status]);
 
   useLayoutEffect(() => {
     easeFromMsRef.current = performance.now() + OPEN_SETTLE_MS;
@@ -213,9 +158,7 @@ export function useStickToBottom(
     const content = contentOf(scrollRef, contentRef);
     if (!el || !content) return;
 
-    const startPx = viewportPxRef.current ?? el.clientHeight;
-    viewportPxRef.current = startPx;
-    if (reserves.size > 0) resizeReserves(startPx);
+    viewportPxRef.current ??= el.clientHeight;
     let contentPx = initialContentPxRef.current ?? el.scrollHeight;
     initialContentPxRef.current = null;
     let resizedAtMs = Number.NEGATIVE_INFINITY;
@@ -236,8 +179,6 @@ export function useStickToBottom(
       let roomGrowthPx = 0;
       if (resizedPx !== 0 || room.heldPx() !== 0) {
         roomGrowthPx = room.resize(content, resizedPx, reaching);
-        // The anchored turn's reserve has to shrink in this frame, or the end it pins moves twice.
-        if (resizedPx !== 0 && reserves.size > 0) resizeReserves(viewportPx);
       }
       // Fill tracks the followed row and the content's flow even with no room, which a later
       // resize spends.
@@ -490,5 +431,5 @@ export function useStickToBottom(
     scroller.toBottom(el, prefersSmooth(), "reach");
   };
 
-  return { isAtBottom, scrollToBottom, unpin, anchoredTurnId, scrollHold, layoutStepped };
+  return { isAtBottom, scrollToBottom, unpin, scrollHold, layoutStepped };
 }

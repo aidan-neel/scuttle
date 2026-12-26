@@ -15,8 +15,6 @@ const INTRINSIC_PX = 320;
 const LAZY_CLASS = "content-visibility";
 const REMEMBERS_CLASS = "contain-intrinsic-size:auto";
 
-const minHeightOf = (group: HTMLElement) => Number.parseFloat(group.style.minHeight) || 0;
-
 /**
  * Lays turns out the way WebKit does: a turn that newly gains `content-visibility: auto` without a
  * remembered size takes its 320 px placeholder until the next relevance pass gives it back its
@@ -39,32 +37,15 @@ class TurnLayout {
     return INTRINSIC_PX;
   }
 
-  /** Each turn group in order, at least as tall as an anchored group's minimum height. */
-  groups(): ReadonlyArray<{ readonly articles: ReadonlyArray<HTMLElement>; readonly px: number }> {
-    const byGroup = new Map<HTMLElement, Array<HTMLElement>>();
-    for (const article of this.articles()) {
-      const group = article.closest<HTMLElement>("[data-turn-group]");
-      if (group) byGroup.set(group, [...(byGroup.get(group) ?? []), article]);
-    }
-    return [...byGroup].map(([group, articles]) => {
-      const articlesPx = articles.reduce((sum, article) => sum + this.articleHeight(article), 0);
-      return { articles, px: Math.max(minHeightOf(group), articlesPx) };
-    });
-  }
-
   height(): number {
-    return this.groups().reduce((sum, group) => sum + group.px, 0);
+    return this.articles().reduce((sum, article) => sum + this.articleHeight(article), 0);
   }
 
   topOf(turnId: string): number {
-    let groupTop = 0;
-    for (const group of this.groups()) {
-      let top = groupTop;
-      for (const article of group.articles) {
-        if (article.dataset["turnId"] === turnId) return top;
-        top += this.articleHeight(article);
-      }
-      groupTop += group.px;
+    let top = 0;
+    for (const article of this.articles()) {
+      if (article.dataset["turnId"] === turnId) return top;
+      top += this.articleHeight(article);
     }
     return Number.NaN;
   }
@@ -100,7 +81,7 @@ function TurnListConversation({
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
-  const { isAtBottom, unpin, anchoredTurnId, scrollHold } = useStickToBottom(
+  const { isAtBottom, unpin, scrollHold } = useStickToBottom(
     scrollRef,
     contentRef,
     turns,
@@ -141,7 +122,6 @@ function TurnListConversation({
           threadId="thread-1"
           scrollRef={scrollRef}
           scrollHold={scrollHold}
-          anchoredTurnId={anchoredTurnId}
           revealTurnId={revealTurnId}
           returnFocusId="composer"
           onRespondApproval={() => Promise.resolve()}
