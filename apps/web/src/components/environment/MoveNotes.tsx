@@ -1,6 +1,7 @@
 import {
   CloudOff as CloudOffIcon,
   FileText as FileIcon,
+  Paperclip as PaperclipIcon,
   Users as UsersIcon,
 } from "@mynaui/icons-react";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
@@ -50,7 +51,7 @@ export const moveNotes = (
   }
   if (preview.kind !== "ready") return [];
 
-  const { activeWorkers, uncommittedFiles, unpushedCommits } = preview;
+  const { activeWorkers, uncommittedFiles, unpushedCommits, queuedWithAttachments } = preview;
   const left = uncommittedNote(uncommittedFiles, unpushedCommits, machine);
   const workers: MoveNote = {
     icon: UsersIcon,
@@ -60,7 +61,16 @@ export const moveNotes = (
         : `${activeWorkers} workers keep running on ${machine} and still report back.`,
   };
 
-  return [...(activeWorkers > 0 ? [workers] : []), ...(left ? [left] : [])];
+  const attachments: MoveNote = {
+    icon: PaperclipIcon,
+    text: `Attachments on ${count(queuedWithAttachments, "queued message")} stay on ${machine}.`,
+  };
+
+  return [
+    ...(activeWorkers > 0 ? [workers] : []),
+    ...(left ? [left] : []),
+    ...(queuedWithAttachments > 0 ? [attachments] : []),
+  ];
 };
 
 export function MoveNotes({ notes }: { readonly notes: ReadonlyArray<MoveNote> }) {

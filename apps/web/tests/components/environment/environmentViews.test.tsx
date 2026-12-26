@@ -199,6 +199,7 @@ describe("moveNotes", () => {
     activeWorkers: 0,
     uncommittedFiles: 0,
     unpushedCommits: 0,
+    queuedWithAttachments: 0,
   } as const;
   const texts = (...input: Parameters<typeof moveNotes>) =>
     moveNotes(...input).map(({ text }) => text);
@@ -214,6 +215,12 @@ describe("moveNotes", () => {
     expect(texts(busy, "homeserver", null)).toEqual([
       "2 workers keep running on homeserver and still report back.",
       "3 uncommitted files and 1 unpushed commit stay on homeserver.",
+    ]);
+  });
+
+  test("says that attachments on queued messages stay behind", () => {
+    expect(texts({ ...ready, queuedWithAttachments: 1 }, "homeserver", null)).toEqual([
+      "Attachments on 1 queued message stay on homeserver.",
     ]);
   });
 

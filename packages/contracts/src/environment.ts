@@ -69,6 +69,8 @@ export const EnvironmentMovePreview = Schema.Union([
     activeWorkers: Schema.Int,
     uncommittedFiles: Schema.Int,
     unpushedCommits: Schema.Int,
+    /** Queued messages whose attachments the move leaves behind. */
+    queuedWithAttachments: Schema.Int,
   }),
   Schema.Struct({ kind: Schema.Literal("unreachable"), environment: EnvironmentBinding }),
 ]);

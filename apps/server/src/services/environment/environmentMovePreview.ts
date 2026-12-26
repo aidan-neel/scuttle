@@ -4,6 +4,7 @@ import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { ACTIVE_STATUS_SQL } from "../agent/agentWorkStore.ts";
 import type { GitService } from "../GitService.ts";
+import { listQueuedTurnsByThread } from "../threadQueueStore.ts";
 import { readThreadById } from "../threadStore.ts";
 import type { RemoteEnvironmentClient } from "./remote/RemoteEnvironmentClient.ts";
 import { EnvironmentMoveError, isBusy } from "./remote/threadHost.ts";
@@ -23,6 +24,9 @@ const countActiveWorkers = (db: Database, threadId: ThreadId) =>
     )
     .get(threadId)?.total ?? 0;
 
+const countQueuedWithAttachments = (db: Database, threadId: ThreadId) =>
+  listQueuedTurnsByThread(db, threadId).filter(({ attachments }) => attachments?.length).length;
+
 /** What a move would leave behind, read on the machine that has the thread now. */
 export const makeMovePreview = ({ db, git, client, activeRuns }: MovePreviewDeps) => {
   const previewHere = Effect.fn("MovePreview.previewHere")(function* (thread: Thread) {
@@ -35,6 +39,7 @@ export const makeMovePreview = ({ db, git, client, activeRuns }: MovePreviewDeps
       activeWorkers: countActiveWorkers(db, thread.id),
       uncommittedFiles: isRepo ? status.files.length : 0,
       unpushedCommits: isRepo ? status.ahead : 0,
+      queuedWithAttachments: countQueuedWithAttachments(db, thread.id),
     } satisfies EnvironmentMovePreview;
   });
 

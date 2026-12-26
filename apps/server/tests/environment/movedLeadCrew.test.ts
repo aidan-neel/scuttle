@@ -81,7 +81,13 @@ it("says what a move leaves behind, also for a lead on another machine", async (
   await using t = await movedLeadHarness();
   const { laptop, workstation } = t;
   const { lead } = await t.leadWithWorker(laptop);
-  const ready = { kind: "ready", isRunning: false, uncommittedFiles: 0, unpushedCommits: 0 };
+  const ready = {
+    kind: "ready",
+    isRunning: false,
+    uncommittedFiles: 0,
+    unpushedCommits: 0,
+    queuedWithAttachments: 0,
+  };
   const preview = () => laptop.get(`/api/threads/${lead.id}/environment-move`);
   expect(await preview()).toEqual({ ...ready, activeWorkers: 1 });
 

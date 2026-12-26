@@ -49,6 +49,7 @@ const READY = {
   activeWorkers: 0,
   uncommittedFiles: 0,
   unpushedCommits: 0,
+  queuedWithAttachments: 0,
 };
 const RUNNING = { kind: "running", startedAt: HEALTH.timestamp, phase: "working" } as const;
 const BUILD = Schema.decodeUnknownSync(EnvironmentBinding)({ id: "env_1", name: "build-box" });
