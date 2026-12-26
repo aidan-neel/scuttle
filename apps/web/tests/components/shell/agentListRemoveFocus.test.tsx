@@ -85,6 +85,9 @@ beforeAll(async () => {
   motion.MotionGlobalConfig.skipAnimations = true;
   threadFilter = await import("../../../src/components/shell/threadFilter.tsx");
   agentList = await import("../../../src/components/shell/AgentList.tsx");
+  // The dialog loads lazily, and a cold load outlasts the wait after opening it.
+  const dialogs = await import("../../../src/components/shell/lazyDialogs.ts");
+  await dialogs.LazyConfirmDialog.preload();
 });
 
 afterEach(async () => {
