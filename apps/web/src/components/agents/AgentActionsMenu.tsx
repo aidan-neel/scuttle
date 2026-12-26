@@ -1,11 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
-import { useNavigate } from "@tanstack/react-router";
-import { agentLocation } from "@/lib/workspaceScope.ts";
-import { useUnifiedAgents } from "@/lib/useFleetThreads.ts";
 import {
   ArrowLeftRight as ArrowLeftRightIcon,
   Copy as CopyIcon,
-  ClockCircle,
   ChartBar as ChartBarIcon,
   TrashTwo as TrashTwoIcon,
   Filter as FilterIcon,
@@ -64,31 +60,38 @@ function useAgentMenuEntries(
   opener: () => HTMLElement | null,
 ): ReadonlyArray<ActionEntry> {
   const { updateAgent } = useWorkspaceActions();
-  const { defaults } = useUnifiedAgents();
-  const { cloud } = useFleet();
-  const navigate = useNavigate();
-  const histories = agent.isDefault ? defaults.filter((row) => row.agent.id !== agent.id) : [];
-  const togglePin = async () => {
-    const patch = { pinned: !agent.pinned };
-    await updateAgent(agent.id, patch);
-    await Promise.allSettled(
-      histories.map((row) =>
-        row.kind === "live"
-          ? row.controller?.actions.updateAgent(row.agent.id, patch)
-          : cloud?.updateCloudAgent(row.agent.id, patch),
-      ),
-    );
-  };
   const workerCount = useAgentWorkers(agent).length;
   const threadFilter = useThreadFilter();
   const isFiltered = threadFilter.projectId === agent.projectId;
-  const common: ActionEntry[] = [
+  const projectEntries: ReadonlyArray<ActionEntry> =
+    agent.kind === "orchestrator"
+      ? []
+      : [
+          {
+            kind: "item",
+            id: "filter",
+            label: isFiltered ? "Clear thread filter" : "Filter threads",
+            icon: FilterIcon,
+            onSelect: () => threadFilter.setProjectId(isFiltered ? null : agent.projectId),
+          },
+          {
+            kind: "item",
+            id: "copy-path",
+            label: "Copy path",
+            icon: CopyIcon,
+            onSelect: () => {
+              void navigator.clipboard?.writeText(agent.projectPath);
+            },
+          },
+        ];
+
+  return [
     {
       kind: "item",
       id: "pin",
       label: agent.pinned ? "Unpin" : "Pin",
       icon: agent.pinned ? MapPinOffIcon : PinIcon,
-      onSelect: () => void togglePin(),
+      onSelect: () => void updateAgent(agent.id, { pinned: !agent.pinned }),
     },
     {
       kind: "item",
@@ -105,37 +108,7 @@ function useAgentMenuEntries(
       detail: String(workerCount),
       onSelect: handlers.onOpenWorkers,
     },
-  ];
-  if (agent.isDefault) {
-    for (const row of histories) {
-      common.push({
-        kind: "item",
-        id: row.agent.id,
-        label: `History on ${row.hostName ?? "this machine"}`,
-        icon: ClockCircle,
-        onSelect: () => void navigate(agentLocation(row.agent.id)),
-      });
-    }
-    return common;
-  }
-  return [
-    ...common,
-    {
-      kind: "item",
-      id: "filter",
-      label: isFiltered ? "Clear thread filter" : "Filter threads",
-      icon: FilterIcon,
-      onSelect: () => threadFilter.setProjectId(isFiltered ? null : agent.projectId),
-    },
-    {
-      kind: "item",
-      id: "copy-path",
-      label: "Copy path",
-      icon: CopyIcon,
-      onSelect: () => {
-        void navigator.clipboard?.writeText(agent.projectPath);
-      },
-    },
+    ...projectEntries,
     { kind: "separator", id: "sep-danger" },
     {
       kind: "item",
@@ -277,7 +250,7 @@ export function AgentHeaderMenu({
               {tokenLabel(tokens)}
             </span>
           </Menu.Item>
-          {!agent.isDefault && hasMultipleEnvironments && (
+          {agent.kind !== "orchestrator" && hasMultipleEnvironments && (
             <Menu.Item
               onClick={() => setMoveOpen(true)}
               onPointerEnter={warmLinkedEnvironments}

@@ -33,13 +33,19 @@ const setup = async () => {
   });
   const harness = await twoServerHarness();
   const run = harness.a.runtime.runPromise;
-  const master = (await run((await run(AgentService)).list()))[0]!;
+  const profile = { kind: "orchestrator", name: "Scuttle" } as const;
+  const orchestrator = await run(Effect.flatMap(AgentService, (agents) => agents.create(profile)));
+  await fetch(`${harness.b.url}/api/agents`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(profile),
+  });
   const deps = await run(buildScuttleMcpDeps);
   const session = {
-    agentId: master.id,
-    threadId: master.primaryThreadId,
-    projectId: master.projectId,
-    isDefaultAgent: true,
+    agentId: orchestrator.id,
+    threadId: orchestrator.primaryThreadId,
+    projectId: orchestrator.projectId,
+    agentKind: "orchestrator" as const,
     providerId: SONNET_4_5.providerId,
     createdAt: 0,
     lastSeenAt: 0,
@@ -49,7 +55,7 @@ const setup = async () => {
   return {
     run,
     call,
-    master,
+    orchestrator,
     remotePath: harness.bPath,
     [Symbol.asyncDispose]: async () => {
       await harness.stop();
@@ -59,25 +65,25 @@ const setup = async () => {
   };
 };
 
-describe("master orchestration", () => {
+describe("orchestrator tools", () => {
   const temp = useTempDirs();
-  it("loads orchestration tools up front only for the master", () => {
+  it("loads orchestration tools up front only for an orchestrator", () => {
     const tools = (session: Parameters<typeof listSessionTools>[1]) =>
       listSessionTools(SCUTTLE_MCP_TOOLS, session).map((t) => t.name);
-    const lead = { agentId: "lead" };
-    const master = { ...lead, isDefaultAgent: true };
+    const lead = { agentId: "lead", agentKind: "lead" as const };
+    const orchestrator = { ...lead, agentKind: "orchestrator" as const };
     for (const name of [...names, "scuttle_environment_links", "scuttle_project_list"]) {
-      expect(tools(master)).toContain(name);
-      for (const session of [{}, lead, { ...master, delegationId: "worker" }])
+      expect(tools(orchestrator)).toContain(name);
+      for (const session of [{}, lead, { ...orchestrator, delegationId: "worker" }])
         expect(tools(session)).not.toContain(name);
     }
   });
   it("delegates from scratch by project ID and cwd using the target checkout and brief", async () => {
     await using t = await setup();
-    const { repo } = temp.gitRepo("master-worker-");
+    const { repo } = temp.gitRepo("orchestrator-worker-");
     gitSync(repo, "branch", "-m", "feature-target");
     const { project } = await t.run(createProjectAgent(repo, "Atlas"));
-    expect(project.id).not.toBe(t.master.projectId);
+    expect(project.id).not.toBe(t.orchestrator.projectId);
     const threads = await t.run(ThreadService);
     for (const target of [{ projectId: project.id }, { cwd: repo }]) {
       const worker = decodeWorker(await t.call("scuttle_delegate_task", { ...task, ...target }));
@@ -94,7 +100,7 @@ describe("master orchestration", () => {
   });
   it("lists, filters, messages and reads persistent agents", async () => {
     await using t = await setup();
-    const { agent } = await t.run(createProjectAgent(temp.make("master-peer-"), "Atlas"));
+    const { agent } = await t.run(createProjectAgent(temp.make("orchestrator-peer-"), "Atlas"));
     const identity = {
       agentId: agent.id,
       link: formatThreadLink(agent.name, agent.primaryThreadId),
@@ -102,7 +108,7 @@ describe("master orchestration", () => {
     const list = await t.call("scuttle_agent_list", {});
     expect(list).toMatchObject({
       agents: expect.arrayContaining([
-        expect.objectContaining({ agentId: t.master.id, isDefault: true }),
+        expect.objectContaining({ agentId: t.orchestrator.id, kind: "orchestrator" }),
         expect.objectContaining(identity),
       ]),
     });
@@ -110,7 +116,7 @@ describe("master orchestration", () => {
       agents: [identity],
     });
     await expect(
-      t.call("scuttle_agent_message", { agent: t.master.id, message: "self" }),
+      t.call("scuttle_agent_message", { agent: t.orchestrator.id, message: "self" }),
     ).rejects.toThrow("itself");
     expect(
       await t.call("scuttle_agent_message", {
@@ -140,16 +146,16 @@ describe("master orchestration", () => {
             name: Schema.String,
             primaryThreadId: ThreadId,
             link: Schema.String,
-            isDefault: Schema.Boolean,
+            kind: Schema.String,
           }),
         ),
       }),
     )(await t.call("scuttle_agent_list", remote));
-    const master = agents.find((a) => a.isDefault)!;
-    expect(master.agentId).not.toBe(t.master.id);
-    const link = formatThreadLink(master.name, master.primaryThreadId, bId);
-    expect(master.link).toBe(link);
-    const target = { ...remote, agent: master.agentId };
+    const orchestrator = agents.find((a) => a.kind === "orchestrator")!;
+    expect(orchestrator.agentId).not.toBe(t.orchestrator.id);
+    const link = formatThreadLink(orchestrator.name, orchestrator.primaryThreadId, bId);
+    expect(orchestrator.link).toBe(link);
+    const target = { ...remote, agent: orchestrator.agentId };
     expect(await t.call("scuttle_agent_message", { ...target, message: "Hello" })).toMatchObject({
       delivered: true,
       agent: { link },
@@ -158,7 +164,7 @@ describe("master orchestration", () => {
   });
   it("routes a remote-bound local project ID by checkout path", async () => {
     await using t = await setup();
-    const { repo } = temp.gitRepo("master-remote-");
+    const { repo } = temp.gitRepo("orchestrator-remote-");
     await t.call("scuttle_project_create", {
       environmentId: bId,
       source: { kind: "folder", path: repo },

@@ -232,6 +232,7 @@ describe("agentContext & check-in scheduler", () => {
   it("evaluates check-in intervals accurately and only runs due agents", async () => {
     const baseAgent: Agent = {
       id: AgentId.make("agent-1"),
+      kind: "lead",
       projectId: ProjectId.make("proj-1"),
       projectName: "repo",
       projectPath: "/tmp/repo",

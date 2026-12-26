@@ -4,6 +4,7 @@ import { ChevronRight, Plus } from "@mynaui/icons-react";
 import type { Agent, ScheduledTask } from "@scuttle/contracts";
 import { describeApiError } from "@scuttle/client-runtime";
 import { useState, useEffect } from "react";
+import { useOpenCreateAgent } from "@/components/shell/openCreateAgent.ts";
 import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
 import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -151,6 +152,7 @@ export function Automations({
 }) {
   const { state, refresh } = useAutomations();
   const target = useWorkspaceTarget();
+  const openCreateAgent = useOpenCreateAgent();
   const [setup, show] = useState<ScheduledTask | null>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -201,7 +203,11 @@ export function Automations({
             art={<PixelArtBoard symbol={PIXEL_AUTOMATION_SYMBOL} tone="stone" />}
             title="No agents yet"
             description="Create an agent to set up automations."
-          />
+          >
+            <Button type="button" variant="keycap" size="lg" onClick={openCreateAgent}>
+              Create agent
+            </Button>
+          </PixelArtEmptyState>
         </div>
       </div>
     );

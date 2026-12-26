@@ -77,7 +77,7 @@ describe("versioned migrations and skill header scanning", () => {
     expect(db.query("SELECT triage_json,cost_usd FROM scheduled_task_runs").all()).toEqual([]);
   });
 
-  it("initializes fresh DB at user_version 19 with nullable agent_id and provider_configs.home_path idempotently", () => {
+  it("initializes fresh DB at user_version 20 with nullable agent_id and provider_configs.home_path idempotently", () => {
     const db = new Database(":memory:");
     try {
       db.run("PRAGMA foreign_keys = ON;");
@@ -86,7 +86,7 @@ describe("versioned migrations and skill header scanning", () => {
       const version = db
         .query<{ readonly user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(version).toBe(19);
+      expect(version).toBe(20);
 
       const delegationCols = db
         .query<{ readonly name: string; readonly notnull: number }, []>(
@@ -123,7 +123,7 @@ describe("versioned migrations and skill header scanning", () => {
       const versionAfterSecond = db
         .query<{ readonly user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(versionAfterSecond).toBe(19);
+      expect(versionAfterSecond).toBe(20);
     } finally {
       db.close();
     }
@@ -158,7 +158,7 @@ describe("versioned migrations and skill header scanning", () => {
 
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(19);
+      ).toBe(20);
       const indexes = db
         .query<{ readonly name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'index'")
         .all()
@@ -188,7 +188,7 @@ describe("versioned migrations and skill header scanning", () => {
       expect(columnsOf("threads")).toContain("active_runtime");
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(19);
+      ).toBe(20);
     } finally {
       db.close();
     }
@@ -328,7 +328,7 @@ describe("versioned migrations and skill header scanning", () => {
 
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(19);
+      ).toBe(20);
       expect(
         db.query<{ readonly foreign_keys: number }, []>("PRAGMA foreign_keys").get()?.foreign_keys,
       ).toBe(1);

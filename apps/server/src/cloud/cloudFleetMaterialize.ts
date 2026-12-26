@@ -15,7 +15,12 @@ import { resolveBotAvatar } from "@scuttle/shared/botAvatar";
 import { AgentId, ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { writeScratchpad } from "../services/agent/agentScratchpadStore.ts";
-import { insertAgent, readAgentById, updateAgentRow } from "../services/agent/agentStore.ts";
+import {
+  insertAgent,
+  readAgentById,
+  readAgentByPrimaryThreadId,
+  updateAgentRow,
+} from "../services/agent/agentStore.ts";
 import {
   insertEnvironmentHandoff,
   listEnvironmentHandoffs,
@@ -50,12 +55,9 @@ export const applyAgentMetadata = (db: Database, a: CloudAgent) => {
   return readAgentById(db, a.id);
 };
 
-const isDefaultThread = (db: Database, id: string) =>
-  db.query("SELECT 1 FROM agents WHERE primary_thread_id = ? AND is_default = 1").get(id) !== null;
-
 export const removeLocalThread = (db: Database, id: string) => {
   const existing = readThreadById(db, id);
-  if (!existing || isDefaultThread(db, id)) return null;
+  if (!existing) return null;
   const running = db
     .query<{ readonly present: number }, [string]>(
       "SELECT 1 AS present FROM turns WHERE thread_id = ? AND status = 'running' LIMIT 1",
@@ -69,14 +71,15 @@ export const removeLocalThread = (db: Database, id: string) => {
 
 export const removeLocalAgent = (db: Database, id: string) => {
   const existing = readAgentById(db, id);
-  if (!existing || existing.isDefault === true) return null;
+  if (!existing) return null;
   db.query("DELETE FROM agents WHERE id = ?").run(id);
 
   return existing;
 };
 
 export const fenceThread = (db: Database, thread: CloudThread) => {
-  if (isDefaultThread(db, thread.id)) return null;
+  // An orchestrator stays on its machine, so an older client can't move it from there.
+  if (readAgentByPrimaryThreadId(db, thread.id)?.kind === "orchestrator") return null;
   const result = db
     .query(`UPDATE threads SET environment_id=?,environment_name=?,binding_version=?,
     remote_thread_id=?,pending_environment_at=NULL,pending_environment_id=NULL,pending_environment_name=NULL,
@@ -261,6 +264,7 @@ export const materializeCloudAgent = (db: Database, a: CloudAgent, project: Proj
   const stack = Schema.decodeUnknownOption(AgentModelStack)(a.modelStack);
   const agent: Agent = {
     id: AgentId.make(a.id),
+    kind: previous?.kind ?? (a.isDefault === true ? "orchestrator" : "lead"),
     projectId: project.id,
     projectName: project.name,
     projectPath: project.path,

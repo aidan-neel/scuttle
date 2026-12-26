@@ -67,7 +67,7 @@ const WORKER_TOOL_NAMES: ReadonlySet<string> = new Set([
   "scuttle_task_status",
 ]);
 
-const MASTER_TOOL_NAMES = new Set([
+const ORCHESTRATOR_TOOL_NAMES: ReadonlySet<string> = new Set([
   ...LEAD_TOOL_NAMES,
   "scuttle_agent_list",
   "scuttle_agent_read",
@@ -75,28 +75,29 @@ const MASTER_TOOL_NAMES = new Set([
   "scuttle_project_list",
   "scuttle_environment_links",
 ]);
-type SessionKind = "master" | "plain" | "lead" | "worker";
+
+type SessionKind = "orchestrator" | "plain" | "lead" | "worker";
 
 export const sessionKind = (
-  session: Pick<McpSessionContext, "agentId" | "delegationId" | "isDefaultAgent">,
+  session: Pick<McpSessionContext, "agentId" | "delegationId" | "agentKind">,
 ): SessionKind => {
   if (session.delegationId !== undefined) return "worker";
-  if (session.isDefaultAgent === true) return "master";
+  if (session.agentKind === "orchestrator") return "orchestrator";
   return session.agentId !== undefined ? "lead" : "plain";
 };
 
 const toolNamesFor = (kind: SessionKind): ReadonlySet<string> => {
   if (kind === "worker") return WORKER_TOOL_NAMES;
-  if (kind === "master") return MASTER_TOOL_NAMES;
+  if (kind === "orchestrator") return ORCHESTRATOR_TOOL_NAMES;
   return kind === "lead" ? LEAD_TOOL_NAMES : PLAIN_TOOL_NAMES;
 };
 
 export const sessionToolNames = (
-  session: Pick<McpSessionContext, "agentId" | "delegationId" | "isDefaultAgent">,
+  session: Pick<McpSessionContext, "agentId" | "delegationId" | "agentKind">,
 ): ReadonlySet<string> => toolNamesFor(sessionKind(session));
 
 export const listsQuestionTool = (
-  session: Pick<McpSessionContext, "agentId" | "delegationId" | "isDefaultAgent">,
+  session: Pick<McpSessionContext, "agentId" | "delegationId" | "agentKind">,
 ): boolean => [...sessionToolNames(session)].some((name) => QUESTION_TOOL_NAMES.has(name));
 
 /**
@@ -116,7 +117,7 @@ const listedToolCache = new WeakMap<
 
 export const listSessionTools = (
   catalog: ReadonlyArray<McpToolDefinition>,
-  session: Pick<McpSessionContext, "agentId" | "delegationId" | "isDefaultAgent">,
+  session: Pick<McpSessionContext, "agentId" | "delegationId" | "agentKind">,
 ): ReadonlyArray<ListedMcpTool> => {
   const kind = sessionKind(session);
   let byKind = listedToolCache.get(catalog);

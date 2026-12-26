@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Agent } from "@scuttle/contracts";
-import { defaultInstructionsMd, defaultMasterInstructionsMd } from "./agentPrompts.ts";
+import { defaultInstructionsMd, orchestratorInstructionsMd } from "./agentPrompts.ts";
 
 /**
  * Digests of every default section that earlier releases stored in agent profiles and that has
@@ -20,6 +20,7 @@ const RETIRED_SECTIONS: ReadonlySet<string> = new Set([
   "46623c6aa711a327",
   "50060b447dce5032",
   "500e8bb5b4db8039",
+  "52d467fed34d53bb",
   "55c0299f3bb24142",
   "5902ad955ba8bb5b",
   "5f8cfccf080b83ee",
@@ -70,13 +71,13 @@ const splitSections = (instructionsMd: string): ReadonlyArray<string> =>
 
 const headingOf = (section: string): string => section.split(/\r?\n/, 1)[0] ?? "";
 
-type ProfileOwner = Pick<Agent, "isDefault" | "name" | "projectName" | "projectPath">;
+type ProfileOwner = Pick<Agent, "kind" | "name" | "projectName" | "projectPath">;
 
 /** The current default text that takes a retired section's place, or none if it is gone. */
 const replacementFor = (section: string, owner: ProfileOwner): string => {
   const [preamble = "", ...sections] = splitSections(
-    owner.isDefault === true
-      ? defaultMasterInstructionsMd(owner.name)
+    owner.kind === "orchestrator"
+      ? orchestratorInstructionsMd(owner.name)
       : defaultInstructionsMd(owner.name, owner.projectName, owner.projectPath),
   );
   const heading = headingOf(section);

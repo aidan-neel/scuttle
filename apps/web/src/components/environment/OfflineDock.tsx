@@ -66,7 +66,12 @@ export function OfflineDock({
   const remote = machines.find(
     (m) => m.environment.id !== record.environmentId && isReachable(m),
   )?.environment;
-  const destination = localReady ? ({ id: LOCAL_TARGET, name: "This machine" } as const) : remote;
+  const staysPut = "isDefault" in record && record.isDefault === true;
+  const destination = staysPut
+    ? undefined
+    : localReady
+      ? ({ id: LOCAL_TARGET, name: "This machine" } as const)
+      : remote;
 
   const close = () => setTarget(null);
   const subject =

@@ -23,10 +23,11 @@ import {
 } from "@/lib/sidebarDrawer.ts";
 import { SIDEBAR } from "@/lib/sidebarWidth.ts";
 import { cn } from "@/lib/utils.ts";
-import { homeLocation, masterHomeLocation } from "@/lib/workspaceScope.ts";
+import { homeLocation, rootLocation } from "@/lib/workspaceScope.ts";
 import { COMPOSER_ID } from "./composerIds.ts";
 import { desktopChromeStyle } from "./desktopChromeVars.ts";
-import { LazySearchDialog } from "./lazyDialogs.ts";
+import { LazyCreateAgentDialog, LazySearchDialog } from "./lazyDialogs.ts";
+import { OpenCreateAgentContext } from "./openCreateAgent.ts";
 import { ResizeHandle } from "./ResizeHandle.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { NarrowSidebarButton } from "./NarrowSidebarButton.tsx";
@@ -84,6 +85,7 @@ export function ShellLayout({
   const [drawerOpen, setDrawerOpen] = useState(false);
   if (!isNarrow && drawerOpen) setDrawerOpen(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [createAgentOpen, setCreateAgentOpen] = useState(false);
   const [shellElement, setShellElement] = useState<HTMLDivElement | null>(null);
   const chromeStyle = desktopChromeStyle(desktopChrome, desktopChrome.windowState.insets);
   const drawerWidth = useMotionValue<number>(SIDEBAR.initial);
@@ -102,6 +104,8 @@ export function ShellLayout({
     setDrawerOpen(false);
     setSearchOpen(true);
   }, []);
+
+  const openCreateAgent = useCallback(() => setCreateAgentOpen(true), []);
 
   const newThread = () => {
     void navigate({ ...homeLocation(), replace: location.pathname === "/" }).then(() =>
@@ -234,7 +238,7 @@ export function ShellLayout({
                 {desktopChrome.showLogo && (
                   <Link
                     tabIndex={0}
-                    {...masterHomeLocation()}
+                    {...rootLocation()}
                     className="flex h-9 items-center rounded-control px-2 outline-none focus-visible:shadow-focus"
                   >
                     <ScuttleLogo className="text-fg" wordmark={false} />
@@ -252,13 +256,16 @@ export function ShellLayout({
             >
               {desktopChrome.isDesktop && !hasRouteHeader && <DesktopDragStrip />}
               {!hasRouteHeader && <ExpandSidebarButton className="absolute top-2 left-2.5 z-30" />}
-              {children}
+              <OpenCreateAgentContext value={openCreateAgent}>{children}</OpenCreateAgentContext>
               <SelfDevStatusPill />
               <GlobalVoiceIndicator />
             </div>
           </main>
         </div>
       </div>
+      <LazyMount when={createAgentOpen} onDismiss={() => setCreateAgentOpen(false)}>
+        <LazyCreateAgentDialog open={createAgentOpen} onOpenChange={setCreateAgentOpen} />
+      </LazyMount>
       <LazyMount when={searchOpen} onDismiss={() => setSearchOpen(false)}>
         <LazySearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
       </LazyMount>

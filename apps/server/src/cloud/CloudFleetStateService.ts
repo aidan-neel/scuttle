@@ -360,7 +360,14 @@ export const layer = (options: CloudFleetStateOptions = {}) =>
         );
 
       const swapAgentEnvironment = Effect.fn("CloudFleetStateService.swapAgentEnvironment")(
-        (id: string, input: SwapCloudEnvironmentRequest) => swap("agents", id, input, CloudAgent),
+        function* (id: string, input: SwapCloudEnvironmentRequest) {
+          const agent = cache.agents.get(id);
+          if (agent?.isDefault) {
+            const detail = `${agent.name} orchestrates every linked machine, so it can't be moved.`;
+            return yield* new CloudRequestError({ status: 409, detail });
+          }
+          return yield* swap("agents", id, input, CloudAgent);
+        },
       );
       const swapThreadEnvironment = Effect.fn("CloudFleetStateService.swapThreadEnvironment")(
         (id: string, input: SwapCloudEnvironmentRequest) => swap("threads", id, input, CloudThread),

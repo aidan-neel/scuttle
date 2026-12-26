@@ -167,6 +167,7 @@ describe("CreateAgentDialog", () => {
 
     expect(createAgent).toHaveBeenCalledTimes(1);
     expect(createAgent.mock.calls[0]?.[0]).toMatchObject({
+      kind: "lead",
       projectId: PROJECT.id,
       name: "Harbor",
       runtime: "local",
@@ -184,6 +185,22 @@ describe("CreateAgentDialog", () => {
     await submit();
 
     expect(createAgent.mock.calls[0]?.[0].name).toBe("Scuttle");
+  });
+
+  test("creates an orchestrator with no project, runtime or environment", async () => {
+    await openWith([PROJECT]);
+    const type = [...popup().querySelectorAll<HTMLElement>('[aria-label="Type"] [role="radio"]')];
+    expect(type.map((option) => option.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+
+    await act(async () => type[1]?.click());
+    expect(settingLabels()).toEqual(["Model"]);
+    expect(nameInput()?.placeholder).toBe("Scuttle");
+    await submit();
+
+    const input = createAgent.mock.calls[0]?.[0];
+    expect(input).toMatchObject({ kind: "orchestrator", name: "Scuttle" });
+    for (const field of ["projectId", "runtime", "environmentId"])
+      expect(input).not.toHaveProperty(field);
   });
 
   test("shows why creating failed and lets the user try again", async () => {

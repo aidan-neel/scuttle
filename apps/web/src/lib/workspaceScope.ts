@@ -40,6 +40,6 @@ export const agentLocation = (agentId: string) =>
 export const threadDestination = (thread: Thread) =>
   threadLocation(thread.environment && thread.remoteThreadId ? thread.remoteThreadId : thread.id);
 
-export const masterHomeLocation = () => ({ to: "/" }) as const;
+export const rootLocation = () => ({ to: "/" }) as const;
 
 export const homeLocation = () => NEW_THREAD_LOCATION;

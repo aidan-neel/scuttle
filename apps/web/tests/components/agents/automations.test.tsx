@@ -80,6 +80,7 @@ async function click(text: string) {
 const now = new Date("2026-12-17T11:42:00Z");
 const agent: Agent = {
   id: AgentId.make("triage"),
+  kind: "lead",
   name: "Triageman",
   projectId: ProjectId.make("project"),
   projectName: "Project",

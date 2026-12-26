@@ -7,10 +7,12 @@ import { useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
 import { markdownToPlainText } from "./agentSubtitleText.ts";
 
+export const ORCHESTRATOR_SCOPE = "All projects & machines";
+
 export const agentSubtitle = (agent: Agent) =>
   markdownToPlainText(agent.lastSummary ?? "") ||
   agent.purpose.trim() ||
-  (agent.isDefault ? "All projects & machines" : agent.projectName);
+  (agent.kind === "orchestrator" ? ORCHESTRATOR_SCOPE : agent.projectName);
 
 interface AgentLiveSubtitleProps {
   readonly agent: Agent;

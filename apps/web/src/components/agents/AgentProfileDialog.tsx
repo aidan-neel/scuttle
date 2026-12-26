@@ -22,6 +22,7 @@ import {
 import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticonPicker, BotIdenticonPreview } from "@/components/ui/BotIdenticonPicker.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
+import { ORCHESTRATOR_SCOPE } from "@/components/shell/AgentLiveSubtitle.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
 import { heightReveal, spring } from "@/lib/motion.ts";
 import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
@@ -56,12 +57,13 @@ function ProfileForm({
   readonly onRequestRemove: (() => void) | undefined;
 }) {
   const still = useReducedMotion() === true;
+  const orchestrator = agent.kind === "orchestrator";
   const providers = useWorkspaceSelector((s) => s.providers);
   const { updateAgent } = useWorkspaceActions();
   const primaryThread = useWorkspaceSelector((s) =>
     s.threads.find((thread) => thread.id === agent.primaryThreadId),
   );
-  const [linked] = useLinkedEnvironments(!agent.isDefault);
+  const [linked] = useLinkedEnvironments(!orchestrator);
   const crewCount = useWorkspaceSelector(
     (s) => new Set(s.agentWork[agent.id]?.delegations.map((d) => d.childThreadId)).size,
   );
@@ -111,7 +113,7 @@ function ProfileForm({
       await updateAgent(agent.id, {
         name: trimmedName,
         avatar,
-        ...(agent.isDefault ? {} : { runtime }),
+        ...(orchestrator ? {} : { runtime }),
         modelSelection,
         modelStack: { ...agent.modelStack, agent: modelSelection },
       });
@@ -159,8 +161,8 @@ function ProfileForm({
         <BotIdenticonPicker value={avatar} onChange={setAvatar} className="px-6 pb-5" />
         <DialogSettings className={showFooter ? "pb-1.5" : "pb-3"}>
           <DialogSettingRow label="Project">
-            {agent.isDefault ? (
-              <span className="px-2 text-label text-fg">All projects & machines</span>
+            {orchestrator ? (
+              <span className="px-2 text-label text-fg">{ORCHESTRATOR_SCOPE}</span>
             ) : (
               <span
                 className="flex h-7 min-w-0 items-center gap-[0.4375rem] px-2 text-label text-fg"
@@ -171,7 +173,7 @@ function ProfileForm({
               </span>
             )}
           </DialogSettingRow>
-          {!agent.isDefault && primaryThread !== undefined && (
+          {!orchestrator && primaryThread !== undefined && (
             <DialogSettingRow label="Environment">
               <MoveEnvironmentPicker
                 subject={{ kind: "bot", agent, thread: primaryThread }}
@@ -181,7 +183,7 @@ function ProfileForm({
               />
             </DialogSettingRow>
           )}
-          {!agent.isDefault && (
+          {!orchestrator && (
             <DialogSettingRow label="Runtime" dirty={runtimeChanged}>
               <Picker
                 label="Runtime"
@@ -301,7 +303,7 @@ export function AgentProfileDialog({
           key={agent.id}
           agent={agent}
           onClose={() => onOpenChange(false)}
-          onRequestRemove={agent.isDefault ? undefined : onRequestRemove}
+          onRequestRemove={onRequestRemove}
         />
       )}
     </DialogShell>

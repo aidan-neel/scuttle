@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
 import {
   defaultInstructionsMd,
-  defaultMasterInstructionsMd,
+  orchestratorInstructionsMd,
 } from "../../src/services/agent/agentPrompts.ts";
 import { readAgentByPrimaryThreadId } from "../../src/services/agent/agentStore.ts";
 import { upgradeStoredInstructions } from "../../src/services/agent/storedInstructions.ts";
@@ -13,7 +13,12 @@ import {
   V0_9_7_PROFILE,
 } from "../support/retiredInstructions.ts";
 
-const OWNER = { name: "Moss", projectName: "demo", projectPath: "/tmp/demo" };
+const OWNER = {
+  kind: "lead",
+  name: "Moss",
+  projectName: "demo",
+  projectPath: "/tmp/demo",
+} as const;
 const CURRENT = defaultInstructionsMd("Moss", "demo", "/tmp/demo");
 
 const misreadAsWindows1252 = (text: string): string =>
@@ -39,10 +44,20 @@ describe("stored default instructions", () => {
     expect(upgradeStoredInstructions(stored, OWNER).replaceAll("\r\n", "\n")).toBe(CURRENT);
   });
 
-  it("become the current master default for the master agent", () => {
-    expect(upgradeStoredInstructions(V0_9_7_MASTER_PROFILE, { ...OWNER, isDefault: true })).toBe(
-      defaultMasterInstructionsMd("Moss"),
+  it("become the current orchestrator default for an orchestrator", () => {
+    expect(
+      upgradeStoredInstructions(V0_9_7_MASTER_PROFILE, { ...OWNER, kind: "orchestrator" }),
+    ).toBe(orchestratorInstructionsMd("Moss"));
+  });
+
+  it("replace the introduction the built-in Scuttle agent was stored with", () => {
+    const current = orchestratorInstructionsMd("Moss");
+    const stored = current.replace(
+      "a Scuttle orchestrator",
+      "the default master Scuttle orchestrator",
     );
+
+    expect(upgradeStoredInstructions(stored, { ...OWNER, kind: "orchestrator" })).toBe(current);
   });
 
   it("stay as they are when they already match the current default", () => {

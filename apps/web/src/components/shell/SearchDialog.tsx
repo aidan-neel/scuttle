@@ -17,7 +17,7 @@ import { useEditorReturnFocus } from "@/lib/editorReturnFocus.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { agentChoices, useUnifiedAgents } from "@/lib/useFleetThreads.ts";
+import { withLinkedOrchestrators, useUnifiedAgents } from "@/lib/useFleetThreads.ts";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import { focusComposerWhenNavigated } from "./composerIds.ts";
 import { messageDestination } from "./searchDestination.ts";
@@ -106,7 +106,7 @@ function SearchDialogContent({
 }) {
   const workspaceLoading = useWorkspaceSelector((s) => s.loading);
   const workspaceAgents = useWorkspaceSelector((s) => s.agents);
-  const agents = agentChoices(workspaceAgents, useUnifiedAgents().master?.agent);
+  const agents = withLinkedOrchestrators(workspaceAgents, useUnifiedAgents().rows);
   const projects = useWorkspaceSelector((s) => s.projects);
   const threads = useWorkspaceSelector((s) => s.threads);
   const agentThreadIds = useWorkspaceSelector((s) => s.agentThreadIds);

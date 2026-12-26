@@ -28,7 +28,7 @@ import { SIDEBAR_CONTENT_FADE_START, sidebarContentOpacity } from "@/lib/sidebar
 import { cn } from "@/lib/utils.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { masterHomeLocation } from "@/lib/workspaceScope.ts";
+import { rootLocation } from "@/lib/workspaceScope.ts";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { useFleet } from "@/lib/fleet.tsx";
 import { AgentList } from "./AgentList.tsx";
@@ -330,7 +330,7 @@ export function Sidebar({
           >
             {showLogo && (
               <Link
-                {...masterHomeLocation()}
+                {...rootLocation()}
                 tabIndex={0}
                 data-sidebar-logo=""
                 className="flex items-center rounded-control outline-none focus-visible:shadow-focus"
