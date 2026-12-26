@@ -84,7 +84,7 @@ export const carriedGrowthPx = ({
 
 /**
  * Whether growth a height engine reported can be one frame of its paced move. Its steps are
- * bounded, so more than that arrived beside it, such as an anchored turn's reserve, and eases.
+ * bounded, so more than that arrived beside it and eases.
  */
 export const isPacedGrowth = (growthPx: number): boolean =>
   growthPx > 0 && growthPx <= MOVING_GROWTH_PX;
@@ -95,8 +95,8 @@ interface ResizeStep extends Omit<GrowthStep, "freedPx"> {
 
 /**
  * How far a pinned view's offset moves with a resize in the same frame. A dock that grows under
- * the view pushes the end down by its growth, unless content that sizes to the view, such as an
- * anchored turn's reserve, shrinks with it and keeps the end where it was.
+ * the view pushes the end down by its growth, unless content that sizes to the view shrinks with it
+ * and keeps the end where it was.
  */
 export const carriedScrollPx = ({ viewportShrinkPx, growthPx, ...step }: ResizeStep): number => {
   if (growthPx < 0) return viewportShrinkPx + Math.min(0, Math.max(growthPx, -viewportShrinkPx));

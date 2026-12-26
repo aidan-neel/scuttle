@@ -55,13 +55,13 @@ const TURN: ThreadTurn = {
 
 const BOT = { name: "Scout", avatar: deriveBotAvatar("scout"), face: null };
 
-const render = (anchored: boolean, turn: ThreadTurn = TURN) =>
+const render = (eager: boolean, turn: ThreadTurn = TURN) =>
   act(async () =>
     root?.render(
       <LeadIdentityContext value={BOT}>
         <turnView.ThreadTurnView
           turn={turn}
-          anchored={anchored}
+          eager={eager}
           returnFocusId="composer"
           onRespondApproval={async () => undefined}
         />
@@ -80,7 +80,7 @@ describe("ThreadTurnView deferral", () => {
     expect(deferred()).toBe(true);
   });
 
-  test("keeps a turn in full once it stops being anchored, so it never shrinks to the placeholder", async () => {
+  test("keeps a turn in full once it stops being eager, so it never shrinks to the placeholder", async () => {
     root = client.createRoot(document.body.appendChild(document.createElement("div")));
     await render(true);
     expect(deferred()).toBe(false);

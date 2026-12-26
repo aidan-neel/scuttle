@@ -117,8 +117,12 @@ export function ThreadView({
   const turns = visibleConversationTurns(detail.turns);
   const placedTurns = usePlacedTurns(turns);
   const handoffs = placeHandoffs(detail.environmentHandoffs, placedTurns);
-  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, scrollHold, layoutStepped } =
-    useStickToBottom(scrollRef, contentRef, turns, thread.id);
+  const { isAtBottom, scrollToBottom, unpin, scrollHold, layoutStepped } = useStickToBottom(
+    scrollRef,
+    contentRef,
+    turns,
+    thread.id,
+  );
   const revealTurnId = useTurnJump({
     turnId: jumpTurnId,
     settled: detailSettled,
@@ -270,8 +274,6 @@ export function ThreadView({
                 threadId={thread.id}
                 scrollRef={scrollRef}
                 scrollHold={scrollHold}
-                anchoredTurnId={anchoredTurnId}
-                anchorReserve="overflow"
                 revealTurnId={revealTurnId}
                 checkpoints={detail.checkpoints}
                 visualizations={detail.visualizations}

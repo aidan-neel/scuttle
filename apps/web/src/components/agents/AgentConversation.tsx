@@ -137,8 +137,12 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   });
   const rewind = useRewindFlow({ detail, composerRef });
   const pendingQuestion = findPendingQuestion(detail.turns);
-  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, scrollHold, layoutStepped } =
-    useStickToBottom(scrollRef, contentRef, turns, thread.id);
+  const { isAtBottom, scrollToBottom, unpin, scrollHold, layoutStepped } = useStickToBottom(
+    scrollRef,
+    contentRef,
+    turns,
+    thread.id,
+  );
   const revealTurnId = useTurnJump({ ...jump, turns, scrollRef, unpin });
   const contextUsage = estimateContextUsage({
     turns: detail.turns,
@@ -295,8 +299,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                 threadId={thread.id}
                 scrollRef={scrollRef}
                 scrollHold={scrollHold}
-                anchoredTurnId={anchoredTurnId}
-                anchorReserve="overflow"
                 revealTurnId={revealTurnId}
                 checkpoints={detail.checkpoints}
                 visualizations={detail.visualizations}

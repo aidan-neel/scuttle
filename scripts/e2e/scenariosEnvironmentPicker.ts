@@ -244,6 +244,8 @@ const environmentPicker: Scenario = {
     await typeToFocus(ctx);
     await moveFromTray(ctx);
     await queueDuringTurn(ctx);
+    // Unlinks build-box, which nothing answers for, so later scenarios don't fail on polling it.
+    await h.apiOk("POST", "/api/cloud/signout", {});
   },
 };
 

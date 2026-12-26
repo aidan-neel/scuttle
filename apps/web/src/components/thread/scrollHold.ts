@@ -5,8 +5,6 @@ import type { ScrollMark } from "./pinRules.ts";
 
 export const keepNothing = () => {};
 
-export type ReserveRef = (el: HTMLElement | null) => (() => void) | undefined;
-
 /**
  * For a list that mounts content above the reader. WebKit has no CSS scroll anchoring, so the
  * scroll offset has to follow the added height by hand.
@@ -27,13 +25,6 @@ export interface ScrollHold {
   readonly holdEnd: () => () => void;
   /** How far a follow that is still easing will still move the content: blank room under it doesn't count. */
   readonly travelLeft: () => number;
-  /**
-   * A ref for the anchored turn's box, `extraPx` taller than the view's reserve. The view writes
-   * its `min-height` straight to the box as it resizes, so a resize never renders.
-   */
-  readonly anchorReserve: (extraPx: number) => ReserveRef;
-  /** The same for a reserve box that reaches past the content's flow instead of sizing a turn. */
-  readonly overflowReserve: ReserveRef;
 }
 
 export interface ScrollHoldSource {
@@ -43,8 +34,6 @@ export interface ScrollHoldSource {
   readonly room: EndRoom;
   readonly scroller: AutoScroller;
   readonly holdEnd: () => () => void;
-  readonly anchorReserve: (extraPx: number) => ReserveRef;
-  readonly overflowReserve: ReserveRef;
 }
 
 interface PlaceInView {
@@ -101,6 +90,4 @@ export const makeScrollHold = (source: ScrollHoldSource): ScrollHold => ({
     if (el === null || !source.scroller.isActive()) return 0;
     return Math.max(0, distanceFromBottom(el) - source.room.heldPx());
   },
-  anchorReserve: source.anchorReserve,
-  overflowReserve: source.overflowReserve,
 });
