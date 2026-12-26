@@ -7,7 +7,7 @@ import { environmentPlatform, relativeAgo } from "@/components/settings/cloudFor
 import { Icon } from "@/components/ui/Icon.tsx";
 import { type LocalMachine, remoteEnvironments } from "@/lib/localMachine.ts";
 import { useLocalMachine } from "@/lib/useLocalMachine.ts";
-import { useFleet, isReachable, ROUTE_LABELS } from "@/lib/fleet.tsx";
+import { isReachable, ON_DEMAND_LABEL, ROUTE_LABELS, useFleet } from "@/lib/fleet.tsx";
 import { useServerOnline } from "@/lib/serverLink.ts";
 import { cn } from "@/lib/utils";
 import { EnvironmentStatusDot } from "./EnvironmentStatusDot.tsx";
@@ -119,6 +119,7 @@ export function EnvironmentTargetList({
   const { machines } = useFleet();
   const localOnline = useServerOnline();
   const statusFor = (environment: LinkedEnvironment) => {
+    if (environment.status === "idle") return ON_DEMAND_LABEL;
     const machine = machines.find((m) => m.environment.id === environment.id);
     const online = machine ? isReachable(machine) : environment.status === "online";
     if (!online) return offlineLabel(environment.lastSeenAt);
@@ -158,16 +159,12 @@ export function EnvironmentTargetList({
             value={destination.key}
             name={destination.environment.name}
             detail={`${environmentPlatform(destination.environment)} · ${destination.environment.hostname}`}
-            disabled={destination.environment.status !== "online"}
+            disabled={destination.environment.status === "offline"}
             status={
-              destination.environment.status === "online" ? (
-                <StatusPill ready label={statusFor(destination.environment)} />
-              ) : (
-                <StatusPill
-                  ready={false}
-                  label={offlineLabel(destination.environment.lastSeenAt)}
-                />
-              )
+              <StatusPill
+                ready={destination.environment.status === "online"}
+                label={statusFor(destination.environment)}
+              />
             }
             marker={
               <EnvironmentStatusDot status={destination.environment.status} className="size-2" />

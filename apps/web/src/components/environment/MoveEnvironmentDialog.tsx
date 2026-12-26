@@ -127,7 +127,7 @@ export function MoveEnvironmentDialog({
           status:
             isReachable(m) || m.environment.status === "online"
               ? ("online" as const)
-              : ("offline" as const),
+              : m.environment.status,
         }))
     : linkedList(linked).filter(({ id }) => canTarget(id));
   const destinations = moveDestinations(machine, environments, currentId);
@@ -139,11 +139,14 @@ export function MoveEnvironmentDialog({
   const destination = environments.find((e) => e.id === target);
   const destinationMachine = machines.find((m) => m.environment.id === target);
   const canProbeDestination =
-    here || destinationMachine === undefined || hasTransportRoute(destinationMachine);
+    here ||
+    destinationMachine === undefined ||
+    destinationMachine.environment.status === "idle" ||
+    hasTransportRoute(destinationMachine);
   const targetName = here ? machine.label : (destination?.name ?? null);
   const reachable = here
     ? online && currentId !== null
-    : destination?.status === "online" && (finishing || target !== currentId);
+    : !!destination && destination.status !== "offline" && (finishing || target !== currentId);
   const afterTurn = !!live && !offline && isMovingAfterTurn(live.thread);
   const folder = useMoveFolder(
     source,

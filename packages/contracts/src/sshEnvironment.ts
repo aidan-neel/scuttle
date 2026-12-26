@@ -8,6 +8,13 @@ export const SSH_ENVIRONMENT_ID_PREFIX = "ssh_";
 export const isSshEnvironmentId = (id: string | null | undefined): boolean =>
   id?.startsWith(SSH_ENVIRONMENT_ID_PREFIX) === true;
 
+export const SshEnvironmentInput = Schema.Struct({
+  ...SshHostInput.fields,
+  /** Connects when the host is used and disconnects after, so a machine that sleeps when idle can. */
+  connectOnDemand: Schema.optionalKey(Schema.Boolean),
+});
+export type SshEnvironmentInput = typeof SshEnvironmentInput.Type;
+
 export const SshEnvironmentFailureReason = Schema.Literals([
   ...SshConnectFailureReason.literals,
   "scuttle_missing",
@@ -18,6 +25,7 @@ export const SshEnvironmentFailureReason = Schema.Literals([
 export type SshEnvironmentFailureReason = typeof SshEnvironmentFailureReason.Type;
 
 export const SshEnvironmentState = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("idle") }),
   Schema.Struct({ kind: Schema.Literal("connecting") }),
   Schema.Struct({ kind: Schema.Literal("connected"), rttMs: Schema.Number }),
   Schema.Struct({
@@ -31,7 +39,7 @@ export type SshEnvironmentState = typeof SshEnvironmentState.Type;
 /** A host reached over SSH, shaped like a linked machine so both share one environment list. */
 export const SshEnvironment = Schema.Struct({
   environment: LinkedEnvironment,
-  ssh: SshHostInput,
+  ssh: SshEnvironmentInput,
   state: SshEnvironmentState,
 });
 export type SshEnvironment = typeof SshEnvironment.Type;

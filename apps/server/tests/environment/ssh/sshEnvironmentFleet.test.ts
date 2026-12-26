@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Schema from "effect/Schema";
 import { handleApiRequest } from "../../../src/httpRoutes.ts";
+import { ModelStackSyncService } from "../../../src/cloud/ModelStackSyncService.ts";
 import { claudeAdapter } from "../../../src/providers/claudeAdapter.ts";
 import { makeAppLayer, startScuttleServer } from "../../../src/server.ts";
 import { EnvironmentDirectory } from "../../../src/services/environment/EnvironmentDirectory.ts";
@@ -46,14 +47,19 @@ const config = (name: string) => {
 };
 
 /** A signed-out server here and another one on the SSH host. */
-const setup = async () => {
+const setup = async ({ idleTimeoutMs }: { readonly idleTimeoutMs?: number } = {}) => {
   const remote = await startScuttleServer(config("remote"));
   cleanup.push(remote.stop);
   const host = makeFakeSshHost({ port: remote.port });
   const sshConfigPath = join(dirs.make("scuttle-ssh-config-"), "config");
   const runtime = ManagedRuntime.make(
     makeAppLayer(config("local"), undefined, undefined, undefined, {
-      sshEnvironmentOptions: { runner: host.runner, spawnSsh: host.spawnSsh, sshConfigPath },
+      sshEnvironmentOptions: {
+        runner: host.runner,
+        spawnSsh: host.spawnSsh,
+        sshConfigPath,
+        idleTimeoutMs,
+      },
     }),
   );
   cleanup.push(() => runtime.dispose());
@@ -67,10 +73,11 @@ const setup = async () => {
     Schema.decodeUnknownSync(FleetEnvironmentList)(
       await (await api("GET", "/api/environments")).json(),
     );
-  const connect = async () => {
+  const connect = async (options: { readonly connectOnDemand?: boolean } = {}) => {
     const response = await api("POST", "/api/ssh-environments", {
       label: "Devbox",
       target: "dev@devbox",
+      ...options,
     });
     expect(response.status).toBe(201);
     const { environment } = Schema.decodeUnknownSync(SshEnvironment)(await response.json());
@@ -140,6 +147,56 @@ it("streams events from an SSH host and resumes after the tunnel drops", async (
   await publish(false);
   await waitUntil(() => changes() === 2);
   unsubscribe();
+}, 30_000);
+
+it("leaves an on-demand host asleep for lists, reads, streams and settings sync, and wakes it to act", async () => {
+  const { remote, host, api, fleet, connect, run } = await setup({ idleTimeoutMs: 1_000 });
+  const id = await connect({ connectOnDemand: true });
+  const transport = await run(EnvironmentTransport);
+  const sync = await run(ModelStackSyncService);
+  let opened = 0;
+  const subscribe = () =>
+    run(
+      transport.subscribe(id, {
+        onOpen: () => {
+          opened++;
+        },
+      }),
+    );
+  const unsubscribe = await subscribe();
+  await waitUntil(() => opened === 1);
+  await fetch(`${remote.url}/api/model-tiers/enabled`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ enabled: true }),
+  });
+
+  const proxied = `/api/environments/${id}/proxy/api`;
+  const passive = async () => {
+    await run(sync.reconcile());
+    await run(sync.pushGlobal());
+    return (await fleet()).environments[0];
+  };
+  await waitUntil(async () => (await passive())?.connection.kind === "idle");
+  const logins = host.logins.length;
+
+  for (const end = Date.now() + 3_000; Date.now() < end; await Bun.sleep(200)) {
+    expect(await passive()).toMatchObject({
+      environment: { status: "idle" },
+      connection: { kind: "idle" },
+    });
+    expect((await api("GET", `${proxied}/workspace`)).status).toBe(503);
+  }
+  expect(host.logins).toHaveLength(logins);
+  expect(host.openTunnels()).toBe(0);
+
+  unsubscribe();
+  const project = { path: dirs.make("scuttle-ssh-wake-") };
+  expect((await api("POST", `${proxied}/projects`, project)).status).toBe(201);
+  expect(host.logins).toHaveLength(logins + 1);
+  expect((await api("GET", `${proxied}/workspace`)).status).toBe(200);
+  cleanup.push(await subscribe());
+  await waitUntil(() => opened === 2);
 }, 30_000);
 
 it("moves a thread to an SSH host and back", async () => {

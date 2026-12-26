@@ -40,9 +40,29 @@ that already runs `scuttle pair` keeps using its own service.
 
 - The server on the host keeps running when you disconnect, quit Scuttle, or remove the host, so its
   agents keep working. Stop it there with `pkill -f 'scuttle serve'`.
-- Scuttle connects to every saved host at startup and reconnects when the tunnel drops. After a
-  failure you need to fix, such as a rejected key, it waits for **Reconnect**.
+- Scuttle connects to every saved host at startup and reconnects when the tunnel drops, unless the
+  host [connects only when used](#a-machine-that-sleeps-when-idle). After a failure you need to fix,
+  such as a rejected key, it waits for **Reconnect**.
 - `scuttle update` on the host updates it. **Settings → Updates** covers linked machines only.
+
+## A machine that sleeps when idle
+
+Select **Connect only when used** when you add or edit a host that suspends when idle and wakes when
+you log in over SSH. The setting is off by default. With it on:
+
+- Scuttle doesn't connect at startup or after the tunnel drops. It connects when you move a thread
+  to or from the host, an agent sends work there, or you select **Connect** in
+  **Settings → Environments** or in a thread you moved there. It waits up to 2.5 minutes for the
+  host to wake.
+- It disconnects after 10 minutes without use. An open window, the machine list and settings sync
+  don't count as use. A running turn on the host, or an unfinished task an agent sent there, keeps it
+  connected.
+- While it's disconnected, the host shows **Connects when used**, and threads and bots that started on
+  it aren't in the sidebar.
+
+A dev server tunnel you open to the host has an SSH connection of its own, which stays until you
+close the tunnel. Scuttle's own connection carries a small check every 30 seconds, so the host may
+only start to idle once Scuttle disconnects. **Save** logs in to check the host, which wakes it.
 
 ## Limits
 

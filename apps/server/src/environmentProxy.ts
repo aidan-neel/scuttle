@@ -312,6 +312,8 @@ export const handleEnvironmentProxyRequest = (
         path: `${route.path}${route.search}`,
         headers: requestHeaders(request.headers),
         timeoutMs: proxyTimeoutMs(route.path),
+        // The app also reads on its own, such as after it reconnects, so a read never wakes a host.
+        ...(method === "GET" ? { sshUse: "reuse" as const } : {}),
         ...(body === undefined ? {} : { body }),
       })
       .pipe(

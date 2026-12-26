@@ -135,6 +135,46 @@ describe("SshEnvironmentsGroup", () => {
     expect(host.textContent).not.toContain("SSH login to dev@devbox failed.");
   });
 
+  test("sets a host to connect only when used, and connects to it on request", async () => {
+    const idle = {
+      ...SSH_HOST,
+      environment: { ...SSH_HOST.environment, status: "idle" },
+      ssh: { ...SSH_HOST.ssh, connectOnDemand: true },
+      state: { kind: "idle" },
+    };
+    const checkbox = () => {
+      const [found] = [...document.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+      if (found === undefined) throw new Error("No checkbox.");
+      return found;
+    };
+    const toggle = async () => {
+      await act(async () => checkbox().click());
+      await nextTask();
+    };
+    setRoutes({ [LIST]: listing(SSH_HOST), [ONE]: { status: 200, body: idle } });
+    const host = await renderComponent(SshEnvironmentsGroup, "devbox");
+    await press(buttonNamed(host, "Edit devbox"));
+    expect(checkbox().getAttribute("aria-checked")).toBe("false");
+    await toggle();
+    setRoutes({ [LIST]: listing(idle), [ONE]: { status: 200, body: idle } });
+    await press(buttonByText(host, "Save"));
+    await waitForText(host, "Connects when used");
+    expect(bodiesSentTo(ONE)).toEqual([{ ...SSH_HOST.ssh, connectOnDemand: true }]);
+
+    await press(buttonNamed(host, "Edit devbox"));
+    expect(checkbox().getAttribute("aria-checked")).toBe("true");
+    await toggle();
+    await press(buttonByText(host, "Save"));
+    expect(bodiesSentTo(ONE)[1]).toEqual(SSH_HOST.ssh);
+
+    setRoutes({
+      [LIST]: listing(SSH_HOST),
+      [`${ONE}/reconnect`]: { status: 200, body: SSH_HOST },
+    });
+    await press(buttonNamed(host, "Connect devbox"));
+    await waitForText(host, "Online");
+  });
+
   test("asks before removing a host", async () => {
     setRoutes({ [LIST]: listing(SSH_HOST), [ONE]: { status: 204 } });
     const host = await renderComponent(SshEnvironmentsGroup, "devbox");
