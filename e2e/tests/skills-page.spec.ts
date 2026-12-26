@@ -13,6 +13,15 @@ const setSkillsEnabled = async (
   expect(response.ok()).toBe(true);
 };
 
+const createPersonalSkill = async (request: APIRequestContext, serverUrl: string) => {
+  const response = await request.put(`${serverUrl}/api/skills/${PERSONAL_SKILL}`, {
+    data: {
+      content: `---\nname: ${PERSONAL_SKILL}\ndescription: Draft notes\n---\n\nWrite them.\n`,
+    },
+  });
+  expect(response.ok()).toBe(true);
+};
+
 test.afterEach(async ({ request, scuttle }) => {
   await setSkillsEnabled(request, scuttle.serverUrl, false);
   await request.delete(`${scuttle.serverUrl}/api/skills/${PERSONAL_SKILL}`);
@@ -24,12 +33,7 @@ test("the Skills page lists built-in skills only while skills are on, without a 
   scuttle,
 }) => {
   await setSkillsEnabled(request, scuttle.serverUrl, true);
-  const created = await request.put(`${scuttle.serverUrl}/api/skills/${PERSONAL_SKILL}`, {
-    data: {
-      content: `---\nname: ${PERSONAL_SKILL}\ndescription: Draft notes\n---\n\nWrite them.\n`,
-    },
-  });
-  expect(created.ok()).toBe(true);
+  await createPersonalSkill(request, scuttle.serverUrl);
   await page.goto("/skills");
   const main = page.locator("main");
   const builtIn = main.getByRole("button", { name: `/${BUILT_IN_SKILL}` });
@@ -74,4 +78,60 @@ test("the Skills page says why it is empty when skills are off and none are pers
   await expect(
     page.getByText("No personal skills yet. Scuttle's own skills are off in Settings."),
   ).toBeVisible();
+});
+
+test("Settings lists built-in skills only while its switch is on", async ({
+  page,
+  request,
+  scuttle,
+}) => {
+  await setSkillsEnabled(request, scuttle.serverUrl, true);
+  await createPersonalSkill(request, scuttle.serverUrl);
+  await page.goto("/settings/skills");
+  const useSkills = page.getByRole("switch", { name: "Use skills" });
+  const rows = page.getByRole("group", { name: "Skills", exact: true }).getByRole("button");
+  const builtIn = rows.filter({ hasText: `/scuttle:${BUILT_IN_SKILL}` });
+  const viewer = page.getByRole("complementary", { name: /viewer$/ });
+  await builtIn.click();
+  await expect(viewer).toBeVisible();
+
+  await useSkills.click();
+
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(PERSONAL_SKILL);
+  await expect(rows).toHaveAttribute("tabindex", "0");
+  await expect(page.getByRole("heading", { name: "1 skill", exact: true })).toBeVisible();
+  await expect(viewer).toHaveCount(0);
+
+  const search = page.getByPlaceholder("Search skills");
+  await search.fill(BUILT_IN_SKILL);
+  await expect(page.getByText(`No skills match “${BUILT_IN_SKILL}”.`)).toBeVisible();
+  await search.fill("");
+
+  await useSkills.click();
+
+  await expect(builtIn).toBeVisible();
+  await expect(viewer).toHaveCount(0);
+});
+
+test("Settings says why the skill list is empty, but not before the settings load", async ({
+  page,
+  request,
+  scuttle,
+}) => {
+  await setSkillsEnabled(request, scuttle.serverUrl, false);
+  const emptyMessage = page.getByText("No personal skills yet. Scuttle's own skills are off.");
+  const workspaceHeld = Promise.withResolvers<void>();
+  await page.route("**/api/workspace", async (route) => {
+    await workspaceHeld.promise;
+    await route.continue();
+  });
+
+  await page.goto("/settings/skills");
+  await expect(page.getByPlaceholder("Search skills")).toBeVisible();
+  await expect(page.getByText(/^No (personal )?skills/)).toHaveCount(0);
+  workspaceHeld.resolve();
+
+  await expect(emptyMessage).toBeVisible();
+  await expect(page.getByRole("heading", { name: "0 skills", exact: true })).toBeVisible();
 });
