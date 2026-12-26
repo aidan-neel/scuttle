@@ -154,8 +154,9 @@ describe("createWorkspaceSync", () => {
     sync.dispose();
   });
 
-  test("buffer overflow during a succeeding fetch drops stale batch and triggers one follow-up refresh", async () => {
+  test("buffer overflow during a succeeding fetch drops stale batch, reports the loss and triggers one follow-up refresh", async () => {
     let fetchCount = 0;
+    let missed = 0;
     const batches: Array<ReadonlyArray<ServerPushEvent>> = [];
     let releaseFirst!: (ok: boolean) => void;
 
@@ -170,6 +171,9 @@ describe("createWorkspaceSync", () => {
         return Promise.resolve(true);
       },
       onDispatchBatch: (events) => batches.push(events),
+      onEventsMissed: () => {
+        missed += 1;
+      },
       fallbackDelayMs: 100,
       maxBufferedEvents: 2,
     });
@@ -183,6 +187,7 @@ describe("createWorkspaceSync", () => {
     await delay(20);
     expect(fetchCount).toBe(2);
     expect(batches).toHaveLength(0);
+    expect(missed).toBe(1);
     sync.dispose();
   });
 
@@ -202,6 +207,33 @@ describe("createWorkspaceSync", () => {
     sync.handleWsOpen({ isReconnect: false });
     await delay(50);
     expect(fetchCount).toBe(2);
+    sync.dispose();
+  });
+
+  test("reports events lost to a failed first fetch once the retry buffers again", async () => {
+    const timeline: Array<string> = [];
+    let failFirst!: () => void;
+    const sync = createWorkspaceSync({
+      fetchWorkspace: () => {
+        timeline.push("fetch");
+        return timeline.length === 1
+          ? new Promise<boolean>((resolve) => {
+              failFirst = () => resolve(false);
+            })
+          : Promise.resolve(true);
+      },
+      onDispatchBatch: () => timeline.push("dispatch"),
+      onEventsMissed: () => timeline.push("missed"),
+      fallbackDelayMs: 100,
+      retryBaseMs: 5,
+    });
+
+    sync.handleWsOpen({ isReconnect: false });
+    sync.handleWsEvents([makeDelta("lost", 0)]);
+    failFirst();
+    await delay(30);
+
+    expect(timeline).toEqual(["fetch", "missed", "fetch"]);
     sync.dispose();
   });
 

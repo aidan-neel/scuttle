@@ -6,6 +6,7 @@ const WIDTH_KEY = "scuttle.pulls-detail-width.v2";
 const PANE = "[data-pull-detail]";
 const ROW = "[data-pull-row]";
 const HANDLE = '[role="separator"][aria-label="Resize pull request details"]';
+const SIGN_IN = 'section[aria-label="Sign in to GitHub"]';
 const TITLE = "#pull-detail-title";
 const LONG_BASE = "release/customer-portal/2026-q4-enterprise-rollout-hardening";
 
@@ -100,15 +101,27 @@ const COMMENTS = [
   },
 ];
 
+/** The sign-in status lands well after the list, as it does when the server has to ask for it. */
+const SIGN_IN_DELAY_MS = 600;
+
 const STUB_PULLS = `(() => {
   const pulls = ${JSON.stringify(PULLS)};
   const checkNames = ${JSON.stringify(CHECK_NAMES)};
   const comments = ${JSON.stringify(COMMENTS)};
   const real = window.fetch.bind(window);
+  const signIn = [{
+    forge: "github", connected: false, authSource: "none", host: "github.com", username: null,
+    displayName: null, avatarUrl: null, scopes: [], cliInstalled: false, cliVersion: null,
+    cliAuthenticated: false, hasStoredCredential: false, oauthAvailable: false,
+  }];
   window.fetch = async (input, init) => {
     const url = String(input instanceof Request ? input.url : input);
     if (url.includes("/git/pull-requests") && (init?.method ?? "GET") === "GET") {
       return Response.json({ forge: "github", authSource: "gh-cli", repo: "scuttle-e2e/fixture", items: pulls });
+    }
+    if (url.endsWith("/api/git/forges")) {
+      await new Promise((resolve) => setTimeout(resolve, ${SIGN_IN_DELAY_MS}));
+      return Response.json(signIn);
     }
     if (url.endsWith("/api/pull-requests/read")) {
       const { number } = JSON.parse(String(init?.body ?? "{}"));
@@ -144,6 +157,18 @@ const rowKey = (number: number) =>
 const openPulls = async (ctx: ScenarioContext, search = "") => {
   await ctx.page.goto(ctx.url(`/pulls${search}`));
   await ctx.page.waitForSelector(ROW, 15_000);
+};
+
+const rowTop = async (ctx: ScenarioContext) => (await ctx.page.rect(ROW))?.y;
+
+const rowsHoldStill = async (ctx: ScenarioContext) => {
+  const shown = await rowTop(ctx);
+  await ctx.page.waitForSelector(SIGN_IN, 5_000);
+  const settled = await rowTop(ctx);
+  ctx.check("The sign-in panel never pushes rows already on screen", shown === settled, {
+    shown,
+    settled,
+  });
 };
 
 interface Frame {
@@ -363,6 +388,7 @@ const pullsSidebar: Scenario = {
       `localStorage.setItem(${js(THEME_KEY)}, JSON.stringify({ theme: "obsidian" })); localStorage.removeItem(${js(WIDTH_KEY)})`,
     );
     await openPulls(ctx);
+    await rowsHoldStill(ctx);
     await openAndSwitch(ctx);
     await dragWider(ctx);
     await escapeCloses(ctx);

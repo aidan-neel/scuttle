@@ -138,10 +138,13 @@ export function glideColumn(
     holds = [];
   };
 
+  // Stopping a glide that is due to end makes motion complete it, after the next one has started.
+  let stopped = false;
   const glide = animate(0, 1, {
     ...spring.rail,
     onUpdate: frame,
     onComplete: () => {
+      if (stopped) return;
       release();
       reader?.ease(1);
       releaseDock(content, state);
@@ -150,6 +153,7 @@ export function glideColumn(
   });
 
   return () => {
+    stopped = true;
     glide.stop();
     unfade?.stop();
     release();

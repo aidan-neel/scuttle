@@ -56,7 +56,7 @@ import {
 } from "./agentWorkStore.ts";
 import { makeWorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError, notFound } from "./errors.ts";
-import { startIssueWorkerOnce } from "./issueWorkerGuard.ts";
+import { inIssueOrder, refuseSecondWorker } from "./issueWorkerGuard.ts";
 import { continuesWithQueue, makeWorkerDelivery } from "./workerDelivery.ts";
 import { makeWorkerQuotaFallback } from "./workerQuotaFallback.ts";
 
@@ -271,7 +271,7 @@ export const makeAgentDelegationOps = (
     requireAgent,
   });
 
-  const delegateOne = Effect.fn("AgentService.delegateOne")(function* (request: DelegationRequest) {
+  const startWorker = Effect.fn("AgentService.startWorker")(function* (request: DelegationRequest) {
     if (
       isMultiSeatRole(request.role) &&
       !request.modelSelection &&
@@ -283,7 +283,8 @@ export const makeAgentDelegationOps = (
         detail: `Role "${request.role}" starts one worker per seat, which only the scuttle_delegate_task MCP tool does. Use that tool, or name a model to start a single worker.`,
       });
     const issue = request.issueId && request.agent ? readIssueByIdOnly(db, request.issueId) : null;
-    return yield* startIssueWorkerOnce(db, issue, request, core.delegate(request));
+    yield* refuseSecondWorker(db, issue, request);
+    return yield* core.delegate(request);
   });
 
   const delegateTask = Effect.fn("AgentService.delegateTask")(function* (
@@ -291,7 +292,8 @@ export const makeAgentDelegationOps = (
     input: DelegateAgentTaskInput,
     caller?: DelegationCaller,
   ) {
-    return yield* delegateOne(yield* agentRequest(agentId, input, caller));
+    const start = agentRequest(agentId, input, caller).pipe(Effect.flatMap(startWorker));
+    return yield* inIssueOrder(db, input, start);
   });
 
   const delegateFromThread = Effect.fn("AgentService.delegateFromThread")(function* (
@@ -299,7 +301,8 @@ export const makeAgentDelegationOps = (
     input: CreateThreadDelegationInput,
     caller?: DelegationCaller,
   ) {
-    return yield* delegateOne(yield* threadRequest(parentThreadId, input, caller));
+    const start = threadRequest(parentThreadId, input, caller).pipe(Effect.flatMap(startWorker));
+    return yield* inIssueOrder(db, input, start);
   });
 
   const delegateSeats = Effect.fn("AgentService.delegateSeats")(function* (

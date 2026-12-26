@@ -8,7 +8,7 @@ import {
   type ScuttleApiClient,
   type WsSupervisorHandle,
 } from "@scuttle/client-runtime";
-import type { ServerPushEvent, Thread } from "@scuttle/contracts";
+import type { ServerPushEvent, Thread, ThreadDetail } from "@scuttle/contracts";
 import type { AgentId, ProjectId } from "@scuttle/shared/ids";
 import type * as Option from "effect/Option";
 import { projectDraftKeys } from "@/components/home/composerDrafts.ts";
@@ -19,6 +19,7 @@ import {
 import { isPendingThreadId, PENDING_PROJECT_ID } from "@/components/thread/pendingThread.ts";
 import { createAgentActions } from "./agentActions.ts";
 import { getDesktopBridge } from "./desktopBridge.ts";
+import { createDetailLoads } from "./detailLoads.ts";
 import { createLiveStore, liveStore as localLive, type LiveStore } from "./liveStore.ts";
 import { createProjectActions } from "./projectActions.ts";
 import { MODEL_STORAGE_KEY } from "./modelSelection.ts";
@@ -76,6 +77,9 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
   let wsSupervisor: WsSupervisorHandle | null = null;
   let syncController: WorkspaceSyncController | null = null;
   let activeGeneration = 0;
+  let socketOpened = false;
+  let detailsPredateSocket = false;
+  const detailLoads = createDetailLoads();
   const branchCacheMeta = new Map<
     string,
     { readonly syncEpoch: number; readonly fetchedAt: number }
@@ -130,6 +134,38 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
   const dispatchIfCurrent = (startEpoch: number, action: Action) => {
     wsSupervisor?.flush();
     if (store.getState().syncEpoch === startEpoch) store.dispatch(action);
+  };
+
+  /** Fetches a detail, then applies the events its snapshot may have been read too early to hold. */
+  const loadDetail = async <T>(load: {
+    readonly fetch: () => Promise<T>;
+    readonly threadOf: (detail: T) => ThreadDetail;
+    readonly loaded: (detail: T) => Action;
+    readonly startEpoch: number;
+  }): Promise<T> => {
+    if (!socketOpened) detailsPredateSocket = true;
+    const pending = detailLoads.begin();
+    try {
+      const detail = await load.fetch();
+      wsSupervisor?.flush();
+      const missed = pending.finish(load.threadOf(detail));
+      if (store.getState().syncEpoch !== load.startEpoch) return detail;
+
+      store.dispatch(load.loaded(detail));
+      if (missed.length > 0) store.dispatch({ kind: "pushBatch", events: missed });
+      reloadRewound(missed);
+      return detail;
+    } finally {
+      pending.abandon();
+    }
+  };
+
+  const reloadRewound = (events: ReadonlyArray<ServerPushEvent>) => {
+    for (const event of events) {
+      if (event.kind !== "thread.rewound") continue;
+      if (store.getState().threadDetails[event.threadId] === undefined) continue;
+      void actions.loadThreadDetail(event.threadId, { force: true }).catch(() => undefined);
+    }
   };
 
   const applyDispatchResult = (
@@ -249,21 +285,22 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
     loadThreadDetail: cachedLoader(
       (s, threadId) =>
         s.threadDetailEpochs[threadId] === s.syncEpoch ? s.threadDetails[threadId] : undefined,
-      async (threadId, startEpoch) => {
-        const detail = await api.getThreadDetail(threadId);
-        dispatchIfCurrent(startEpoch, {
-          kind: "threadDetailLoaded",
-          detail,
-          syncEpoch: startEpoch,
-        });
-        return detail;
-      },
+      (threadId, startEpoch) =>
+        loadDetail({
+          fetch: () => api.getThreadDetail(threadId),
+          threadOf: (detail) => detail,
+          loaded: (detail) => ({ kind: "threadDetailLoaded", detail, syncEpoch: startEpoch }),
+          startEpoch,
+        }),
     ),
-    loadAgentDetail: cachedLoader(getCachedAgentDetail, async (agentId: AgentId, startEpoch) => {
-      const detail = await api.getAgentDetail(agentId);
-      dispatchIfCurrent(startEpoch, { kind: "agentDetailLoaded", detail, syncEpoch: startEpoch });
-      return detail;
-    }),
+    loadAgentDetail: cachedLoader(getCachedAgentDetail, (agentId: AgentId, startEpoch) =>
+      loadDetail({
+        fetch: () => api.getAgentDetail(agentId),
+        threadOf: (detail) => detail.primaryThread,
+        loaded: (detail) => ({ kind: "agentDetailLoaded", detail, syncEpoch: startEpoch }),
+        startEpoch,
+      }),
+    ),
     createThread: async (input) => {
       const detail = await api.createThread(input);
       if (input.runtime === "worktree") {
@@ -348,6 +385,7 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
     const notifications = createTurnNotificationTracker(target);
 
     const dispatchEvents = (events: ReadonlyArray<ServerPushEvent>) => {
+      detailLoads.record(events);
       store.dispatch({ kind: "pushBatch", events });
       liveStore.applyEvents(events);
       emitPlatformEvents(events, target);
@@ -356,12 +394,10 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
         activeThreadId: state.activeThreadId,
         threads: state.threads,
       });
-      for (const event of events) {
-        if (event.kind !== "thread.rewound") continue;
-        if (state.threadDetails[event.threadId] === undefined) continue;
-        void actions.loadThreadDetail(event.threadId, { force: true }).catch(() => undefined);
-      }
+      reloadRewound(events);
     };
+
+    const invalidateDetails = () => store.dispatch({ kind: "wsReconnected" });
 
     const startSync = (baseUrl: string | undefined) => {
       if (!active) return;
@@ -372,6 +408,7 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
       sync = createWorkspaceSync({
         fetchWorkspace,
         onDispatchBatch: dispatchEvents,
+        onEventsMissed: invalidateDetails,
       });
       syncController = sync;
       supervisor = createWsSupervisor({
@@ -379,7 +416,10 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
         onEvents: (events) => sync?.handleWsEvents(events),
         onOpen: ({ isReconnect }) => {
           if (local) serverLink.opened();
-          if (isReconnect) store.dispatch({ kind: "wsReconnected" });
+          // Nothing told the page what changed between an earlier fetch and this socket opening.
+          if (isReconnect || detailsPredateSocket) invalidateDetails();
+          socketOpened = true;
+          detailsPredateSocket = false;
           sync?.handleWsOpen({ isReconnect });
         },
         onClose: () => {
@@ -402,6 +442,8 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
       sync?.dispose();
       wsSupervisor = null;
       supervisor?.close();
+      socketOpened = false;
+      detailsPredateSocket = true;
     };
   };
 

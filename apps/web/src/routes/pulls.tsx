@@ -64,7 +64,7 @@ function PullRequestsPage() {
   const wide = useMediaQuery(SPLIT_QUERY);
   const { state, refreshing, refresh } = usePullRequestList(projects);
   const watches = usePrWatches();
-  const { github, setGithub } = useGithubForge();
+  const { github, checked: githubChecked, setGithub } = useGithubForge();
   const [tab, setTab] = useState<PullTab>("open");
   const [projectFilter, setProjectFilter] = useState(ALL_PROJECTS);
   const [query, setQuery] = useState("");
@@ -191,7 +191,8 @@ function PullRequestsPage() {
                   }}
                 />
               )}
-              {state.kind === "loading" ? (
+              {/* The sign-in panel sits above the rows, so showing them first would shift them. */}
+              {state.kind === "loading" || !githubChecked ? (
                 <PullRequestListSkeleton />
               ) : allProjectsFailed(state) ? (
                 <PullRequestsLoadError failures={failures} />
