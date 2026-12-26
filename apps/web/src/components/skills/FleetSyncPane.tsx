@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils.ts";
 
 interface FleetSyncPaneProps {
   readonly status: SkillsHubStatus;
+  readonly skillCount: number;
   readonly busy: boolean;
   readonly actionError: string | null;
   readonly lastSyncSummary: string | null;
@@ -43,6 +44,7 @@ const ENV_STATUS_LABEL: Record<
 
 export function FleetSyncPane({
   status,
+  skillCount,
   busy,
   actionError,
   lastSyncSummary,
@@ -75,8 +77,7 @@ export function FleetSyncPane({
           <div className="space-y-0.5">
             <h2 className="text-body font-medium text-fg">Central Skills Hub</h2>
             <p className="font-mono text-meta text-fg-muted">
-              rev {status.revision} · {status.personalSkillCount} personal ·{" "}
-              {status.totalSkillCount} total
+              rev {status.revision} · {status.personalSkillCount} personal · {skillCount} total
             </p>
           </div>
           <div className="flex items-center gap-3">

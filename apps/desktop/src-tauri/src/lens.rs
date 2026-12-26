@@ -130,7 +130,7 @@ fn accelerator(input: &ShortcutInput) -> Option<&str> {
     let key = input
         .accelerator
         .as_deref()
-        .unwrap_or("CommandOrControl+Space")
+        .unwrap_or("CommandOrControl+Shift+Space")
         .trim();
 
     (input.enabled && !key.is_empty()).then_some(key)
@@ -446,7 +446,7 @@ mod tests {
             enabled: true,
             accelerator: None,
         };
-        assert_eq!(accelerator(&input), Some("CommandOrControl+Space"));
+        assert_eq!(accelerator(&input), Some("CommandOrControl+Shift+Space"));
         *locked(&lens.shortcut) = Some(
             "Control+Enter"
                 .parse::<Shortcut>()
