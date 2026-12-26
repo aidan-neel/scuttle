@@ -24,7 +24,7 @@ const MODEL = {
 
 const AGENT = {
   id: AgentId.make("agent-1"),
-  kind: "lead",
+  kind: "lead" as const,
   projectId: ProjectId.make("proj-1"),
   projectName: "scuttle",
   projectPath: "/repo",

@@ -151,8 +151,10 @@ const createBotWithPicker = async (ctx: ScenarioContext) => {
   await openCreateBot(ctx);
   check(
     "Create an agent offers 8 colors, with one picked",
-    (await page.count(`${DIALOG} [role="radio"]`)) === 8 &&
-      (await page.count(`${DIALOG} [role="radio"][aria-checked="true"]`)) === 1,
+    (await page.count(`${DIALOG} [aria-label="Agent color"] [role="radio"]`)) === 8 &&
+      (await page.count(
+        `${DIALOG} [aria-label="Agent color"] [role="radio"][aria-checked="true"]`,
+      )) === 1,
   );
   await ctx.shot("create-bot-obsidian");
 

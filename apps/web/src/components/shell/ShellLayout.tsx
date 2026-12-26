@@ -105,10 +105,7 @@ export function ShellLayout({
     setSearchOpen(true);
   }, []);
 
-  const openCreateAgent = useCallback(() => {
-    setDrawerOpen(false);
-    setCreateAgentOpen(true);
-  }, []);
+  const openCreateAgent = useCallback(() => setCreateAgentOpen(true), []);
 
   const newThread = () => {
     void navigate({ ...homeLocation(), replace: location.pathname === "/" }).then(() =>

@@ -18,6 +18,7 @@ import { ReviewsNavLink } from "@/components/reviews/ReviewsNavLink.tsx";
 import type { SectionId } from "@/components/settings/sections.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { preloadableLazy, preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { SettingsSidebarSkeleton } from "@/components/ui/SkeletonSamples.tsx";
@@ -31,7 +32,7 @@ import { rootLocation } from "@/lib/workspaceScope.ts";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { useFleet } from "@/lib/fleet.tsx";
 import { AgentList } from "./AgentList.tsx";
-import { useOpenCreateAgent } from "./openCreateAgent.ts";
+import { LazyCreateAgentDialog } from "./lazyDialogs.ts";
 import { SettledSection } from "./SettledButton.tsx";
 import { useLeaveSettings } from "./settingsNavigation.ts";
 import { SidebarUpdateBadge } from "./SidebarUpdateBadge.tsx";
@@ -86,7 +87,7 @@ const SidebarBody = memo(function SidebarBody({
   const { settleThread } = useWorkspaceActions();
   const { projectId: filterProjectId, setProjectId: setProjectFilter } = useThreadFilter();
   const [notice, setNotice] = useState<SettledNotice | null>(null);
-  const openCreateAgent = useOpenCreateAgent();
+  const [createAgentOpen, setCreateAgentOpen] = useState(false);
   const navRef = useRef<HTMLElement | null>(null);
   useWheelScrollGuard(navRef);
 
@@ -119,7 +120,7 @@ const SidebarBody = memo(function SidebarBody({
             <AgentList
               filterProjectId={filterProjectId}
               onFilterChange={setProjectFilter}
-              onCreateAgent={openCreateAgent}
+              onCreateAgent={() => setCreateAgentOpen(true)}
             />
             <ThreadList
               filterProjectId={filterProjectId}
@@ -254,6 +255,10 @@ const SidebarBody = memo(function SidebarBody({
       )}
 
       <SidebarAccount actions={<SidebarUpdateBadge />} />
+
+      <LazyMount when={createAgentOpen} onDismiss={() => setCreateAgentOpen(false)}>
+        <LazyCreateAgentDialog open={createAgentOpen} onOpenChange={setCreateAgentOpen} />
+      </LazyMount>
     </>
   );
 });
