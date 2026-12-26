@@ -59,6 +59,7 @@ const unpinWidth = (content: HTMLElement) => {
 /** Slides the rail along `shown`, moving the conversation panel's edge with it when it docks. */
 export class RailSlide {
   private running: AnimationPlaybackControls | null = null;
+  private current: symbol | null = null;
 
   constructor(readonly shown: MotionValue<number>) {}
 
@@ -70,10 +71,16 @@ export class RailSlide {
     this.stop(content);
     if (target.docked > 0) pinWidth(content);
     drawDock(content, target, this.shown.get());
+    const slide = Symbol("slide");
+    this.current = slide;
+    // Stopping a slide that is due to end makes motion complete it, after the next one has started.
+    const whileCurrent = (act: () => void) => {
+      if (this.current === slide) act();
+    };
     this.running = animate(this.shown, target.open ? 1 : 0, {
       ...spring.rail,
-      onUpdate: (shown) => drawDock(content, target, shown),
-      onComplete: () => this.land(content, target),
+      onUpdate: (shown) => whileCurrent(() => drawDock(content, target, shown)),
+      onComplete: () => whileCurrent(() => this.land(content, target)),
     });
   }
 
@@ -86,6 +93,7 @@ export class RailSlide {
 
   /** Halts mid-slide and gives the layout its final widths back, so they can be measured. */
   stop(content: HTMLElement) {
+    this.current = null;
     this.running?.stop();
     this.running = null;
     setMargin(content.parentElement, 0);
