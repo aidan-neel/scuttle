@@ -257,13 +257,13 @@ queued and runs when the turn ends. Send the machine the thread is on now to can
 move fails, the thread stays where it is and its `pendingEnvironmentMove.failure` says why. Send the
 same request to try again.
 
-`GET` on the same path says what the move leaves behind: running workers, uncommitted files and
-unpushed commits, or `unreachable` when the machine that has the thread doesn't answer.
+`GET` on the same path says what the move leaves behind: running workers, uncommitted files,
+unpushed commits and queued messages with attachments, or `unreachable` when the machine that has the thread doesn't answer.
 
 Scuttle matches projects by Git origin when you omit the destination project and folder.
 A scratch thread uses the destination's **No project** folder. The thread keeps its ID and takes its
-history, a handoff note and its queued messages along. Files and uncommitted changes stay on the
-source machine.
+history, a handoff note and its queued messages along. Files, uncommitted changes and the attachments
+of queued messages stay on the source machine.
 
 Running workers stay on the machine they run on. Their results, questions and approvals reach the
 lead on its new machine, and it can message, steer and cancel them there. While the two machines
@@ -274,7 +274,8 @@ the source lets go in one step, and only then does the copy start. If the connec
 the source lets go, the conversation stays there. If it drops after, Scuttle keeps trying to start
 the copy, also after a restart, and takes the conversation back if the destination lost it. If you
 continue without a machine that is offline, it lets go when it is back, and its workers then report
-to the new machine.
+to the new machine. If that machine had already passed the conversation on, the one that has it now
+lets go.
 
 Both machines need a version of Scuttle that lists `lead-handoff` in `GET /api/capabilities`. A move
 to or from an older one is refused before anything changes.

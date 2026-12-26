@@ -60,6 +60,7 @@ export const followSyncedLead = (db: Database, lead: SyncedLead): Thread => {
       summary,
       bindingVersion: bindingVersion(db, "threads", thread.id),
       sessionEpoch: null,
+      lastTurnId: null,
     },
   });
 

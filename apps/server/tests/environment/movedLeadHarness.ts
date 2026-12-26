@@ -3,7 +3,7 @@ import { spyOn } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type EnvironmentId, ThreadDetail } from "@scuttle/contracts";
+import { EnvironmentId, ThreadDetail } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -85,7 +85,12 @@ export const askPermission = (turn: HarnessTurnInput, title: string) => {
 const startMachine = async (
   relay: ReturnType<typeof fakeRelay>,
   root: string,
-  machine: { readonly id: EnvironmentId; readonly name: string; readonly signedIn: boolean },
+  machine: {
+    readonly id: EnvironmentId;
+    readonly name: string;
+    readonly signedIn: boolean;
+    readonly reachable: boolean;
+  },
 ) => {
   const dataDir = mkdtempSync(join(root, `${machine.name}-`));
   const creds = {
@@ -100,7 +105,7 @@ const startMachine = async (
   const start = async () => {
     const server = await startScuttleServer({ ...serverConfig(dataDir, relay.url) });
     // Only a machine that stays reachable has a tunnel. The other one can only dial out.
-    const closeTunnel = machine.signedIn ? null : startTunnel(creds, server.url);
+    const closeTunnel = machine.reachable ? startTunnel(creds, server.url) : null;
     if (closeTunnel) await waitUntil(() => relay.connected(machine.id));
 
     return {
@@ -152,11 +157,13 @@ const startMachine = async (
 
 export type Machine = Awaited<ReturnType<typeof startMachine>>;
 
+export const cId = EnvironmentId.make("env_c");
+
 /**
  * Two complete servers. The laptop is signed in and can only dial out, so the workstation reaches
  * it only through the connection the laptop keeps open.
  */
-export const movedLeadHarness = async () => {
+export const movedLeadHarness = async (options: { readonly homeserver?: boolean } = {}) => {
   const turns: RunningTurn[] = [];
   const probe = spyOn(claudeAdapter, "probe").mockImplementation((config) =>
     Effect.succeed({ ...initialProbingSnapshot(config), status: "ready", models: [] }),
@@ -175,9 +182,24 @@ export const movedLeadHarness = async () => {
   const workstation = await startMachine(relay, root, {
     id: bId,
     name: "workstation",
-    signedIn: false,
+    signedIn: options.homeserver === true,
+    reachable: true,
   });
-  const laptop = await startMachine(relay, root, { id: aId, name: "laptop", signedIn: true });
+  const laptop = await startMachine(relay, root, {
+    id: aId,
+    name: "laptop",
+    signedIn: true,
+    reachable: options.homeserver === true,
+  });
+  /** A third machine. With it, every machine can reach the others by itself. */
+  const homeserver = options.homeserver
+    ? await startMachine(relay, root, {
+        id: cId,
+        name: "homeserver",
+        signedIn: true,
+        reachable: true,
+      })
+    : null;
 
   const turnsOn = (machine: Machine, threadId: string) =>
     turns.filter(
@@ -209,6 +231,12 @@ export const movedLeadHarness = async () => {
     });
 
     return Schema.decodeUnknownSync(ThreadDetail)(created.body).thread;
+  };
+
+  /** Queues a message behind the lead's running turn. */
+  const enqueue = async (machine: Machine, threadId: string, prompt: string) => {
+    const sent = await machine.post(`/api/threads/${threadId}/turns`, { prompt, mode: "queue" });
+    Schema.decodeUnknownSync(Schema.Struct({ kind: Schema.Literal("queued") }))(sent.body);
   };
 
   const isIdle = (machine: Machine, id: ThreadId) => machine.thread(id)?.status.kind === "idle";
@@ -249,10 +277,12 @@ export const movedLeadHarness = async () => {
   return {
     laptop,
     workstation,
+    homeserver,
     relay,
     turns,
     turnsOn,
     leadTurn,
+    enqueue,
     createLead,
     delegate,
     leadWithWorker,
@@ -265,6 +295,7 @@ export const movedLeadHarness = async () => {
       for (const turn of turns) turn.finish({ interrupted: true });
       await laptop.dispose();
       await workstation.dispose();
+      await homeserver?.dispose();
       relay.stop();
       runTurn.mockRestore();
       probe.mockRestore();

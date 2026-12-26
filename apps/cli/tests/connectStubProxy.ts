@@ -128,13 +128,14 @@ export const makeStubProxy = () => {
           encodeExported({
             record: lead.record,
             sessionEpoch: 0,
+            lastTurnId: null,
             summary: lead.summary,
             workers: [],
             cloudProjectId: null,
           }),
         );
       case "release":
-        return Response.json(encodeReleased({ queued: [], workers: [] }));
+        return Response.json(encodeReleased({ kind: "released", queued: [], workers: [] }));
       default:
         return new Response(null, { status: 204 });
     }

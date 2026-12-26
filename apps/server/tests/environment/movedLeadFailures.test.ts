@@ -120,7 +120,7 @@ it("continues at home without the offline machine, which then lets go of the lea
   const { lead } = await t.leadWithWorker(laptop);
   await t.move(laptop, lead.id, { targetEnvironmentId: bId });
   const away = await t.leadTurn(workstation, lead.id, `${HOLD}: keep going`);
-  await workstation.post(`/api/threads/${lead.id}/queue`, { prompt: "Then write docs" });
+  await t.enqueue(workstation, lead.id, "Then write docs");
   t.relay.setOffline(true);
 
   const blocked = await t.move(laptop, lead.id, { targetEnvironmentId: null });
@@ -138,6 +138,9 @@ it("continues at home without the offline machine, which then lets go of the lea
   expect(away.input.signal.aborted).toBe(true);
   await waitUntil(() => pendingSteps(laptop).length === 0);
   expect(listQueuedTurnsByThread(workstation.db, lead.id)).toEqual([]);
+  await waitUntil(() =>
+    t.turnsOn(laptop, lead.id).some(({ input }) => input.prompt.includes("Then write docs")),
+  );
 }, 40_000);
 
 it("moves an agent with its profile and leaves no second active one", async () => {

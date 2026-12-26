@@ -321,6 +321,7 @@ describe("remote orchestration contracts", () => {
       decodeHandoffExport({
         record,
         sessionEpoch: 1,
+        lastTurnId: null,
         summary: "Ready to move.",
         workers: [],
         cloudProjectId: "github:a/b",

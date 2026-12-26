@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { type EnvironmentBinding, type HandoffReleaseInput } from "@scuttle/contracts";
-import type { ThreadId } from "@scuttle/shared/ids";
+import type { ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { bindingVersion } from "../../../cloud/cloudFleetMaterialize.ts";
 import { insertEnvironmentHandoff, readLastTurnId } from "../environmentHandoffStore.ts";
@@ -20,7 +20,7 @@ import {
 } from "./moveJob.ts";
 import { remoteMoveError, remoteThreadHost } from "./remoteThreadHost.ts";
 import { saveImport } from "./stagedImports.ts";
-import { EnvironmentMoveError, restoreHandoffQueue } from "./threadHost.ts";
+import { EnvironmentMoveError, unshelveQueue } from "./threadHost.ts";
 
 const lastSeq = (db: Database, threadId: ThreadId) =>
   db
@@ -64,7 +64,7 @@ export const bringBack = Effect.fn("BringLeadBack.bringBack")(function* (
     thread: { ...own.thread, bindingVersion: version },
     agent: own.agent && { ...own.agent, bindingVersion: version },
   };
-  const { workers, sessionEpoch } = exported;
+  const { workers, sessionEpoch, lastTurnId } = exported;
   const summary = writeNote({ ...plan, from: source }, exported.summary, workers, 0);
   const place = {
     cwd: plan.toCwd,
@@ -81,7 +81,7 @@ export const bringBack = Effect.fn("BringLeadBack.bringBack")(function* (
       fromCwd: exported.record.thread.cwd ?? thread.cwd,
       crew: { environment: source, workers },
     },
-    project.id,
+    project,
     place,
   );
 
@@ -103,7 +103,7 @@ export const bringBack = Effect.fn("BringLeadBack.bringBack")(function* (
     return saveHandoffStep(db, handoffId, thread.id, source, {
       phase: "releasing",
       remoteThreadId,
-      release: releaseInput(job, identity, { summary, version, sessionEpoch }),
+      release: releaseInput(job, identity, { summary, version, sessionEpoch, lastTurnId }),
     });
   })();
   const outcome = yield* handoffs.settle(releasing);
@@ -132,6 +132,7 @@ const releaseInput = (
     readonly summary: string;
     readonly version: number;
     readonly sessionEpoch: number | null;
+    readonly lastTurnId: TurnId | null;
   },
 ): HandoffReleaseInput => ({
   handoffId,
@@ -142,6 +143,7 @@ const releaseInput = (
   summary: state.summary,
   bindingVersion: state.version,
   sessionEpoch: state.sessionEpoch,
+  lastTurnId: state.lastTurnId,
 });
 
 /**
@@ -169,7 +171,7 @@ export const takeBack = Effect.fn("BringLeadBack.takeBack")(function* (
 
     // The other machine may never have started its copy. Its messages belong here again.
     for (const { handoffId: earlier, step } of listHandoffsOf(db, thread.id)) {
-      if (step.phase === "completing") restoreHandoffQueue(db, thread.id, step.queued);
+      if (step.phase === "completing") unshelveQueue(db, thread.id);
       if (step.phase === "completing" && pointer) {
         saveHandoffStep(db, earlier, thread.id, pointer.source, { phase: "staging" });
       } else {
@@ -200,7 +202,12 @@ export const takeBack = Effect.fn("BringLeadBack.takeBack")(function* (
       saveHandoffStep(db, handoffId, thread.id, pointer.source, {
         phase: "superseding",
         remoteThreadId: pointer.remoteThreadId,
-        release: releaseInput(job, identity, { summary, version, sessionEpoch: null }),
+        release: releaseInput(job, identity, {
+          summary,
+          version,
+          sessionEpoch: null,
+          lastTurnId: null,
+        }),
       });
     }
 

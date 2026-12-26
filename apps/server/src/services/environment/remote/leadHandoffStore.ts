@@ -143,6 +143,14 @@ export const postponeHandoff = (db: Database, handoff: LeadHandoff, error: strin
   ).run(error, new Date(Date.now() + seconds * 1000).toISOString(), handoff.handoffId);
 };
 
+/** What waited for this lead to be here can go on. */
+export const resumeHandoffsOf = (db: Database, threadId: ThreadId): void => {
+  db.query("UPDATE lead_handoffs SET next_attempt_at = ? WHERE thread_id = ?").run(
+    new Date().toISOString(),
+    threadId,
+  );
+};
+
 /** A restart ends whatever move was being staged, so its copy can go right away. */
 export const expireStagedHandoffs = (db: Database): void => {
   db.query("UPDATE lead_handoffs SET next_attempt_at = ? WHERE phase = 'staging'").run(

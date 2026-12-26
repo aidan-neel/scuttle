@@ -60,8 +60,36 @@ export const handoffQueue = (
   threadId: ThreadId,
 ): ReadonlyArray<HandoffQueuedMessage> =>
   listQueuedTurnsByThread(db, threadId)
-    .filter((item) => !isAutomatedOrigin(item.origin))
+    .filter((item) => !isAutomatedOrigin(item.origin) && item.prompt.trim() !== "")
     .map(({ id, prompt, origin }) => ({ id, content: prompt, ...(origin ? { origin } : {}) }));
+
+/** Takes the queue off a lead that leaves. The rows stay, because attachments don't travel. */
+export const shelveQueue = (db: Database, threadId: ThreadId): void => {
+  const setStatus = db.query(
+    "UPDATE queued_turns SET status = ? WHERE thread_id = ? AND status = ?",
+  );
+  setStatus.run("canceled", threadId, "moved");
+  setStatus.run("moved", threadId, "queued");
+};
+
+/** Puts the whole queue back on a lead whose move away didn't happen. */
+export const unshelveQueue = (db: Database, threadId: ThreadId): void => {
+  db.query(
+    "UPDATE queued_turns SET status = 'queued' WHERE thread_id = ? AND status = 'moved'",
+  ).run(threadId);
+};
+
+/** Queues a shelved message again, behind what is queued now, with what it had here. */
+const unshelve = (db: Database, threadId: ThreadId, { id, content }: HandoffQueuedMessage) =>
+  db
+    .query(
+      `UPDATE queued_turns SET status = 'queued', prompt = ?1,
+         prompt_chips_json = CASE WHEN prompt = ?1 THEN prompt_chips_json END,
+         position = (SELECT COALESCE(MAX(position), -1) + 1 FROM queued_turns
+                     WHERE thread_id = ?2 AND status = 'queued')
+       WHERE id = ?3 AND thread_id = ?2 AND status = 'moved'`,
+    )
+    .run(content, threadId, id).changes > 0;
 
 export const restoreHandoffQueue = (
   db: Database,
@@ -70,7 +98,7 @@ export const restoreHandoffQueue = (
 ) => {
   const existing = db.query("SELECT 1 FROM queued_turns WHERE id = ?");
   for (const message of queued) {
-    if (existing.get(message.id)) continue;
+    if (unshelve(db, threadId, message) || existing.get(message.id)) continue;
 
     enqueueTurn(db, {
       id: message.id,

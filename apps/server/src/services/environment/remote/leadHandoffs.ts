@@ -1,10 +1,17 @@
 import type { Database } from "bun:sqlite";
-import type { EnvironmentBinding, ThreadStatus } from "@scuttle/contracts";
+import {
+  type EnvironmentBinding,
+  environmentLabel,
+  type PassedOnLead,
+  type ThreadStatus,
+} from "@scuttle/contracts";
+import { bindingVersion } from "../../../cloud/cloudFleetMaterialize.ts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import type { ThreadTurnBoundary } from "../../threadTurnBoundary.ts";
 import { readThreadById } from "../../threadStore.ts";
+import { failPendingMoveIfCurrent, writePendingMove } from "../pendingEnvironmentMoveStore.ts";
 import type { CrewAdoption } from "./crewHandover.ts";
 import { RemoteTransportError } from "./EnvironmentTransport.ts";
 import type { LocalThreadHost } from "./localThreadHost.ts";
@@ -16,11 +23,12 @@ import {
   listDueHandoffs,
   postponeHandoff,
   readHandoff,
+  saveHandoffStep,
 } from "./leadHandoffStore.ts";
-import { returnLead } from "./leadTransfer.ts";
+import { returnLead, setVersion } from "./leadTransfer.ts";
 import type { RemoteEnvironmentClient } from "./RemoteEnvironmentClient.ts";
 import { isRefusal, remoteMoveError, remoteThreadHost } from "./remoteThreadHost.ts";
-import { restoreHandoffQueue } from "./threadHost.ts";
+import { unshelveQueue } from "./threadHost.ts";
 
 export type HandoffOutcome =
   | { readonly kind: "done" }
@@ -58,7 +66,7 @@ export const makeLeadHandoffs = (deps: LeadHandoffDeps) => {
       if (pointer?.environment?.id !== handoff.environmentId) return null;
 
       const home = returnLead(db, { threadId, ...step });
-      restoreHandoffQueue(db, threadId, step.queued);
+      unshelveQueue(db, threadId);
       db.query("DELETE FROM thread_environment_handoffs WHERE id = ?").run(handoffId);
 
       return home;
@@ -73,19 +81,41 @@ export const makeLeadHandoffs = (deps: LeadHandoffDeps) => {
     deps.welcomeCrew(threadId, crew);
   };
 
+  /** Points a release at the machine the lead went on to, as a newer owner than that one. */
+  const followPassedOn = (
+    { handoffId, threadId }: LeadHandoff,
+    step: Step<"releasing" | "superseding">,
+    lead: PassedOnLead,
+  ) =>
+    db.transaction(() => {
+      const version = Math.max(bindingVersion(db, "threads", threadId), lead.bindingVersion + 1);
+      if (!readThreadById(db, threadId)?.environment) setVersion(db, threadId, version);
+      const next = {
+        ...step,
+        remoteThreadId: lead.threadId,
+        release: { ...step.release, bindingVersion: version },
+      };
+
+      return { handoff: saveHandoffStep(db, handoffId, threadId, lead.environment, next), next };
+    })();
+
   const settleRelease = Effect.fn("LeadHandoffs.settleRelease")(function* (
     handoff: LeadHandoff,
     step: Step<"releasing" | "superseding">,
-  ) {
+  ): Effect.fn.Return<Result.Result<unknown, RemoteTransportError>> {
     const { handoffId, threadId, environmentId } = handoff;
     const release = remoteThreadHost(deps.client, environmentId).releaseThread;
     const result = yield* release(step.remoteThreadId, step.release).pipe(Effect.result);
 
     if (result._tag === "Failure") {
       if (!isRefusal(result.failure)) return result;
-      yield* host.abortImport(threadId, { handoffId }).pipe(Effect.ignore);
+      yield* host.dropStaged(handoffId).pipe(Effect.ignore);
       forgetHandoff(db, handoffId);
       return result;
+    }
+    if (result.success.kind === "passed-on") {
+      const { handoff: onward, next } = followPassedOn(handoff, step, result.success);
+      return yield* settleRelease(onward, next);
     }
     if (step.phase === "releasing") {
       const started = yield* host.start(handoffId, result.success).pipe(Effect.result);
@@ -95,22 +125,18 @@ export const makeLeadHandoffs = (deps: LeadHandoffDeps) => {
           new RemoteTransportError({ reason: "rejected", detail: started.failure.message }),
         );
     } else {
-      yield* adoptLate(handoff, result.success);
+      const environment: EnvironmentBinding = { id: environmentId, name: handoff.environmentName };
+      const adopted = host.takeLate(threadId, handoffId, result.success, environment);
+      // The lead moved on. What this machine handed over waits until it is back here.
+      if (!adopted && readThreadById(db, threadId))
+        return Result.fail(
+          new RemoteTransportError({ reason: "rejected", detail: "The agent isn't here now." }),
+        );
     }
     forgetHandoff(db, handoffId);
 
     return result;
   });
-
-  /** The lead is already back here. Its workers there and unsent messages follow. */
-  const adoptLate = (
-    { handoffId, threadId, environmentId, environmentName }: LeadHandoff,
-    handed: Parameters<LocalThreadHost["takeLate"]>[2],
-  ) =>
-    Effect.sync(() => {
-      const environment: EnvironmentBinding = { id: environmentId, name: environmentName };
-      host.takeLate(threadId, handoffId, handed, environment);
-    });
 
   const settleStep = (handoff: LeadHandoff) => {
     const { handoffId, threadId, step } = handoff;
@@ -157,6 +183,22 @@ export const makeLeadHandoffs = (deps: LeadHandoffDeps) => {
     return outcome;
   });
 
+  /** Nobody waits for this answer, so the thread shows why it stayed there and offers a retry. */
+  const showRefusedReturn = ({ threadId }: LeadHandoff, detail: string) => {
+    if (!readThreadById(db, threadId)?.environment) return;
+    const queuedAt = new Date().toISOString();
+    const requestId = writePendingMove(db, threadId, { to: null, queuedAt });
+    const reason = `Could not move this thread to ${environmentLabel(null)}. ${detail}`;
+    failPendingMoveIfCurrent(db, threadId, requestId, reason);
+    host.publishLead(threadId);
+  };
+
+  const settleLater = Effect.fn("LeadHandoffs.settleLater")(function* (handoff: LeadHandoff) {
+    const outcome = yield* settle(handoff);
+    if (outcome.kind === "refused" && handoff.step.phase === "releasing")
+      showRefusedReturn(handoff, outcome.detail);
+  });
+
   /** Settles every step that is due, each behind its thread's own turns. */
   const settleDue = Effect.fn("LeadHandoffs.settleDue")(function* () {
     yield* Effect.forEach(
@@ -166,7 +208,7 @@ export const makeLeadHandoffs = (deps: LeadHandoffDeps) => {
           threadId,
           Effect.suspend(() => {
             const current = readHandoff(db, handoffId);
-            return current ? settle(current) : Effect.void;
+            return current ? settleLater(current) : Effect.void;
           }),
         ),
       { concurrency: 4, discard: true },

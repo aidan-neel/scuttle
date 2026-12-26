@@ -1,17 +1,19 @@
 import type { Database } from "bun:sqlite";
-import type {
-  EnvironmentBinding,
-  EnvironmentHandoff,
-  EnvironmentHandoffId,
-  EnvironmentId,
-  HandoffQueuedMessage,
-  LeadCrew,
-  LeadRecord,
-  ModelSelection,
-  Project,
-  RemoteWorkerSnapshot,
-  Thread,
-  ThreadRuntime,
+import {
+  CLOUD_AGENT_ITEMS_MAX,
+  type CloudAgent,
+  type EnvironmentBinding,
+  type EnvironmentHandoff,
+  type EnvironmentHandoffId,
+  type EnvironmentId,
+  type HandoffQueuedMessage,
+  type LeadCrew,
+  type LeadRecord,
+  type ModelSelection,
+  type Project,
+  type RemoteWorkerSnapshot,
+  type Thread,
+  type ThreadRuntime,
 } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import {
@@ -23,12 +25,12 @@ import { delegationDepth } from "../../agent/agentCrew.ts";
 import { insertEnvironmentHandoff, readLastTurnId } from "../environmentHandoffStore.ts";
 import { readThreadById } from "../../threadStore.ts";
 import { adoptCrew, type CrewAdoption, reclaimCrew, releaseCrew } from "./crewHandover.ts";
-import { handoffQueue, restoreHandoffQueue } from "./threadHost.ts";
+import { handoffQueue, restoreHandoffQueue, shelveQueue } from "./threadHost.ts";
 
 const CLEAR_PENDING = `pending_environment_at = NULL, pending_environment_id = NULL,
   pending_environment_name = NULL, pending_environment_request_id = NULL`;
 
-const setVersion = (db: Database, threadId: ThreadId, version: number) => {
+export const setVersion = (db: Database, threadId: ThreadId, version: number) => {
   db.query("UPDATE threads SET binding_version = ? WHERE id = ?").run(version, threadId);
   db.query("UPDATE agents SET binding_version = ? WHERE primary_thread_id = ?").run(
     version,
@@ -59,7 +61,7 @@ export const departLead = (db: Database, departure: Departure): Departed => {
   const { thread, handoffId, to, toThreadId, toCwd, summary, origin, link } = departure;
   const depth = delegationDepth(db, thread.id);
   const queued = handoffQueue(db, thread.id);
-  db.query("DELETE FROM queued_turns WHERE thread_id = ? AND status = 'queued'").run(thread.id);
+  shelveQueue(db, thread.id);
 
   const now = new Date().toISOString();
   db.query(
@@ -110,6 +112,28 @@ export interface Arrived {
   readonly crew: CrewAdoption;
 }
 
+/**
+ * Drops what the agent no longer has. This machine's rows are a leftover of an earlier stay, and
+ * the record is the whole agent unless it reached the item limit.
+ */
+const dropLeftovers = (db: Database, { id, memories, issues }: CloudAgent) => {
+  if (memories.length < CLOUD_AGENT_ITEMS_MAX) {
+    db.query(
+      `DELETE FROM agent_memories WHERE agent_id = ? AND superseded_at IS NULL
+       AND id NOT IN (SELECT value FROM json_each(?))`,
+    ).run(id, JSON.stringify(memories.map((memory) => memory.id)));
+  }
+  db.query(
+    `DELETE FROM agent_issues WHERE agent_id = ?1 AND id NOT IN (SELECT value FROM json_each(?2))
+     AND (?3 OR key IN (SELECT value FROM json_each(?4)))`,
+  ).run(
+    id,
+    JSON.stringify(issues.map((issue) => issue.id)),
+    Number(issues.length < CLOUD_AGENT_ITEMS_MAX),
+    JSON.stringify(issues.map((issue) => issue.key)),
+  );
+};
+
 /** Starts the lead on this machine: its history, its agent, its queue and its workers. */
 export const arriveLead = (db: Database, arrival: Arrival): Arrived | null =>
   db.transaction(() => {
@@ -122,7 +146,10 @@ export const arriveLead = (db: Database, arrival: Arrival): Arrived | null =>
       null,
     );
     if (!thread) return null;
-    if (record.agent) materializeCloudAgent(db, record.agent, place.project);
+    if (record.agent) {
+      dropLeftovers(db, record.agent);
+      materializeCloudAgent(db, record.agent, place.project);
+    }
 
     const now = new Date().toISOString();
     db.query(
@@ -146,6 +173,25 @@ export const arriveLead = (db: Database, arrival: Arrival): Arrived | null =>
 
     return { thread: readThreadById(db, thread.id) ?? thread, handoff, crew };
   })();
+
+class Rehearsed extends Error {
+  constructor(readonly fits: boolean) {
+    super("Rolled back a rehearsed arrival.");
+  }
+}
+
+/** Whether `arrival` could start here, tried for real and undone. Throws what a start would. */
+export const canArrive = (db: Database, arrival: Arrival): boolean => {
+  try {
+    db.transaction(() => {
+      throw new Rehearsed(arriveLead(db, arrival) !== null);
+    })();
+  } catch (error) {
+    if (error instanceof Rehearsed) return error.fits;
+    throw error;
+  }
+  return false;
+};
 
 export interface Return {
   readonly threadId: ThreadId;

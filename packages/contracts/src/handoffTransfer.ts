@@ -1,4 +1,4 @@
-import { ThreadId } from "@scuttle/shared/ids";
+import { ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { CloudProjectId } from "./cloud.ts";
 import { CloudAgent, CloudThread, CloudTurn } from "./cloudFleetState.ts";
@@ -71,6 +71,7 @@ export type HandoffExportInput = typeof HandoffExportInput.Type;
 export const HandoffExportResult = Schema.Struct({
   record: LeadRecord,
   sessionEpoch: Schema.Int,
+  lastTurnId: Schema.NullOr(TurnId),
   summary: Schema.String,
   workers: Schema.Array(RemoteWorkerSnapshot),
   cloudProjectId: Schema.NullOr(CloudProjectId),
@@ -88,11 +89,26 @@ export const HandoffReleaseInput = Schema.Struct({
   bindingVersion: Version,
   /** The session the export read. Null releases whatever is there and stops a running turn. */
   sessionEpoch: Schema.NullOr(Schema.Int),
+  /** The newest turn the export read. A later one makes the release a conflict. */
+  lastTurnId: Schema.NullOr(TurnId),
 });
 export type HandoffReleaseInput = typeof HandoffReleaseInput.Type;
 
-export const HandoffReleaseResult = Schema.Struct({
+export const ReleasedLead = Schema.Struct({
+  kind: Schema.Literal("released"),
   queued: Schema.Array(HandoffQueuedMessage),
   workers: Schema.Array(RemoteWorkerSnapshot),
 });
+export type ReleasedLead = typeof ReleasedLead.Type;
+
+/** The lead had already gone on to a third machine, which is the one that has to let go. */
+export const PassedOnLead = Schema.Struct({
+  kind: Schema.Literal("passed-on"),
+  environment: EnvironmentBinding,
+  threadId: ThreadId,
+  bindingVersion: Version,
+});
+export type PassedOnLead = typeof PassedOnLead.Type;
+
+export const HandoffReleaseResult = Schema.Union([ReleasedLead, PassedOnLead]);
 export type HandoffReleaseResult = typeof HandoffReleaseResult.Type;

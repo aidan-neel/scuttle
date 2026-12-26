@@ -31,6 +31,14 @@ export const readCrew = (db: Database, threadId: ThreadId): ReadonlyArray<Remote
     .all(threadId)
     .flatMap(({ id }) => readWorkerSnapshot(db, id) ?? []);
 
+export const isMirrored = (db: Database, from: EnvironmentBinding, delegationId: string) =>
+  rowExists(
+    db,
+    "SELECT 1 FROM agent_delegations WHERE environment_id = ? AND remote_delegation_id = ?",
+    from.id,
+    delegationId,
+  );
+
 /** Drops a mirrored worker without the delete trigger canceling the real one. */
 const dropMirror = (db: Database, delegationId: string, childThreadId: string) => {
   db.query("UPDATE agent_delegations SET status = 'completed' WHERE id = ?").run(delegationId);
@@ -174,8 +182,8 @@ export const adoptCrew = (
       ref !== undefined &&
       rowExists(
         db,
-        `SELECT 1 FROM agent_delegations d JOIN inbound_delegations i ON i.delegation_id = d.id
-         WHERE d.id = ? AND d.parent_thread_id = ?`,
+        `SELECT 1 FROM agent_delegations
+         WHERE id = ? AND parent_thread_id = ? AND environment_id IS NULL`,
         ref.delegationId,
         parent.id,
       )
