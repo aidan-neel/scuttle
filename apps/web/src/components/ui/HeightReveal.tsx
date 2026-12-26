@@ -1,38 +1,15 @@
-import { motion, useIsPresent, usePresenceData } from "motion/react";
+import { motion, useIsPresent } from "motion/react";
 import { type ReactNode, use, useEffectEvent, useLayoutEffect, useRef } from "react";
-import { crossfade, fadeAway, reducedHeightReveal, useHeightReveal } from "@/lib/motion.ts";
+import { crossfade, reducedHeightReveal, useHeightReveal } from "@/lib/motion.ts";
 import { HoldEndContext, useReportHeightStep } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils.ts";
 
 const BOXES = { div: motion.div, li: motion.li } as const;
 
-/**
- * `AnimatePresence`'s `custom` while a leaving box hands its place to a copy that lands just above
- * it in the same commit: the box leaves layout at once, holds no room and fades over the copy, so
- * nothing moves.
- */
-export const HANDED_OVER = "handed-over";
-
-const HANDOVER_EXIT = { opacity: 0, transition: fadeAway } as const;
-
-/**
- * How a box first shows: revealing its height, or, where a leaving copy fades over it, landing at
- * full height and fading in.
- */
+/** How a box first shows: revealing its height, or landing at full height and fading in. */
 export type Arrival = "reveal" | "in-place";
 
 const IN_PLACE = { initial: { height: "auto", opacity: 0 }, transition: crossfade } as const;
-
-/** Lifts a box out of layout where it sits now and over the copy that took the room above it. */
-const liftOverCopy = (element: HTMLElement) => {
-  const { offsetTop, offsetLeft, offsetHeight, offsetWidth } = element;
-  Object.assign(element.style, {
-    position: "absolute",
-    top: `${offsetTop - offsetHeight}px`,
-    left: `${offsetLeft}px`,
-    width: `${offsetWidth}px`,
-  });
-};
 
 /**
  * A box that `AnimatePresence` adds and removes, revealing its height as it comes and goes. It
@@ -61,8 +38,6 @@ export function HeightReveal({
   readonly children: ReactNode;
 }) {
   const present = useIsPresent();
-  const presenceData: unknown = usePresenceData();
-  const handedOver = !present && presenceData === HANDED_OVER;
   const motionReveal = useHeightReveal();
   const reveal = fadeOnly ? reducedHeightReveal : motionReveal;
   const reportStep = useReportHeightStep();
@@ -79,12 +54,11 @@ export function HeightReveal({
       element.inert = false;
       return;
     }
-    if (handedOver) liftOverCopy(element);
-    const release = handedOver ? undefined : holdEnd();
+    const release = holdEnd();
     leave(element);
     element.inert = true;
     return release;
-  }, [present, handedOver, holdEnd]);
+  }, [present, holdEnd]);
 
   return (
     <Box
@@ -96,7 +70,6 @@ export function HeightReveal({
       layout={layout}
       {...reveal}
       {...(arrives === "in-place" ? IN_PLACE : {})}
-      exit={handedOver ? HANDOVER_EXIT : reveal.exit}
       onUpdate={reportStep}
       className={cn("overflow-y-clip", className)}
     >

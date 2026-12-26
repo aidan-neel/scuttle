@@ -90,7 +90,7 @@ export const settleCrew = async (ctx: ScenarioContext, seed: CrewSeed) => {
 
 const openCaptain = async (ctx: ScenarioContext, seed: CrewSeed) => {
   await ctx.page.goto(ctx.url(`/bots/${seed.agentId}`));
-  await ctx.page.waitForSelector("[data-crew-row]", 20_000);
+  await ctx.page.waitForSelector("article[data-turn-id]", 20_000);
   await Bun.sleep(400);
 };
 
@@ -309,13 +309,7 @@ const lifecycleAndBriefCard: Scenario = {
     await ctx.shot("handoff-joined");
     await settleCrew(ctx, seed);
     const roundDone = await succeeds(page.waitForGone(row, 10_000));
-    check("The crew row stops ticking once the workers finish", roundDone);
-    const receipt = String(await page.text("[data-crew-row] [data-crew-receipt]").catch(() => ""));
-    check(
-      "The crew row freezes into a receipt with how long the round took",
-      /finished in \d/.test(receipt),
-      receipt,
-    );
+    check("The crew row leaves once the workers finish", roundDone);
     await ctx.shot("handoff-finished");
 
     await page.goto(ctx.url(`/threads/${seed.childThreadId}`));

@@ -18,7 +18,7 @@ export const SPEECH_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: SEND_TO_USER_TOOL,
     title: "Message the User",
     description:
-      "Send the user one chat message, shown right away. In a lead's chat this is the only way your words reach them: they never see your normal text, thinking, or tool calls. Use it for answers, outcomes, and the few updates worth reading, not for play-by-play. Ask questions with scuttle_ask_user instead.",
+      "Send the user one chat message, shown right away. In a lead's chat this is the only way your words reach them: they never see your normal text, thinking, or tool calls. Send one short message per turn with the outcome and what's next, never play-by-play. Ask questions with scuttle_ask_user instead.",
     inputSchema: {
       type: "object",
       properties: {
@@ -56,6 +56,6 @@ export const dispatchSpeechMcpTool = async (
   }
   return {
     delivered: true,
-    note: "The user has this message, so don't repeat it. They still can't see your normal text: send anything else they need the same way.",
+    note: "The user has this message, so don't repeat it. They still can't see your normal text. Send another message only for something new they need.",
   };
 };

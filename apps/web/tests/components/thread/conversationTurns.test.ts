@@ -12,7 +12,6 @@ import { PARTIAL_WAKEUP_PROMPT } from "@scuttle/shared/partialWakeup";
 import { AgentDelegationId, ApprovalId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { groupDelegationsByTurn } from "../../../src/components/agents/crewModel.ts";
 import {
   hiddenPermissionRequests,
   leadConversationTurns,
@@ -156,18 +155,6 @@ describe("visibleConversationTurns", () => {
     expect(html).not.toContain("Use port 4100.");
     expect(html).not.toContain("prompt noted");
     expect(html).not.toContain("Secret thought");
-  });
-
-  test("groups a delegation created during a bounce turn onto the visible turn before it", () => {
-    const grouped = groupDelegationsByTurn(visibleConversationTurns(all), [
-      delegation("before", "2026-11-30T10:30:00.000Z"),
-      delegation("during", "2026-11-30T11:30:00.000Z"),
-      delegation("after", "2026-11-30T12:30:00.000Z"),
-    ]);
-    expect([...grouped].map(([id, list]) => [id, ...list.map((d) => String(d.id))])).toEqual([
-      ["ask", "before", "during"],
-      ["wake", "after"],
-    ]);
   });
 
   test("leaves the visible window and the brief turn unaffected by leading bounce turns", () => {

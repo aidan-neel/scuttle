@@ -121,7 +121,7 @@ const escapeOrder = async (ctx: ScenarioContext, lead: Lead, asking: CrewSeed) =
     .catch(() => undefined);
   const folded = await succeeds(page.waitForGone(WORKERS_LINE, 30_000));
   check(
-    "The crew row stops being live once the Lead and its crew stop",
+    "The crew row leaves once the Lead and its crew stop",
     folded,
     asRecord(
       await page.eval(`({ text: document.querySelector(${js(TAIL)})?.innerText ?? null })`),

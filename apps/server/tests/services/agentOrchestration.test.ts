@@ -3,11 +3,9 @@ import { BuiltInAgentModelRole, isMultiSeatRole, MODEL_TIER_SIZES } from "@scutt
 import { SCUTTLE_MCP_TOOLS } from "../../src/mcp/mcpToolDefs.ts";
 import { DELEGATION_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegationWakeup.ts";
 import { AGENT_ORCHESTRATION_GUIDELINES } from "../../src/services/agent/agentOrchestration.ts";
-import { defaultInstructionsMd } from "../../src/services/agent/agentPrompts.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 
 const STACK_ROLES = [...MODEL_TIER_SIZES, "review", "panel", "council"];
-const instructions = defaultInstructionsMd("Demo", "demo", "/tmp/demo");
 
 describe("model stack orchestration", () => {
   it("gives leads responsibility for worktree selection and preserving local edits", () => {
@@ -18,17 +16,28 @@ describe("model stack orchestration", () => {
     );
   });
 
-  it.each([
-    ["live guidelines", AGENT_ORCHESTRATION_GUIDELINES],
-    ["default instructions", instructions],
-  ])("names every stack role and the delegate-by-default rule in the %s", (_name, text) => {
+  it("names every stack role and the delegate-by-default rule", () => {
+    const text = AGENT_ORCHESTRATION_GUIDELINES;
     for (const role of STACK_ROLES) expect(text).toContain(`\`${role}\``);
-    expect(text).toContain("Delegate every concrete task to workers");
+    expect(text).toContain("Delegate every concrete task to workers with `scuttle_delegate_task`.");
+    expect(text).toContain("No workflow command is needed.");
+    expect(text).toContain("Stay inline only for casual chat, quick answers from context");
     expect(text).toContain("Start at most two workers together");
     expect(text).toContain("Never delegate recursively unless the brief explicitly allows it.");
     expect(text).toContain("never wrote the code");
     expect(text).toContain("expensive uncommitted worktree state or a live process");
     expect(text).not.toContain("—");
+  });
+
+  it("sends simple tasks to the medium tier, complex ones to high, and design to Bard first", () => {
+    const text = AGENT_ORCHESTRATION_GUIDELINES;
+    expect(text).toContain("Size each worker to its task.");
+    expect(text).toContain(
+      "`medium` for simple, bounded or routine tasks (small edits, lookups, tests, config, copy changes)",
+    );
+    expect(text).toContain("`high` for complex coding, debugging, design");
+    expect(text).toContain("Bard first, then Paper, then code");
+    expect(text).toContain("used rarely and only when strictly required");
   });
 
   it("asks for a fresh worker when the captain wakes to results that need fixes", () => {

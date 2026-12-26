@@ -56,6 +56,7 @@
 - The drawer hides empty Recents and shows a short bot preview with worker names instead of internal links.
 - Idle workers are grouped under **Worker history** in the inbox. Search still finds their transcripts. Pinned workers and workers with unread updates, errors or requests stay visible.
 - Worker rows show the task title and key. Tap the task title in the transcript to see the full instructions.
+- Finished, failed and stopped workers now leave the chat, and the worker row goes away with its last active worker. Workers that wait for your approval or answer stay. Open a finished worker from **Workers** in the chat's menu or from its link in a message.
 - Tap a worker link in a bot reply to open its transcript. Internal wake-up prompts no longer appear as messages from you.
 - Swipe right from the left edge to search bots and threads in the drawer. Start a new thread from the drawer or the conversation header.
 - The composer expands when you start typing. Floating controls use Liquid Glass on iOS 26. Switching machines keeps the draft open, and returning to a chat restores an unfinished reply while the app is running.
@@ -69,7 +70,7 @@
 
 ### Bot conversations
 
-- Lead bots now aim for two or three short messages per turn. Follow individual steps in the activity trace.
+- Leads now send one short message per turn: the outcome and what's next, without a running commentary. They still say what failed, what they didn't verify and what needs your decision. Agents created on older versions get this too. Default instructions stored in their profile update on their own, and anything you wrote or edited stays as it is.
 - **Waiting for an answer** replaces the timer while a turn needs your input. You can still expand the trace.
 - On web and desktop, answers stay where the bot asked the question. The avatar stays beside the last text bubble.
 - Long messages keep their line breaks when a new reply starts, so the worker list stays in place.
@@ -91,7 +92,6 @@
 - During a turn, hover over Send to see whether it steers or queues your message. By default, Send steers the current turn and Alt+Enter (Option+Enter on Mac) queues a message. Choose **Queue** in Settings to reverse those actions.
 - **No half-written links:** a streaming reply holds back a trailing link or image until its closing paren arrives, and a stopped reply drops it instead of showing `[SCUT`.
 - **Stopped turns keep their report:** after a stop, the bot is told which workers that turn started, with links, so its next reply opens with the report the user missed.
-- **Announce before dispatch:** bots write one short line naming what they're about to do and which worker role runs it, then start the worker, then finish with the links. Step-by-step narration stays off.
 
 ## [0.6.3] - 2026-12-09
 
