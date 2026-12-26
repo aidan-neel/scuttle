@@ -1,4 +1,4 @@
-import { HealthStatus, type SshConnection } from "@scuttle/contracts";
+import { HealthStatus, type SshEnvironmentInput } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { DeviceCommandRunner } from "../../device/DeviceHost.ts";
@@ -24,6 +24,8 @@ export interface SshSession {
   readonly host: RemoteHostFacts;
   /** Completes once ssh exits or the server behind the tunnel stops answering. */
   readonly closed: Effect.Effect<void>;
+  /** Whether a turn runs on the host, or might because the server's answer wasn't readable. */
+  readonly busy: Effect.Effect<boolean>;
 }
 
 type Health =
@@ -50,6 +52,28 @@ const checkHealth = (baseUrl: string): Effect.Effect<Health> =>
     }
   });
 
+const decodeThreads = Schema.decodeUnknownOption(
+  Schema.Struct({
+    threads: Schema.Array(Schema.Struct({ status: Schema.Struct({ kind: Schema.String }) })),
+  }),
+);
+
+const hasRunningTurn = (baseUrl: string): Effect.Effect<boolean> =>
+  Effect.promise(async (signal) => {
+    try {
+      const response = await fetch(`${baseUrl}/api/workspace`, {
+        redirect: "manual",
+        signal: AbortSignal.any([signal, AbortSignal.timeout(HEALTH_TIMEOUT_MS)]),
+      });
+      const workspace = decodeThreads(await response.json());
+      if (workspace._tag === "None") return true;
+
+      return workspace.value.threads.some(({ status }) => status.kind === "running");
+    } catch {
+      return true;
+    }
+  });
+
 /** Repeats `check` until it returns a value, failing with `error` after `duration`. */
 const waitFor = <A, E, E2>(
   check: Effect.Effect<A | null, E>,
@@ -71,7 +95,7 @@ const failed = (detail: string) => new SshEnvironmentError({ reason: "failed", d
  * Closing the scope ends the tunnel and leaves the remote server running.
  */
 export const openSshSession = Effect.fn("SshSession.open")(function* (
-  ssh: SshConnection,
+  ssh: Omit<SshEnvironmentInput, "label">,
   options: { readonly runner: DeviceCommandRunner; readonly spawnSsh: SpawnSsh },
 ) {
   const { target } = ssh;
@@ -142,5 +166,6 @@ export const openSshSession = Effect.fn("SshSession.open")(function* (
     rttMs: health.rttMs,
     host: { ...host, scuttleVersion: health.version },
     closed: Effect.raceFirst(exited.pipe(Effect.asVoid), stoppedAnswering),
+    busy: hasRunningTurn(baseUrl),
   } satisfies SshSession;
 });

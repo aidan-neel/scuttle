@@ -196,7 +196,8 @@ export const PairApproveRequest = Schema.Struct({
 });
 export type PairApproveRequest = typeof PairApproveRequest.Type;
 
-export const EnvironmentStatus = Schema.Literals(["online", "offline"]);
+/** `idle` is an SSH host that Scuttle connects to when it is used. */
+export const EnvironmentStatus = Schema.Literals(["online", "idle", "offline"]);
 export type EnvironmentStatus = typeof EnvironmentStatus.Type;
 
 export const LocalServerState = Schema.Literals(["up", "down", "unknown"]);

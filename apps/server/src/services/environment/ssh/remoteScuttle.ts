@@ -1,4 +1,4 @@
-import type { OsPlatform, SshConnection } from "@scuttle/contracts";
+import type { OsPlatform, SshEnvironmentInput } from "@scuttle/contracts";
 import { SshEnvironmentFailureReason } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -16,10 +16,12 @@ import type { RemoteHostFacts } from "./sshEnvironmentStore.ts";
 export const REMOTE_SCUTTLE_PORT = 4310;
 
 const COMMAND_TIMEOUT_MS = 30_000;
+/** A login can wake an on-demand host, which takes a minute or two. */
+const WAKE_TIMEOUT_SECONDS = 150;
 const FACTS_MARKER = "scuttle-host-facts";
 const MISSING_MARKER = "scuttle-not-installed";
 const START_LOG = "$HOME/.scuttle/ssh-serve.log";
-const INSTALL_COMMAND = "curl -fsSL https://api.usescuttle.com/install.sh | sh";
+export const INSTALL_COMMAND = "curl -fsSL https://api.usescuttle.com/install.sh | sh";
 
 export class SshEnvironmentError extends Schema.TaggedError<SshEnvironmentError>()(
   "SshEnvironmentError",
@@ -97,9 +99,16 @@ export const parseHostFacts = (stdout: string): RemoteHostFacts | null => {
 };
 
 /** Runs our scripts on one host. Each call is its own ssh command and never prompts. */
-export const makeRemoteScuttle = (runner: DeviceCommandRunner, ssh: SshConnection) => {
+export const makeRemoteScuttle = (
+  runner: DeviceCommandRunner,
+  ssh: Omit<SshEnvironmentInput, "label">,
+) => {
+  const wakes = ssh.connectOnDemand === true;
+  /** ssh keeps the first value it gets for an option. */
+  const wakeArgs = wakes ? ["-o", `ConnectTimeout=${WAKE_TIMEOUT_SECONDS}`] : [];
+  const timeoutMs = wakes ? WAKE_TIMEOUT_SECONDS * 1000 : COMMAND_TIMEOUT_MS;
   const run = (script: string) =>
-    runner("ssh", sshCommandArgs(ssh, remoteShell(script)), { timeoutMs: COMMAND_TIMEOUT_MS });
+    runner("ssh", [...wakeArgs, ...sshCommandArgs(ssh, remoteShell(script))], { timeoutMs });
 
   const runChecked = (script: string) =>
     run(script).pipe(

@@ -59,6 +59,7 @@ const LONG_RUNNING_API_PREFIXES = [
   `${DEVICE_HUB_ROUTE_PREFIX}/`,
   "/api/environments/",
   "/api/ssh-environments",
+  "/api/hatch",
   "/api/threads",
   "/api/agents",
   "/api/providers",

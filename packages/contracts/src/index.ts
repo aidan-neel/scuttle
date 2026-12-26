@@ -20,6 +20,7 @@ export * from "./lens.ts";
 export * from "./git.ts";
 export * from "./githubIssues.ts";
 export * from "./globalAgentContext.ts";
+export * from "./hatch.ts";
 export * from "./live.ts";
 export * from "./mcpServer.ts";
 export * from "./performance.ts";

@@ -57,7 +57,13 @@ export const layer = (options: ModelStackSyncServiceOptions = {}) =>
         snapshot: GlobalModelStackSyncSnapshot,
       ) {
         const put = (path: string, body: unknown) =>
-          transport.request(peer.id, { method: "PUT", path, body, allowLegacyRelay: true });
+          transport.request(peer.id, {
+            method: "PUT",
+            path,
+            body,
+            allowLegacyRelay: true,
+            sshUse: "background",
+          });
 
         yield* put("/api/model-tiers/sync", snapshot).pipe(
           Effect.catch((error) => {
@@ -76,7 +82,12 @@ export const layer = (options: ModelStackSyncServiceOptions = {}) =>
         transport
           .call(
             peer.id,
-            { method: "GET", path: "/api/model-tiers/sync", allowLegacyRelay: true },
+            {
+              method: "GET",
+              path: "/api/model-tiers/sync",
+              allowLegacyRelay: true,
+              sshUse: "background",
+            },
             GlobalModelStackSyncSnapshot,
           )
           .pipe(Effect.orElseSucceed(() => null));

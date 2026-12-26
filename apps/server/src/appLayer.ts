@@ -40,6 +40,7 @@ import * as GitForgeService from "./services/GitForgeService.ts";
 import * as GithubIssueSyncService from "./services/GithubIssueSyncService.ts";
 import * as GitService from "./services/GitService.ts";
 import * as CheckoutFileService from "./services/CheckoutFileService.ts";
+import * as HatchService from "./services/hatch/HatchService.ts";
 import * as HealthService from "./services/HealthService.ts";
 import * as LocalImageService from "./services/LocalImageService.ts";
 import * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
@@ -103,6 +104,7 @@ export const makeAppLayer = (
     readonly machineHeartbeatCredsPath?: string | null;
     readonly deviceOptions?: DeviceService.DeviceServiceOptions;
     readonly sshEnvironmentOptions?: SshEnvironmentService.SshEnvironmentServiceOptions;
+    readonly hatchOptions?: HatchService.HatchServiceOptions;
   },
 ) => {
   const resolvedConfig = ServerConfig.defaultServerConfig(overrides);
@@ -180,12 +182,7 @@ export const makeAppLayer = (
       platformOptions?.cloudFetch,
     remoteSocketFactory: platformOptions?.remoteSocketFactory,
     resolveAddresses: platformOptions?.resolveAddresses,
-  }).pipe(
-    Layer.provide(configLayer),
-    Layer.provide(cloudStateLayer),
-    Layer.provide(cloudSyncLayer),
-    Layer.provide(sshEnvironmentLayer),
-  );
+  }).pipe(Layer.provide([configLayer, cloudStateLayer, cloudSyncLayer, sshEnvironmentLayer]));
   const remoteClientLayer = RemoteEnvironmentClient.layer.pipe(Layer.provide(transportLayer));
   const environmentDirectoryLayer = EnvironmentDirectory.layer.pipe(
     Layer.provide(cloudSyncLayer),
@@ -482,6 +479,9 @@ export const makeAppLayer = (
     remoteClientLayer,
     supervisorLayer,
     sshEnvironmentLayer,
+    HatchService.layer(platformOptions?.hatchOptions).pipe(
+      Layer.provide([configLayer, sshEnvironmentLayer]),
+    ),
     environmentDirectoryLayer,
     cloudFleetLayer,
     pushNotifierLayer,
