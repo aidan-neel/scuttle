@@ -4,12 +4,35 @@
 
 ### Agents
 
-- Scuttle no longer creates an agent for you. **New agent** now asks for a type: a project agent works in one project, and an orchestrator works across all your projects and machines. If you already have the Scuttle agent, it stays as an orchestrator with its history, memories and schedules, and you can now remove it for good.
+- A new install no longer starts with a Scuttle agent. Each project still gets its own project agent automatically, unless you remove it. **New agent** now asks for a type: a project agent works in one project, and an orchestrator works across all your projects and machines. If you already have the Scuttle agent, it stays as an orchestrator with its history, memories and schedules, and you can now remove it for good.
 - Agents now message you only when they choose to. A lead's chat shows its messages, questions, images and workers, with a quiet **Working** line while it's busy; its tool calls and notes to itself stay out of the way. If a lead finishes your request without messaging you, you see its last note. Workers and plain threads still show all of their work.
 - A lead keeps those private notes when its session resets, so long conversations carry on with its reasoning and not just what it told you.
 - When a long session resets, the handoff now covers the whole session. Older turns, early decisions and the previous handoff carry over, where before it was written mostly from the newest turns.
 
 - Stopping, steering or canceling an agent now ends everything it started, and so does Scuttle closing or crashing. Before, an old copy of the agent could keep editing the same folder beside the new one.
+
+- A due schedule now waits while its agent is busy and runs when the turn ends. Before, that run was skipped.
+
+### Reviews
+
+- The new **Reviews** page reviews a pull request, a branch or your uncommitted changes. Read the findings beside the diff, mark them fixed or dismissed, ask follow-up questions, and post the result to the pull request. You can also start one with **Review** on a pull request.
+- **Auto-Review** starts reviews for you. It's off by default. Once on, it answers `@scuttle` mentions on pull requests and posts its results there. Under **Settings → Reviews** you can also have it review new pull requests, new commits and finished turns.
+
+### Workers
+
+- When a model's quota runs out before a worker has started its work, the worker switches to another model in your model stack. A worker whose model you chose by name fails with a clear message instead. This covers Claude, Codex and OpenCode.
+- Agents no longer start the same worker twice, or a second worker on an issue that already has one, unless they ask for it on purpose.
+- Starting a worker from a branch that doesn't exist now fails and names the branch. Before, the worker started from another branch.
+- When a worker can't start on a linked machine, the agent gets the reason, such as a project missing there, and not just an HTTP error.
+- Agents can message a worker while it runs. The message waits for the current turn to end, so adding to a task no longer means canceling it.
+- A lead can send you a message while it answers a worker's question. The worker gets only its answer.
+- A worker that opened a pull request counts as finished once its checks end, for up to 30 minutes. A failed check or merge conflict is reported at once. If the worker's report leaves out the link, Scuttle finds the pull request by its branch.
+- Pull request updates now say when checks are green but the base is behind, or when there are conflicts.
+
+### Dev servers and previews
+
+- Dev servers that agents start come back after Scuttle restarts, and restart after a crash. They stop when the last thread using them finishes.
+- Preview tabs an agent opened close when its turn ends, unless it keeps them open. Tabs you opened or are looking at stay.
 
 ### Desktop
 
@@ -19,7 +42,7 @@
 
 ### Skills
 
-- With skills turned off, the Skills page lists only your own skills. Scuttle's come back as soon as you turn skills on.
+- With skills turned off, the Skills page and **Settings → Skills** list only your own skills. Scuttle's come back as soon as you turn skills on.
 
 ### Secrets
 
@@ -33,6 +56,8 @@
 ### Connect
 
 - Move a thread or agent to another machine at any time, even with workers running. The workers keep running where they are and still report back, ask questions and wait for approvals from the new machine. During a turn, the move waits for the turn to end, and you can cancel it. Before you move, Scuttle says how many workers and uncommitted files stay behind. If a move fails, the agent keeps working where it was, with the reason and **Try again**. Both machines need this version of Scuttle.
+- An agent's schedules and pull request watches move with it. Webhooks keep their address and pass through the old machine, so that machine has to stay online for them.
+- Agents and threads you delete while signed out of Scuttle Connect stay deleted when you sign in again.
 
 - Run agents on a Linux or macOS machine over SSH, with no Scuttle Connect account. Add it under **Settings → Environments → SSH hosts**, where Scuttle suggests the hosts in your `~/.ssh/config`. See [docs/ssh.md](docs/ssh.md).
 
@@ -86,6 +111,12 @@
 - The Workers list gives task names more room on small screens. Costs below one cent show as `<$0.01`.
 - A Crew panel that covers the conversation closes when you switch tabs. A panel beside the conversation stays open.
 - When only workers are running, the Stop button says **Stop all workers**.
+- Finished workers leave the chat. Open them from **Workers** in the chat's menu or from their link in a message.
+- Questions stay on screen when you queue a message, and one that arrives while a chat is loading is no longer missed.
+- Threads no longer stay on **Working** after their turn has ended.
+- Chats scroll to the last message and stop there, without a blank area below it. Compaction shows one notice, not two.
+- Closing the Crew panel while it's still opening no longer leaves it stuck on screen.
+- The pull request list no longer jumps down as you go to click a row.
 
 - Bot replies keep lists and quotes in the same bubble as their introduction. Only the latest reply shows the avatar. Select Activity to see completed steps and failures.
 - Expand the file count under a turn to see paths and line counts for up to 100 files recorded in new checkpoints. Older checkpoints keep their totals.

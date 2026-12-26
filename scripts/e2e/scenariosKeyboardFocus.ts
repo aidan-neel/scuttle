@@ -179,15 +179,21 @@ const settingsLinks = async ({ page, check, url }: ScenarioContext) => {
   );
 };
 
-const settingsControls = async ({ page, check, url }: ScenarioContext) => {
+const settingsControls = async ({ h, page, check, url }: ScenarioContext) => {
   await page.goto(url("/settings/providers"));
   await bodyIncludes(page, "Add account", 20_000);
   await page.waitFor(`document.querySelector(${js(PROVIDER_ROWS)}) !== null`, 20_000);
   await checkTabOrder(page, check, "Every Providers row is in the Tab order", PROVIDER_ROWS);
 
-  await page.goto(url("/settings/skills"));
-  await page.waitFor(`document.querySelector(${js(SKILL_ROWS)}) !== null`, 20_000);
-  await skillsRoving(page, check);
+  // Scuttle's own skills are listed only while skills are on.
+  await h.apiOk("PATCH", "/api/skill-settings", { enabled: true });
+  try {
+    await page.goto(url("/settings/skills"));
+    await page.waitFor(`document.querySelector(${js(SKILL_ROWS)}) !== null`, 20_000);
+    await skillsRoving(page, check);
+  } finally {
+    await h.apiOk("PATCH", "/api/skill-settings", { enabled: false });
+  }
 
   await page.goto(url("/settings/shortcuts"));
   await page.waitFor(`document.querySelector(${js(DICTATION_RECORDER)}) !== null`, 20_000);
