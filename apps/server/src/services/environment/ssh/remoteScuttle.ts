@@ -21,7 +21,7 @@ const WAKE_TIMEOUT_SECONDS = 150;
 const FACTS_MARKER = "scuttle-host-facts";
 const MISSING_MARKER = "scuttle-not-installed";
 const START_LOG = "$HOME/.scuttle/ssh-serve.log";
-const INSTALL_COMMAND = "curl -fsSL https://api.usescuttle.com/install.sh | sh";
+export const INSTALL_COMMAND = "curl -fsSL https://api.usescuttle.com/install.sh | sh";
 
 export class SshEnvironmentError extends Schema.TaggedError<SshEnvironmentError>()(
   "SshEnvironmentError",

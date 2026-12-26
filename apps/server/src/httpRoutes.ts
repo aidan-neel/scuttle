@@ -22,6 +22,7 @@ import type * as ExternalMcpService from "./services/ExternalMcpService.ts";
 import type * as GitForgeService from "./services/GitForgeService.ts";
 import type * as LocalImageService from "./services/LocalImageService.ts";
 import type * as CheckoutFileService from "./services/CheckoutFileService.ts";
+import type { HatchService } from "./services/hatch/HatchService.ts";
 import type * as HealthService from "./services/HealthService.ts";
 import type * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
 import type * as RepoContextScanService from "./services/contextScan/RepoContextScanService.ts";
@@ -72,6 +73,7 @@ type ApiServices =
   | ExternalMcpService.ExternalMcpService
   | GitForgeService.GitForgeService
   | GithubIssueSyncService.GithubIssueSyncService
+  | HatchService
   | HealthService.HealthService
   | LocalImageService.LocalImageService
   | MachineHeartbeat
@@ -171,6 +173,7 @@ const handleSshEnvironmentApiRequest = lazyRoute(
   () => import("./sshEnvironmentRoutes.ts"),
   "handleSshEnvironmentApiRequest",
 );
+const handleHatchApiRequest = lazyRoute(() => import("./hatchRoutes.ts"), "handleHatchApiRequest");
 const handleGitApiRequest = lazyRoute(() => import("./gitRoutes.ts"), "handleGitApiRequest");
 const handleGithubIssueApiRequest = lazyRoute(
   () => import("./githubIssueRoutes.ts"),
@@ -262,6 +265,7 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
   ],
   ["environments", [handleFleetApiRequest]],
   ["ssh-environments", [handleSshEnvironmentApiRequest]],
+  ["hatch", [handleHatchApiRequest]],
   ["capabilities", [handleCapabilityApiRequest]],
   ["github-issues", [handleGithubIssueApiRequest]],
   ["git", [handleGitApiRequest]],

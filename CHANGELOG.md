@@ -34,6 +34,7 @@
 
 - Desktop and web refresh shared preferences when you return to the app or reconnect.
 - Stable and Dev keep separate machine pairings so the phone can reach both workspaces. Existing automatic pairings stay connected.
+- Make a machine on a [hatch](https://github.com/Harville-Labs/hatch) server from **Settings → Environments → hatch machines**. Scuttle is installed on it, and it becomes an SSH host that connects only when used. See [docs/hatch.md](docs/hatch.md).
 
 ### Performance and hardware acceleration
 

@@ -5,6 +5,7 @@ import { act, type ReactNode, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import { resetLinkedEnvironmentsCache } from "../../src/components/environment/linkedEnvironments.ts";
 import { resetSignedOutFleet } from "../../src/lib/fleet.tsx";
+import { resetHatchCache } from "../../src/lib/hatch.ts";
 import { resetRenderModeCache } from "../../src/lib/renderMode.ts";
 import { resetSshEnvironmentsCache } from "../../src/lib/sshEnvironments.ts";
 import "./happyDomAnimationCancel.ts";
@@ -124,6 +125,7 @@ export const useCloudSettingsHarness = () => {
     requests = [];
     resetLinkedEnvironmentsCache();
     resetSshEnvironmentsCache();
+    resetHatchCache();
     resetSignedOutFleet();
     document.body.innerHTML = "";
   });
