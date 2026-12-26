@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import { writePrivateJson } from "../../cloud/writePrivateJson.ts";
 import type { DeviceCommandRunner } from "../device/DeviceHost.ts";
 import { prepareSecretDirectory } from "../secrets/secretFiles.ts";
-import { HatchError } from "./hatchApi.ts";
+import { HatchError } from "./hatchError.ts";
 
 const HatchConnection = Schema.Struct({
   address: Schema.String,

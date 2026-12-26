@@ -3,21 +3,14 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { readRemoteBody } from "../environment/remote/transportRace.ts";
 import { redactSecrets } from "../gitForge/redact.ts";
+import { HatchError } from "./hatchError.ts";
+import { HostKey } from "./hatchHostKey.ts";
 
 const CLIENT_ID = "Scuttle";
 const SCOPE = "read workspaces ssh";
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 const REQUEST_TIMEOUT = "30 seconds";
 const LOCAL_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
-export class HatchError extends Schema.TaggedError<HatchError>()("HatchError", {
-  reason: Schema.Literals(["invalid", "refused", "unauthorized", "unreachable"]),
-  detail: Schema.String,
-}) {
-  override get message(): string {
-    return this.detail;
-  }
-}
 
 /** The origin of the address a user typed, or null when a token must not be sent there. */
 export const parseHatchAddress = (raw: string): string | null => {
@@ -61,7 +54,7 @@ const Account = Schema.Struct({
     ),
     defaultSize: Schema.String,
   }),
-  ssh: Schema.Struct({ host: Schema.String, port: Schema.Number }),
+  ssh: Schema.Struct({ host: Schema.String, port: Schema.Number, hostKey: HostKey }),
 });
 
 const Waited = Schema.Struct({
@@ -70,6 +63,8 @@ const Waited = Schema.Struct({
     setupStatus: Schema.optionalKey(Schema.String),
   }),
   ready: Schema.Boolean,
+  /** The user has to do what `next` says. A sleeping workspace is blocked too. */
+  blocked: Schema.optionalKey(Schema.Boolean),
   next: Schema.String,
 });
 
@@ -81,7 +76,7 @@ const decodeError = Schema.decodeUnknownOption(
 );
 
 interface HatchRequest {
-  readonly method: "GET" | "POST";
+  readonly method: "GET" | "POST" | "DELETE";
   readonly path: string;
   readonly token?: string;
   readonly form?: Readonly<Record<string, string>>;
@@ -211,6 +206,10 @@ export const makeHatchApi = (origin: string, token: string) => ({
   account: Effect.fn("HatchApi.account")(() =>
     request(origin, { method: "GET", path: "/account", token }, Account),
   ),
+  /** Revokes the token, and the keys registered with it. */
+  disconnect: Effect.fn("HatchApi.disconnect")(() =>
+    request(origin, { method: "DELETE", path: "/app", token }, Schema.Unknown),
+  ),
   registerKey: Effect.fn("HatchApi.registerKey")((computer: string, publicKey: string) =>
     request(
       origin,
@@ -218,8 +217,7 @@ export const makeHatchApi = (origin: string, token: string) => ({
         method: "POST",
         path: "/computers",
         token,
-        /** hatch only repeats this path in an ssh config we don't use, and refuses many real ones. */
-        json: { computer, publicKey, identityFile: "~/.ssh/hatch_scuttle" },
+        json: { computer, publicKey },
       },
       Schema.Unknown,
     ),

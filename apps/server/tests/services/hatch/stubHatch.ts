@@ -5,7 +5,14 @@ export const DEVICE_CODE = "device-code-secret-0123456789";
 export const USER_CODE = "BCDF-GHJK";
 
 type Answer = { readonly status: number; readonly body: unknown };
-type Workspace = { readonly state: string; readonly setupStatus?: string };
+type Workspace = {
+  readonly state: string;
+  readonly setupStatus?: string;
+  readonly blocked?: boolean;
+};
+
+export const HOST_KEY =
+  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f";
 
 export const refused = (status: number, error: string): Answer => ({ status, body: { error } });
 
@@ -20,6 +27,7 @@ export const makeStubHatch = () => {
   let waits: Array<Workspace> = [{ state: "running", setupStatus: "ready" }];
   let next = "connect over SSH";
   let approvalOrigin: string | null = null;
+  let hostKey = HOST_KEY;
   const overrides = new Map<string, Answer | (() => Response)>();
 
   const oauthError = (error: string): Answer => ({
@@ -70,17 +78,24 @@ export const makeStubHatch = () => {
               defaultSize: "small",
               disk: "10Gi",
             },
-            ssh: { host: "ssh.hatch.test", port: 2222 },
+            ssh: { host: "ssh.hatch.test", port: 2222, hostKey },
           },
         };
       case "POST /computers":
-        return { status: 201, body: { computer: "x", expiresAt: "", sshConfig: "", hosts: [] } };
+        return { status: 201, body: { computer: "x", expiresAt: "", hosts: [] } };
+      case "DELETE /app":
+        return { status: 200, body: { disconnected: "Scuttle" } };
       case "POST /workspaces":
-        return { status: 201, body: { name: "api-work", state: "starting", next: "wait" } };
+        return { status: 201, body: { name: "api-work", state: "starting" } };
       case "GET /workspaces/api-work/wait": {
-        const workspace = (waits.length > 1 ? waits.shift() : waits[0]) ?? { state: "starting" };
+        const { blocked, ...workspace } = (waits.length > 1 ? waits.shift() : waits[0]) ?? {
+          state: "starting",
+        };
         const ready = workspace.state === "running" && workspace.setupStatus === "ready";
-        return { status: 200, body: { workspace, ready, next } };
+        return {
+          status: 200,
+          body: { workspace, ready, ...(blocked === undefined ? {} : { blocked }), next },
+        };
       }
       default:
         return refused(404, "no such route");
@@ -118,6 +133,9 @@ export const makeStubHatch = () => {
     },
     sayNext: (text: string) => {
       next = text;
+    },
+    giveHostKey: (line: string) => {
+      hostKey = line;
     },
     approveAt: (address: string) => {
       approvalOrigin = address;

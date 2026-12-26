@@ -223,7 +223,7 @@ function ConnectedRows({ status }: { readonly status: Connected }) {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title="Disconnect hatch?"
-        description="Scuttle forgets hatch’s token and SSH key, so it can’t reach the machines you made until you connect again. To revoke them, also select Disconnect for Scuttle on hatch’s Account page. Your machines and their files stay on hatch."
+        description="hatch revokes Scuttle’s token and SSH key, and Scuttle forgets them, so it can’t reach the machines you made until you connect again. Your machines and their files stay on hatch."
         confirmLabel="Disconnect"
         onConfirm={async () => {
           const error = await change((api) => api.disconnect(), "Couldn’t disconnect.");

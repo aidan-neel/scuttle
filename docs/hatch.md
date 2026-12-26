@@ -28,12 +28,15 @@ says to do. Fix it, then select **Try again**.
 
 The finished machine is an SSH host with
 [Connect only when used](ssh.md#a-machine-that-sleeps-when-idle) on. Sign in to the providers you want
-to use on it. The first login adds the SSH host key of the hatch server to your `~/.ssh/known_hosts`,
-without asking you to compare it. If you have the key's fingerprint, run `ssh` to the server yourself
-first. If the key ever changes, Scuttle refuses to connect.
+to use on it.
+
+Scuttle gets the SSH host key from hatch and adds it to `~/.ssh/known_hosts` on the machine that runs
+your Scuttle server, so it only connects to a server with that key. If the file already has another
+key for hatch's SSH address, Scuttle leaves it alone and says so.
 
 ## Disconnect
 
-**Disconnect** makes Scuttle forget the token and the key. To revoke them, also select **Disconnect**
-for Scuttle on hatch's **Account** page: an app can't revoke its own access. Your machines stay on
-hatch, where you can sleep or delete them. Remove a deleted machine from **SSH hosts** too.
+**Disconnect** makes hatch revoke Scuttle's token and SSH key, and Scuttle forgets both. If Scuttle
+can't reach hatch, it still forgets them and asks you to select **Disconnect** for Scuttle on hatch's
+**Account** page. Your machines stay on hatch, where you can sleep or delete them. Remove a deleted
+machine from **SSH hosts** too.

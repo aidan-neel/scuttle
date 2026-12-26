@@ -23,12 +23,13 @@ import {
   cleanText,
   type DeviceCode,
   type HatchApi,
-  HatchError,
   makeHatchApi,
   parseHatchAddress,
   requestDeviceCode,
   requestToken,
 } from "./hatchApi.ts";
+import { HatchError } from "./hatchError.ts";
+import { pinHostKey } from "./hatchHostKey.ts";
 import { type HatchConnection, makeHatchStore } from "./hatchStore.ts";
 
 const LOGIN_TIMEOUT_SECONDS = 150;
@@ -64,6 +65,7 @@ const computerName = () => {
 
 export interface HatchServiceOptions {
   readonly runner?: DeviceCommandRunner | undefined;
+  readonly knownHostsPath?: string | undefined;
   /** How long a second of polling lasts. */
   readonly secondMs?: number | undefined;
 }
@@ -75,7 +77,7 @@ export class HatchService extends Context.Service<
     readonly status: () => Effect.Effect<HatchStatus>;
     /** Asks hatch for a code, then waits in the background for the user to approve it. */
     readonly connect: (address: string) => Effect.Effect<HatchStatus, HatchError>;
-    /** Forgets the token and key here. Only the user can revoke them, on hatch. */
+    /** Forgets the token and key here, and has hatch revoke them. */
     readonly disconnect: () => Effect.Effect<HatchStatus, HatchError>;
     readonly sizes: () => Effect.Effect<HatchSizeList, HatchError>;
     readonly createMachine: (input: HatchMachineInput) => Effect.Effect<HatchStatus, HatchError>;
@@ -91,6 +93,8 @@ export const layer = (options: HatchServiceOptions = {}) =>
       const config = yield* ServerConfig.ServerConfig;
       const environments = yield* SshEnvironmentService;
       const runner = options.runner ?? makeLocalRunner(process.env);
+      const knownHostsPath =
+        options.knownHostsPath ?? ServerConfig.expandHomeDir("~/.ssh/known_hosts");
       const store = makeHatchStore(NodePath.join(config.dataDir, "hatch"), runner);
       const sleepSeconds = (seconds: number) => Effect.sleep(seconds * (options.secondMs ?? 1000));
 
@@ -174,18 +178,20 @@ export const layer = (options: HatchServiceOptions = {}) =>
       ) {
         const { access_token: token, expires_in } = yield* awaitToken(address, code);
         const api = makeHatchApi(address, token);
-        const { user } = yield* api.account();
-        yield* api.registerKey(computerName(), yield* store.makeKey());
-        yield* store.keepKey();
-        const sameServer = connection?.address === address;
-        if (!sameServer) machine = null;
-        yield* save({
-          address,
-          user: cleanText(user),
-          token,
-          expiresAt: new Date(Date.now() + expires_in * 1000).toISOString(),
-          machine: sameServer ? (connection?.machine ?? null) : null,
-        });
+        yield* Effect.gen(function* () {
+          const { user } = yield* api.account();
+          yield* api.registerKey(computerName(), yield* store.makeKey());
+          yield* store.keepKey();
+          const sameServer = connection?.address === address;
+          if (!sameServer) machine = null;
+          yield* save({
+            address,
+            user: cleanText(user),
+            token,
+            expiresAt: new Date(Date.now() + expires_in * 1000).toISOString(),
+            machine: sameServer ? (connection?.machine ?? null) : null,
+          });
+        }).pipe(Effect.onError(() => Effect.ignore(api.disconnect())));
       });
 
       const connect = Effect.fn("HatchService.connect")(function* (raw: string) {
@@ -235,10 +241,23 @@ export const layer = (options: HatchServiceOptions = {}) =>
       const disconnect = Effect.fn("HatchService.disconnect")(function* () {
         yield* FiberHandle.clear(approving);
         yield* FiberHandle.clear(preparing);
+        const saved = connection;
         yield* store.clear();
         connection = null;
         connectError = null;
         machine = null;
+        if (saved !== null && saved.token !== null && isUsable(saved)) {
+          yield* makeHatchApi(saved.address, saved.token)
+            .disconnect()
+            .pipe(
+              Effect.catch((error) =>
+                Effect.sync(() => {
+                  if (error.reason === "unauthorized") return;
+                  connectError = `Scuttle forgot its token and key, but couldn't revoke them on hatch. Select Disconnect for Scuttle on the Account page of ${saved.address}.`;
+                }),
+              ),
+            );
+        }
 
         return current();
       });
@@ -250,7 +269,7 @@ export const layer = (options: HatchServiceOptions = {}) =>
       const awaitWorkspace = Effect.fn("HatchService.awaitWorkspace")(function* (name: string) {
         const deadline = Date.now() + MACHINE_TIMEOUT_SECONDS * 1000;
         while (true) {
-          const { workspace, ready, next } = yield* withApi((api) =>
+          const { workspace, ready, blocked, next } = yield* withApi((api) =>
             api.waitForWorkspace(name),
           ).pipe(
             Effect.retry({
@@ -260,8 +279,9 @@ export const layer = (options: HatchServiceOptions = {}) =>
             }),
           );
           const { state, setupStatus = "" } = workspace;
+          // An SSH login wakes a sleeping workspace.
           if (ready || state === "suspended") return;
-          if (state === "expired" || setupStatus.endsWith("-failed") || Date.now() > deadline) {
+          if (blocked === true || Date.now() > deadline) {
             return yield* new HatchError({
               reason: "refused",
               detail: `hatch says: ${cleanText(next)}`,
@@ -294,17 +314,29 @@ export const layer = (options: HatchServiceOptions = {}) =>
         const saved = yield* environments.list();
         if (saved.some((entry) => entry.ssh.target === host.target)) return;
 
-        // Pins the host key on this first login. ssh still refuses one that differs from a known key.
+        yield* pinHostKey(runner, knownHostsPath, ssh);
+        // Only the pinned key counts here, whatever the user's ssh config says about host keys.
         const login = yield* runner(
           "ssh",
           [
-            ...["-o", "StrictHostKeyChecking=accept-new"],
+            ...["-o", "StrictHostKeyChecking=yes"],
+            ...["-o", `UserKnownHostsFile="${knownHostsPath}"`],
+            ...["-o", "GlobalKnownHostsFile=/dev/null"],
             ...["-o", `ConnectTimeout=${LOGIN_TIMEOUT_SECONDS}`],
             ...sshCommandArgs(host, "true"),
           ],
           { timeoutMs: LOGIN_TIMEOUT_SECONDS * 1000 },
         );
-        if (login.code !== 0) return yield* describeRemoteFailure(host.target, login);
+        if (login.code !== 0) {
+          const failure = describeRemoteFailure(host.target, login);
+          return yield* failure.reason === "host_key_changed" ||
+          failure.reason === "host_key_unknown"
+            ? new HatchError({
+                reason: "refused",
+                detail: `${ssh.host} didn't answer with the host key that hatch gives, so Scuttle didn't log in. Ask your hatch administrator.`,
+              })
+            : failure;
+        }
         yield* environments.add(host);
       });
 

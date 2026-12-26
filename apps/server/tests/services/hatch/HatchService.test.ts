@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HatchStatus } from "@scuttle/contracts";
+import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Schema from "effect/Schema";
 import { makeAppLayer } from "../../../src/server.ts";
@@ -9,12 +10,13 @@ import type { DeviceCommandRunner } from "../../../src/services/device/DeviceHos
 import { makeLocalRunner } from "../../../src/services/device/deviceProcess.ts";
 import { SshEnvironmentService } from "../../../src/services/environment/ssh/SshEnvironmentService.ts";
 import { parseHatchAddress } from "../../../src/services/hatch/hatchApi.ts";
+import { pinHostKey } from "../../../src/services/hatch/hatchHostKey.ts";
 import { makeFakeSshHost, sshFailure } from "../../environment/ssh/fakeSshHost.ts";
 import { HEALTH } from "../../environment/ssh/sshServiceHarness.ts";
 import { apiRequest } from "../../support/appRun.ts";
 import { useTempDirs } from "../../support/tempDirs.ts";
 import { waitUntil } from "../../support/wait.ts";
-import { DEVICE_CODE, makeStubHatch, refused, TOKEN, USER_CODE } from "./stubHatch.ts";
+import { DEVICE_CODE, HOST_KEY, makeStubHatch, refused, TOKEN, USER_CODE } from "./stubHatch.ts";
 
 const cleanup: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
@@ -31,6 +33,7 @@ const setup = () => {
   cleanup.push(() => scuttle.stop(true));
   const host = makeFakeSshHost({ port: scuttle.port ?? 0 });
   const dataDir = dirs.make("scuttle-hatch-");
+  const knownHosts = join(dataDir, "home/.ssh/known_hosts");
   const ssh: Array<ReadonlyArray<string>> = [];
   const local = makeLocalRunner(process.env);
   const runner: DeviceCommandRunner = (command, args, options) => {
@@ -52,7 +55,7 @@ const setup = () => {
             spawnSsh: host.spawnSsh,
             sshConfigPath: join(dataDir, "config"),
           },
-          hatchOptions: { runner, secondMs: 1 },
+          hatchOptions: { runner, knownHostsPath: knownHosts, secondMs: 1 },
         },
       ),
     );
@@ -98,7 +101,7 @@ const setup = () => {
     };
   };
 
-  return { hatch, host, dataDir, ssh, open };
+  return { hatch, host, dataDir, knownHosts, ssh, open };
 };
 
 describe("connecting", () => {
@@ -131,7 +134,6 @@ describe("connecting", () => {
     expect(registered).toEqual({
       computer: expect.stringMatching(/^scuttle-[A-Za-z0-9-]{0,40}-[0-9a-f]{8}$/),
       publicKey: expect.stringMatching(/^ssh-ed25519 \S+ scuttle$/),
-      identityFile: "~/.ssh/hatch_scuttle",
     });
 
     await app.dispose();
@@ -162,6 +164,7 @@ describe("connecting", () => {
       error: "hatch says: another app uses that name",
     });
     expect(existsSync(join(dataDir, "hatch/id_ed25519"))).toBe(false);
+    expect(hatch.sent("DELETE /app")).toHaveLength(1);
   });
 
   test("never opens an approval page on another origin, and never follows a redirect", async () => {
@@ -214,7 +217,7 @@ describe("connecting", () => {
 
 describe("a new machine", () => {
   test("becomes an SSH host that connects only when used", async () => {
-    const { hatch, dataDir, ssh, open } = setup();
+    const { hatch, dataDir, knownHosts, ssh, open } = setup();
     hatch.answerWaits(
       { state: "starting" },
       { state: "running", setupStatus: "cloning" },
@@ -250,14 +253,15 @@ describe("a new machine", () => {
         },
       },
     ]);
-    const accepting = ssh.filter((args) => args.includes("StrictHostKeyChecking=accept-new"));
-    expect(accepting.map((args) => args.at(-1))).toEqual(["true"]);
-    expect(ssh.length).toBeGreaterThan(1);
+    expect(readFileSync(knownHosts, "utf8")).toBe(`[ssh.hatch.test]:2222 ${HOST_KEY}\n`);
+    expect(ssh[0]).toContain("StrictHostKeyChecking=yes");
+    expect(ssh[0]).toContain(`UserKnownHostsFile="${knownHosts}"`);
+    expect(ssh.slice(1).flat().join(" ")).not.toContain("StrictHostKeyChecking");
   });
 
   test("says what hatch waits for when its setup fails, and goes on when asked", async () => {
     const { hatch, open } = setup();
-    hatch.answerWaits({ state: "running", setupStatus: "clone-failed" });
+    hatch.answerWaits({ state: "running", setupStatus: "clone-failed", blocked: true });
     hatch.sayNext(`cloning failed.\u0007 Link GitHub first ${TOKEN}`);
     const app = open();
     await app.connect();
@@ -278,6 +282,16 @@ describe("a new machine", () => {
     ).toMatchObject({ kind: "connected" });
     expect(await app.hosts()).toHaveLength(1);
     expect(hatch.sent("POST /workspaces")).toHaveLength(1);
+  });
+
+  test("adds a sleeping machine, because the login wakes it", async () => {
+    const { hatch, open } = setup();
+    hatch.answerWaits({ state: "suspended", blocked: true });
+    const app = open();
+    await app.connect();
+
+    expect(await app.create()).toMatchObject({ kind: "connected", machine: null });
+    expect(await app.hosts()).toHaveLength(1);
   });
 
   test("shows a failed login, and is finished after a restart", async () => {
@@ -331,14 +345,106 @@ describe("the end of a connection", () => {
     expect(await app.connect()).toMatchObject({ kind: "connected", user: "ada" });
   });
 
-  test("disconnecting forgets the token and key", async () => {
-    const { dataDir, open } = setup();
+  test.each([
+    ["revokes the token", null, null],
+    ["takes a 401 as already revoked", refused(401, "gone"), null],
+    ["says when hatch must be told", refused(500, "down"), "Account page of http://127.0.0.1"],
+  ])("disconnecting forgets the token and key, and %s", async (_, answer, message) => {
+    const { hatch, dataDir, open } = setup();
     const app = open();
     await app.connect();
 
-    expect((await app.api("DELETE", "")).body).toEqual({ kind: "disconnected", error: null });
+    hatch.override("DELETE /app", answer);
+    expect((await app.api("DELETE", "")).body).toEqual({
+      kind: "disconnected",
+      error: message === null ? null : expect.stringContaining(message),
+    });
+    expect(hatch.sent("DELETE /app")).toHaveLength(1);
     expect(existsSync(join(dataDir, "hatch/connection.json"))).toBe(false);
     expect(existsSync(join(dataDir, "hatch/id_ed25519"))).toBe(false);
+  });
+});
+
+describe("the host key", () => {
+  const OTHER_KEY =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB8eHRwbGhkYFxYVFBMSERAPDg0MCwoJCAcGBQQDAgEA";
+  const local = makeLocalRunner(process.env);
+  const pin = (path: string, port = 2222) =>
+    Effect.runPromise(
+      Effect.result(pinHostKey(local, path, { host: "Hatch.test", port, hostKey: HOST_KEY })),
+    );
+  const fileWith = (text: string) => {
+    const path = join(dirs.make("scuttle-known-hosts-"), "known_hosts");
+    writeFileSync(path, text);
+
+    return path;
+  };
+
+  test("joins the known hosts once, and leaves the other entries alone", async () => {
+    const others = `other.test ${OTHER_KEY}\nhatch.test ${OTHER_KEY}\n# no newline`;
+    const path = fileWith(others);
+    const pinned = `${others}\n[hatch.test]:2222 ${HOST_KEY}\n`;
+    for (const _ of [1, 2]) {
+      expect((await pin(path))._tag).toBe("Success");
+      expect(readFileSync(path, "utf8")).toBe(pinned);
+    }
+
+    const hashed = fileWith(`hatch.test ${HOST_KEY}\n`);
+    expect((await Effect.runPromise(local("ssh-keygen", ["-H", "-f", hashed]))).code).toBe(0);
+    const before = readFileSync(hashed, "utf8");
+    expect((await pin(hashed, 22))._tag).toBe("Success");
+    expect(readFileSync(hashed, "utf8")).toBe(before);
+  });
+
+  test.each([
+    `[hatch.test]:2222 ${OTHER_KEY}\n`,
+    `[hatch.test]:2222 ${HOST_KEY}\n[hatch.test]:2222 ${OTHER_KEY}\n`,
+    `@revoked [hatch.test]:2222 ${HOST_KEY}\n`,
+  ])("never replaces another key: %s", async (text) => {
+    const path = fileWith(text);
+    expect(await pin(path)).toMatchObject({
+      _tag: "Failure",
+      failure: { detail: expect.stringContaining("has another host key for [hatch.test]:2222") },
+    });
+    expect(readFileSync(path, "utf8")).toBe(text);
+  });
+
+  test("stops the login when the server has another one", async () => {
+    const { host, ssh, open } = setup();
+    const app = open();
+    await app.connect();
+    host.answerFacts(sshFailure("Host key verification failed."));
+
+    expect(await app.create()).toMatchObject({
+      machine: {
+        kind: "failed",
+        message: expect.stringContaining("the host key that hatch gives"),
+      },
+    });
+    expect(await app.hosts()).toEqual([]);
+    expect(ssh).toHaveLength(1);
+  });
+
+  test("is refused unless it is exactly one key", async () => {
+    const { hatch, knownHosts, ssh, open } = setup();
+    const app = open();
+    await app.connect();
+    for (const line of [
+      "",
+      `${HOST_KEY}\n* ${OTHER_KEY}`,
+      `${HOST_KEY}\n`,
+      `${HOST_KEY} comment`,
+      `* ${HOST_KEY}`,
+      HOST_KEY.replace("ssh-ed25519", "ssh-rsa"),
+      HOST_KEY.replace("ssh-ed25519", "ssh-dss"),
+      "ssh-ed25519 AAAA",
+    ]) {
+      hatch.giveHostKey(line);
+      expect((await app.api("GET", "/sizes")).status).toBe(400);
+    }
+    expect(await app.create()).toMatchObject({ machine: { kind: "failed" } });
+    expect(existsSync(knownHosts)).toBe(false);
+    expect(ssh).toEqual([]);
   });
 });
 

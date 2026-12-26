@@ -1,7 +1,7 @@
 import { HatchConnectInput, HatchMachineInput } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import { jsonError, makeResponders, readAndDecode } from "./httpHelpers.ts";
-import { HatchError } from "./services/hatch/hatchApi.ts";
+import { HatchError } from "./services/hatch/hatchError.ts";
 import { HatchService } from "./services/hatch/HatchService.ts";
 import { isTrustedOrigin } from "./trustedOrigin.ts";
 
