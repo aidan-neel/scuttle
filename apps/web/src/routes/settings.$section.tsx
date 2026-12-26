@@ -17,6 +17,7 @@ import {
   LazyPerformanceSection,
   LazyProjectsSection,
   LazyProvidersSection,
+  LazyReviewsSection,
   LazySchedulesSection,
   LazySecretsSection,
   LazyShortcutsSection,
@@ -90,6 +91,8 @@ function SectionBody({
       return <LazyProjectsSection />;
     case "git":
       return <LazyGitSection />;
+    case "reviews":
+      return <LazyReviewsSection />;
     case "updates":
       return <LazyUpdatesSection />;
     case "backend":

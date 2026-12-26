@@ -9,6 +9,7 @@ import {
 import type { PrWatch, PullRequest, Thread } from "@scuttle/contracts";
 import { Link } from "@tanstack/react-router";
 import { openExternalUrl } from "@/components/git/gitApi.ts";
+import { ReviewPullRequestButton } from "@/components/reviews/ReviewPullRequestButton.tsx";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { PullChecksSection } from "./PullChecksSection.tsx";
@@ -85,6 +86,7 @@ export function PullRequestDetail({
             Watching
           </span>
         )}
+        <ReviewPullRequestButton entry={entry} />
         <Button
           variant="ghost"
           size="icon"
