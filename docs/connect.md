@@ -242,36 +242,51 @@ creates it the first time. Its folder is `~/.scuttle/scratch`, or `scratch` insi
 `SCUTTLE_DATA_DIR` on this machine when that is set. Scratch threads always run locally in that
 folder and never need Git.
 
-To move an idle conversation, send `POST /api/threads/:id/handoff-environment` or
-`POST /api/agents/:id/handoff-environment`. Both routes accept the same JSON fields.
+To move a conversation, send `POST /api/threads/:id/environment-move`. A bot moves with its primary
+thread. Orchestrators work across machines, so they stay on theirs.
 
-| Field                 | Meaning                                                                                              |
-| --------------------- | ---------------------------------------------------------------------------------------------------- |
-| `targetEnvironmentId` | Required. Use a linked environment ID or `null` for **This machine**.                                |
-| `targetProjectId`     | Choose a project on the linked machine. Takes precedence over `targetCwd`.                           |
-| `targetCwd`           | Choose an existing folder on the destination machine.                                                |
-| `discardRemoteWork`   | Set to `true` to use the last saved summary and leave the remote copy independent.                   |
-| `finishMove`          | Set to `true` to finish an older move to the same environment if the thread has no `remoteThreadId`. |
+| Field                 | Meaning                                                                                            |
+| --------------------- | -------------------------------------------------------------------------------------------------- |
+| `targetEnvironmentId` | Required. Use a linked environment ID or `null` for **This machine**.                              |
+| `targetProjectId`     | Choose a project on the linked machine. Takes precedence over `targetCwd`.                         |
+| `targetCwd`           | Choose an existing folder on the destination machine.                                              |
+| `discardRemoteWork`   | Set to `true` to continue here from the last saved summary while the other machine doesn't answer. |
+
+The answer's `kind` is `moved`, `queued`, `cancelled` or `unchanged`. During a turn the move is
+queued and runs when the turn ends. Send the machine the thread is on now to cancel it. If a queued
+move fails, the thread stays where it is and its `pendingEnvironmentMove.failure` says why. Send the
+same request to try again.
+
+`GET` on the same path says what the move leaves behind: running workers, uncommitted files and
+unpushed commits, or `unreachable` when the machine that has the thread doesn't answer.
 
 Scuttle matches projects by Git origin when you omit the destination project and folder.
-A scratch thread uses the destination's **No project** folder. The destination creates a
-thread with the conversation summary and starts the queued messages. Files and uncommitted
-changes stay on the source machine.
+A scratch thread uses the destination's **No project** folder. The thread keeps its ID and takes its
+history, a handoff note and its queued messages along. Files and uncommitted changes stay on the
+source machine.
 
-The response includes the updated thread and an **Environment handoff** record. Use the
-thread's `environment.id` and `remoteThreadId` to open the conversation on the linked machine.
-The `scuttle_thread_handoff` MCP tool returns a link to that thread.
+Running workers stay on the machine they run on. Their results, questions and approvals reach the
+lead on its new machine, and it can message, steer and cancel them there. While the two machines
+can't reach each other, the workers show as **Unreachable** and catch up on reconnect.
 
-Moving back restores the original thread ID with the latest remote summary and queued messages.
-If the source is offline, retry when it reconnects. Use `discardRemoteWork` only if you want to
-continue without the latest remote work.
+The machine that starts a move drives it. The destination first saves a copy that doesn't run. Then
+the source lets go in one step, and only then does the copy start. If the connection drops before
+the source lets go, the conversation stays there. If it drops after, Scuttle keeps trying to start
+the copy, also after a restart, and takes the conversation back if the destination lost it. If you
+continue without a machine that is offline, it lets go when it is back, and its workers then report
+to the new machine.
 
-| Status | When                                                             |
-| ------ | ---------------------------------------------------------------- |
-| 400    | Unknown environment, invalid folder, or no matching project      |
-| 404    | No such thread or bot                                            |
-| 409    | Same environment, active turn or workers, or a concurrent change |
-| 503    | A required machine is unavailable                                |
+Both machines need a version of Scuttle that lists `lead-handoff` in `GET /api/capabilities`. A move
+to or from an older one is refused before anything changes.
+
+The `scuttle_thread_handoff` MCP tool moves another thread that isn't in a turn, and returns its link.
+
+| Status | When                                                                      |
+| ------ | ------------------------------------------------------------------------- |
+| 400    | Unknown environment, invalid folder, an orchestrator, or an older machine |
+| 404    | No such thread                                                            |
+| 409    | A concurrent change                                                       |
+| 503    | A required machine is unavailable                                         |
 
 In the app, the Scuttle Connect account owns the synced agents, threads, and conversation history,
 while each machine runs its own Scuttle server. The sidebar shows one unified Agents and Threads
@@ -281,7 +296,7 @@ host name, and offline hosts show a `CloudOff` mark and open the synced copy rea
 row opens the canonical `/threads/$threadId` or `/bots/$agentId` route. Row actions dispatch to
 that row's host controller when it is live, or to the Scuttle Connect cloud record
 (`updateCloudThread`, `updateCloudAgent`, `deleteCloudThread`, `deleteCloudAgent`) when the host is
-offline; Move to environment works for both live and offline synced items.
+offline; Move to another machine works for both live and offline synced items.
 
 **Settings → Environments** lists This machine first and then each linked machine with its
 Online/Offline badge, platform, version, Direct or Relay route (or last seen time), live agent and
