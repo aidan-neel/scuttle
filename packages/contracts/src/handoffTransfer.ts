@@ -1,10 +1,15 @@
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { CloudProjectId } from "./cloud.ts";
+import { CloudAgent, CloudThread, CloudTurn } from "./cloudFleetState.ts";
 import { EnvironmentBinding, EnvironmentHandoffId } from "./environment.ts";
-import { InteractionMode, ModelSelection, RuntimeMode } from "./provider.ts";
 import { ProjectCandidate, ProjectMatchSource, ProjectTarget } from "./projectResolve.ts";
-import { Thread } from "./thread.ts";
+import { RemoteWorkerSnapshot } from "./remoteOrchestration.ts";
+
+/** A machine that lists this can take a lead whose workers keep running on the old machine. */
+export const LEAD_HANDOFF_FEATURE = "lead-handoff";
+
+const Version = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 
 export const HandoffQueuedMessage = Schema.Struct({
   id: Schema.String,
@@ -13,34 +18,81 @@ export const HandoffQueuedMessage = Schema.Struct({
 });
 export type HandoffQueuedMessage = typeof HandoffQueuedMessage.Type;
 
+/** What the next machine stores: the thread, its recent turns, and the agent it belongs to. */
+export const LeadRecord = Schema.Struct({
+  thread: CloudThread,
+  turns: Schema.Array(CloudTurn),
+  agent: Schema.NullOr(CloudAgent),
+});
+export type LeadRecord = typeof LeadRecord.Type;
+
+/** Workers that keep running on `environment` and report to the lead from there. */
+export const LeadCrew = Schema.Struct({
+  environment: EnvironmentBinding,
+  workers: Schema.Array(RemoteWorkerSnapshot),
+});
+export type LeadCrew = typeof LeadCrew.Type;
+
 export const HandoffImportInput = Schema.Struct({
   handoffId: EnvironmentHandoffId,
-  source: Schema.NullOr(EnvironmentBinding),
-  sourceThreadId: ThreadId,
-  title: Schema.String,
+  source: EnvironmentBinding,
   project: ProjectTarget,
-  branch: Schema.optionalKey(Schema.String),
-  modelSelection: ModelSelection,
-  runtimeMode: RuntimeMode,
-  interactionMode: InteractionMode,
+  record: LeadRecord,
   summary: Schema.String,
-  queued: Schema.Array(HandoffQueuedMessage),
+  fromCwd: Schema.String,
+  crew: LeadCrew,
 });
 export type HandoffImportInput = typeof HandoffImportInput.Type;
 
 export const HandoffImportedResult = Schema.Struct({
-  thread: Thread,
+  threadId: ThreadId,
+  cwd: Schema.String,
   project: ProjectCandidate,
   matchedBy: ProjectMatchSource,
   warnings: Schema.Array(Schema.String),
 });
 export type HandoffImportedResult = typeof HandoffImportedResult.Type;
 
-export const HandoffExportResult = Schema.Struct({
-  thread: Thread,
-  summary: Schema.String,
+export const HandoffCompleteInput = Schema.Struct({
+  handoffId: EnvironmentHandoffId,
   queued: Schema.Array(HandoffQueuedMessage),
-  branch: Schema.optionalKey(Schema.String),
+});
+export type HandoffCompleteInput = typeof HandoffCompleteInput.Type;
+
+export const HandoffAbortInput = Schema.Struct({ handoffId: EnvironmentHandoffId });
+export type HandoffAbortInput = typeof HandoffAbortInput.Type;
+
+export const HandoffExportInput = Schema.Struct({
+  handoffId: EnvironmentHandoffId,
+  to: EnvironmentBinding,
+});
+export type HandoffExportInput = typeof HandoffExportInput.Type;
+
+export const HandoffExportResult = Schema.Struct({
+  record: LeadRecord,
+  sessionEpoch: Schema.Int,
+  summary: Schema.String,
+  workers: Schema.Array(RemoteWorkerSnapshot),
   cloudProjectId: Schema.NullOr(CloudProjectId),
 });
 export type HandoffExportResult = typeof HandoffExportResult.Type;
+
+/** Turns the old machine's copy into a pointer. Its running workers then report to `origin`. */
+export const HandoffReleaseInput = Schema.Struct({
+  handoffId: EnvironmentHandoffId,
+  to: EnvironmentBinding,
+  origin: Schema.String,
+  toThreadId: ThreadId,
+  toCwd: Schema.String,
+  summary: Schema.String,
+  bindingVersion: Version,
+  /** The session the export read. Null releases whatever is there and stops a running turn. */
+  sessionEpoch: Schema.NullOr(Schema.Int),
+});
+export type HandoffReleaseInput = typeof HandoffReleaseInput.Type;
+
+export const HandoffReleaseResult = Schema.Struct({
+  queued: Schema.Array(HandoffQueuedMessage),
+  workers: Schema.Array(RemoteWorkerSnapshot),
+});
+export type HandoffReleaseResult = typeof HandoffReleaseResult.Type;

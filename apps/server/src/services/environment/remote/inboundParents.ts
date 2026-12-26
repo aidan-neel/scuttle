@@ -45,9 +45,11 @@ const parentTitle = (caller: RemoteCaller) =>
 export const refreshInboundParent = (db: Database, threadId: ThreadId, caller: RemoteCaller) => {
   const now = new Date().toISOString();
   db.transaction(() => {
+    // A moved lead's own thread stands in as the parent, and it keeps its title.
     db.query(
       `UPDATE threads SET title = ?, runtime_mode = ?, environment_name = ?, updated_at = ?
-       WHERE id = ?`,
+       WHERE id = ? AND NOT EXISTS (
+         SELECT 1 FROM inbound_parents WHERE thread_id = threads.id AND handoff_id IS NOT NULL)`,
     ).run(parentTitle(caller), caller.runtimeMode, caller.environment?.name ?? null, now, threadId);
     db.query(
       `UPDATE inbound_parents SET caller_provider_kind = ?, origin_depth = ?, last_seen_at = ?

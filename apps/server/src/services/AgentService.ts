@@ -234,6 +234,8 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     supervisor.bind({
       delegationLeftActive: delegationOps.delegationLeftActive,
       enqueueQuestion: bounceOps.enqueueQuestion,
+      approvalRequested: delegationOps.approvalRequested,
+      approvalsClosed: delegationOps.approvalsClosed,
     });
     delegationOps.reconcileRecoveredDelegations(recovered.settle);
 

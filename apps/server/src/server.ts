@@ -23,7 +23,7 @@ import { handleRpcMessage } from "./rpc.ts";
 import { createEnvironmentSocketRelay, routeEnvironmentSocket } from "./environmentSocketProxy.ts";
 import * as AgentService from "./services/AgentService.ts";
 import { makeBotMessaging } from "./services/botMessaging.ts";
-import { recoverHandoffs } from "./services/environment/remote/handoffRecovery.ts";
+import { startLeadLinks } from "./services/environment/remote/leadLinks.ts";
 import { RemoteDelegationSupervisor } from "./services/environment/remote/RemoteDelegationSupervisor.ts";
 import { EnvironmentTransport } from "./services/environment/remote/EnvironmentTransport.ts";
 import { CdpBrowserEngine } from "./services/browser/CdpBrowserEngine.ts";
@@ -418,10 +418,10 @@ export const startScuttleServer = async (
     Effect.flatMap(AgentService.AgentService, (agents) => agents.resumeAfterRestart()),
   );
 
-  await runtime.runPromise(recoverHandoffs());
   await runtime.runPromise(
     Effect.flatMap(RemoteDelegationSupervisor, (service) => service.start()),
   );
+  await runtime.runPromise(startLeadLinks());
 
   const reapTimer = setTimeout(() => {
     const reaped = reapOrphanedChromium();

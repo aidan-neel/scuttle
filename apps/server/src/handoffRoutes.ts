@@ -1,40 +1,87 @@
-import { HandoffImportInput, HandoffQueuedMessage } from "@scuttle/contracts";
+import {
+  HandoffAbortInput,
+  HandoffCompleteInput,
+  HandoffExportInput,
+  HandoffImportInput,
+  HandoffReleaseInput,
+  LeadLinkPoll,
+} from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { environmentResponses } from "./environmentRoutes.ts";
-import { jsonError, matchRoute, readAndDecode } from "./httpHelpers.ts";
+import { matchRoute, readAndDecode } from "./httpHelpers.ts";
+import { EnvironmentTransport } from "./services/environment/remote/EnvironmentTransport.ts";
+import { LEAD_LINK_PATH } from "./services/environment/remote/leadLinkPaths.ts";
+import { EnvironmentMoveError } from "./services/environment/threadEnvironmentMove.ts";
 import { ThreadService } from "./services/ThreadService.ts";
 
-const Complete = Schema.Struct({ queued: Schema.Array(HandoffQueuedMessage) });
 const { respond, respondEmpty } = environmentResponses;
+
+/** A machine on another version of the protocol gets a clear no before anything changes. */
+const readHandoff = <A>(request: Request, schema: Schema.Decoder<A>) =>
+  readAndDecode(request, schema).pipe(
+    Effect.mapError(
+      () =>
+        new EnvironmentMoveError({
+          reason: "invalid",
+          detail:
+            "Both machines need the same version of Scuttle to move an agent. Update the older one, then move again.",
+        }),
+    ),
+  );
 
 export const handleHandoffApiRequest = (request: Request, url: URL) =>
   Effect.gen(function* () {
     if (request.method !== "POST") return null;
-    const match = matchRoute(
-      url.pathname,
-      /^\/api\/threads\/([^/]+)\/handoff-(export|complete|abort)$/,
-    );
-    if (!match && url.pathname !== "/api/threads/handoff-import") return null;
-
-    const { localThreadHost } = yield* ThreadService;
-    if (!localThreadHost) return jsonError("Thread handoffs are unavailable on this server.", 503);
-    if (!match) {
+    if (url.pathname === LEAD_LINK_PATH) {
+      const { links } = yield* EnvironmentTransport;
       return yield* respond(
-        readAndDecode(request, HandoffImportInput).pipe(
-          Effect.flatMap(localThreadHost.importThread),
+        readAndDecode(request, LeadLinkPoll).pipe(
+          Effect.flatMap((poll) => Effect.promise(() => links.poll(poll, request.signal))),
+          Effect.map((requests) => ({ requests })),
         ),
       );
     }
 
-    const id = ThreadId.make(match[0]!);
-    if (match[1] === "export") return yield* respond(localThreadHost.exportThread(id));
-    if (match[1] === "abort") return yield* respondEmpty(localThreadHost.abortImport(id));
-
-    return yield* respondEmpty(
-      readAndDecode(request, Complete).pipe(
-        Effect.flatMap(({ queued }) => localThreadHost.completeImport(id, queued)),
-      ),
+    const match = matchRoute(
+      url.pathname,
+      /^\/api\/threads\/([^/]+)\/handoff-(export|release|complete|abort)$/,
     );
+    if (!match && url.pathname !== "/api/threads/handoff-import") return null;
+
+    const { localThreadHost: host } = yield* ThreadService;
+    if (!match) {
+      return yield* respond(
+        readHandoff(request, HandoffImportInput).pipe(Effect.flatMap(host.importThread)),
+      );
+    }
+
+    const id = ThreadId.make(match[0]!);
+    switch (match[1]) {
+      case "export":
+        return yield* respond(
+          readHandoff(request, HandoffExportInput).pipe(
+            Effect.flatMap((input) => host.exportThread(id, input)),
+          ),
+        );
+      case "release":
+        return yield* respond(
+          readHandoff(request, HandoffReleaseInput).pipe(
+            Effect.flatMap((input) => host.releaseThread(id, input)),
+          ),
+        );
+      case "complete":
+        return yield* respondEmpty(
+          readHandoff(request, HandoffCompleteInput).pipe(
+            Effect.flatMap((input) => host.completeImport(id, input)),
+          ),
+        );
+      default:
+        return yield* respondEmpty(
+          readHandoff(request, HandoffAbortInput).pipe(
+            Effect.flatMap((input) => host.abortImport(id, input)),
+          ),
+        );
+    }
   });

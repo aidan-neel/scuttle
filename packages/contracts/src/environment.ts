@@ -44,12 +44,16 @@ export type MoveEnvironmentInput = typeof MoveEnvironmentInput.Type;
 export const PendingEnvironmentMove = Schema.Struct({
   to: Schema.NullOr(EnvironmentBinding),
   queuedAt: Schema.String,
+  targetCwd: Schema.optionalKey(WorkspacePath),
+  targetProjectId: Schema.optionalKey(ProjectId),
 });
 export type PendingEnvironmentMove = typeof PendingEnvironmentMove.Type;
 
 /** Picks the machine a thread moves to: now when idle, after the running turn otherwise. */
 export const QueueEnvironmentMoveInput = Schema.Struct({
   targetEnvironmentId: EnvironmentChoice,
+  targetCwd: Schema.optionalKey(WorkspacePath),
+  targetProjectId: Schema.optionalKey(ProjectId),
 });
 export type QueueEnvironmentMoveInput = typeof QueueEnvironmentMoveInput.Type;
 

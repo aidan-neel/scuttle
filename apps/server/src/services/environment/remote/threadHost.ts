@@ -1,22 +1,26 @@
 import type { Database } from "bun:sqlite";
 import type {
+  HandoffAbortInput,
+  HandoffCompleteInput,
+  HandoffExportInput,
   HandoffExportResult,
   HandoffImportedResult,
   HandoffImportInput,
   HandoffQueuedMessage,
+  HandoffReleaseInput,
+  HandoffReleaseResult,
   Thread,
 } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { hasActiveDelegations } from "../../agent/agentWorkStore.ts";
 import { enqueueTurn, listQueuedTurnsByThread } from "../../threadQueueStore.ts";
 import { isAutomatedOrigin } from "../../turnQueries.ts";
 
 export class EnvironmentMoveError extends Schema.TaggedError<EnvironmentMoveError>()(
   "EnvironmentMoveError",
   {
-    reason: Schema.Literals(["not-found", "conflict", "invalid", "unavailable"]),
+    reason: Schema.Literals(["not-found", "conflict", "gone", "invalid", "unavailable"]),
     detail: Schema.String,
   },
 ) {
@@ -25,28 +29,31 @@ export class EnvironmentMoveError extends Schema.TaggedError<EnvironmentMoveErro
   }
 }
 
+/** One machine's side of a move. The machine that drives it calls the source and the target. */
 export interface ThreadHost<E = EnvironmentMoveError> {
-  readonly exportThread: (threadId: ThreadId) => Effect.Effect<HandoffExportResult, E>;
+  /** Writes the handoff summary and describes the lead. The lead stays where it is. */
+  readonly exportThread: (
+    threadId: ThreadId,
+    input: HandoffExportInput,
+  ) => Effect.Effect<HandoffExportResult, E>;
+  /** Lets go of the lead. From here on it belongs to the target. */
+  readonly releaseThread: (
+    threadId: ThreadId,
+    input: HandoffReleaseInput,
+  ) => Effect.Effect<HandoffReleaseResult, E>;
+  /** Saves the lead without starting it. */
   readonly importThread: (input: HandoffImportInput) => Effect.Effect<HandoffImportedResult, E>;
+  /** Starts the saved lead. Safe to repeat. */
   readonly completeImport: (
     threadId: ThreadId,
-    queued: ReadonlyArray<HandoffQueuedMessage>,
+    input: HandoffCompleteInput,
   ) => Effect.Effect<void, E>;
-  readonly abortImport: (threadId: ThreadId) => Effect.Effect<void, E>;
+  /** Drops a lead that was saved but never started. */
+  readonly abortImport: (threadId: ThreadId, input: HandoffAbortInput) => Effect.Effect<void, E>;
 }
 
 export const isBusy = (thread: Thread) =>
   thread.status.kind === "running" || thread.status.kind === "needs-input";
-
-export const checkWorkers = (db: Database, threadId: ThreadId) =>
-  hasActiveDelegations(db, threadId)
-    ? Effect.fail(
-        new EnvironmentMoveError({
-          reason: "conflict",
-          detail: "Wait for or cancel active workers before moving this thread.",
-        }),
-      )
-    : Effect.void;
 
 export const handoffQueue = (
   db: Database,

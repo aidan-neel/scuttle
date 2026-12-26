@@ -11,13 +11,16 @@ export const writePendingMove = (
   db.prepare(
     `UPDATE threads
      SET pending_environment_at = ?, pending_environment_id = ?, pending_environment_name = ?,
-         pending_environment_request_id = ?
+         pending_environment_request_id = ?, pending_environment_cwd = ?,
+         pending_environment_project_id = ?
      WHERE id = ?`,
   ).run(
     pending?.queuedAt ?? null,
     pending?.to?.id ?? null,
     pending?.to?.name ?? null,
     requestId,
+    pending?.targetCwd ?? null,
+    pending?.targetProjectId ?? null,
     threadId,
   );
   return requestId;

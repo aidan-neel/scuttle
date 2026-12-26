@@ -11,6 +11,7 @@ import {
   RemoteTransportError,
 } from "../../src/services/environment/remote/EnvironmentTransport.ts";
 import { waitUntil } from "../support/wait.ts";
+import { makeEnvironmentLinks } from "../../src/services/environment/remote/environmentLinks.ts";
 import { bId, twoServerHarness } from "./twoServerHarness.ts";
 
 const unused = () => Effect.die("not used");
@@ -22,7 +23,9 @@ const makeTransport = (
   ) => Effect.Effect<RemoteHttpResponse, RemoteTransportError>,
 ) =>
   EnvironmentTransport.of({
+    self: unused,
     selfId: unused,
+    links: makeEnvironmentLinks(),
     listFleet: unused,
     connection: unused,
     request,

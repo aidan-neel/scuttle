@@ -1,5 +1,7 @@
 import { spyOn } from "bun:test";
 import {
+  EnvironmentId,
+  type LinkedEnvironment,
   Project,
   QueueEnvironmentMoveResult,
   SendTurnResult,
@@ -21,13 +23,14 @@ import {
   signIn,
   standardHandler,
 } from "../cloud/cloudHarness.ts";
+import { withLinkedPeer } from "../cloud/linkedPeer.ts";
 import { type AppServices, SONNET_4_5 } from "./appRun.ts";
 import { waitUntil } from "./wait.ts";
 
 export const PROMPT = "Wire the parser into the build";
 
-const WORKSTATION = {
-  id: "env-ws",
+const WORKSTATION: LinkedEnvironment = {
+  id: EnvironmentId.make("env-ws"),
   name: "workstation",
   hostname: "ws.local",
   os: "linux",
@@ -87,7 +90,12 @@ export const runLinked = (
   dbPath?: string,
 ): Promise<void> =>
   runCloudApp(
-    { dataDir, dbPath, fake: makeFakeCloud(handler), cloudNow: steppingClock() },
+    {
+      dataDir,
+      dbPath,
+      fake: makeFakeCloud(withLinkedPeer(WORKSTATION, handler)),
+      cloudNow: steppingClock(),
+    },
     (events) =>
       Effect.gen(function* () {
         yield* signIn;

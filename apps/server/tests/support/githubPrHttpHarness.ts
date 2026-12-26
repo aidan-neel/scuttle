@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { unusedThreadHost } from "./unusedThreadHost.ts";
 import type { Project } from "@scuttle/contracts";
 import { ProjectId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -228,7 +229,7 @@ export const withGithubHttp = async (
   const layer = PrWatchService.layer({ runner, fetch, enablePolling: false }).pipe(
     Layer.provide(Layer.succeed(Sqlite.SqliteDatabase, { db, ping: () => Effect.succeed(true) })),
     Layer.provide(EventBus.layer),
-    Layer.provide(Layer.mock(ThreadService.ThreadService, {})),
+    Layer.provide(Layer.mock(ThreadService.ThreadService, { localThreadHost: unusedThreadHost })),
     Layer.provide(
       Layer.mock(ProjectService.ProjectService, { get: () => Effect.succeed(project) }),
     ),

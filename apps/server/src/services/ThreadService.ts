@@ -1,6 +1,5 @@
 import type {
   CreateThreadInput,
-  MoveEnvironmentInput,
   ProviderConfig,
   RespondApprovalInput,
   RewindThreadInput,
@@ -22,10 +21,10 @@ import { environmentResolver } from "./environment/EnvironmentDirectory.ts";
 import { listEnvironmentHandoffs } from "./environment/environmentHandoffStore.ts";
 import { localPlacementProblem } from "./environment/localPlacement.ts";
 import { remoteStartBlockReason } from "./environment/remoteTurnGuard.ts";
-import { makePendingEnvironmentMoves } from "./environment/pendingEnvironmentMoves.ts";
-import { makeLocalThreadHost } from "./environment/remote/localThreadHost.ts";
+import { RemoteDelegationSupervisor } from "./environment/remote/RemoteDelegationSupervisor.ts";
+import { readRemoteWorker } from "./environment/remote/remoteDelegationStore.ts";
 import { RemoteEnvironmentClient } from "./environment/remote/RemoteEnvironmentClient.ts";
-import { makeEnvironmentMover } from "./environment/threadEnvironmentMove.ts";
+import { makeThreadMoves } from "./environment/threadMoves.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
 import { makeLiveTracker } from "./live/liveTracker.ts";
@@ -172,7 +171,7 @@ const make = Effect.gen(function* () {
     maxTurnMs: config.limits.maxTurnMs,
     updateThreadStatus,
     isDisposed: () => disposed,
-    applyPendingEnvironmentMove: (threadId, after) => pendingMoves.applyPending(threadId, after),
+    applyPendingEnvironmentMove: (threadId, after) => moves.pending.applyPending(threadId, after),
     rollovers,
   });
 
@@ -309,40 +308,24 @@ const make = Effect.gen(function* () {
     drainQueue,
   });
 
-  const hostDeps = { db, eventBus, activeRuns, compact: rollovers.compact };
-  const moveThreadEnvironment = makeEnvironmentMover({
-    ...hostDeps,
-    client: Option.getOrUndefined(yield* Effect.serviceOption(RemoteEnvironmentClient)),
-    getProject: projects.get,
-    resolveEnvironment,
-  });
-
-  const moveEnvironment = (
-    threadId: ThreadId,
-    input: MoveEnvironmentInput,
-    pendingRequestId?: string | null,
-  ) =>
-    moveThreadEnvironment(threadId, input, pendingRequestId).pipe(
-      Effect.map((result) => {
-        if (!result.thread.environment) boundary.requestDrain(threadId);
-        return result;
-      }),
-    );
-
-  const pendingMoves = makePendingEnvironmentMoves({
+  const supervisor = yield* RemoteDelegationSupervisor;
+  const moves = makeThreadMoves({
     db,
     eventBus,
+    projects,
+    providers,
+    client: yield* RemoteEnvironmentClient,
     activeRuns,
     boundary,
-    getProject: projects.get,
+    compact: rollovers.compact,
     resolveEnvironment,
+    interrupt,
     updateThreadStatus,
-    moveNow: moveEnvironment,
-    moveAtTurnEnd: moveThreadEnvironment,
     drainQueue,
+    welcomeCrew: supervisor.welcome,
   });
-  yield* Effect.addFinalizer(() => Effect.sync(pendingMoves.dispose));
-  pendingMoves.resumeLeftovers();
+  yield* Effect.addFinalizer(() => Effect.sync(moves.pending.dispose));
+  moves.pending.resumeLeftovers();
 
   const rewindThread = Effect.fn("ThreadService.rewindThread")(function* (
     threadId: ThreadId,
@@ -427,6 +410,11 @@ const make = Effect.gen(function* () {
         detail: "Approval response must include optionId, answers, or dismissed=true.",
       });
     }
+    if (readRemoteWorker(db, threadId)) {
+      return yield* supervisor
+        .respondApproval(threadId, approvalId, input)
+        .pipe(Effect.mapError(toServiceError));
+    }
     const resolved = resolvePendingApproval({
       db,
       eventBus,
@@ -459,7 +447,8 @@ const make = Effect.gen(function* () {
   });
 
   return ThreadService.of({
-    localThreadHost: makeLocalThreadHost({ ...hostDeps, projects, providers, boundary }),
+    localThreadHost: moves.host,
+    settleHandoffs: moves.settleHandoffs,
     list: pageOps.list,
     listPage: pageOps.listPage,
     listHistoryPage: pageOps.listHistoryPage,
@@ -477,9 +466,8 @@ const make = Effect.gen(function* () {
     rename: (threadId, title) => renameThreadTitle(db, eventBus, threadId, title),
     clear,
     compact,
-    moveEnvironment: (threadId, input) =>
-      boundary.runEffect(threadId, moveEnvironment(threadId, input)),
-    queueEnvironmentMove: pendingMoves.request,
+    moveEnvironment: moves.moveEnvironment,
+    queueEnvironmentMove: moves.pending.request,
     rewindThread,
     rewindPreflight: (threadId, checkpointOrdinal) =>
       Effect.flatMap(requireThread(threadId), (thread) =>

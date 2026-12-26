@@ -2,6 +2,7 @@ import { makeWorkerStartup, type StartupDeps } from "./workerStartup.ts";
 import type { Database } from "bun:sqlite";
 import {
   type Agent,
+  type AgentDelegation,
   type AgentIssue,
   type AssignAgentIssueInput,
   type AssignAgentIssueResult,
@@ -23,6 +24,7 @@ import type * as ProjectService from "../ProjectService.ts";
 import type * as ProviderService from "../ProviderService.ts";
 import type * as ThreadService from "../ThreadService.ts";
 import { defaultIssueBrief, promptIssueTitle } from "./agentIssuePromptText.ts";
+import { isInboundParentThread } from "../environment/remote/inboundParents.ts";
 import { takeQuotaFailure } from "../quotaFailures.ts";
 import { hasQueuedTurns } from "../threadQueueStore.ts";
 import { readThreadById, readTurnsForThread } from "../threadStore.ts";
@@ -408,6 +410,17 @@ export const makeAgentDelegationOps = (
     sendAgentTurn,
   });
 
+  const approvalRequested = (delegation: AgentDelegation, approval: PendingApproval) => {
+    if (approval.kind !== "permission") return;
+    const child = readThreadById(db, delegation.childThreadId);
+    const parent = readThreadById(db, delegation.parentThreadId);
+    if (!child || !parent || child.runtimeMode !== "auto") return;
+    if (parent.runtimeMode !== "auto" && parent.runtimeMode !== "full-access") return;
+    // A lead on another machine hears about it there.
+    if (isInboundParentThread(db, parent.id)) return;
+    wakeup.notifyApproval(delegation, approval);
+  };
+
   const handleApprovalUpdated = (approval: PendingApproval) => {
     if (approval.kind !== "permission") return;
     if (approval.status === "resolved") {
@@ -417,12 +430,7 @@ export const makeAgentDelegationOps = (
     }
     if (approval.status !== "pending") return;
     const delegation = readActiveDelegationByChildThread(db, approval.threadId);
-    if (!delegation) return;
-    const child = readThreadById(db, delegation.childThreadId);
-    const parent = readThreadById(db, delegation.parentThreadId);
-    if (!child || !parent || child.runtimeMode !== "auto") return;
-    if (parent.runtimeMode !== "auto" && parent.runtimeMode !== "full-access") return;
-    wakeup.notifyApproval(delegation, approval);
+    if (delegation) approvalRequested(delegation, approval);
   };
 
   return {
@@ -432,6 +440,8 @@ export const makeAgentDelegationOps = (
     handleThreadUpserted,
     handleQueueUpdated,
     handleApprovalUpdated,
+    approvalRequested,
+    approvalsClosed: wakeup.clearApproval,
     reconcileRecoveredDelegations: reconciler.reconcileAtStartup,
     settleRecoveredWorkers: reconciler.settlePendingAfterRestart,
     wakeOwedCoordinators: wakeup.wakeOwedCoordinators,

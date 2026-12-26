@@ -202,7 +202,7 @@ describe("a queued machine move that fails", () => {
     );
   });
 
-  it("never tries the held queue when it moves on a retry after a failed turn", async () => {
+  it("sends the held queue along when it moves on a retry after a failed turn", async () => {
     const turns = holdTurns("failed");
     const lookups = environmentLookups((n) =>
       n === 2 ? json({ error: "unavailable" }, 503) : undefined,
@@ -222,12 +222,8 @@ describe("a queued machine move that fails", () => {
 
           const detail = yield* readDetail(thread.id);
           expect(detail.turns.map((turn) => turn.userMessage)).toEqual([PROMPT]);
-          expect((detail.queuedTurns ?? []).map((queued) => queued.prompt)).toEqual([FOLLOW_UP]);
+          expect(detail.queuedTurns).toEqual([]);
           expect(detail.environmentHandoffs).toHaveLength(1);
-          expect(detail.thread.status).toEqual({
-            kind: "error",
-            message: "The provider is overloaded.",
-          });
         }),
       lookups.handler,
     );

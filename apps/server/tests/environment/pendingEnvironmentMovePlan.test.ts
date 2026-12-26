@@ -29,42 +29,51 @@ const thread: Thread = {
 
 const waiting = { ...thread, pendingEnvironmentMove: { to: WORKSTATION, queuedAt: NOW } };
 
+const pick = (input: Omit<Parameters<typeof decidePendingMove>[0], "folder">, targetCwd?: string) =>
+  decidePendingMove({ ...input, folder: targetCwd === undefined ? {} : { targetCwd } });
+
 describe("decidePendingMove", () => {
+  it("keeps the picked folder and queues again when only the folder changes", () => {
+    const repick = { thread: waiting, target: WORKSTATION, isRunning: true, now: NOW };
+
+    expect(pick(repick, "/srv/repo")).toEqual({
+      kind: "queue",
+      pending: { to: WORKSTATION, queuedAt: NOW, targetCwd: "/srv/repo" },
+    });
+  });
+
   it("queues a different machine while a turn runs", () => {
-    expect(decidePendingMove({ thread, target: WORKSTATION, isRunning: true, now: NOW })).toEqual({
+    expect(pick({ thread, target: WORKSTATION, isRunning: true, now: NOW })).toEqual({
       kind: "queue",
       pending: { to: WORKSTATION, queuedAt: NOW },
     });
   });
 
   it("replaces a queued machine with a newer pick", () => {
-    expect(
-      decidePendingMove({ thread: waiting, target: LAPTOP, isRunning: true, now: NOW }),
-    ).toEqual({ kind: "queue", pending: { to: LAPTOP, queuedAt: NOW } });
+    expect(pick({ thread: waiting, target: LAPTOP, isRunning: true, now: NOW })).toEqual({
+      kind: "queue",
+      pending: { to: LAPTOP, queuedAt: NOW },
+    });
   });
 
   it("cancels the queued move when the current machine is picked again", () => {
-    expect(decidePendingMove({ thread: waiting, target: null, isRunning: true, now: NOW })).toEqual(
-      {
-        kind: "cancel",
-      },
-    );
+    expect(pick({ thread: waiting, target: null, isRunning: true, now: NOW })).toEqual({
+      kind: "cancel",
+    });
   });
 
   it("leaves things alone when the pick matches the current or queued machine", () => {
-    expect(decidePendingMove({ thread, target: null, isRunning: true, now: NOW }).kind).toBe(
+    expect(pick({ thread, target: null, isRunning: true, now: NOW }).kind).toBe("unchanged");
+    expect(pick({ thread: waiting, target: WORKSTATION, isRunning: true, now: NOW }).kind).toBe(
       "unchanged",
     );
-    expect(
-      decidePendingMove({ thread: waiting, target: WORKSTATION, isRunning: true, now: NOW }).kind,
-    ).toBe("unchanged");
   });
 
   it("moves at once when no turn runs", () => {
     const idle = { ...thread, status: { kind: "idle" as const } };
-    expect(
-      decidePendingMove({ thread: idle, target: WORKSTATION, isRunning: false, now: NOW }),
-    ).toEqual({ kind: "move-now" });
+    expect(pick({ thread: idle, target: WORKSTATION, isRunning: false, now: NOW })).toEqual({
+      kind: "move-now",
+    });
   });
 });
 

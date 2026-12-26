@@ -84,4 +84,27 @@ export const ensureRemoteOrchestrationSchemas = (db: Database): void => {
     END;
   `);
   ensureColumn(db, "remote_outbox", "payload_json", "TEXT");
+  ensureColumn(db, "inbound_requests", "payload_json", "TEXT");
+  ensureColumn(db, "inbound_parents", "handoff_id", "TEXT");
+  ensureColumn(db, "inbound_parents", "link_environment_id", "TEXT");
+  db.run(`
+    CREATE TABLE IF NOT EXISTS lead_handoffs (
+      handoff_id TEXT PRIMARY KEY,
+      thread_id TEXT NOT NULL,
+      environment_id TEXT NOT NULL,
+      phase TEXT NOT NULL CHECK(phase IN ('staging','completing','releasing','superseding')),
+      payload_json TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      next_attempt_at TEXT NOT NULL,
+      last_error TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_lead_handoffs_thread ON lead_handoffs(thread_id);
+  `);
+};
+
+/** Peers no longer speak the protocol these deliveries were written for. */
+export const dropRetiredHandoffDeliveries = (db: Database): void => {
+  db.run("DELETE FROM remote_outbox WHERE kind != 'cancel'");
+  db.run("DELETE FROM remote_requests WHERE kind = 'handoff'");
 };

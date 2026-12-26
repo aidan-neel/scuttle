@@ -21,7 +21,6 @@ import type { ThreadTurnBoundary } from "../threadTurnBoundary.ts";
 import { hasPendingEnvironmentMove, readThreadById } from "../threadStore.ts";
 import type { EnvironmentResolver } from "./EnvironmentDirectory.ts";
 import { planEnvironmentMove } from "./environmentMovePlan.ts";
-import { checkWorkers } from "./remote/threadHost.ts";
 import { isLocalDirectory } from "./localFolder.ts";
 import {
   type AfterPendingMove,
@@ -38,6 +37,7 @@ import {
   writePendingMove,
 } from "./pendingEnvironmentMoveStore.ts";
 import {
+  checkMovable,
   directoryMoveError,
   EnvironmentMoveError,
   expandLocalPath,
@@ -129,13 +129,14 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
   const checkTarget = Effect.fn("ThreadService.checkPendingEnvironmentMove")(function* (
     thread: Thread,
     target: PendingEnvironmentMove["to"],
+    input: QueueEnvironmentMoveInput,
   ) {
     const project = yield* deps.getProject(thread.projectId).pipe(Effect.mapError(invalid));
     const plan = planEnvironmentMove({
       thread,
       project,
       target,
-      requestedCwd: undefined,
+      requestedCwd: input.targetCwd,
       isRunning: false,
       isLocalDirectory,
       expandLocalPath,
@@ -164,6 +165,7 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
     const decision = decidePendingMove({
       thread,
       target,
+      folder: input,
       isRunning: isRunning(thread),
       now: new Date().toISOString(),
     });
@@ -186,8 +188,8 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
         return { kind: "cancelled", thread: cancelled } satisfies QueueEnvironmentMoveResult;
       }
       case "queue":
-        yield* checkWorkers(db, threadId);
-        yield* checkTarget(thread, target);
+        yield* checkMovable(db, threadId);
+        yield* checkTarget(thread, target, input);
         return {
           kind: "queued",
           thread: save(thread, decision.pending),
@@ -260,8 +262,10 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
     const early = retries.get(threadId)?.kind === "waiting";
     const requestId = readPendingMoveRequestId(db, threadId);
     moving.set(threadId, pending.to);
+    const { to, queuedAt: _queuedAt, ...folder } = pending;
+    const input = { targetEnvironmentId: to?.id ?? null, ...folder };
     const exit = await Effect.runPromiseExit(
-      deps.moveAtTurnEnd(threadId, { targetEnvironmentId: pending.to?.id ?? null }, requestId),
+      deps.moveAtTurnEnd(threadId, input, requestId),
     ).finally(() => moving.delete(threadId));
     if (Exit.isSuccess(exit)) {
       const wanted = mergeAfterPendingMove(after, retries.get(threadId)?.after);

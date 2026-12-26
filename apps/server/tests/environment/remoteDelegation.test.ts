@@ -19,10 +19,8 @@ import {
   listQueuedDelegations,
   readPendingThreadQuestionForDelegation,
 } from "../../src/services/agent/agentWorkStore.ts";
-import {
-  readRemoteDelegationById,
-  readRemoteMirror,
-} from "../../src/services/environment/remote/remoteDelegationStore.ts";
+import { readRemoteDelegationById } from "../../src/services/environment/remote/remoteDelegationStore.ts";
+import { readRemoteMirror } from "../../src/services/environment/remote/remoteMirror.ts";
 import { RemoteEnvironmentClient } from "../../src/services/environment/remote/RemoteEnvironmentClient.ts";
 import {
   writeModelStackEnabled,

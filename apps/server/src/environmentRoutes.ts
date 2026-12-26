@@ -9,6 +9,7 @@ import * as ThreadService from "./services/ThreadService.ts";
 const STATUS_BY_REASON = {
   "not-found": 404,
   conflict: 409,
+  gone: 410,
   invalid: 400,
   unavailable: 503,
 } as const;

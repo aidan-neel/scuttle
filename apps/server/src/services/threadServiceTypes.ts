@@ -95,7 +95,9 @@ export interface ThreadTurnWindowResult {
 }
 
 export interface ThreadServiceShape {
-  readonly localThreadHost?: ThreadHost;
+  readonly localThreadHost: ThreadHost;
+  /** Finishes the moves that stopped halfway because the other machine didn't answer. */
+  readonly settleHandoffs: () => Effect.Effect<void>;
   readonly list: () => Effect.Effect<ReadonlyArray<Thread>>;
   readonly listPage: (options: {
     readonly projectId?: string | undefined;

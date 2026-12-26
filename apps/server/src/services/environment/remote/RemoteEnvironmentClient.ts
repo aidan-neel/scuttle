@@ -1,10 +1,14 @@
 import {
   EnvironmentCapabilities,
   type EnvironmentId,
-  type HandoffImportInput,
+  type HandoffAbortInput,
+  type HandoffCompleteInput,
+  type HandoffExportInput,
   HandoffExportResult,
   HandoffImportedResult,
-  type HandoffQueuedMessage,
+  type HandoffImportInput,
+  type HandoffReleaseInput,
+  HandoffReleaseResult,
   type InboundDelegationInput,
   InboundDelegationResult,
   type OrchestrateInput,
@@ -12,9 +16,10 @@ import {
   type ProjectTarget,
   type ProviderKind,
   RemoteWorkerSnapshot,
+  type RespondApprovalInput,
   ResolveProjectResult,
 } from "@scuttle/contracts";
-import type { AgentDelegationId, ThreadId } from "@scuttle/shared/ids";
+import type { AgentDelegationId, ApprovalId, ThreadId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -41,11 +46,23 @@ const withQuery = (path: string, query: Query) => {
 
 const inbound = "/api/threads/inbound-delegations";
 const HANDOFF_TIMEOUT_MS = 120_000;
-const handoff = (threadId: ThreadId, action: "export" | "complete" | "abort") =>
-  `/api/threads/${encodeURIComponent(threadId)}/handoff-${action}`;
+
+/** Every step but the export can be repeated, so a dropped connection tries another route. */
+const handoffRequest = (
+  threadId: ThreadId,
+  action: "export" | "release" | "complete" | "abort",
+  body: { readonly handoffId: string },
+) =>
+  ({
+    method: "POST",
+    path: `/api/threads/${encodeURIComponent(threadId)}/handoff-${action}`,
+    timeoutMs: HANDOFF_TIMEOUT_MS,
+    idempotent: action !== "export",
+    body,
+  }) as const;
 
 const make = Effect.gen(function* () {
-  const { call, request } = yield* EnvironmentTransport;
+  const { call, request, self } = yield* EnvironmentTransport;
 
   const getCapabilities = Effect.fn("RemoteEnvironmentClient.getCapabilities")(function* (
     id: EnvironmentId,
@@ -125,6 +142,16 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const respondApproval = Effect.fn("RemoteEnvironmentClient.respondApproval")(function* (
+    id: EnvironmentId,
+    threadId: ThreadId,
+    approvalId: ApprovalId,
+    body: RespondApprovalInput,
+  ) {
+    const path = `/api/threads/${encodeURIComponent(threadId)}/approvals/${encodeURIComponent(approvalId)}`;
+    yield* request(id, { method: "POST", path, body });
+  });
+
   const importHandoff = Effect.fn("RemoteEnvironmentClient.importHandoff")(function* (
     id: EnvironmentId,
     input: HandoffImportInput,
@@ -146,47 +173,47 @@ const make = Effect.gen(function* () {
   const exportHandoff = Effect.fn("RemoteEnvironmentClient.exportHandoff")(function* (
     id: EnvironmentId,
     threadId: ThreadId,
+    input: HandoffExportInput,
   ) {
-    return yield* call(
-      id,
-      { method: "POST", timeoutMs: HANDOFF_TIMEOUT_MS, path: handoff(threadId, "export") },
-      HandoffExportResult,
-    );
+    return yield* call(id, handoffRequest(threadId, "export", input), HandoffExportResult);
+  });
+
+  const releaseHandoff = Effect.fn("RemoteEnvironmentClient.releaseHandoff")(function* (
+    id: EnvironmentId,
+    threadId: ThreadId,
+    input: HandoffReleaseInput,
+  ) {
+    return yield* call(id, handoffRequest(threadId, "release", input), HandoffReleaseResult);
   });
 
   const completeHandoff = Effect.fn("RemoteEnvironmentClient.completeHandoff")(function* (
     id: EnvironmentId,
     threadId: ThreadId,
-    queued: ReadonlyArray<HandoffQueuedMessage>,
+    input: HandoffCompleteInput,
   ) {
-    yield* request(id, {
-      method: "POST",
-      timeoutMs: HANDOFF_TIMEOUT_MS,
-      path: handoff(threadId, "complete"),
-      body: { queued },
-    });
+    yield* request(id, handoffRequest(threadId, "complete", input));
   });
 
   const abortHandoff = Effect.fn("RemoteEnvironmentClient.abortHandoff")(function* (
     id: EnvironmentId,
     threadId: ThreadId,
+    input: HandoffAbortInput,
   ) {
-    yield* request(id, {
-      method: "POST",
-      timeoutMs: HANDOFF_TIMEOUT_MS,
-      path: handoff(threadId, "abort"),
-    });
+    yield* request(id, handoffRequest(threadId, "abort", input));
   });
 
   return {
+    self,
     getCapabilities,
     resolveProject,
     orchestrate,
     startInboundDelegation,
     listInboundDelegations,
     cancelInboundDelegation,
+    respondApproval,
     importHandoff,
     exportHandoff,
+    releaseHandoff,
     completeHandoff,
     abortHandoff,
   };
