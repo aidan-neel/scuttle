@@ -158,6 +158,8 @@ const escapeOrder = async (ctx: ScenarioContext, lead: Lead, asking: CrewSeed) =
     )) === false,
   );
   await succeeds(waitForIdle(h, asker));
+  // The page hears that the turn ended after the server does, and until then Escape means Stop.
+  await page.waitForGone(STOP, 30_000);
   await page.focus(COMPOSER);
   await page.press("Escape");
   check("The next Escape closes the rail", await succeeds(page.waitForGone(RAIL, 5_000)));
