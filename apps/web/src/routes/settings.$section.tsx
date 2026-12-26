@@ -38,6 +38,7 @@ import {
 import { SettingsNavCompact } from "@/components/settings/SettingsNav.tsx";
 import { SkillViewerSidebar } from "@/components/settings/SkillViewerSidebar.tsx";
 import { PERFORMANCE_TAB_ENABLED } from "@/lib/featureFlags.ts";
+import { listedSkills } from "@/lib/skillListing.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 export const Route = createFileRoute("/settings/$section")({
@@ -125,13 +126,19 @@ function SettingsPage() {
   const { section: rawSection } = Route.useParams();
   const section = parseSectionId(rawSection) ?? DEFAULT_SECTION;
   const entry = sectionById(section);
-  const skills = useWorkspaceSelector((s) => s.skills);
+  const catalog = useWorkspaceSelector((s) => s.skills);
+  const skillSettings = useWorkspaceSelector((s) => s.skillSettings);
   const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
 
   const openSkill =
     section === "skills" && selectedSkillId !== null
-      ? (skills.find((s) => s.id === selectedSkillId) ?? null)
+      ? (listedSkills(catalog, skillSettings).find((s) => s.id === selectedSkillId) ?? null)
       : null;
+
+  // Forget a skill that left the list, so its viewer doesn't reopen when the skill comes back.
+  if (section === "skills" && selectedSkillId !== null && openSkill === null) {
+    setSelectedSkillId(null);
+  }
 
   const handleSelectSkill = (skill: ScuttleSkill) => {
     setSelectedSkillId((prev) => (prev === skill.id ? null : skill.id));
