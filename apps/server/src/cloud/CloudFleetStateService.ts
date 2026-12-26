@@ -461,12 +461,12 @@ export const layer = (options: CloudFleetStateOptions = {}) =>
       const changes = yield* Queue.sliding<void>(1);
       const subscribe = () =>
         bus.subscribe((event) => {
-          if (!changesFleet(event) || !session.activeSession()) return;
-          if (event.kind.endsWith(".deleted")) {
-            useAccount();
-            cache.recordDeletion(event, now().toISOString());
-          }
-          if (options.autoSync) Queue.offerUnsafe(changes, undefined);
+          if (!changesFleet(event)) return;
+          // While signed out, the cache still belongs to the last account, which hears about the
+          // deletion when it signs in again. Without this, its next sync would bring the record back.
+          const active = useAccount();
+          if (event.kind.endsWith(".deleted")) cache.recordDeletion(event, now().toISOString());
+          if (active && options.autoSync) Queue.offerUnsafe(changes, undefined);
         });
       yield* Effect.acquireRelease(Effect.sync(subscribe), (unsubscribe) =>
         Effect.sync(unsubscribe),

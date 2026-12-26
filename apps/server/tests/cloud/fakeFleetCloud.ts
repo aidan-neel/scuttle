@@ -14,7 +14,13 @@ import {
   UpdateCloudThreadRequest,
 } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
-import { CLOUD_URL, json, makeFakeCloud, standardHandler } from "./cloudHarness.ts";
+import {
+  CLOUD_URL,
+  type CloudHandler,
+  json,
+  makeFakeCloud,
+  standardHandler,
+} from "./cloudHarness.ts";
 
 export const pair = (dir: string, environmentId: string) => {
   writeFileSync(
@@ -41,7 +47,7 @@ export const makeFleetCloud = () => {
     return new Date(clock).toISOString();
   };
 
-  const fake = makeFakeCloud((call) => {
+  const handler: CloudHandler = (call) => {
     const { pathname: path } = new URL(call.url);
     const syncedAt = stamp();
     const newer = <A extends { readonly bindingVersion: number; readonly updatedAt: string }>(
@@ -157,7 +163,8 @@ export const makeFleetCloud = () => {
     } else threads.set(id, move(row));
 
     return json(move(row));
-  });
+  };
+  const fake = makeFakeCloud(handler);
 
-  return { fake, agents, threads, turns, online, context: () => context };
+  return { fake, handler, agents, threads, turns, online, context: () => context };
 };

@@ -12,6 +12,17 @@ import { safeJsonParse } from "../services/rowDecoders.ts";
 
 type Profile = CloudAgent | CloudThread;
 
+/** Deletions an account may not have heard about, kept while another account is signed in. */
+const UnsentDeletions = Schema.Struct({
+  agents: Schema.Array(CloudAgent),
+  threads: Schema.Array(CloudThread),
+});
+const decodeUnsentDeletions = Schema.decodeUnknownOption(UnsentDeletions);
+const unsentDeletionsKey = (owner: string) => `cloud_fleet_unsent_deletions:${owner}`;
+
+const holdsDeletion = (agent: CloudAgent) =>
+  [agent, ...agent.memories, ...agent.issues].some((record) => record.deletedAt !== null);
+
 /** Where a synced conversation was before it moved. */
 export interface SyncedPlace extends EnvironmentBinding {
   readonly cwd: string | null;
@@ -117,6 +128,32 @@ export const makeFleetCache = (db: Database) => {
     }
   });
   const lastPlace = (threadId: string) => lastPlaces.get(threadId) ?? null;
+
+  const setAsideDeletions = (owner: string) => {
+    const unsent = {
+      agents: agents.rows().filter(holdsDeletion),
+      threads: threads.rows().filter((thread) => thread.deletedAt !== null),
+    };
+    if (unsent.agents.length === 0 && unsent.threads.length === 0) return;
+
+    db.query("INSERT OR REPLACE INTO scuttle_meta (key,value) VALUES (?,?)").run(
+      unsentDeletionsKey(owner),
+      JSON.stringify(unsent),
+    );
+  };
+
+  const takeBackDeletions = (owner: string) => {
+    const row = db
+      .query<{ value: string }, [string]>("DELETE FROM scuttle_meta WHERE key=? RETURNING value")
+      .get(unsentDeletionsKey(owner));
+    if (!row) return;
+    const unsent = decodeUnsentDeletions(safeJsonParse(row.value));
+    if (unsent._tag === "None") return;
+
+    agents.save(unsent.value.agents);
+    threads.save(unsent.value.threads);
+  };
+
   const useAccount = db.transaction((issuer: string, userId: string) => {
     const owner = JSON.stringify([issuer, userId]);
     const previous = db
@@ -124,12 +161,14 @@ export const makeFleetCache = (db: Database) => {
       .get();
     if (previous?.value === owner) return;
 
+    if (previous) setAsideDeletions(previous.value);
     db.run(
       "DELETE FROM cloud_agents_cache; DELETE FROM cloud_threads_cache; DELETE FROM scuttle_meta WHERE key IN ('cloud_agents_cache','cloud_threads_cache')",
     );
     db.query("INSERT OR REPLACE INTO scuttle_meta (key,value) VALUES ('cloud_fleet_owner',?)").run(
       owner,
     );
+    takeBackDeletions(owner);
   });
 
   const listAgents = () => ({
