@@ -25,6 +25,8 @@ describe("model stack orchestration", () => {
     expect(text).toContain("Start at most two workers together");
     expect(text).toContain("Never delegate recursively unless the brief explicitly allows it.");
     expect(text).toContain("never wrote the code");
+    expect(text).toContain("Dispatch promptly with a self-contained brief");
+    expect(text).toContain("minimal reads to split disjoint work");
     expect(text).toContain("expensive uncommitted worktree state or a live process");
     expect(text).not.toContain("—");
   });
@@ -38,6 +40,18 @@ describe("model stack orchestration", () => {
     expect(text).toContain("`high` for complex coding, debugging, design");
     expect(text).toContain("Bard first, then Paper, then code");
     expect(text).toContain("used rarely and only when strictly required");
+  });
+
+  it("bounds review and trusts passing final checks at dispatch and settlement", () => {
+    for (const text of [AGENT_ORCHESTRATION_GUIDELINES, DELEGATION_WAKEUP_PROMPT]) {
+      expect(text).toContain("skip separate review and verification");
+      expect(text).toContain("requested review, panel or council");
+      expect(text).toContain("high-risk, cross-cutting or ambiguous");
+      expect(text).toContain("doubts, needs_review or incomplete checks");
+      expect(text).toContain("Never rerun checks inline");
+      expect(text).toContain("at most one focused review and fix pass");
+      expect(text).toContain("Stop reviewing once targeted fixes pass");
+    }
   });
 
   it("asks for a fresh worker when the captain wakes to results that need fixes", () => {

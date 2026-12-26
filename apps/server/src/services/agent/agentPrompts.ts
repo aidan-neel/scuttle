@@ -4,6 +4,7 @@ import type {
   AgentDelegationKind,
   AgentIssue,
   AgentMemory,
+  AgentModelRole,
   ModelSelection,
   ProviderSnapshot,
 } from "@scuttle/contracts";
@@ -12,12 +13,7 @@ import { type AgentDelegationId, ProviderId } from "@scuttle/shared/ids";
 
 import { isAntigravityInstance } from "../../providers/antigravityPolicy.ts";
 import { truncate } from "./agentText.ts";
-import {
-  ASK_PARENT_TOOL_HINT,
-  finishBeforeReplySection,
-  prWorkflowSection,
-  worktreeBoundarySection,
-} from "./workerBrief.ts";
+import { ASK_PARENT_TOOL_HINT, workerTaskSection } from "./workerBrief.ts";
 
 const FALLBACK_SELECTION: ModelSelection = {
   providerId: ProviderId.make("claude"),
@@ -100,6 +96,7 @@ export const buildDelegationBrief = (input: {
   readonly delegationId: AgentDelegationId | string;
   readonly maxBounces: number;
   readonly kind: AgentDelegationKind;
+  readonly role?: AgentModelRole;
   readonly title: string;
   readonly brief: string;
   readonly pinnedMemories: ReadonlyArray<AgentMemory>;
@@ -151,12 +148,7 @@ export const buildDelegationBrief = (input: {
     );
   }
 
-  sections.push(
-    ...worktreeBoundarySection(input.isWorktree === true, input.sharedBranch),
-    ...prWorkflowSection(input.kind),
-    ...finishBeforeReplySection,
-    ...(input.crewSection ?? []),
-  );
+  sections.push(...workerTaskSection(input), ...(input.crewSection ?? []));
 
   if (input.maxBounces > 0) {
     sections.push(
