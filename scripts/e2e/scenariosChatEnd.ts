@@ -1,6 +1,6 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { checkEased, checkEnd, recordEnd } from "./chatEndProbe.ts";
+import { checkEased, checkEnd, checkHolds, checkRestsAtEnd, recordEnd } from "./chatEndProbe.ts";
 import { createAgent, createThread, waitForIdle } from "./fixtures.ts";
 import {
   COMPOSER,
@@ -8,10 +8,11 @@ import {
   openThread,
   type Scenario,
   type ScenarioContext,
+  succeeds,
   typeInComposer,
 } from "./scenarioKit.ts";
 import { scrollState, tallPrompt } from "./scenariosAutoScroll.ts";
-import { delegateFromCaptain } from "./scenariosCrew.ts";
+import { type CrewSeed, delegateFromCaptain, LIVE_CREW_ROW } from "./scenariosCrew.ts";
 
 const SCROLLER = ".scroll-fade-y:has(article[data-turn-id])";
 const STREAMED_LINES = 22;
@@ -152,4 +153,93 @@ const botEnd: Scenario = {
   },
 };
 
-export const CHAT_END_SCENARIOS: ReadonlyArray<Scenario> = [...VIEWS.map(threadEnd), botEnd];
+const ROSTER_TOGGLE = `${LIVE_CREW_ROW} [data-crew-header] button[aria-expanded]`;
+
+type CrewLead = Parameters<typeof delegateFromCaptain>[1];
+
+const startWorkers = async (ctx: ScenarioContext, lead: CrewLead) => {
+  const workers = [
+    await delegateFromCaptain(ctx, lead, "Leaving parser", "Brief [slow:120]"),
+    await delegateFromCaptain(ctx, lead, "Leaving docs", "Brief [slow:120]"),
+  ];
+  await ctx.page.waitForSelector(LIVE_CREW_ROW, 10_000);
+  await Bun.sleep(1_500);
+  return workers;
+};
+
+/** Canceling wakes no Lead, so the row's own exit is all that moves the end. */
+const recordCancel = (ctx: ScenarioContext, workers: ReadonlyArray<CrewSeed>) =>
+  recordEnd(
+    ctx.page,
+    () =>
+      Promise.all(
+        workers.map((worker) =>
+          ctx.h.apiOk("POST", `/api/delegations/${worker.delegationId}/cancel`),
+        ),
+      ),
+    2_500,
+  );
+
+const recordLeave = async (
+  ctx: ScenarioContext,
+  label: string,
+  workers: ReadonlyArray<CrewSeed>,
+) => {
+  const frames = await recordCancel(ctx, workers);
+  ctx.check(
+    `${label}: the crew row is gone with its workers`,
+    await succeeds(ctx.page.waitForGone("[data-crew-row]", 5_000)),
+  );
+  await ctx.shot(label.replaceAll(" ", "-"));
+  return frames;
+};
+
+const crewLeaves: Scenario = {
+  id: 105,
+  name: "The crew row leaves the chat without a jump or blank space once its workers settle",
+  run: async (ctx) => {
+    const { h, fx, page } = ctx;
+    const lead = await createAgent(h, fx, "Crew Leaves Lead");
+    await h.apiOk("POST", `/api/threads/${lead.primaryThreadId}/turns`, {
+      prompt: tallPrompt("lead", 40),
+    });
+    await waitForIdle(h, lead.primaryThreadId);
+    await page.goto(ctx.url(`/bots/${lead.agentId}`));
+    await page.waitForSelector(COMPOSER, 15_000);
+
+    const closed = await recordLeave(ctx, "closed row leaves", await startWorkers(ctx, lead));
+    checkRestsAtEnd(ctx, "closed row leaves", closed);
+    checkEased(ctx, "closed row leaves", closed);
+
+    const openWorkers = await startWorkers(ctx, lead);
+    await page.click(ROSTER_TOGGLE);
+    await Bun.sleep(1_000);
+    await ctx.shot("open-roster");
+    const one = await recordCancel(ctx, openWorkers.slice(0, 1));
+    checkRestsAtEnd(ctx, "one worker leaves the open roster", one);
+    checkEased(ctx, "one worker leaves the open roster", one);
+    await ctx.shot("one-worker-left");
+    const open = await recordLeave(ctx, "open roster leaves", openWorkers.slice(1));
+    checkRestsAtEnd(ctx, "open roster leaves", open);
+    checkEased(ctx, "open roster leaves", open);
+
+    const slightWorkers = await startWorkers(ctx, lead);
+    await page.scrollBy(SCROLLER, -20);
+    await Bun.sleep(300);
+    const slight = await recordLeave(ctx, "row leaves just above the end", slightWorkers);
+    checkRestsAtEnd(ctx, "row leaves just above the end", slight);
+    checkEased(ctx, "row leaves just above the end", slight);
+
+    const readingWorkers = await startWorkers(ctx, lead);
+    await page.scrollBy(SCROLLER, -500);
+    await Bun.sleep(300);
+    const reading = await recordLeave(ctx, "row leaves while reading back", readingWorkers);
+    checkHolds(ctx, "row leaves while reading back", reading);
+  },
+};
+
+export const CHAT_END_SCENARIOS: ReadonlyArray<Scenario> = [
+  ...VIEWS.map(threadEnd),
+  botEnd,
+  crewLeaves,
+];

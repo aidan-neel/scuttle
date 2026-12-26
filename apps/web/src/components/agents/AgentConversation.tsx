@@ -57,8 +57,8 @@ import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { type IntroduceAction } from "./AgentIntroActions.tsx";
 import { InlineShow } from "./InlineMotion.tsx";
 import { BotLiveTail } from "./BotLiveTail.tsx";
-import { groupCrewRounds } from "./crewRounds.ts";
-import { useCrewTail, usePlacedTurns } from "./useCrewTail.tsx";
+import { crewRowFor, lastWorkerStopped } from "./crewRowFor.tsx";
+import { usePlacedTurns } from "./usePlacedTurns.ts";
 import { useTask } from "./useTask.ts";
 
 interface AgentConversationProps {
@@ -121,14 +121,11 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     compacting,
     online,
   });
-  const crewRounds = groupCrewRounds(
-    placedTurns,
-    (work?.delegations ?? []).filter((d) => d.parentThreadId === thread.id),
-  );
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
-  const { liveTail, turnCrewRow } = useCrewTail({
+  const crewRow = crewRowFor({
+    threadId: thread.id,
     turns,
-    rounds: crewRounds,
+    delegations: work?.delegations ?? [],
     crew,
   });
   const avatar = botAvatarFor(agent);
@@ -311,10 +308,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                   onRewind={rewind.requestRewind}
                   canRewind={!isRunning}
                   renderAfterTurn={(turnId) => (
-                    <>
-                      <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
-                      {turnCrewRow(turnId)}
-                    </>
+                    <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
                   )}
                   returnFocusId={composerId}
                   onRespondApproval={respondApproval}
@@ -329,7 +323,8 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
               />
               <HoldEndContext value={scrollHold.holdEnd}>
                 <BotLiveTail
-                  {...liveTail}
+                  crewRow={crewRow}
+                  crewStopped={lastWorkerStopped(thread.id, work?.delegations ?? [])}
                   crew={crew}
                   returnFocusId={composerId}
                   onOpenWorker={(childThreadId) =>

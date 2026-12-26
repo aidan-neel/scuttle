@@ -40,8 +40,8 @@ import { briefTurnId, CrewBriefCard } from "@/components/thread/CrewBriefCard.ts
 import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
 import { BotLiveTail } from "@/components/agents/BotLiveTail.tsx";
-import { groupCrewRounds } from "@/components/agents/crewRounds.ts";
-import { useCrewTail, usePlacedTurns } from "@/components/agents/useCrewTail.tsx";
+import { crewRowFor, lastWorkerStopped } from "@/components/agents/crewRowFor.tsx";
+import { usePlacedTurns } from "@/components/agents/usePlacedTurns.ts";
 import { ComposerDock } from "@/components/thread/ComposerDock.tsx";
 import { useCrew } from "@/components/thread/crew/useCrew.ts";
 import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
@@ -158,16 +158,8 @@ export function ThreadView({
   const delegations = useWorkspaceSelector(
     (s) => s.threadDelegations[thread.id] ?? EMPTY_DELEGATIONS,
   );
-  const crewRounds = groupCrewRounds(
-    placedTurns,
-    delegations.filter((d) => d.parentThreadId === thread.id),
-  );
   const crew = useCrew(thread.id, live?.roundStartedAt);
-  const { liveTail, turnCrewRow } = useCrewTail({
-    turns,
-    rounds: crewRounds,
-    crew,
-  });
+  const crewRow = crewRowFor({ threadId: thread.id, turns, delegations, crew });
   const rewind = useRewindFlow({ detail, composerRef });
   const agents = useWorkspaceSelector((s) => s.agents);
   const crewParent = crewDelegation ? findParentAgent(agents, crewDelegation) : undefined;
@@ -294,10 +286,7 @@ export function ThreadView({
                   returnFocusId={threadComposerId(thread.id)}
                   onRespondApproval={respondApproval}
                   renderAfterTurn={(turnId) => (
-                    <>
-                      <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
-                      {turnCrewRow(turnId)}
-                    </>
+                    <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
                   )}
                 />
               </CompactingNoticeContext>
@@ -310,7 +299,8 @@ export function ThreadView({
               />
               <HoldEndContext value={scrollHold.holdEnd}>
                 <BotLiveTail
-                  {...liveTail}
+                  crewRow={crewRow}
+                  crewStopped={lastWorkerStopped(thread.id, delegations)}
                   crew={crew}
                   returnFocusId={threadComposerId(thread.id)}
                   onOpenWorker={onOpenThread}

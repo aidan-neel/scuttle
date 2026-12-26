@@ -2,7 +2,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentDelegation, Thread, ThreadStatus, ThreadTurn } from "@scuttle/contracts";
 import { AgentDelegationId, ProjectId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
-import { groupDelegationsByTurn } from "../../../src/components/agents/crewModel.ts";
 import { resolveWaitingOn } from "../../../src/components/thread/waitingOn.ts";
 import {
   createInitialWorkspaceState,
@@ -176,23 +175,4 @@ describe("the waiting line while the agent runs a turn", () => {
       expect(shownThroughTurn(origin)).toEqual([true, false, false, true]);
     },
   );
-});
-
-describe("handoff lines under earlier messages", () => {
-  test("group each worker under the turn that started it, settled or not", () => {
-    const crew = [
-      { ...FIRST_TURN[0]!, status: "waiting_parent" as const },
-      FIRST_TURN[1]!,
-      { ...SECOND_TURN[0]!, status: "completed" as const },
-      SECOND_TURN[1]!,
-    ];
-    const keys = [...groupDelegationsByTurn(TURNS, crew)].map(([turnId, group]) => [
-      turnId,
-      group.map((delegation) => delegation.key),
-    ]);
-    expect(keys).toEqual([
-      ["t1", ["SCUT-1", "SCUT-2"]],
-      ["t2", ["SCUT-3", "SCUT-4"]],
-    ]);
-  });
 });

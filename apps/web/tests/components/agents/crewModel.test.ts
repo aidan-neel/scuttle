@@ -9,7 +9,6 @@ import {
   crewKeyLabel,
   findDelegationForThread,
   formatLocation,
-  groupDelegationsByTurn,
   mapWorkerParents,
   memberSeparator,
 } from "../../../src/components/agents/crewModel.ts";
@@ -45,27 +44,6 @@ describe("crewKeyLabel", () => {
   test("labels runtime locations", () => {
     expect(formatLocation("worktree")).toBe("Worktree");
     expect(formatLocation("local")).toBe("Local");
-  });
-});
-
-describe("groupDelegationsByTurn", () => {
-  const turns = [
-    { id: TurnId.make("t1"), startedAt: "2026-11-29T10:00:00.000Z" },
-    { id: TurnId.make("t2"), startedAt: "2026-11-29T11:00:00.000Z" },
-  ];
-
-  test("assigns each delegation to the latest turn that started before it", () => {
-    const grouped = groupDelegationsByTurn(turns, [
-      delegation("a", { createdAt: "2026-11-29T10:30:00.000Z" }),
-      delegation("b", { createdAt: "2026-11-29T11:05:00.000Z" }),
-      delegation("c", { createdAt: "2026-11-29T09:00:00.000Z" }),
-    ]);
-    expect(grouped.get("t1")?.map((d) => String(d.id))).toEqual(["a", "c"]);
-    expect(grouped.get("t2")?.map((d) => String(d.id))).toEqual(["b"]);
-  });
-
-  test("is empty without turns", () => {
-    expect(groupDelegationsByTurn([], [delegation("a")]).size).toBe(0);
   });
 });
 

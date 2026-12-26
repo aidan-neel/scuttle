@@ -104,14 +104,18 @@ export const summarizeEnd = (frames: ReadonlyArray<EndFrame>) => {
     travelPx: Math.round((last?.top ?? 0) - (frames[0]?.top ?? 0)),
     maxBlankPx: Math.round(Math.max(...frames.map((frame) => frame.blank))),
     restBlankPx: Math.round(last?.blank ?? Number.NaN),
-    biggestDownPx: Math.round(Math.max(0, ...steps.map((step) => step.pacedPx))),
+    biggestStepPx: Math.round(Math.max(0, ...steps.map((step) => Math.abs(step.pacedPx)))),
     biggestUpPx: Math.round(Math.max(0, ...steps.map((step) => -step.px))),
     restGapPx: last === undefined ? Number.NaN : Math.round(last.height - last.view - last.top),
   };
 };
 
-/** The view stayed on its content, only ever moved toward the end, and came to rest there. */
-export const checkEnd = (ctx: ScenarioContext, label: string, frames: ReadonlyArray<EndFrame>) => {
+/** The view stayed on its content and came to rest at the end. */
+export const checkRestsAtEnd = (
+  ctx: ScenarioContext,
+  label: string,
+  frames: ReadonlyArray<EndFrame>,
+) => {
   const seen = summarizeEnd(frames);
   ctx.note(`${label}: ${JSON.stringify(seen)}`);
   ctx.check(
@@ -119,7 +123,6 @@ export const checkEnd = (ctx: ScenarioContext, label: string, frames: ReadonlyAr
     seen.maxBlankPx <= END_PADDING_PX + SLACK_PX,
     seen,
   );
-  ctx.check(`${label}: the view never jumps back`, seen.biggestUpPx <= SETTLED_PX, seen);
   ctx.check(
     `${label}: the view rests at the end`,
     seen.frames > 0 && seen.restGapPx <= SETTLED_PX,
@@ -128,14 +131,33 @@ export const checkEnd = (ctx: ScenarioContext, label: string, frames: ReadonlyAr
   return seen;
 };
 
+/** The view rests at the end and only ever moved toward it. */
+export const checkEnd = (ctx: ScenarioContext, label: string, frames: ReadonlyArray<EndFrame>) => {
+  const seen = checkRestsAtEnd(ctx, label, frames);
+  ctx.check(`${label}: the view never jumps back`, seen.biggestUpPx <= SETTLED_PX, seen);
+};
+
+/** What the reader looks at stays where it is in every frame. */
+export const checkHolds = (
+  ctx: ScenarioContext,
+  label: string,
+  frames: ReadonlyArray<EndFrame>,
+) => {
+  const tops = frames.map((frame) => frame.top);
+  const movedPx = Math.max(...tops) - Math.min(...tops);
+  ctx.check(`${label}: the view holds still`, tops.length > 0 && movedPx <= SETTLED_PX, {
+    movedPx,
+  });
+};
+
 /** Without reduced motion, which lands each step at once, no frame carries the view far. */
 export const checkEased = (
   ctx: ScenarioContext,
   label: string,
   frames: ReadonlyArray<EndFrame>,
 ) => {
-  const { biggestDownPx } = summarizeEnd(frames);
-  ctx.check(`${label}: the view eases instead of jumping`, biggestDownPx <= MAX_STEP_PX, {
-    biggestDownPx,
+  const { biggestStepPx } = summarizeEnd(frames);
+  ctx.check(`${label}: the view eases instead of jumping`, biggestStepPx <= MAX_STEP_PX, {
+    biggestStepPx,
   });
 };

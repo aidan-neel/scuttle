@@ -56,6 +56,7 @@
 - The drawer hides empty Recents and shows a short bot preview with worker names instead of internal links.
 - Idle workers are grouped under **Worker history** in the inbox. Search still finds their transcripts. Pinned workers and workers with unread updates, errors or requests stay visible.
 - Worker rows show the task title and key. Tap the task title in the transcript to see the full instructions.
+- Finished, failed and stopped workers now leave the chat, and the worker row goes away with its last active worker. Workers that wait for your approval or answer stay. Open a finished worker from **Workers** in the chat's menu or from its link in a message.
 - Tap a worker link in a bot reply to open its transcript. Internal wake-up prompts no longer appear as messages from you.
 - Swipe right from the left edge to search bots and threads in the drawer. Start a new thread from the drawer or the conversation header.
 - The composer expands when you start typing. Floating controls use Liquid Glass on iOS 26. Switching machines keeps the draft open, and returning to a chat restores an unfinished reply while the app is running.
