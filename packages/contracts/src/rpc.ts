@@ -43,6 +43,7 @@ import { ModelPerfRun } from "./performance.ts";
 import { PreviewTab } from "./preview.ts";
 import { ProviderSnapshot } from "./provider.ts";
 import { PrWatch } from "./prWatch.ts";
+import { ReviewDeletedEvent, ReviewSettingsUpdatedEvent, ReviewUpsertedEvent } from "./review.ts";
 import { ScheduledTask, ScheduledTaskRun } from "./schedule.ts";
 import { SecretRequestUpdatedEvent } from "./secrets.ts";
 import { QueuedTurn, ThreadCheckpoint } from "./thread.ts";
@@ -477,6 +478,9 @@ export const ServerPushEvent = Schema.Union([
   TunnelUpdatedEvent,
   TunnelClosedEvent,
   GlobalAgentContextUpdatedEvent,
+  ReviewUpsertedEvent,
+  ReviewDeletedEvent,
+  ReviewSettingsUpdatedEvent,
   SelfDevStatusEvent,
 ]);
 export type ServerPushEvent = typeof ServerPushEvent.Type;

@@ -1,6 +1,7 @@
 export * from "./agent.ts";
 export * from "./agentIssue.ts";
 export * from "./astack.ts";
+export * from "./review.ts";
 export * from "./reviewGroups.ts";
 export * from "./botsMcp.ts";
 export * from "./contextScan.ts";

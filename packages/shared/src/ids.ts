@@ -76,6 +76,15 @@ export type DevServerId = typeof DevServerId.Type;
 export const TunnelId = NonEmptyString.pipe(Schema.brand("TunnelId"));
 export type TunnelId = typeof TunnelId.Type;
 
+export const ReviewId = NonEmptyString.pipe(Schema.brand("ReviewId"));
+export type ReviewId = typeof ReviewId.Type;
+
+export const ReviewFindingId = NonEmptyString.pipe(Schema.brand("ReviewFindingId"));
+export type ReviewFindingId = typeof ReviewFindingId.Type;
+
+export const ReviewMessageId = NonEmptyString.pipe(Schema.brand("ReviewMessageId"));
+export type ReviewMessageId = typeof ReviewMessageId.Type;
+
 export const isProjectId = Schema.is(ProjectId);
 export const isThreadId = Schema.is(ThreadId);
 export const isAgentId = Schema.is(AgentId);
