@@ -151,7 +151,14 @@ const LEGACY_PARTIAL_WAKEUP_PROMPT = [
   "If nothing can move yet, end your turn with one short line. Keep the final update for when the last worker settles.",
 ].join("\n");
 
-const INLINE_DEFAULT_WAKEUP_PROMPT = DELEGATION_WAKEUP_PROMPT.replace(
+const PREVIOUS_DELEGATION_WAKEUP_PROMPT = [
+  "Scuttle woke you: every worker you delegated has settled. Review the new results in the Scuttle delta against the user's full request. Call scuttle_thread_read with compact: true only if a summary lacks needed detail.",
+  "Verify work marked needs_review before relying on it. Leave canceled work alone unless repeated server restarts interrupted it and it is still needed. In that case, resume it with scuttle_task_message.",
+  "Check for fixes, follow-ups, verification, and other requested items or PRs still left. Continue right away without asking again. Start a fresh worker, sized to the task, for each item left. Reuse a settled worker only for uncommitted worktree state or a live process.",
+  "Give the user a concise final update only when the entire request is complete or genuinely blocked on a user decision or irreversible action.",
+].join("\n");
+
+const INLINE_DEFAULT_WAKEUP_PROMPT = PREVIOUS_DELEGATION_WAKEUP_PROMPT.replace(
   "Start a fresh worker, sized to the task, for each item left.",
   "Work inline or, if the workflow calls for it, start a fresh worker.",
 );
@@ -159,11 +166,9 @@ const INLINE_DEFAULT_WAKEUP_PROMPT = DELEGATION_WAKEUP_PROMPT.replace(
 describe("delegation wakeups", () => {
   it("continues the full request after a worker settles", () => {
     expect(DELEGATION_WAKEUP_PROMPT).toContain("user's full request");
-    expect(DELEGATION_WAKEUP_PROMPT).toContain(
-      "fixes, follow-ups, verification, and other requested items or PRs",
-    );
-    expect(DELEGATION_WAKEUP_PROMPT).toContain("Continue right away without asking again");
-    expect(DELEGATION_WAKEUP_PROMPT).toContain("Start a fresh worker, sized to the task");
+    expect(DELEGATION_WAKEUP_PROMPT).toContain("Verify needs_review");
+    expect(DELEGATION_WAKEUP_PROMPT).toContain("continue right away without asking again");
+    expect(DELEGATION_WAKEUP_PROMPT).toContain("only for outstanding tasks or specific gaps");
     expect(DELEGATION_WAKEUP_PROMPT).not.toContain("Work inline");
     expect(DELEGATION_WAKEUP_PROMPT).toContain(
       "only when the entire request is complete or genuinely blocked",
@@ -186,6 +191,7 @@ describe("delegation wakeups", () => {
     for (const userMessage of [
       DELEGATION_WAKEUP_PROMPT,
       PARTIAL_WAKEUP_PROMPT,
+      PREVIOUS_DELEGATION_WAKEUP_PROMPT,
       INLINE_DEFAULT_WAKEUP_PROMPT,
       LEGACY_DELEGATION_WAKEUP_PROMPT,
       LEGACY_PARTIAL_WAKEUP_PROMPT,

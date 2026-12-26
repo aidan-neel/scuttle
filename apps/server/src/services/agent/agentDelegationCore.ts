@@ -333,6 +333,7 @@ export const makeAgentDelegationCore = (deps: {
     }
     const key = nextWorkKey(db, input.project.threadCode ?? issueKeyPrefix(input.project.name));
     const crew = {
+      role: input.role,
       isWorktree: runtime === "worktree",
       sharedBranch: shared?.branch,
       crewSection: modelStackSection({

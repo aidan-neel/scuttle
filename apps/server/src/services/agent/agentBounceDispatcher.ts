@@ -42,12 +42,7 @@ import {
   updateThreadQuestionRow,
 } from "./agentWorkStore.ts";
 import { advanceLinkedIssue } from "./agentIssueTransitions.ts";
-import {
-  ASK_PARENT_TOOL_HINT,
-  finishBeforeReplySection,
-  prWorkflowSection,
-  worktreeBoundarySection,
-} from "./workerBrief.ts";
+import { ASK_PARENT_TOOL_HINT, workerTaskSection } from "./workerBrief.ts";
 import { USER_NOTE_CLOSE, USER_NOTE_OPEN } from "@scuttle/shared/questionReply";
 import type { AgentServiceError } from "./errors.ts";
 import { AGENT_SUMMARY_LIMIT } from "./agentReplySummary.ts";
@@ -160,6 +155,7 @@ export const buildThreadDelegationBrief = (input: {
   readonly delegationId: AgentDelegationId;
   readonly maxBounces: number;
   readonly kind: AgentDelegationKind;
+  readonly role?: AgentModelRole;
   readonly title: string;
   readonly brief: string;
   readonly isWorktree?: boolean;
@@ -173,9 +169,7 @@ export const buildThreadDelegationBrief = (input: {
     "",
     "## Brief",
     input.brief,
-    ...worktreeBoundarySection(input.isWorktree === true, input.sharedBranch),
-    ...prWorkflowSection(input.kind),
-    ...finishBeforeReplySection,
+    ...workerTaskSection(input),
     ...(input.crewSection ?? []),
     ...(input.maxBounces > 0
       ? [

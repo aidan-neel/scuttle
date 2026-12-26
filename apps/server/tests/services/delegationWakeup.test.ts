@@ -165,13 +165,17 @@ describe("delegation wakeup", () => {
       await Bun.sleep(QUIET_MS);
       expect(await crew.wakeups()).toHaveLength(0);
 
-      await crew.finish(d, "WORK-A");
+      const report =
+        "WORK-A report ".repeat(20) +
+        "src/a.ts: tests, typecheck and lint passed " +
+        "x".repeat(600);
+      await crew.finish(d, "WORK-A", report);
       await crew.settledWakeups(1);
       const [wake] = await crew.wakeups();
       expect(wake).toMatchObject({ origin: "system", status: "completed" });
       const prompt = crew.prompts.find((p) => p.includes(DELEGATION_WAKEUP_PROMPT))!;
       expect(prompt).toContain("Newly settled delegations:");
-      expect(prompt).toContain("WORK-A report");
+      expect(prompt).toContain(report.slice(0, 797) + "...");
       expect(crew.read(d.id).parentNotifiedAt).toBeDefined();
     }));
 
