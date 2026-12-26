@@ -1,12 +1,19 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, expect, mock, test } from "bun:test";
+import type { Agent } from "@scuttle/contracts";
+import { AgentId } from "@scuttle/shared/ids";
 import { act, useLayoutEffect, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 import type { WorkspaceState } from "../../../src/lib/workspace.tsx";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
 import { useOpenerReturnFocus } from "../../../src/lib/openerReturnFocus.ts";
-import { resolveHomeTargetMode } from "../../../src/components/home/newThreadTarget.ts";
+import {
+  AUTO_TARGET,
+  orderedOrchestrators,
+  type OrchestratorRow,
+  resolveHomeOrchestrator,
+} from "../../../src/components/home/newThreadTarget.ts";
 import { agentSubtitle } from "../../../src/components/shell/AgentLiveSubtitle.tsx";
 import { makeAgent, makeThread } from "../../support/workspaceFixtures.ts";
 
@@ -17,9 +24,9 @@ const ISO_LAYOUT_EFFECT = Bun.resolveSync(
   Bun.resolveSync("@base-ui/react/menu", import.meta.dir),
 );
 
-const master = makeAgent("master", "primary", {
+const orchestrator = makeAgent("orchestrator", "primary", {
   name: "Scuttle",
-  isDefault: true,
+  kind: "orchestrator",
   purpose: "",
   projectName: "No project",
 });
@@ -32,7 +39,7 @@ const noop = () => undefined;
 const state: WorkspaceState = {
   ...createInitialWorkspaceState(),
   loading: false,
-  agents: [master],
+  agents: [orchestrator],
   threads: [thread],
 };
 let originals: { router: object; workspace: object; isoLayoutEffect: object };
@@ -88,7 +95,7 @@ const mount = async (node: ReactNode) => {
   await settle();
 };
 
-function Profile({ agent }: { agent: typeof master }) {
+function Profile({ agent }: { agent: typeof orchestrator }) {
   const { returnFocus } = useOpenerReturnFocus();
   return (
     <profile.AgentProfileDialog
@@ -108,24 +115,61 @@ const click = async (selector: string) => {
   await settle();
 };
 
-test("idle master describes its scope or purpose", () => {
-  expect(agentSubtitle(master)).toBe("All projects & machines");
-  expect(agentSubtitle({ ...master, purpose: "Coordinates projects" })).toBe(
+test("idle orchestrator describes its scope or purpose", () => {
+  expect(agentSubtitle(orchestrator)).toBe("All projects & machines");
+  expect(agentSubtitle({ ...orchestrator, purpose: "Coordinates projects" })).toBe(
     "Coordinates projects",
   );
 });
 
-test("Home follows navigation until the user picks a target", () => {
-  expect(resolveHomeTargetMode(master, false, "auto")).toBe("master-agent");
-  expect(resolveHomeTargetMode(master, true, "auto")).toBe("new-thread");
-  expect(resolveHomeTargetMode(master, false, "project")).toBe("new-thread");
-  expect(resolveHomeTargetMode(master, true, "master")).toBe("master-agent");
-  expect(resolveHomeTargetMode(null, false, "auto")).toBe("new-thread");
+const row = (agent: Agent): OrchestratorRow => ({
+  kind: "live",
+  location: "local",
+  agent,
+  controller: null,
+  environment: null,
+  hostName: null,
+  online: true,
 });
 
-for (const isDefault of [true, false]) {
-  const agent = { ...master, isDefault };
-  test(`header actions respect isDefault=${isDefault}`, async () => {
+test("Home follows navigation until the user picks a target", () => {
+  const rows = [row(orchestrator)];
+  const second = row({ ...orchestrator, id: AgentId.make("second") });
+  const picked = { kind: "agent", agentId: second.agent.id } as const;
+
+  expect(resolveHomeOrchestrator(rows, false, AUTO_TARGET)).toBe(rows[0] ?? null);
+  expect(resolveHomeOrchestrator(rows, true, AUTO_TARGET)).toBeNull();
+  expect(resolveHomeOrchestrator(rows, false, { kind: "project" })).toBeNull();
+  expect(resolveHomeOrchestrator([...rows, second], true, picked)).toBe(second);
+  expect(resolveHomeOrchestrator([], false, AUTO_TARGET)).toBeNull();
+});
+
+test("Home falls back when the picked orchestrator is removed", () => {
+  const rows = [row(orchestrator)];
+  const removed = { kind: "agent", agentId: AgentId.make("removed") } as const;
+
+  expect(resolveHomeOrchestrator(rows, false, removed)).toBe(rows[0] ?? null);
+  expect(resolveHomeOrchestrator([], false, removed)).toBeNull();
+});
+
+test("Home prefers a pinned orchestrator, then the oldest, and ignores project agents", () => {
+  const lead = row(makeAgent("lead", "lead-thread"));
+  const older = row({
+    ...orchestrator,
+    id: AgentId.make("older"),
+    createdAt: "2020-01-01T00:00:00.000Z",
+  });
+  const pinned = row({ ...orchestrator, id: AgentId.make("pinned"), pinned: true });
+
+  expect(
+    orderedOrchestrators([lead, row(orchestrator), older, pinned]).map((r) => r.agent.id),
+  ).toEqual([pinned.agent.id, older.agent.id, orchestrator.id]);
+});
+
+for (const kind of ["orchestrator", "lead"] as const) {
+  const agent = { ...orchestrator, kind };
+  const ownsProject = kind === "lead";
+  test(`header actions fit a ${kind}`, async () => {
     await mount(
       <threadFilter.ThreadFilterProvider>
         <menu.AgentHeaderMenu
@@ -140,17 +184,18 @@ for (const isDefault of [true, false]) {
       (item) => item.textContent,
     );
     expect(labels).toContain("Profile");
-    for (const label of ["Filter threads", "Copy path", "Remove agent"])
-      expect(labels.includes(label)).toBe(!isDefault);
+    expect(labels).toContain("Remove agent");
+    for (const label of ["Filter threads", "Copy path"])
+      expect(labels.includes(label)).toBe(ownsProject);
   });
 
-  test(`profile actions respect isDefault=${isDefault}`, async () => {
+  test(`profile fits a ${kind}`, async () => {
     await mount(<Profile agent={agent} />);
     const dialog = document.querySelector('[role="dialog"]');
     const input = dialog?.querySelector<HTMLInputElement>('[aria-label="Agent name"]');
     if (!input) throw new Error("Missing agent name");
-    expect(dialog?.textContent?.includes("Remove agent")).toBe(!isDefault);
-    if (!isDefault) return;
+    expect(dialog?.textContent).toContain("Remove agent");
+    if (ownsProject) return;
     expect(dialog?.textContent).toContain("All projects & machines");
     for (const label of ["Environment", "Runtime", "No project"])
       expect(dialog?.textContent).not.toContain(label);
@@ -163,13 +208,16 @@ for (const isDefault of [true, false]) {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await click('button[type="submit"]');
-    expect(updateAgent).toHaveBeenCalledWith(master.id, expect.objectContaining({ name: "Atlas" }));
-    expect(dialog?.textContent).not.toContain("Remove agent");
+    expect(updateAgent).toHaveBeenCalledWith(
+      orchestrator.id,
+      expect.objectContaining({ name: "Atlas" }),
+    );
   });
 }
 
-test("project picker shows the renamed master first and labels the selected chip", async () => {
-  const onSelect = mock(noop);
+test("project picker lists every orchestrator first and labels the selected chip", async () => {
+  const harbor = { ...orchestrator, id: AgentId.make("harbor"), name: "Harbor" };
+  const onSelect = mock((_agent: Agent) => undefined);
   const onSelectScratch = mock(noop);
   const renderPicker = (name: string, selected = true) => (
     <picker.ProjectPicker
@@ -179,7 +227,11 @@ test("project picker shows the renamed master first and labels the selected chip
         onSelectScratch,
         onSelectProject: noop,
         onAddProject: noop,
-        masterAgent: { agent: { ...master, name }, selected, onSelect },
+        orchestrators: {
+          rows: [row({ ...orchestrator, name }), row(harbor)],
+          selected: selected ? { ...orchestrator, name } : null,
+          onSelect,
+        },
       }}
     />
   );
@@ -189,13 +241,15 @@ test("project picker shows the renamed master first and labels the selected chip
   await click('[aria-label="Project: Atlas"]');
   expect(
     [...document.querySelectorAll('[role="menuitemradio"]')].map((item) => item.textContent),
-  ).toEqual(["Atlas", "No project"]);
+  ).toEqual(["Atlas", "Harbor", "No project"]);
   const options = document.querySelectorAll<HTMLElement>('[role="menuitemradio"]');
-  await act(async () => options[1]?.click());
+  await act(async () => options[2]?.click());
   expect(onSelectScratch).toHaveBeenCalledTimes(1);
   await act(async () => root?.render(renderPicker("Atlas", false)));
   await settle();
   await click('[aria-label="Project: No project"]');
-  await click('[role="menuitemradio"]');
-  expect(onSelect).toHaveBeenCalledTimes(1);
+  await act(async () =>
+    document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')[1]?.click(),
+  );
+  expect(onSelect).toHaveBeenCalledWith(harbor);
 });

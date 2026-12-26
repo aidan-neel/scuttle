@@ -310,6 +310,7 @@ describe("delegation push updates and pruning", () => {
   test("agent.delegation.upserted updates threadDelegations, delegationLinks, and agentWork; thread.deleted prunes them", () => {
     const agent: Agent = {
       id: AgentId.make("a-1"),
+      kind: "lead",
       projectId: ProjectId.make("proj-1"),
       projectName: "Scuttle",
       projectPath: "/tmp/scuttle",

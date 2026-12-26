@@ -173,7 +173,11 @@ function AgentRowView({
   const isSelected = isCurrent || isFiltered;
   const menu =
     row.kind === "cloud" ? (
-      <CloudAgentMenuContent row={row} actions={actions} showMove={showHost} />
+      <CloudAgentMenuContent
+        row={row}
+        actions={actions}
+        showMove={showHost && row.agent.isDefault !== true}
+      />
     ) : (
       <AgentContextMenuContent
         agent={row.agent}

@@ -192,9 +192,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
     );
   if (agent === undefined || thread === undefined) return content;
 
-  const requestRemove = () => {
-    if (!agent.isDefault) setConfirmRemove(true);
-  };
+  const requestRemove = () => setConfirmRemove(true);
   const avatar = botAvatarFor(agent);
   const leadIdentity = {
     avatar,
@@ -235,13 +233,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
         returnFocus={profileFocus.returnFocus}
       />
       <AgentWorkersModal agent={agent} open={workersOpen} onOpenChange={setWorkersOpen} />
-      {!agent.isDefault && (
-        <AgentPageRemoveConfirm
-          agent={agent}
-          open={confirmRemove}
-          onOpenChange={setConfirmRemove}
-        />
-      )}
+      <AgentPageRemoveConfirm agent={agent} open={confirmRemove} onOpenChange={setConfirmRemove} />
     </LeadIdentityContext>
   );
 }

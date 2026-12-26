@@ -5,7 +5,7 @@ import { isAgentThread } from "@/lib/agentState.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { FALLBACK_TIER, queryTier, rankByQuery } from "@/lib/queryRank.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { agentChoices, useUnifiedAgents } from "@/lib/useFleetThreads.ts";
+import { withLinkedOrchestrators, useUnifiedAgents } from "@/lib/useFleetThreads.ts";
 import { AgentMentionIcon, FileBadgeMark } from "./embedChipLook.tsx";
 import type { PaletteContent, PaletteItem } from "./ComposerPalette.tsx";
 import { type ComposerEmbed, createAgentEmbed, createContextEmbed } from "./composerEmbeds.ts";
@@ -48,7 +48,7 @@ export function useMentionContent({
   embed,
 }: MentionContentOptions): PaletteContent {
   const workspaceAgents = useWorkspaceSelector((s) => s.agents);
-  const agents = agentChoices(workspaceAgents, useUnifiedAgents().master?.agent);
+  const agents = withLinkedOrchestrators(workspaceAgents, useUnifiedAgents().rows);
   const threads = useWorkspaceSelector((s) => s.threads);
   const currentThreadId = useWorkspaceSelector((s) => s.activeThreadId);
   const rootQuery = view.kind === "root" ? query : "";

@@ -75,6 +75,7 @@ export const makeAgent = (
   overrides: Partial<Agent> = {},
 ): Agent => ({
   id: AgentId.make(id),
+  kind: "lead",
   projectId: ProjectId.make("proj-1"),
   projectName: "Scuttle",
   projectPath: "/tmp/scuttle",

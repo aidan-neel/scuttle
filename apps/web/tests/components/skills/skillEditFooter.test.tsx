@@ -13,7 +13,7 @@ import {
 
 useCloudSettingsHarness();
 
-const PROMPT = 'input[aria-label="Ask agent to edit"]';
+const PROMPT = 'input[aria-label="Ask an agent to edit"]';
 
 let asked: Array<string> = [];
 let saves = 0;
@@ -37,7 +37,7 @@ function Footer() {
 }
 
 const openPrompt = async (host: HTMLElement) => {
-  await act(async () => buttonByText(host, "Ask agent to edit")?.click());
+  await act(async () => buttonByText(host, "Ask an agent to edit")?.click());
   const input = host.querySelector<HTMLInputElement>(PROMPT);
   if (input === null) throw new Error("The prompt did not open.");
 
@@ -51,7 +51,7 @@ describe("skill edit footer", () => {
   });
 
   test("sends a trimmed instruction once there is one, then returns to the buttons", async () => {
-    const host = await renderComponent(Footer, "Ask agent to edit");
+    const host = await renderComponent(Footer, "Ask an agent to edit");
     const input = await openPrompt(host);
 
     expect(document.activeElement).toBe(input);
@@ -66,7 +66,7 @@ describe("skill edit footer", () => {
   });
 
   test("Escape closes the prompt without asking and hands focus back to the button", async () => {
-    const host = await renderComponent(Footer, "Ask agent to edit");
+    const host = await renderComponent(Footer, "Ask an agent to edit");
     const input = await openPrompt(host);
 
     await typeInto(input, "Never mind");
@@ -76,11 +76,11 @@ describe("skill edit footer", () => {
 
     await waitForGone(PROMPT);
     expect(asked).toEqual([]);
-    expect(document.activeElement?.textContent).toBe("Ask agent to edit");
+    expect(document.activeElement?.textContent).toBe("Ask an agent to edit");
   });
 
   test("editing swaps the buttons for Cancel and Save, and Cancel swaps them back", async () => {
-    const host = await renderComponent(Footer, "Ask agent to edit");
+    const host = await renderComponent(Footer, "Ask an agent to edit");
 
     await act(async () => buttonByText(host, "Edit")?.click());
     await waitForText(host, "Cancel");
@@ -88,11 +88,11 @@ describe("skill edit footer", () => {
     expect(saves).toBe(1);
 
     await act(async () => buttonByText(host, "Cancel")?.click());
-    await waitForText(host, "Ask agent to edit");
+    await waitForText(host, "Ask an agent to edit");
   });
 
   test("cancelling an edit leaves focus alone after an earlier Escape from the prompt", async () => {
-    const host = await renderComponent(Footer, "Ask agent to edit");
+    const host = await renderComponent(Footer, "Ask an agent to edit");
     const input = await openPrompt(host);
     await act(async () => {
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -102,8 +102,8 @@ describe("skill edit footer", () => {
     await act(async () => buttonByText(host, "Edit")?.click());
     await waitForText(host, "Cancel");
     await act(async () => buttonByText(host, "Cancel")?.click());
-    await waitForText(host, "Ask agent to edit");
+    await waitForText(host, "Ask an agent to edit");
 
-    expect(document.activeElement?.textContent).not.toBe("Ask agent to edit");
+    expect(document.activeElement?.textContent).not.toBe("Ask an agent to edit");
   });
 });

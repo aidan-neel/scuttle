@@ -158,7 +158,7 @@ export function SkillEditFooter({
   const [ask, setAsk] = useState<AskState>("untouched");
   const still = useReducedMotion() === true || isSoftwareRenderer();
   const scope = useId();
-  const leadName = leadAgent?.name ?? "agent";
+  const leadName = leadAgent?.name ?? "an agent";
   const mode = editing ? "editing" : ask === "open" ? "asking" : "idle";
   const glide = (part: string) =>
     still ? {} : { layoutId: `${scope}${part}`, layoutDependency: mode };

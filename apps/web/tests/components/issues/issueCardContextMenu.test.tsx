@@ -22,6 +22,7 @@ const AT = "2026-12-05T00:00:00.000Z";
 
 const BOT: Agent = {
   id: AgentId.make("agent-menu"),
+  kind: "lead",
   projectId: ProjectId.make("project-menu"),
   projectName: "Scuttle",
   projectPath: "/tmp/scuttle",

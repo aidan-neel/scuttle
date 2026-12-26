@@ -25,6 +25,7 @@ const MODEL = {
 
 const makeAgent = (overrides: Partial<Agent> = {}): Agent => ({
   id: AgentId.make("agent-1"),
+  kind: "lead",
   projectId: ProjectId.make("proj-1"),
   projectName: "scuttle",
   projectPath: "/tmp/scuttle",

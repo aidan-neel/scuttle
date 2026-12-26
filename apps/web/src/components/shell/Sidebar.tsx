@@ -18,7 +18,6 @@ import { ReviewsNavLink } from "@/components/reviews/ReviewsNavLink.tsx";
 import type { SectionId } from "@/components/settings/sections.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { preloadableLazy, preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { SettingsSidebarSkeleton } from "@/components/ui/SkeletonSamples.tsx";
@@ -28,11 +27,11 @@ import { SIDEBAR_CONTENT_FADE_START, sidebarContentOpacity } from "@/lib/sidebar
 import { cn } from "@/lib/utils.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { masterHomeLocation } from "@/lib/workspaceScope.ts";
+import { rootLocation } from "@/lib/workspaceScope.ts";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { useFleet } from "@/lib/fleet.tsx";
 import { AgentList } from "./AgentList.tsx";
-import { LazyCreateAgentDialog } from "./lazyDialogs.ts";
+import { useOpenCreateAgent } from "./openCreateAgent.ts";
 import { SettledSection } from "./SettledButton.tsx";
 import { useLeaveSettings } from "./settingsNavigation.ts";
 import { SidebarUpdateBadge } from "./SidebarUpdateBadge.tsx";
@@ -87,7 +86,7 @@ const SidebarBody = memo(function SidebarBody({
   const { settleThread } = useWorkspaceActions();
   const { projectId: filterProjectId, setProjectId: setProjectFilter } = useThreadFilter();
   const [notice, setNotice] = useState<SettledNotice | null>(null);
-  const [createAgentOpen, setCreateAgentOpen] = useState(false);
+  const openCreateAgent = useOpenCreateAgent();
   const navRef = useRef<HTMLElement | null>(null);
   useWheelScrollGuard(navRef);
 
@@ -120,7 +119,7 @@ const SidebarBody = memo(function SidebarBody({
             <AgentList
               filterProjectId={filterProjectId}
               onFilterChange={setProjectFilter}
-              onCreateAgent={() => setCreateAgentOpen(true)}
+              onCreateAgent={openCreateAgent}
             />
             <ThreadList
               filterProjectId={filterProjectId}
@@ -255,10 +254,6 @@ const SidebarBody = memo(function SidebarBody({
       )}
 
       <SidebarAccount actions={<SidebarUpdateBadge />} />
-
-      <LazyMount when={createAgentOpen} onDismiss={() => setCreateAgentOpen(false)}>
-        <LazyCreateAgentDialog open={createAgentOpen} onOpenChange={setCreateAgentOpen} />
-      </LazyMount>
     </>
   );
 });
@@ -330,7 +325,7 @@ export function Sidebar({
           >
             {showLogo && (
               <Link
-                {...masterHomeLocation()}
+                {...rootLocation()}
                 tabIndex={0}
                 data-sidebar-logo=""
                 className="flex items-center rounded-control outline-none focus-visible:shadow-focus"

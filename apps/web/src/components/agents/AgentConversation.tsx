@@ -379,7 +379,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             onClear={clear.onClear}
             filesRoot={thread.cwd}
             environment={
-              agent.isDefault ? undefined : (
+              agent.kind === "orchestrator" ? undefined : (
                 <ThreadEnvironmentPill subject={{ kind: "bot", agent, thread }} />
               )
             }

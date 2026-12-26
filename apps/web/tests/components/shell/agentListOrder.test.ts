@@ -12,6 +12,7 @@ const MODEL = {
 
 const makeAgent = (overrides: Partial<Agent> & { readonly name: string }): Agent => ({
   id: AgentId.make(`agent-${overrides.name.toLowerCase()}`),
+  kind: "lead",
   projectId: ProjectId.make("proj-1"),
   projectName: "scuttle",
   projectPath: "/tmp/scuttle",
@@ -36,10 +37,10 @@ describe("orderAgents", () => {
     makeAgent({ name: "Builder", pinned: true, updatedAt: "2026-12-02T10:00:00.000Z" }),
   ];
 
-  test("the default agent precedes pinned and regular agents in both sorts", () => {
-    const master = makeAgent({ name: "Zulu", isDefault: true });
+  test("gives an orchestrator no place of its own", () => {
+    const orchestrator = makeAgent({ name: "Zulu", kind: "orchestrator" });
     for (const sort of ["name", "recent"] as const) {
-      expect(orderAgents([...agents, master], sort)[0]).toBe(master);
+      expect(orderAgents([...agents, orchestrator], sort).at(-1)).toBe(orchestrator);
     }
   });
 
