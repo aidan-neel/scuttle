@@ -9,6 +9,7 @@ import { AUTO_SCROLL_SCENARIOS } from "./scenariosAutoScroll.ts";
 import { BOT_IDENTICON_SCENARIOS } from "./scenariosBotIdenticons.ts";
 import { BOT_STATE_SCENARIOS } from "./scenariosBotStates.ts";
 import { BOUNCE_SCENARIOS } from "./scenariosBounce.ts";
+import { COMPACTION_SCENARIOS } from "./scenariosCompaction.ts";
 import { COMPOSER_SCENARIOS } from "./scenariosComposer.ts";
 import { COMPOSER_CARET_SCENARIOS } from "./scenariosComposerCaret.ts";
 import { COMPOSER_IMAGE_SCENARIOS } from "./scenariosComposerImages.ts";
@@ -125,6 +126,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...ENVIRONMENT_PICKER_SCENARIOS,
   ...FREEZE_SCENARIOS,
   ...CHAT_END_SCENARIOS,
+  ...COMPACTION_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {
