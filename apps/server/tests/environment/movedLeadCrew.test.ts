@@ -87,6 +87,9 @@ it("says what a move leaves behind, also for a lead on another machine", async (
     uncommittedFiles: 0,
     unpushedCommits: 0,
     queuedWithAttachments: 0,
+    webhooks: 0,
+    watchedForges: [],
+    triagesIssues: false,
   };
   const preview = () => laptop.get(`/api/threads/${lead.id}/environment-move`);
   expect(await preview()).toEqual({ ...ready, activeWorkers: 1 });

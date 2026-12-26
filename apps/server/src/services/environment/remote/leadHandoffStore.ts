@@ -5,10 +5,12 @@ import {
   EnvironmentId,
   HandoffQueuedMessage,
   HandoffReleaseInput,
+  LeadDuties,
   ThreadRuntime,
 } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
+import { ResumedDuties } from "./leadDuties.ts";
 
 /**
  * Where a move this machine drives stands. The row is written before the step it names, so a
@@ -24,14 +26,21 @@ const HandoffStep = Schema.Union([
   Schema.Struct({
     phase: Schema.Literal("completing"),
     queued: Schema.Array(HandoffQueuedMessage),
+    duties: LeadDuties,
     cwd: Schema.String,
     runtime: ThreadRuntime,
     summary: Schema.String,
   }),
   Schema.Struct({
-    phase: Schema.Literals(["releasing", "superseding"]),
+    phase: Schema.Literal("releasing"),
     remoteThreadId: ThreadId,
     release: HandoffReleaseInput,
+  }),
+  Schema.Struct({
+    phase: Schema.Literal("superseding"),
+    remoteThreadId: ThreadId,
+    release: HandoffReleaseInput,
+    resumed: ResumedDuties,
   }),
 ]);
 export type HandoffStep = typeof HandoffStep.Type;

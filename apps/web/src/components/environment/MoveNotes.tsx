@@ -1,9 +1,13 @@
 import {
+  Bell as BellIcon,
   CloudOff as CloudOffIcon,
   FileText as FileIcon,
   Paperclip as PaperclipIcon,
+  Link as LinkIcon,
   Users as UsersIcon,
 } from "@mynaui/icons-react";
+import type { ForgeKind } from "@scuttle/contracts";
+import { FORGE_NAME } from "@/components/git/ForgeLogo.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
 import { inSentence } from "./moveSubject.ts";
 import type { MovePreview } from "./useMovePreview.ts";
@@ -26,18 +30,56 @@ const uncommittedNote = (files: number, commits: number, machine: string): MoveN
   return { icon: FileIcon, text: `${left.join(" and ")} ${stay} on ${machine}.` };
 };
 
-/** What the user should know before moving away from `sourceName`, and nothing when all travels. */
-export const moveNotes = (
-  preview: MovePreview,
-  sourceName: string,
-  syncedAt: string | null,
+interface MoveNotesInput {
+  readonly preview: MovePreview;
+  readonly sourceName: string;
+  readonly syncedAt: string | null;
+  readonly destination: {
+    readonly name: string;
+    readonly signedOutForges: ReadonlyArray<ForgeKind>;
+  } | null;
+}
+
+/** What the schedules and pull request watches that move along still need. */
+const dutyNotes = (
+  { webhooks, triagesIssues }: Extract<MovePreview, { kind: "ready" }>,
+  machine: string,
+  destination: MoveNotesInput["destination"],
 ): ReadonlyArray<MoveNote> => {
+  const target = destination && inSentence(destination.name);
+  const signedOut = destination?.signedOutForges.map((forge) => FORGE_NAME[forge]) ?? [];
+
+  return [
+    ...(webhooks > 0
+      ? [{ icon: LinkIcon, text: `Webhooks still arrive through ${machine}, so keep it online.` }]
+      : []),
+    ...(target && signedOut.length > 0
+      ? [
+          {
+            icon: BellIcon,
+            text: `Pull request watches wait until you sign in to ${signedOut.join(" and ")} on ${target}.`,
+          },
+        ]
+      : []),
+    ...(target && triagesIssues
+      ? [{ icon: BellIcon, text: `Issue triage uses the issues and GitHub sync on ${target}.` }]
+      : []),
+  ];
+};
+
+/** What the user should know before moving away from `sourceName`, and nothing when all travels. */
+export const moveNotes = ({
+  preview,
+  sourceName,
+  syncedAt,
+  destination,
+}: MoveNotesInput): ReadonlyArray<MoveNote> => {
   const machine = inSentence(sourceName);
   if (syncedAt !== null) {
     return [
       {
         icon: CloudOffIcon,
-        text: `${sourceName} is offline. This continues from ${syncedAt}. Newer work stays there, and running workers report back once it’s online.`,
+        text: `${sourceName} is offline. This continues from ${syncedAt}. Newer work stays there. Schedules and pull request watches follow, and running workers report back once it’s online.`,
       },
     ];
   }
@@ -70,6 +112,7 @@ export const moveNotes = (
     ...(activeWorkers > 0 ? [workers] : []),
     ...(left ? [left] : []),
     ...(queuedWithAttachments > 0 ? [attachments] : []),
+    ...dutyNotes(preview, machine, destination),
   ];
 };
 

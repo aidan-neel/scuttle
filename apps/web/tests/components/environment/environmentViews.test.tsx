@@ -200,9 +200,22 @@ describe("moveNotes", () => {
     uncommittedFiles: 0,
     unpushedCommits: 0,
     queuedWithAttachments: 0,
+    webhooks: 0,
+    watchedForges: [],
+    triagesIssues: false,
   } as const;
-  const texts = (...input: Parameters<typeof moveNotes>) =>
-    moveNotes(...input).map(({ text }) => text);
+  const texts = (
+    preview: Parameters<typeof moveNotes>[0]["preview"],
+    sourceName: string,
+    syncedAt: string | null,
+    signedOutForges: ReadonlyArray<"github" | "gitlab"> = [],
+  ) =>
+    moveNotes({
+      preview,
+      sourceName,
+      syncedAt,
+      destination: { name: "workstation", signedOutForges },
+    }).map(({ text }) => text);
 
   test("says nothing when everything travels", () => {
     expect(texts(ready, "homeserver", null)).toEqual([]);
@@ -222,6 +235,22 @@ describe("moveNotes", () => {
     expect(texts({ ...ready, queuedWithAttachments: 1 }, "homeserver", null)).toEqual([
       "Attachments on 1 queued message stay on homeserver.",
     ]);
+  });
+
+  test("says what schedules and pull request watches still need", () => {
+    const duties = {
+      ...ready,
+      webhooks: 1,
+      watchedForges: ["github"],
+      triagesIssues: true,
+    } as const;
+
+    expect(texts(duties, "homeserver", null, ["github"])).toEqual([
+      "Webhooks still arrive through homeserver, so keep it online.",
+      "Pull request watches wait until you sign in to GitHub on workstation.",
+      "Issue triage uses the issues and GitHub sync on workstation.",
+    ]);
+    expect(texts({ ...duties, webhooks: 0, triagesIssues: false }, "homeserver", null)).toEqual([]);
   });
 
   test("says an offline machine's newer work stays and its workers aren't finished", () => {

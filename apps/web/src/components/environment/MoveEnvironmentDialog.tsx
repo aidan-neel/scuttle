@@ -57,6 +57,7 @@ import {
 } from "./moveSubject.ts";
 import { useSyncedHistory } from "./OfflineDock.tsx";
 import { useMovePreview } from "./useMovePreview.ts";
+import { useSignedOutForges } from "./useSignedOutForges.ts";
 
 export function MoveEnvironmentDialog({
   subject,
@@ -131,6 +132,17 @@ export function MoveEnvironmentDialog({
     open && reachable ? target : null,
     targetMachine === undefined || hasTransportRoute(targetMachine),
   );
+
+  const signedOutForges = useSignedOutForges(
+    open && reachable ? target : null,
+    preview.kind === "ready" ? preview.watchedForges : [],
+  );
+  const notes = moveNotes({
+    preview,
+    sourceName,
+    syncedAt: synced ? syncedAt : null,
+    destination: destination ? { name: destination.name, signedOutForges } : null,
+  });
 
   const afterTurn = !!live && !offline && isMovingAfterTurn(live.thread);
   const blocked =
@@ -284,7 +296,7 @@ export function MoveEnvironmentDialog({
               <MoveFolderRow targetName={destination.name} folder={folder} disabled={moving} />
             </DialogSettings>
           )}
-          <MoveNotes notes={moveNotes(preview, sourceName, synced ? syncedAt : null)} />
+          <MoveNotes notes={notes} />
           {error !== null && (
             <div className="px-5 pb-4">
               <DialogAlert message={error} wrap />

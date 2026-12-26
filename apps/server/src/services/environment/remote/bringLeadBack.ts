@@ -7,6 +7,7 @@ import { insertEnvironmentHandoff, readLastTurnId } from "../environmentHandoffS
 import { readThreadById } from "../../threadStore.ts";
 import { readCrew } from "./crewHandover.ts";
 import { forgetHandoff, listHandoffsOf, saveHandoffStep } from "./leadHandoffStore.ts";
+import { resumeDuties } from "./leadDuties.ts";
 import { readLeadIdentity, type LeadIdentity } from "./leadIdentity.ts";
 import { relabelHandoffs, withThreadId } from "./leadRecord.ts";
 import { returnLead } from "./leadTransfer.ts";
@@ -201,6 +202,7 @@ export const takeBack = Effect.fn("BringLeadBack.takeBack")(function* (
       const version = bindingVersion(db, "threads", thread.id);
       saveHandoffStep(db, handoffId, thread.id, pointer.source, {
         phase: "superseding",
+        resumed: resumeDuties(db, thread.id, pointer.source),
         remoteThreadId: pointer.remoteThreadId,
         release: releaseInput(job, identity, {
           summary,

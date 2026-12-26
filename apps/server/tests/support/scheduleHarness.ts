@@ -185,6 +185,7 @@ export const makeScheduleHarness = (initialNow = new Date("2026-06-01T12:00:00.0
     },
     createIdle: unused,
     sendTurn: unused,
+    turnState: () => "free",
     dispatchTurn: (threadId, input, opts) => {
       if (failThreadDispatch)
         return Effect.fail(new ThreadService.ThreadServiceError({ detail: "Dispatch failed." }));

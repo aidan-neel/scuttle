@@ -21,7 +21,7 @@ import {
   type StartSteeringTurn,
   stopRunForPendingLocation,
 } from "./threadQueueDispatch.ts";
-import { ThreadServiceError } from "./threadServiceTypes.ts";
+import { ThreadServiceError, type TurnState } from "./threadServiceTypes.ts";
 import { hasPendingEnvironmentMove, readThreadById } from "./threadStore.ts";
 import type { ThreadTurnBoundary } from "./threadTurnBoundary.ts";
 import { startPreparedTurn } from "./threadTurnDispatch.ts";
@@ -64,10 +64,10 @@ export const makeThreadTurnSend = (deps: {
 
   // Between two turns the thread applies a waiting machine move and starts its queue. A message sent
   // then joins the queue, and an automated turn reads as busy so its wakeup tries again later.
-  const isHeld = (threadId: ThreadId) =>
-    activeRuns.has(threadId) ||
-    deps.boundary.isHeld(threadId) ||
-    hasPendingEnvironmentMove(db, threadId);
+  const turnState = (threadId: ThreadId): TurnState => {
+    if (deps.boundary.isHeld(threadId) || hasPendingEnvironmentMove(db, threadId)) return "moving";
+    return activeRuns.has(threadId) ? "busy" : "free";
+  };
 
   const startOrHold = (
     prepared: Thread,
@@ -76,7 +76,7 @@ export const makeThreadTurnSend = (deps: {
     providerConfig: ProviderConfig,
   ): Effect.Effect<SendTurnResult, ThreadServiceError> => {
     const threadId = prepared.id;
-    const held = isHeld(threadId);
+    const held = turnState(threadId) !== "free";
     if (held && isAutomatedOrigin(origin)) {
       return Effect.fail(
         new ThreadServiceError({
@@ -186,5 +186,5 @@ export const makeThreadTurnSend = (deps: {
     return outcome.turn;
   });
 
-  return { dispatchTurn, sendTurn };
+  return { dispatchTurn, sendTurn, turnState };
 };

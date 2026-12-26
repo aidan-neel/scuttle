@@ -50,6 +50,9 @@ const READY = {
   uncommittedFiles: 0,
   unpushedCommits: 0,
   queuedWithAttachments: 0,
+  webhooks: 0,
+  watchedForges: [],
+  triagesIssues: false,
 };
 const RUNNING = { kind: "running", startedAt: HEALTH.timestamp, phase: "working" } as const;
 const BUILD = Schema.decodeUnknownSync(EnvironmentBinding)({ id: "env_1", name: "build-box" });
@@ -254,6 +257,16 @@ describe("what the move leaves behind", () => {
     expect(notes()).toContain("2 uncommitted files stay on homeserver.");
     await waitForText(document.body, "App");
     expect(moveButton()?.disabled).toBe(false);
+  });
+
+  test("says when the other machine isn't signed in to a watched pull request's host", async () => {
+    signedIn([BUILD_BOX], {
+      [`GET ${MOVE_URL}`]: { status: 200, body: { ...READY, watchedForges: ["github"] } },
+      "/api/environments/env_1/proxy/api/git/forges": { status: 200, body: [] },
+    });
+    await renderDialog();
+
+    await waitForText(document.body, "wait until you sign in to GitHub on build-box.");
   });
 
   test("queues the move behind a running turn and closes", async () => {

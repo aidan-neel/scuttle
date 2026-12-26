@@ -4,6 +4,7 @@ import { bindingVersion } from "../../../cloud/cloudFleetMaterialize.ts";
 import { readThreadById } from "../../threadStore.ts";
 import { insertEnvironmentHandoff, readLastTurnId } from "../environmentHandoffStore.ts";
 import { formatEnvironmentHandoffNote } from "../environmentMovePlan.ts";
+import { resumeDuties } from "./leadDuties.ts";
 import { readLeadIdentity } from "./leadIdentity.ts";
 import { saveHandoffStep } from "./leadHandoffStore.ts";
 
@@ -26,7 +27,7 @@ export const followSyncedLead = (db: Database, lead: SyncedLead): Thread => {
   const identity = readLeadIdentity(db, self);
   const handoffId = EnvironmentHandoffId.make(crypto.randomUUID());
   const synced = [
-    `This continues from what ${from.name} last synced. Workers this agent has on ${from.name} may still be running. They aren't finished, and they report here once ${from.name} is connected.`,
+    `This continues from what ${from.name} last synced. Workers this agent has on ${from.name} may still be running. They aren't finished, and they report here once ${from.name} is connected. Its schedules and pull request watches come along then too.`,
     thread.activeSummary ?? "",
   ].join("\n\n");
   const plan = { from, to: null, fromCwd, toCwd: thread.cwd };
@@ -48,8 +49,10 @@ export const followSyncedLead = (db: Database, lead: SyncedLead): Thread => {
     summary,
     createdAt: new Date().toISOString(),
   });
+  const resumed = resumeDuties(db, thread.id, from);
   saveHandoffStep(db, handoffId, thread.id, from, {
     phase: "superseding",
+    resumed,
     remoteThreadId: thread.id,
     release: {
       handoffId,

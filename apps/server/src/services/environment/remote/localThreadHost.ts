@@ -8,23 +8,21 @@ import {
   type HandoffReleaseInput,
   type HandoffReleaseResult,
   type LeadCrew,
-  ModelSelection,
+  type LeadDuties,
   type Project,
-  type ProviderSnapshot,
   ReleasedLead,
 } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { readOriginRemote } from "../../../cloud/cloudProjectGit.ts";
 import { bindingVersion } from "../../../cloud/cloudFleetMaterialize.ts";
-import { pickDefaultModelSelection } from "../../agent/agentPrompts.ts";
 import { readAgentById, readAgentByPrimaryThreadId } from "../../agent/agentStore.ts";
 import type { EventBus } from "../../EventBus.ts";
 import { ProjectService } from "../../ProjectService.ts";
 import { resolveProject } from "../../projectResolve.ts";
 import type { ProviderService } from "../../ProviderService.ts";
+import { hasStartingRun } from "../../schedule/runLifecycle.ts";
 import type { SessionRollovers } from "../../sessionRollover.ts";
 import { publishQueue } from "../../threadQueueDispatch.ts";
 import { readThreadById } from "../../threadStore.ts";
@@ -32,7 +30,19 @@ import type { ThreadTurnBoundary } from "../../threadTurnBoundary.ts";
 import { readLastTurnId } from "../environmentHandoffStore.ts";
 import { isLocalDirectory } from "../localFolder.ts";
 import { adoptCrew, type CrewAdoption, isMirrored, readCrew } from "./crewHandover.ts";
-import { forgetHandoff, listHandoffsOf, resumeHandoffsOf } from "./leadHandoffStore.ts";
+import {
+  localizeDuties,
+  mergeDuties,
+  NO_DUTIES,
+  publishDuties,
+  type ResumedDuties,
+} from "./leadDuties.ts";
+import {
+  forgetHandoff,
+  type LeadHandoff,
+  listHandoffsOf,
+  resumeHandoffsOf,
+} from "./leadHandoffStore.ts";
 import { buildLeadRecord } from "./leadRecord.ts";
 import {
   type Arrival,
@@ -42,7 +52,7 @@ import {
   departLead,
   type LeadPlace,
 } from "./leadTransfer.ts";
-import { localizeSelection } from "./localizeSelection.ts";
+import { selectionFor } from "./localizeSelection.ts";
 import {
   dropImport,
   markImportStarted,
@@ -67,34 +77,6 @@ const missing = (id: ThreadId) =>
   new EnvironmentMoveError({ reason: "not-found", detail: `Thread "${id}" was not found.` });
 const gone = (detail: string) => new EnvironmentMoveError({ reason: "gone", detail });
 
-const decodeSelection = Schema.decodeUnknownOption(ModelSelection);
-
-const selectionFor = (
-  saved: HandoffImportInput["record"]["thread"]["modelSelection"],
-  snapshots: ReadonlyArray<ProviderSnapshot>,
-) => {
-  const wanted = Option.getOrElse(decodeSelection(saved), () =>
-    pickDefaultModelSelection(snapshots),
-  );
-  const localized = localizeSelection(wanted, snapshots);
-  if (localized.kind === "exact") return { selection: localized.selection, warnings: [] };
-  if (localized.kind === "localized")
-    return { selection: localized.selection, warnings: [localized.warning] };
-
-  const enabled = snapshots.filter((p) => p.enabled);
-  const preferred = enabled.filter(
-    (p) => p.kind === wanted.providerKind && p.status === "ready" && p.models.length,
-  );
-  const selection = pickDefaultModelSelection(preferred.length ? preferred : enabled, {
-    excludeAntigravity: wanted.providerKind !== "antigravity",
-  });
-
-  return {
-    selection,
-    warnings: [`${localized.message} Using ${selection.providerId} / ${selection.model}.`],
-  };
-};
-
 const releaseKey = (handoffId: EnvironmentHandoffId) => `release:${handoffId}`;
 const ReleaseResult = Schema.fromJsonString(ReleasedLead);
 const encodeRelease = Schema.encodeSync(ReleaseResult);
@@ -117,6 +99,7 @@ export interface LocalThreadHostDeps {
 export interface HandedOver {
   readonly queued: ReadonlyArray<HandoffQueuedMessage>;
   readonly workers?: LeadCrew["workers"];
+  readonly duties: LeadDuties;
 }
 
 const arrivalOf = (staged: StagedImport, project: Project, handed: HandedOver): Arrival => {
@@ -132,6 +115,7 @@ const arrivalOf = (staged: StagedImport, project: Project, handed: HandedOver): 
     fromCwd,
     summary,
     queued: handed.queued,
+    duties: handed.duties,
     crew: { ...crew, workers: handed.workers ?? crew.workers },
   };
 };
@@ -141,7 +125,10 @@ export const makeLocalThreadHost = (deps: LocalThreadHostDeps) => {
 
   const isRunning = (threadId: ThreadId) => {
     const thread = readThreadById(db, threadId);
-    return thread !== null && (deps.activeRuns.has(threadId) || isBusy(thread));
+    return (
+      thread !== null &&
+      (deps.activeRuns.has(threadId) || isBusy(thread) || hasStartingRun(db, threadId))
+    );
   };
 
   const publishLead = (threadId: ThreadId) => {
@@ -150,6 +137,7 @@ export const makeLocalThreadHost = (deps: LocalThreadHostDeps) => {
     const agent = readAgentByPrimaryThreadId(db, threadId);
     if (agent) eventBus.publishSync({ kind: "agent.upserted", agent });
     publishQueue(db, eventBus, threadId);
+    publishDuties(db, eventBus, threadId);
   };
 
   const exportThread = Effect.fn("LocalThreadHost.exportThread")(function* (
@@ -230,6 +218,11 @@ export const makeLocalThreadHost = (deps: LocalThreadHostDeps) => {
         bindingVersion: bindingVersion(db, "threads", threadId),
       };
     }
+    const wentBackEarlier =
+      environment?.id === input.to.id &&
+      bindingVersion(db, "threads", threadId) < input.bindingVersion;
+    if (input.sessionEpoch === null && wentBackEarlier)
+      return yield* gone("That machine never started this conversation again.");
     if (input.sessionEpoch === null) yield* stopTurn(threadId);
 
     const released = db.transaction(() => {
@@ -251,6 +244,7 @@ export const makeLocalThreadHost = (deps: LocalThreadHostDeps) => {
         kind: "released",
         queued: departed.queued,
         workers: departed.workers,
+        duties: departed.duties,
       };
       db.query(`INSERT INTO inbound_requests
         (origin_environment_id, request_id, kind, state, result_json, created_at)
@@ -303,7 +297,7 @@ export const makeLocalThreadHost = (deps: LocalThreadHostDeps) => {
     };
     // Past this point the source lets go, so a lead that can't start here has to fail now.
     const fits = yield* Effect.try({
-      try: () => canArrive(db, arrivalOf(staged, project, { queued: [] })),
+      try: () => canArrive(db, arrivalOf(staged, project, { queued: [], duties: NO_DUTIES })),
       catch: () => invalid(new Error("This conversation conflicts with what that machine has.")),
     });
     if (!fits) return yield* conflict("A newer copy of this conversation is already there.");
@@ -355,7 +349,7 @@ export const makeLocalThreadHost = (deps: LocalThreadHostDeps) => {
   /** Connect can start the lead here before its source does. It still needs what only that has. */
   const joinStarted = Effect.fn("LocalThreadHost.joinStarted")(function* (
     { input }: StagedImport,
-    { queued, workers = input.crew.workers }: HandedOver,
+    { queued, workers = input.crew.workers, duties }: HandedOver,
   ) {
     const { handoffId, source, record } = input;
     const threadId = ThreadId.make(record.thread.id);
@@ -364,11 +358,12 @@ export const makeLocalThreadHost = (deps: LocalThreadHostDeps) => {
       ({ step }) => step.phase === "superseding",
     );
     const unknown = workers.filter(({ delegation }) => !isMirrored(db, source, delegation.id));
-    const joined = takeLate(
+    const joined = takeOver(
       threadId,
       handoffId,
-      { queued, workers: isFollowing ? [] : unknown },
+      { queued, workers: isFollowing ? [] : unknown, duties },
       source,
+      { schedules: [], prWatches: [] },
     );
     if (!joined) return yield* conflict("A newer copy of this conversation is already there.");
     markImportStarted(db, handoffId);
@@ -377,13 +372,15 @@ export const makeLocalThreadHost = (deps: LocalThreadHostDeps) => {
   /** Starts a lead saved here. A repeat after it started does nothing. */
   const start = Effect.fn("LocalThreadHost.start")(function* (
     handoffId: EnvironmentHandoffId,
-    handed: HandedOver,
+    received: HandedOver,
   ) {
     const saved = readImport(db, handoffId);
     if (saved.kind === "started") return;
     if (saved.kind === "none") return yield* gone("That machine no longer has the saved move.");
 
     const { staged } = saved;
+    const duties = localizeDuties(received.duties, yield* deps.providers.listSnapshots());
+    const handed = { ...received, duties };
     const project = yield* deps.projects.get(staged.projectId).pipe(
       Effect.catch(() => deps.projects.ensureScratch({})),
       Effect.mapError(invalid),
@@ -401,17 +398,19 @@ export const makeLocalThreadHost = (deps: LocalThreadHostDeps) => {
     announce(arrived);
   });
 
-  /** Workers and unsent messages of a lead that was taken back before its source let go. */
-  const takeLate = (
+  /** Adds what the source still had to a lead that already works here. */
+  const takeOver = (
     threadId: ThreadId,
     handoffId: EnvironmentHandoffId,
-    { queued, workers }: Omit<ReleasedLead, "kind">,
+    { queued, workers, duties }: Omit<ReleasedLead, "kind">,
     environment: EnvironmentBinding,
+    resumed: ResumedDuties,
   ): boolean => {
     const crew = db.transaction(() => {
       const parent = readThreadById(db, threadId);
       if (!parent || parent.environment) return null;
       restoreHandoffQueue(db, threadId, queued);
+      mergeDuties(db, parent, duties, resumed);
       forgetHandoff(db, handoffId);
 
       return adoptCrew(db, parent, { environment, workers }, handoffId);
@@ -419,11 +418,24 @@ export const makeLocalThreadHost = (deps: LocalThreadHostDeps) => {
     if (!crew) return false;
 
     publishQueue(db, eventBus, threadId);
+    publishDuties(db, eventBus, threadId);
     deps.welcomeCrew(threadId, crew);
     if (!isRunning(threadId)) boundary.requestDrain(threadId);
 
     return true;
   };
+
+  /** Takes over from a source that let go after the lead was taken back without it. */
+  const takeLate = Effect.fn("LocalThreadHost.takeLate")(function* (
+    { threadId, handoffId, environmentId, environmentName }: LeadHandoff,
+    released: ReleasedLead,
+    resumed: ResumedDuties,
+  ) {
+    const duties = localizeDuties(released.duties, yield* deps.providers.listSnapshots());
+    const environment = { id: environmentId, name: environmentName };
+
+    return takeOver(threadId, handoffId, { ...released, duties }, environment, resumed);
+  });
 
   const abortImport = Effect.fn("LocalThreadHost.abortImport")(function* (
     handoffId: EnvironmentHandoffId,
@@ -437,8 +449,8 @@ export const makeLocalThreadHost = (deps: LocalThreadHostDeps) => {
     exportThread: (id, input) => boundary.runEffect(id, exportThread(id, input)),
     releaseThread: (id, input) => boundary.runEffect(id, releaseThread(id, input)),
     importThread,
-    completeImport: (id, { handoffId, queued }) =>
-      boundary.runEffect(id, start(handoffId, { queued })),
+    completeImport: (id, { handoffId, queued, duties }) =>
+      boundary.runEffect(id, start(handoffId, { queued, duties })),
     abortImport: (id, { handoffId }) => boundary.runEffect(id, abortImport(handoffId)),
   };
 

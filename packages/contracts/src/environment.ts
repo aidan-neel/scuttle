@@ -1,6 +1,7 @@
 import { ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { EnvironmentId } from "./cloud.ts";
+import { ForgeKind } from "./git.ts";
 
 export const LOCAL_ENVIRONMENT_LABEL = "This machine";
 
@@ -71,6 +72,12 @@ export const EnvironmentMovePreview = Schema.Union([
     unpushedCommits: Schema.Int,
     /** Queued messages whose attachments the move leaves behind. */
     queuedWithAttachments: Schema.Int,
+    /** Webhooks whose address stays on this machine, which passes them on. */
+    webhooks: Schema.Int,
+    /** Hosts of the pull requests it watches. The next machine needs to be signed in to them. */
+    watchedForges: Schema.Array(ForgeKind),
+    /** An issue triage schedule reads GitHub, which each machine syncs by itself. */
+    triagesIssues: Schema.Boolean,
   }),
   Schema.Struct({ kind: Schema.Literal("unreachable"), environment: EnvironmentBinding }),
 ]);

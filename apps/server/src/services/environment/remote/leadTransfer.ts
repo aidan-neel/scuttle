@@ -8,6 +8,7 @@ import {
   type EnvironmentId,
   type HandoffQueuedMessage,
   type LeadCrew,
+  type LeadDuties,
   type LeadRecord,
   type ModelSelection,
   type Project,
@@ -25,6 +26,7 @@ import { delegationDepth } from "../../agent/agentCrew.ts";
 import { insertEnvironmentHandoff, readLastTurnId } from "../environmentHandoffStore.ts";
 import { readThreadById } from "../../threadStore.ts";
 import { adoptCrew, type CrewAdoption, reclaimCrew, releaseCrew } from "./crewHandover.ts";
+import { readDuties, replaceDuties } from "./leadDuties.ts";
 import { handoffQueue, restoreHandoffQueue, shelveQueue } from "./threadHost.ts";
 
 const CLEAR_PENDING = `pending_environment_at = NULL, pending_environment_id = NULL,
@@ -54,6 +56,7 @@ export interface Departed {
   readonly handoff: EnvironmentHandoff;
   readonly queued: ReadonlyArray<HandoffQueuedMessage>;
   readonly workers: ReadonlyArray<RemoteWorkerSnapshot>;
+  readonly duties: LeadDuties;
 }
 
 /** Turns this machine's copy into a pointer. Call inside a transaction that checked it is idle. */
@@ -61,6 +64,7 @@ export const departLead = (db: Database, departure: Departure): Departed => {
   const { thread, handoffId, to, toThreadId, toCwd, summary, origin, link } = departure;
   const depth = delegationDepth(db, thread.id);
   const queued = handoffQueue(db, thread.id);
+  const duties = readDuties(db, thread.id);
   shelveQueue(db, thread.id);
 
   const now = new Date().toISOString();
@@ -84,7 +88,7 @@ export const departLead = (db: Database, departure: Departure): Departed => {
     createdAt: now,
   });
 
-  return { handoff, queued, workers };
+  return { handoff, queued, workers, duties };
 };
 
 export interface LeadPlace {
@@ -104,6 +108,7 @@ export interface Arrival {
   readonly summary: string;
   readonly queued: ReadonlyArray<HandoffQueuedMessage>;
   readonly crew: LeadCrew;
+  readonly duties: LeadDuties;
 }
 
 export interface Arrived {
@@ -134,7 +139,7 @@ const dropLeftovers = (db: Database, { id, memories, issues }: CloudAgent) => {
   );
 };
 
-/** Starts the lead on this machine: its history, its agent, its queue and its workers. */
+/** Starts the lead on this machine: its history, agent, queue, schedules and workers. */
 export const arriveLead = (db: Database, arrival: Arrival): Arrived | null =>
   db.transaction(() => {
     const { handoffId, record, place, from, summary } = arrival;
@@ -158,6 +163,7 @@ export const arriveLead = (db: Database, arrival: Arrival): Arrived | null =>
     ).run(summary, place.cwd, place.runtime, place.worktreePath, now, thread.id);
     setVersion(db, thread.id, record.thread.bindingVersion);
     restoreHandoffQueue(db, thread.id, arrival.queued);
+    replaceDuties(db, thread, arrival.duties);
     const handoff = insertEnvironmentHandoff(db, {
       id: handoffId,
       threadId: thread.id,
