@@ -92,8 +92,9 @@ export const consolidate = (items: readonly ReviewFinding[], reportLow: boolean)
 };
 
 export const findingCounts = (items: readonly ReviewFinding[]) => {
-  const counts = { high: 0, medium: 0, low: 0, info: 0, total: items.length };
-  for (const item of items) counts[item.severity]++;
+  const open = items.filter((item) => item.state === "open");
+  const counts = { high: 0, medium: 0, low: 0, info: 0, total: open.length };
+  for (const item of open) counts[item.severity]++;
   return counts;
 };
 

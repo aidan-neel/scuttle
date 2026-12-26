@@ -21,6 +21,7 @@ import type { CommandRunner } from "../gitForge/processRunner.ts";
 import { ProjectService } from "../ProjectService.ts";
 import { ProviderService } from "../ProviderService.ts";
 import { ReviewSettingsStore } from "./ReviewSettingsStore.ts";
+import { findingCounts } from "./reviewConsolidate.ts";
 import { redactSecrets } from "./reviewDetectors.ts";
 import { reviewDiff, fileContext } from "./reviewDiff.ts";
 import { reviewError } from "./reviewError.ts";
@@ -303,7 +304,11 @@ const make = (runner: CommandRunner, override?: ReviewRunner) =>
         }),
         updatedAt: completedAt(),
       };
-      store.save(review, [updated]);
+      const detail = store.detail(review);
+      const nextFindings = detail.findings.map((entry) =>
+        entry.id === findingId ? updated : entry,
+      );
+      store.save({ ...review, findingCounts: findingCounts(nextFindings) }, [updated]);
       return updated;
     });
     const sendReviewChat = Effect.fn("ReviewService.sendReviewChat")(function* (
