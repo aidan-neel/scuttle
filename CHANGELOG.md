@@ -16,6 +16,10 @@
 
 - The Lens capture shortcut is now Ctrl+Shift+Space (⌘⇧Space on macOS) by default. If yours was still Ctrl+Space, it moves once; set it back under **Settings → Shortcuts** and it stays.
 
+### Skills
+
+- With skills turned off, the Skills page lists only your own skills. Scuttle's come back as soon as you turn skills on.
+
 ### Secrets
 
 - Save a secret from an agent prompt, choose a saved value on a later request, and rotate or delete credentials in **Settings → Secrets**. Saving is optional.

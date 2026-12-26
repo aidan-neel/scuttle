@@ -95,6 +95,7 @@ interface SkillsCatalogListProps {
   readonly query: string;
   readonly onQueryChange: (value: string) => void;
   readonly visible: ReadonlyArray<ScuttleSkill>;
+  readonly emptyMessage: string;
   readonly activeSkillId: string | null;
   readonly harnesses: ReadonlyArray<HarnessSyncState>;
   readonly editedSet: ReadonlySet<string>;
@@ -105,6 +106,7 @@ export function SkillsCatalogList({
   query,
   onQueryChange,
   visible,
+  emptyMessage,
   activeSkillId,
   harnesses,
   editedSet,
@@ -128,7 +130,7 @@ export function SkillsCatalogList({
 
       <div className="scrollbar-none flex-1 overflow-y-auto px-4 pb-6">
         {grouped.length === 0 ? (
-          <p className="px-2.5 py-6 text-label text-fg-muted">No matching skills.</p>
+          <p className="px-2.5 py-6 text-label text-fg-muted">{emptyMessage}</p>
         ) : (
           <div className="space-y-4">
             {grouped.map((group) => (
