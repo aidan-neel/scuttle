@@ -96,6 +96,7 @@ const mockThreadLayer = (
       id === thread.id
         ? Effect.succeed(detail)
         : Effect.fail(new ThreadServiceError({ detail: "missing" })),
+    turnState: () => "free",
     dispatchTurn: (threadId, input) => {
       const failure = dispatchFailure?.();
       if (failure !== undefined) return Effect.fail(new ThreadServiceError({ detail: failure }));

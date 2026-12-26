@@ -4,7 +4,9 @@ import { CloudProjectId } from "./cloud.ts";
 import { CloudAgent, CloudThread, CloudTurn } from "./cloudFleetState.ts";
 import { EnvironmentBinding, EnvironmentHandoffId } from "./environment.ts";
 import { ProjectCandidate, ProjectMatchSource, ProjectTarget } from "./projectResolve.ts";
+import { PrWatch } from "./prWatch.ts";
 import { RemoteWorkerSnapshot } from "./remoteOrchestration.ts";
+import { ScheduledTask, ScheduledTaskRun } from "./schedule.ts";
 
 /** A machine that lists this can take a lead whose workers keep running on the old machine. */
 export const LEAD_HANDOFF_FEATURE = "lead-handoff";
@@ -17,6 +19,20 @@ export const HandoffQueuedMessage = Schema.Struct({
   origin: Schema.optionalKey(Schema.String),
 });
 export type HandoffQueuedMessage = typeof HandoffQueuedMessage.Type;
+
+/** A schedule that wakes the lead, with its newest runs first. */
+export const LeadSchedule = Schema.Struct({
+  task: ScheduledTask,
+  runs: Schema.Array(Schema.Struct({ run: ScheduledTaskRun, turnId: Schema.NullOr(TurnId) })),
+});
+export type LeadSchedule = typeof LeadSchedule.Type;
+
+/** What wakes the lead by itself. It works on the machine the lead is active on, and only there. */
+export const LeadDuties = Schema.Struct({
+  schedules: Schema.Array(LeadSchedule),
+  prWatches: Schema.Array(PrWatch),
+});
+export type LeadDuties = typeof LeadDuties.Type;
 
 /** What the next machine stores: the thread, its recent turns, and the agent it belongs to. */
 export const LeadRecord = Schema.Struct({
@@ -56,6 +72,7 @@ export type HandoffImportedResult = typeof HandoffImportedResult.Type;
 export const HandoffCompleteInput = Schema.Struct({
   handoffId: EnvironmentHandoffId,
   queued: Schema.Array(HandoffQueuedMessage),
+  duties: LeadDuties,
 });
 export type HandoffCompleteInput = typeof HandoffCompleteInput.Type;
 
@@ -98,6 +115,7 @@ export const ReleasedLead = Schema.Struct({
   kind: Schema.Literal("released"),
   queued: Schema.Array(HandoffQueuedMessage),
   workers: Schema.Array(RemoteWorkerSnapshot),
+  duties: LeadDuties,
 });
 export type ReleasedLead = typeof ReleasedLead.Type;
 

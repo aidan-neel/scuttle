@@ -135,7 +135,14 @@ export const makeStubProxy = () => {
           }),
         );
       case "release":
-        return Response.json(encodeReleased({ kind: "released", queued: [], workers: [] }));
+        return Response.json(
+          encodeReleased({
+            kind: "released",
+            queued: [],
+            workers: [],
+            duties: { schedules: [], prWatches: [] },
+          }),
+        );
       default:
         return new Response(null, { status: 204 });
     }

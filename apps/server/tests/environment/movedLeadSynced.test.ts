@@ -4,6 +4,7 @@ import { readDelegationByDelegationId } from "../../src/services/agent/agentWork
 import { readRemoteDelegationById } from "../../src/services/environment/remote/remoteDelegationStore.ts";
 import { makeFleetCloud } from "../cloud/fakeFleetCloud.ts";
 import { waitUntil } from "../support/wait.ts";
+import { movedDutiesHarness, openSteps } from "./movedDutiesHarness.ts";
 import { movedLeadHarness } from "./movedLeadHarness.ts";
 import { aId, bId } from "./twoServerHarness.ts";
 
@@ -73,4 +74,30 @@ it("adopts the workers even when Connect told their machine about the move first
   t.relay.setOffline(false);
   await waitUntil(() => readRemoteDelegationById(laptop.db, delegationId) !== null, 15_000);
   expect(readRemoteDelegationById(laptop.db, delegationId)?.status).toBe("running");
+}, 40_000);
+
+it("gives a synced lead its schedules and pull request watches once its machine lets go", async () => {
+  await using t = await movedDutiesHarness();
+  const { laptop, workstation } = t;
+  const { lead, turn } = await syncedLead(t);
+  turn.finish({ finalText: "Lexer fixed." });
+  const task = await t.schedule(workstation, lead);
+  await t.watchPr(workstation, lead.id);
+  await laptop.post("/api/cloud/fleet/sync", {});
+  t.relay.setOffline(true);
+  await laptop.post(`/api/cloud/threads/${lead.id}/environment`, { targetEnvironmentId: null });
+
+  t.relay.setOffline(false);
+  await waitUntil(() => openSteps(laptop).length === 0, 15_000);
+  await waitUntil(() => t.isIdle(laptop, lead.id));
+  t.makeDue(workstation, task.id);
+  t.makeDue(laptop, task.id);
+  t.github.passChecks();
+  const texts = ["Write the standup", "PR watch is now settled."];
+  await t.settle(() => texts.every((text) => t.heard(laptop, lead.id, text) > 0));
+
+  for (const text of texts) {
+    expect(t.heard(laptop, lead.id, text)).toBe(1);
+    expect(t.heard(workstation, lead.id, text)).toBe(0);
+  }
 }, 40_000);

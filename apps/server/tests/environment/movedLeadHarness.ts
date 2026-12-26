@@ -12,8 +12,10 @@ import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
 import { startScuttleServer } from "../../src/server.ts";
 import { initialProbingSnapshot } from "../../src/services/providerConfigHelpers.ts";
+import { FORGE_ACCOUNTS_FILE } from "../../src/services/gitForge/forgeAccounts.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 import { SONNET_4_5 } from "../support/appRun.ts";
+import { githubAccount } from "../support/githubPrHttpHarness.ts";
 import { removeDir } from "../support/removeDir.ts";
 import { waitUntil } from "../support/wait.ts";
 import { aId, bId, fakeRelay, machineToken, serverConfig, setSession } from "./twoServerHarness.ts";
@@ -100,6 +102,7 @@ const startMachine = async (
     machineToken,
   };
   writeFileSync(join(dataDir, "cloud.json"), JSON.stringify(creds));
+  writeFileSync(join(dataDir, FORGE_ACCOUNTS_FILE), JSON.stringify([githubAccount()]));
   if (machine.signedIn) await Effect.runPromise(setSession(relay.url, dataDir));
 
   const start = async () => {

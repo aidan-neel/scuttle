@@ -7,6 +7,7 @@ import type {
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { readOriginRemote } from "../../../cloud/cloudProjectGit.ts";
+import { hasStartingRun } from "../../schedule/runLifecycle.ts";
 import { publishQueue } from "../../threadQueueDispatch.ts";
 import { readThreadById } from "../../threadStore.ts";
 import { readPendingMoveRequestId } from "../pendingEnvironmentMoveStore.ts";
@@ -120,6 +121,7 @@ export const sendLead = Effect.fn("SendLead.send")(function* (
       current !== null &&
       !context.activeRuns.has(threadId) &&
       !isBusy(current) &&
+      !hasStartingRun(db, threadId) &&
       current.environment?.id === plan.from?.id &&
       current.remoteThreadId === undefined &&
       current.sessionEpoch === thread.sessionEpoch &&
@@ -127,7 +129,7 @@ export const sendLead = Effect.fn("SendLead.send")(function* (
       readPendingMoveRequestId(db, threadId) === job.pendingRequestId;
     if (!unchanged) return null;
 
-    const { handoff, queued } = departLead(db, {
+    const { handoff, queued, duties } = departLead(db, {
       thread: current,
       handoffId,
       to: environment,
@@ -141,6 +143,7 @@ export const sendLead = Effect.fn("SendLead.send")(function* (
     const completing = saveHandoffStep(db, handoffId, threadId, environment, {
       phase: "completing",
       queued,
+      duties,
       cwd: current.cwd,
       runtime: current.runtime,
       summary: written.summary,

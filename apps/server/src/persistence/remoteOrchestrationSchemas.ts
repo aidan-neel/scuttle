@@ -100,6 +100,12 @@ export const ensureRemoteOrchestrationSchemas = (db: Database): void => {
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_lead_handoffs_thread ON lead_handoffs(thread_id);
+    -- A schedule outlives its thread, but one that moved away with its agent must not start here.
+    CREATE TRIGGER IF NOT EXISTS moved_thread_schedules BEFORE DELETE ON threads
+    WHEN OLD.environment_id IS NOT NULL AND OLD.remote_thread_id IS NOT NULL
+    BEGIN
+      DELETE FROM scheduled_tasks WHERE thread_id = OLD.id;
+    END;
   `);
 };
 

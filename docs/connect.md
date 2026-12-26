@@ -258,7 +258,9 @@ move fails, the thread stays where it is and its `pendingEnvironmentMove.failure
 same request to try again.
 
 `GET` on the same path says what the move leaves behind: running workers, uncommitted files,
-unpushed commits and queued messages with attachments, or `unreachable` when the machine that has the thread doesn't answer.
+unpushed commits and queued messages with attachments. It also counts schedules with a webhook, lists
+the Git hosts of watched pull requests and says whether the thread triages issues. The answer is
+`unreachable` when the machine that has the thread doesn't answer.
 
 Scuttle matches projects by Git origin when you omit the destination project and folder.
 A scratch thread uses the destination's **No project** folder. The thread keeps its ID and takes its
@@ -268,6 +270,22 @@ of queued messages stay on the source machine.
 Running workers stay on the machine they run on. Their results, questions and approvals reach the
 lead on its new machine, and it can message, steer and cancel them there. While the two machines
 can't reach each other, the workers show as **Unreachable** and catch up on reconnect.
+
+Schedules bound to the thread and its pull request watches move with it, in the same steps, so only
+the machine that runs the thread acts on them:
+
+- A schedule that comes due while the thread is busy or moving waits, then runs once.
+- A webhook keeps its address on the machine that made it. That machine checks each delivery and
+  passes it on, so it has to stay online. The sender gets a 503 when the thread's machine doesn't
+  answer or a move is under way.
+- Pull request watches use the new machine's sign-in to GitHub or GitLab. Without one they wait.
+- Issue triage uses the issues and GitHub sync of the project on the new machine.
+- If you continue without a machine that is offline, the thread's schedules start again from what
+  this machine last knew. One that came due in between skips to its next time. A one-time schedule
+  runs here once the other machine confirms it didn't run it.
+
+Schedules of the project that aren't bound to the thread, and the pull request watches of its
+workers, stay on the source machine.
 
 The machine that starts a move drives it. The destination first saves a copy that doesn't run. Then
 the source lets go in one step, and only then does the copy start. If the connection drops before

@@ -1,10 +1,5 @@
 import type { Database } from "bun:sqlite";
-import {
-  type EnvironmentBinding,
-  environmentLabel,
-  type PassedOnLead,
-  type ThreadStatus,
-} from "@scuttle/contracts";
+import { environmentLabel, type PassedOnLead, type ThreadStatus } from "@scuttle/contracts";
 import { bindingVersion } from "../../../cloud/cloudFleetMaterialize.ts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -15,6 +10,7 @@ import { failPendingMoveIfCurrent, writePendingMove } from "../pendingEnvironmen
 import type { CrewAdoption } from "./crewHandover.ts";
 import { RemoteTransportError } from "./EnvironmentTransport.ts";
 import type { LocalThreadHost } from "./localThreadHost.ts";
+import { runMissed } from "./leadDuties.ts";
 import {
   expireStagedHandoffs,
   forgetHandoff,
@@ -36,6 +32,9 @@ export type HandoffOutcome =
   | { readonly kind: "refused"; readonly detail: string }
   /** The other machine didn't answer. The step is saved and tried again. */
   | { readonly kind: "waiting"; readonly detail: string };
+
+/** That machine doesn't have the lead, so it can't have done anything for it. */
+const GONE = 410;
 
 type Step<P extends HandoffStep["phase"]> = Extract<HandoffStep, { phase: P }>;
 
@@ -111,6 +110,8 @@ export const makeLeadHandoffs = (deps: LeadHandoffDeps) => {
       if (!isRefusal(result.failure)) return result;
       yield* host.dropStaged(handoffId).pipe(Effect.ignore);
       forgetHandoff(db, handoffId);
+      if (step.phase === "superseding" && result.failure.status === GONE)
+        runMissed(db, threadId, step.resumed.schedules);
       return result;
     }
     if (result.success.kind === "passed-on") {
@@ -125,8 +126,7 @@ export const makeLeadHandoffs = (deps: LeadHandoffDeps) => {
           new RemoteTransportError({ reason: "rejected", detail: started.failure.message }),
         );
     } else {
-      const environment: EnvironmentBinding = { id: environmentId, name: handoff.environmentName };
-      const adopted = host.takeLate(threadId, handoffId, result.success, environment);
+      const adopted = yield* host.takeLate(handoff, result.success, step.resumed);
       // The lead moved on. What this machine handed over waits until it is back here.
       if (!adopted && readThreadById(db, threadId))
         return Result.fail(
@@ -146,7 +146,7 @@ export const makeLeadHandoffs = (deps: LeadHandoffDeps) => {
         return target.abortImport(threadId, { handoffId }).pipe(Effect.result);
       case "completing":
         return target
-          .completeImport(threadId, { handoffId, queued: step.queued })
+          .completeImport(threadId, { handoffId, queued: step.queued, duties: step.duties })
           .pipe(Effect.result);
       default:
         return settleRelease(handoff, step);

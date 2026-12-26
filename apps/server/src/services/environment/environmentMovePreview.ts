@@ -6,6 +6,7 @@ import { ACTIVE_STATUS_SQL } from "../agent/agentWorkStore.ts";
 import type { GitService } from "../GitService.ts";
 import { listQueuedTurnsByThread } from "../threadQueueStore.ts";
 import { readThreadById } from "../threadStore.ts";
+import { readDuties } from "./remote/leadDuties.ts";
 import type { RemoteEnvironmentClient } from "./remote/RemoteEnvironmentClient.ts";
 import { EnvironmentMoveError, isBusy } from "./remote/threadHost.ts";
 
@@ -27,6 +28,19 @@ const countActiveWorkers = (db: Database, threadId: ThreadId) =>
 const countQueuedWithAttachments = (db: Database, threadId: ThreadId) =>
   listQueuedTurnsByThread(db, threadId).filter(({ attachments }) => attachments?.length).length;
 
+/** The parts of the schedules and watches that need more than the move itself. */
+const previewDuties = (db: Database, threadId: ThreadId) => {
+  const { schedules, prWatches } = readDuties(db, threadId);
+  const active = schedules.map(({ task }) => task).filter(({ enabled }) => enabled);
+  const watching = prWatches.filter(({ status }) => status === "watching");
+
+  return {
+    webhooks: active.filter(({ webhook }) => webhook).length,
+    watchedForges: [...new Set(watching.map(({ forge }) => forge))],
+    triagesIssues: active.some(({ automation }) => automation !== undefined),
+  };
+};
+
 /** What a move would leave behind, read on the machine that has the thread now. */
 export const makeMovePreview = ({ db, git, client, activeRuns }: MovePreviewDeps) => {
   const previewHere = Effect.fn("MovePreview.previewHere")(function* (thread: Thread) {
@@ -40,6 +54,7 @@ export const makeMovePreview = ({ db, git, client, activeRuns }: MovePreviewDeps
       uncommittedFiles: isRepo ? status.files.length : 0,
       unpushedCommits: isRepo ? status.ahead : 0,
       queuedWithAttachments: countQueuedWithAttachments(db, thread.id),
+      ...previewDuties(db, thread.id),
     } satisfies EnvironmentMovePreview;
   });
 

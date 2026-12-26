@@ -268,7 +268,7 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
   });
 
-  const { dispatchTurn, sendTurn } = makeThreadTurnSend({
+  const { dispatchTurn, sendTurn, turnState } = makeThreadTurnSend({
     db,
     eventBus,
     activeRuns,
@@ -462,6 +462,7 @@ const make = Effect.gen(function* () {
     createIdle,
     sendTurn,
     dispatchTurn,
+    turnState,
     interrupt,
     settle,
     rename: (threadId, title) => renameThreadTitle(db, eventBus, threadId, title),

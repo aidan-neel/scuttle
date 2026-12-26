@@ -30,6 +30,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { isPrHeldForThread } from "./agent/workerHold.ts";
+import { readLeadHost, threadIsHere } from "./environment/leadHost.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
 import { ForgeAccounts } from "./gitForge/forgeAccounts.ts";
@@ -174,12 +175,12 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
         const rows = threadId
           ? db
               .query<PrWatchRow, [string]>(
-                `SELECT ${PR_WATCH_COLS} FROM pr_watches WHERE thread_id = ? ORDER BY updated_at DESC`,
+                `SELECT ${PR_WATCH_COLS} FROM pr_watches WHERE thread_id = ? AND ${threadIsHere("pr_watches.thread_id")} ORDER BY updated_at DESC`,
               )
               .all(threadId)
           : db
               .query<PrWatchRow, []>(
-                `SELECT ${PR_WATCH_COLS} FROM pr_watches ORDER BY updated_at DESC`,
+                `SELECT ${PR_WATCH_COLS} FROM pr_watches WHERE ${threadIsHere("pr_watches.thread_id")} ORDER BY updated_at DESC`,
               )
               .all();
         return rows.map(rowToWatch);
@@ -213,6 +214,12 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
 
     const watch = Effect.fn("PrWatchService.watch")(function* (input: WatchPrInput) {
       const target = yield* resolveTarget(input, { preferSaved: false, requireThread: true });
+      const host = readLeadHost(db, input.threadId);
+      if (host)
+        return yield* failWatch(
+          "conflict",
+          `That conversation is on ${host.name}. Watch it there.`,
+        );
       const now = new Date().toISOString();
       const until: PrWatchUntil = input.until ?? "checks";
       const existing = db
@@ -271,9 +278,15 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
       eventBus.publishSync({ kind: "prWatch.deleted", watchId, threadId });
     };
 
-    const unwatch = Effect.fn("PrWatchService.unwatch")(function* (watchId: PrWatchId) {
+    const requireWatch = Effect.fn("PrWatchService.requireWatch")(function* (watchId: PrWatchId) {
       const existing = readWatch(db, watchId);
-      if (!existing) return yield* failWatch("not-found", `PR watch "${watchId}" was not found.`);
+      if (!existing || readLeadHost(db, existing.threadId))
+        return yield* failWatch("not-found", `PR watch "${watchId}" was not found.`);
+      return existing;
+    });
+
+    const unwatch = Effect.fn("PrWatchService.unwatch")(function* (watchId: PrWatchId) {
+      const existing = yield* requireWatch(watchId);
       deleteWatch(watchId, existing.threadId);
     });
 
@@ -300,8 +313,7 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
     };
 
     const pollOne = Effect.fn("PrWatchService.pollOne")(function* (watchId: PrWatchId) {
-      const existing = readWatch(db, watchId);
-      if (!existing) return yield* failWatch("not-found", `PR watch "${watchId}" was not found.`);
+      const existing = yield* requireWatch(watchId);
       const threadOpt = yield* threads.get(existing.threadId).pipe(Effect.option);
       const cwd = threadOpt._tag === "Some" ? threadOpt.value.cwd : undefined;
       const target = withGithub({
@@ -326,6 +338,8 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
       if (disposed) return existing;
       const current = readWatch(db, watchId);
       if (current?.updatedAt !== existing.updatedAt) return current ?? existing;
+      // It moved during the read. Its new machine compares with the same saved state.
+      if (readLeadHost(db, existing.threadId)) return existing;
 
       const now = new Date().toISOString();
       const diff =
@@ -395,7 +409,8 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
       if (disposed) return [];
       const rows = db
         .query<{ id: string; thread_id: string; url: string }, []>(
-          "SELECT id, thread_id, url FROM pr_watches WHERE status = 'watching' ORDER BY updated_at DESC",
+          `SELECT id, thread_id, url FROM pr_watches WHERE status = 'watching'
+           AND ${threadIsHere("pr_watches.thread_id")} ORDER BY updated_at DESC`,
         )
         .all()
         .filter((row) => !isPrHeldForThread(db, ThreadId.make(row.thread_id), row.url));

@@ -229,7 +229,12 @@ export const withGithubHttp = async (
   const layer = PrWatchService.layer({ runner, fetch, enablePolling: false }).pipe(
     Layer.provide(Layer.succeed(Sqlite.SqliteDatabase, { db, ping: () => Effect.succeed(true) })),
     Layer.provide(EventBus.layer),
-    Layer.provide(Layer.mock(ThreadService.ThreadService, { localThreadHost: unusedThreadHost })),
+    Layer.provide(
+      Layer.mock(ThreadService.ThreadService, {
+        localThreadHost: unusedThreadHost,
+        turnState: () => "free",
+      }),
+    ),
     Layer.provide(
       Layer.mock(ProjectService.ProjectService, { get: () => Effect.succeed(project) }),
     ),

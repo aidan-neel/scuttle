@@ -279,7 +279,7 @@ const continueWhileOffline = async (ctx: ScenarioContext) => {
     await shown(
       page,
       DIALOG,
-      "Newer work stays there, and running workers report back once it’s online.",
+      "Schedules and pull request watches follow, and running workers report back once it’s online.",
     ),
   );
   await Bun.sleep(400);

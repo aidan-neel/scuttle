@@ -27,6 +27,7 @@ interface TurnState {
 }
 
 const RESTARTED = "Scuttle restarted before this run finished.";
+const POSTPONED = "The agent was busy or moving. This runs again when it is free.";
 const THREAD_DELETED = "The thread was deleted before this run finished.";
 
 export const turnOutcome = (turn: TurnState, now: string): RunOutcome | null => {
@@ -100,6 +101,33 @@ export const attachRunTurn = (
   const outcome = turn ? turnOutcome(turn, now) : null;
   const finished = outcome ? finishRun(db, runId, outcome) : null;
   return finished ?? { run: rowToRun(row!), task: null };
+};
+
+/** True between the claim of a due schedule on this thread and the start of its turn. */
+export const hasStartingRun = (db: Database, threadId: string): boolean =>
+  db
+    .query<{ present: number }, [string]>(
+      `SELECT 1 AS present FROM scheduled_task_runs
+       WHERE thread_id = ? AND status = 'running' AND turn_id IS NULL LIMIT 1`,
+    )
+    .get(threadId) !== null;
+
+/** Ends a run its thread couldn't take yet, and makes its schedule due again as it was. */
+export const postponeRun = (
+  db: Database,
+  due: ScheduledTaskRow,
+  runId: string,
+  now: string,
+): FinishedRun | null => {
+  const finished = finishRun(db, runId, { status: "failed", error: POSTPONED, completedAt: now });
+  const task = db
+    .query<ScheduledTaskRow, [number, number, string | null, string | null, string | null, string]>(
+      `UPDATE scheduled_tasks SET enabled = ?, run_count = ?, next_run_at = ?, last_status = ?,
+         last_error = ? WHERE id = ? RETURNING *`,
+    )
+    .get(due.enabled, due.run_count, due.next_run_at, due.last_status, due.last_error, due.id);
+
+  return finished && { run: finished.run, task: task && rowToTask(task) };
 };
 
 const runningRuns = (db: Database, where: string, ...params: string[]) =>

@@ -2,6 +2,7 @@ import {
   EnvironmentCapabilities,
   type EnvironmentId,
   EnvironmentMovePreview,
+  type ForwardedWebhook,
   type HandoffAbortInput,
   type HandoffCompleteInput,
   type HandoffExportInput,
@@ -19,8 +20,9 @@ import {
   RemoteWorkerSnapshot,
   type RespondApprovalInput,
   ResolveProjectResult,
+  ScheduledTaskRun,
 } from "@scuttle/contracts";
-import type { AgentDelegationId, ApprovalId, ThreadId } from "@scuttle/shared/ids";
+import type { AgentDelegationId, ApprovalId, ScheduledTaskId, ThreadId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -211,6 +213,24 @@ const make = Effect.gen(function* () {
     yield* request(id, handoffRequest(threadId, "abort", input));
   });
 
+  const forwardWebhook = Effect.fn("RemoteEnvironmentClient.forwardWebhook")(function* (
+    id: EnvironmentId,
+    taskId: ScheduledTaskId,
+    webhook: ForwardedWebhook,
+  ) {
+    return yield* call(
+      id,
+      {
+        method: "POST",
+        path: `/api/schedules/${encodeURIComponent(taskId)}/webhook/deliver`,
+        body: webhook,
+        idempotent: true,
+        requestId: webhook.runId,
+      },
+      ScheduledTaskRun,
+    );
+  });
+
   return {
     self,
     getCapabilities,
@@ -226,6 +246,7 @@ const make = Effect.gen(function* () {
     releaseHandoff,
     completeHandoff,
     abortHandoff,
+    forwardWebhook,
   };
 });
 

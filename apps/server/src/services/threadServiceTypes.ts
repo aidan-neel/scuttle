@@ -95,6 +95,9 @@ export interface ThreadTurnWindowResult {
   readonly nextPosition?: number | null;
 }
 
+/** Whether an automated turn could start now, or why it has to wait. */
+export type TurnState = "free" | "busy" | "moving";
+
 export interface ThreadServiceShape {
   readonly localThreadHost: ThreadHost;
   /** Finishes the moves that stopped halfway because the other machine didn't answer. */
@@ -109,6 +112,7 @@ export interface ThreadServiceShape {
   ) => Effect.Effect<ThreadListPageResult>;
   readonly listLive: () => Effect.Effect<ReadonlyArray<ThreadLive>>;
   readonly hasActiveRuns: () => Effect.Effect<boolean>;
+  readonly turnState: (threadId: ThreadId) => TurnState;
   /** The thread row alone, for callers that need its cwd or project but not its turns. */
   readonly get: (threadId: ThreadId) => Effect.Effect<Thread, ThreadServiceError>;
   readonly getDetail: (threadId: ThreadId) => Effect.Effect<ThreadDetail, ThreadServiceError>;
