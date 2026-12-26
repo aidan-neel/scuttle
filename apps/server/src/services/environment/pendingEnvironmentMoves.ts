@@ -31,7 +31,7 @@ import {
   type PendingMoveOutcome,
 } from "./pendingEnvironmentMovePlan.ts";
 import {
-  clearPendingMoveIfCurrent,
+  failPendingMoveIfCurrent,
   listPendingMoveThreads,
   readPendingMoveRequestId,
   writePendingMove,
@@ -183,6 +183,10 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
         return { kind: "unchanged", thread } satisfies QueueEnvironmentMoveResult;
       case "cancel": {
         const retry = retries.get(threadId);
+        const { pendingEnvironmentMove: dropped, status } = thread;
+        if (status.kind === "error" && status.message === dropped?.failure) {
+          deps.updateThreadStatus(threadId, { kind: "idle" });
+        }
         const cancelled = save(thread, null);
         if (retry?.after === "drain") boundary.requestDrain(threadId);
         return { kind: "cancelled", thread: cancelled } satisfies QueueEnvironmentMoveResult;
@@ -219,7 +223,7 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
 
   const reject = (threadId: ThreadId, requestId: string | null, message: string) => {
     stopRetrying(threadId);
-    if (!clearPendingMoveIfCurrent(db, threadId, requestId)) return;
+    if (!failPendingMoveIfCurrent(db, threadId, requestId, message)) return;
     if (deps.updateThreadStatus(threadId, { kind: "error", message }) === null) publish(threadId);
   };
 
@@ -246,8 +250,8 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
 
   /**
    * Applies the thread's waiting move, if any. The caller holds the thread's turn boundary. A move
-   * that couldn't reach its machine stays waiting and retries; a definite no clears it and shows
-   * why on the thread. A send during the wait asks for the queue, so a held one starts after all,
+   * that couldn't reach its machine stays waiting and retries; a definite no stops it and shows
+   * why on the thread until it is retried or dropped. A send during the wait asks for the queue, so a held one starts after all,
    * even when the attempt that moves it was queued to hold before the send's own attempt failed.
    */
   const applyPending = async (

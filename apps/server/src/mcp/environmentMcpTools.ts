@@ -35,7 +35,7 @@ export const ENVIRONMENT_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_thread_handoff",
     title: "Hand Off Thread to Environment",
     description:
-      "Move another thread to a linked machine, or back to this one with `targetEnvironmentId: null`. Scuttle writes a handoff summary of the conversation, binds the thread to the target, and its next turn runs there. `targetCwd` names the folder on the target (absolute or ~/ path); omitted, the project's folder is used. The thread must be idle. Returns the handoff record and the thread's `link`.",
+      "Move another thread to a linked machine, or back to this one with `targetEnvironmentId: null`. Scuttle writes a handoff summary of the conversation, binds the thread to the target, and its next turn runs there. `targetCwd` names the folder on the target (absolute or ~/ path); omitted, the project's folder is used. The thread must not be in a turn. Its workers keep running where they are and report to it on the target. Returns the handoff record and the thread's `link`.",
     inputSchema: {
       type: "object",
       properties: {

@@ -36,6 +36,7 @@ export const decidePendingMove = (input: {
   if (!input.isRunning) return { kind: "move-now" };
   const isQueued =
     pending !== undefined &&
+    pending.failure === undefined &&
     bindingId(pending.to) === targetId &&
     pending.targetCwd === targetCwd &&
     pending.targetProjectId === targetProjectId;

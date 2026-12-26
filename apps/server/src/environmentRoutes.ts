@@ -28,7 +28,13 @@ export const handleEnvironmentApiRequest = (
   url: URL,
 ): Effect.Effect<Response | null, never, ThreadService.ThreadService | AgentService.AgentService> =>
   Effect.gen(function* () {
-    if (request.method.toUpperCase() !== "POST") return null;
+    const method = request.method.toUpperCase();
+    const pendingMove = matchRoute(url.pathname, /^\/api\/threads\/([^/]+)\/environment-move$/);
+    if (method === "GET" && pendingMove !== null) {
+      const threads = yield* ThreadService.ThreadService;
+      return yield* respond(threads.previewEnvironmentMove(ThreadId.make(pendingMove[0]!)));
+    }
+    if (method !== "POST") return null;
 
     const threadMove = matchRoute(url.pathname, /^\/api\/threads\/([^/]+)\/handoff-environment$/);
     if (threadMove !== null) {
@@ -41,7 +47,6 @@ export const handleEnvironmentApiRequest = (
       );
     }
 
-    const pendingMove = matchRoute(url.pathname, /^\/api\/threads\/([^/]+)\/environment-move$/);
     if (pendingMove !== null) {
       const threads = yield* ThreadService.ThreadService;
       const threadId = ThreadId.make(pendingMove[0]!);

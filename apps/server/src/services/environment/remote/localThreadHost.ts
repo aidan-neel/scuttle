@@ -196,10 +196,14 @@ export const makeLocalThreadHost = (deps: LocalThreadHostDeps) => {
 
     const released = db.transaction(() => {
       const thread = readThreadById(db, threadId);
-      if (!thread || thread.environment || isRunning(threadId)) return null;
+      if (!thread || isRunning(threadId)) return null;
+      const version = bindingVersion(db, "threads", threadId);
+      // Connect may have pointed this copy at its new machine before that machine asked for it.
+      const alreadyPointed =
+        thread.environment?.id === input.to.id && version === input.bindingVersion;
+      if (!alreadyPointed && (thread.environment || version >= input.bindingVersion)) return null;
       if (input.sessionEpoch !== null && (thread.sessionEpoch ?? 0) !== input.sessionEpoch)
         return null;
-      if (bindingVersion(db, "threads", threadId) >= input.bindingVersion) return null;
 
       const departed = departLead(db, { ...input, thread, link: null });
       const result = { queued: departed.queued, workers: departed.workers };

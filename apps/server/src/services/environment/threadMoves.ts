@@ -3,11 +3,13 @@ import type { MoveEnvironmentInput, Thread, ThreadStatus } from "@scuttle/contra
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type { EventBus } from "../EventBus.ts";
+import type { GitService } from "../GitService.ts";
 import type { ProjectService } from "../ProjectService.ts";
 import type { ProviderService } from "../ProviderService.ts";
 import type { SessionRollovers } from "../sessionRollover.ts";
 import type { ThreadTurnBoundary } from "../threadTurnBoundary.ts";
 import type { EnvironmentResolver } from "./EnvironmentDirectory.ts";
+import { makeMovePreview } from "./environmentMovePreview.ts";
 import { makePendingEnvironmentMoves } from "./pendingEnvironmentMoves.ts";
 import type { CrewAdoption } from "./remote/crewHandover.ts";
 import { makeLeadHandoffs } from "./remote/leadHandoffs.ts";
@@ -18,6 +20,7 @@ import { makeEnvironmentMover } from "./threadEnvironmentMove.ts";
 export interface ThreadMovesDeps {
   readonly db: Database;
   readonly eventBus: EventBus["Service"];
+  readonly git: GitService["Service"];
   readonly projects: ProjectService["Service"];
   readonly providers: ProviderService["Service"];
   readonly client: RemoteEnvironmentClient["Service"];
@@ -63,6 +66,7 @@ export const makeThreadMoves = (deps: ThreadMovesDeps) => {
   return {
     host,
     pending,
+    preview: makeMovePreview(deps),
     settleHandoffs: handoffs.settleDue,
     moveEnvironment: (threadId: ThreadId, input: MoveEnvironmentInput) =>
       boundary.runEffect(threadId, moveNow(threadId, input)),

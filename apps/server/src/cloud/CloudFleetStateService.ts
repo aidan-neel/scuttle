@@ -230,13 +230,13 @@ export const layer = (options: CloudFleetStateOptions = {}) =>
 
       const prepare = (auth: CloudAuth) =>
         Effect.gen(function* () {
-          const self = yield* transport.selfId();
+          const binding = yield* transport.self();
+          const self = binding?.id ?? null;
           const all = yield* projects.list();
           const repos = yield* scanLocalGitProjects(all);
           const local = localFleet(db, cache, self, repos);
-          const apply = makeReconciler(db, bus, projects, self, all, repos, (id) =>
-            detail(auth, id),
-          );
+          const load = (id: string) => detail(auth, id);
+          const apply = makeReconciler(db, bus, projects, binding, all, repos, load, cache);
 
           const agents = Effect.gen(function* () {
             let snapshot: CloudAgentsSnapshot | undefined;

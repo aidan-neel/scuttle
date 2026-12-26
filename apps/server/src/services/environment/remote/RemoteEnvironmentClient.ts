@@ -1,6 +1,7 @@
 import {
   EnvironmentCapabilities,
   type EnvironmentId,
+  EnvironmentMovePreview,
   type HandoffAbortInput,
   type HandoffCompleteInput,
   type HandoffExportInput,
@@ -142,6 +143,14 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const previewMove = Effect.fn("RemoteEnvironmentClient.previewMove")(function* (
+    id: EnvironmentId,
+    threadId: ThreadId,
+  ) {
+    const path = `/api/threads/${encodeURIComponent(threadId)}/environment-move`;
+    return yield* call(id, { method: "GET", path }, EnvironmentMovePreview);
+  });
+
   const respondApproval = Effect.fn("RemoteEnvironmentClient.respondApproval")(function* (
     id: EnvironmentId,
     threadId: ThreadId,
@@ -210,6 +219,7 @@ const make = Effect.gen(function* () {
     startInboundDelegation,
     listInboundDelegations,
     cancelInboundDelegation,
+    previewMove,
     respondApproval,
     importHandoff,
     exportHandoff,

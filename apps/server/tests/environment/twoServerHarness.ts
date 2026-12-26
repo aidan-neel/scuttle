@@ -79,6 +79,8 @@ export const fakeRelay = () => {
   let offline = false;
   let lostLaunch: "once" | "offline" | null = null;
   let intercept: Intercept = () => undefined;
+  let fleet: (request: Request) => Promise<Response> = async () =>
+    new Response(null, { status: 404 });
   let minted = 0;
   let ready = 0;
   const base = `/v1/environments/${bId}`;
@@ -181,7 +183,7 @@ export const fakeRelay = () => {
         return Response.json({ ticket, expiresAt: new Date(Date.now() + 30_000).toISOString() });
       }
 
-      return new Response(null, { status: 404 });
+      return fleet(request);
     },
     websocket: {
       open(ws) {
@@ -223,6 +225,10 @@ export const fakeRelay = () => {
     /** Answers a call in place of the peer, before it arrives there or after it was handled. */
     intercept: (next: Intercept) => {
       intercept = next;
+    },
+    /** Answers what Connect itself stores: the synced agents and threads. */
+    serveFleet: (next: typeof fleet) => {
+      fleet = next;
     },
     setOffline: (value: boolean) => {
       offline = value;

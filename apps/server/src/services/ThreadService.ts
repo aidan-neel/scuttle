@@ -312,6 +312,7 @@ const make = Effect.gen(function* () {
   const moves = makeThreadMoves({
     db,
     eventBus,
+    git,
     projects,
     providers,
     client: yield* RemoteEnvironmentClient,
@@ -467,6 +468,7 @@ const make = Effect.gen(function* () {
     clear,
     compact,
     moveEnvironment: moves.moveEnvironment,
+    previewEnvironmentMove: moves.preview,
     queueEnvironmentMove: moves.pending.request,
     rewindThread,
     rewindPreflight: (threadId, checkpointOrdinal) =>

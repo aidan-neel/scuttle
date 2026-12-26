@@ -16,6 +16,7 @@ export interface PendingEnvironmentColumns {
   readonly pending_environment_name?: string | null;
   readonly pending_environment_cwd?: string | null;
   readonly pending_environment_project_id?: string | null;
+  readonly pending_environment_failure?: string | null;
 }
 
 export const readEnvironmentBinding = (row: EnvironmentColumns): EnvironmentBinding | null =>
@@ -37,6 +38,7 @@ export const readPendingEnvironmentMove = (
         }),
         queuedAt: row.pending_environment_at,
         ...(row.pending_environment_cwd ? { targetCwd: row.pending_environment_cwd } : {}),
+        ...(row.pending_environment_failure ? { failure: row.pending_environment_failure } : {}),
         ...(row.pending_environment_project_id
           ? { targetProjectId: ProjectId.make(row.pending_environment_project_id) }
           : {}),

@@ -5,6 +5,7 @@ import type {
   CreateThreadInput,
   EditQueuedTurnInput,
   EnvironmentBinding,
+  EnvironmentMovePreview,
   MoveEnvironmentInput,
   MoveThreadEnvironmentResult,
   QueueEnvironmentMoveInput,
@@ -165,6 +166,9 @@ export interface ThreadServiceShape {
     threadId: ThreadId,
     input: MoveEnvironmentInput,
   ) => Effect.Effect<MoveThreadEnvironmentResult, EnvironmentMoveError>;
+  readonly previewEnvironmentMove: (
+    threadId: ThreadId,
+  ) => Effect.Effect<EnvironmentMovePreview, EnvironmentMoveError>;
   readonly queueEnvironmentMove: (
     threadId: ThreadId,
     input: QueueEnvironmentMoveInput,

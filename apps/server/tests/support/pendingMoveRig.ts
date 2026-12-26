@@ -7,7 +7,7 @@ import {
 import * as Effect from "effect/Effect";
 import { makePendingEnvironmentMoves } from "../../src/services/environment/pendingEnvironmentMoves.ts";
 import {
-  clearPendingMoveIfCurrent,
+  readPendingMoveRequestId,
   writePendingMove,
 } from "../../src/services/environment/pendingEnvironmentMoveStore.ts";
 import { EnvironmentMoveError } from "../../src/services/environment/threadEnvironmentMove.ts";
@@ -44,7 +44,8 @@ export const makePendingMoveRig = (retryDelaysMs: ReadonlyArray<number>) => {
             new EnvironmentMoveError({ reason: "unavailable", detail: "The directory is down." }),
           );
         }
-        clearPendingMoveIfCurrent(db, threadId, requestId);
+        if (readPendingMoveRequestId(db, threadId) === requestId)
+          writePendingMove(db, threadId, null);
         const thread = readThreadById(db, threadId);
         if (thread === null) return Effect.die("The thread is gone.");
         const handoff: EnvironmentHandoff = {

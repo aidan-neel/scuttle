@@ -132,6 +132,7 @@ const startMachine = async (
   return {
     db,
     post,
+    get: async (path: string) => (await (await fetch(`${server?.url}${path}`)).json()) as unknown,
     url: () => server?.url ?? "",
     thread: (id: ThreadId) => readThreadById(db, id),
     stop,

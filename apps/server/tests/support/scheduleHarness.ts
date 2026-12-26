@@ -200,6 +200,7 @@ export const makeScheduleHarness = (initialNow = new Date("2026-06-01T12:00:00.0
     clear: unused,
     compact: unused,
     moveEnvironment: unused,
+    previewEnvironmentMove: () => Effect.die("unused"),
     queueEnvironmentMove: unused,
     rewindThread: unused,
     rewindPreflight: unused,

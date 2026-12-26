@@ -84,6 +84,33 @@ const thread = {
   updatedAt: TIMESTAMP,
 };
 
+const cloudThread = {
+  id: "thread-1",
+  title: "Lead",
+  branch: "main",
+  runtime: "local",
+  runtimeMode: "auto",
+  interactionMode: "default",
+  modelSelection,
+  status: { kind: "idle" },
+  settledAt: null,
+  activeSummary: null,
+  agentId: null,
+  pinnedAt: null,
+  archivedAt: null,
+  unreadAt: null,
+  handoffs: [],
+  cloudProjectId: "github:a/b",
+  projectName: "Scuttle",
+  cwd: "/repo",
+  environmentId: "env_1",
+  environmentName: "Laptop",
+  bindingVersion: 1,
+  createdAt: TIMESTAMP,
+  updatedAt: TIMESTAMP,
+  deletedAt: null,
+};
+
 const delegation = {
   id: "delegation-1",
   parentThreadId: "thread-parent",
@@ -270,25 +297,21 @@ describe("remote orchestration contracts", () => {
   });
 
   it("decodes handoff transfer and fleet proxy contracts", () => {
-    const queued = [{ id: "q1", content: "Next step", origin: "user" }];
-    expect(
-      decodeHandoffImport({
-        handoffId: "handoff-1",
-        source: env,
-        sourceThreadId: "thread-source",
-        title: "Moved thread",
-        project: { kind: "cwd", cwd: "/repo", create: false },
-        branch: "main",
-        modelSelection,
-        runtimeMode: "auto",
-        interactionMode: "default",
-        summary: "Moved from laptop.",
-        queued,
-      }).summary,
-    ).toBe("Moved from laptop.");
+    const record = { thread: cloudThread, turns: [], agent: null };
+    const imported = decodeHandoffImport({
+      handoffId: "handoff-1",
+      source: env,
+      project: { kind: "cwd", cwd: "/repo", create: false },
+      record,
+      summary: "Moved from laptop.",
+      fromCwd: "/repo",
+      crew: { environment: env, workers: [] },
+    });
+    expect(imported.record.thread.id).toBe("thread-1");
     expect(
       decodeHandoffImported({
-        thread,
+        threadId: "thread-1",
+        cwd: "/repo",
         project: projectCandidate,
         matchedBy: "cwd",
         warnings: [],
@@ -296,10 +319,10 @@ describe("remote orchestration contracts", () => {
     ).toBe("cwd");
     expect(
       decodeHandoffExport({
-        thread,
+        record,
+        sessionEpoch: 1,
         summary: "Ready to move.",
-        queued,
-        branch: "main",
+        workers: [],
         cloudProjectId: "github:a/b",
       }).cloudProjectId,
     ).toBe(cloudProjectId);

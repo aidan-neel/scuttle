@@ -127,6 +127,7 @@ const mockThreadLayer = (
     clear: unused,
     compact: unused,
     moveEnvironment: () => Effect.die("unused"),
+    previewEnvironmentMove: () => Effect.die("unused"),
     queueEnvironmentMove: () => Effect.die("unused"),
     rewindThread: unused,
     rewindPreflight: unused,

@@ -19,6 +19,7 @@ export const ensureEnvironmentSchemas = (db: Database): void => {
   ensureColumn(db, "threads", "pending_environment_request_id", "TEXT");
   ensureColumn(db, "threads", "pending_environment_cwd", "TEXT");
   ensureColumn(db, "threads", "pending_environment_project_id", "TEXT");
+  ensureColumn(db, "threads", "pending_environment_failure", "TEXT");
   db.run(`
     CREATE TABLE IF NOT EXISTS thread_environment_handoffs (
       id TEXT PRIMARY KEY NOT NULL,
