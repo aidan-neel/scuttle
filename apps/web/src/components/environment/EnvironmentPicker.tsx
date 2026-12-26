@@ -23,6 +23,7 @@ import {
   pillTriggerClass,
 } from "@/components/ui/Picker.tsx";
 import { useComposerReturnFocus } from "@/lib/composerFocus.ts";
+import { ON_DEMAND_LABEL } from "@/lib/fleet.tsx";
 import { cn } from "@/lib/utils";
 import { bindingLabel, remoteEnvironments } from "@/lib/localMachine.ts";
 import { useLocalMachine } from "@/lib/useLocalMachine.ts";
@@ -60,11 +61,9 @@ function EnvironmentOption({ environment }: { readonly environment: LinkedEnviro
       <span className="min-w-0 flex-1 truncate leading-[1.125rem]">{environment.name}</span>
       <span className="shrink-0 pl-3 text-meta text-fg-faint">
         {environmentPlatform(environment)}
-        {environment.status === "offline" ? (
-          " · Offline"
-        ) : (
-          <span className="sr-only"> · Online</span>
-        )}
+        {environment.status === "offline" && " · Offline"}
+        {environment.status === "idle" && ` · ${ON_DEMAND_LABEL}`}
+        {environment.status === "online" && <span className="sr-only"> · Online</span>}
       </span>
     </>
   );

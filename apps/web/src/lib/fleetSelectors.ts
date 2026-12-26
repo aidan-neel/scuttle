@@ -13,7 +13,7 @@ import { collectDelegatedThreadIds, selectSidebarThreads } from "./sidebarThread
 import type { WorkspaceController } from "./workspaceController.ts";
 import type { WorkspaceState } from "./workspaceReducer.ts";
 
-export type CloudHostState = "connecting" | "offline";
+export type CloudHostState = "connecting" | "idle" | "offline";
 
 export interface CloudHostInfo {
   readonly environment: EnvironmentBinding | null;
@@ -80,6 +80,10 @@ export type ResolvedThread =
       readonly environment: EnvironmentBinding | null;
       readonly hostName: string;
       readonly cloudThread: CloudThread | null;
+    }
+  | {
+      readonly kind: "idle";
+      readonly environment: EnvironmentBinding;
     }
   | {
       readonly kind: "offline";
@@ -177,7 +181,8 @@ export const makeCloudHostResolver = (
         : environmentName !== null
           ? { id: EnvironmentId.make(environmentId), name: environmentName }
           : null;
-    const hostState = environmentConnectionState(machine) === "offline" ? "offline" : "connecting";
+    const state = environmentConnectionState(machine);
+    const hostState = state === "online" ? "connecting" : state;
 
     return { environment, hostName: name, hostState };
   };
