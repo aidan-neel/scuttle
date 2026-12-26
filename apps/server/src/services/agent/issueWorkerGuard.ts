@@ -1,17 +1,20 @@
 import type { Database } from "bun:sqlite";
 import { type AgentIssue, type AgentModelRole, isMultiSeatRole } from "@scuttle/contracts";
-import type { ThreadId } from "@scuttle/shared/ids";
+import type { AgentIssueId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
 import { crewLine, isActiveDelegation } from "./agentCrew.ts";
 import { formatDelegationMention, listDelegationsByIssue } from "./agentWorkStore.ts";
 import { AgentServiceError } from "./errors.ts";
 
-interface IssueDispatch {
-  readonly parentThreadId: ThreadId;
+interface JoinRequest {
   readonly role?: AgentModelRole | undefined;
   readonly shareWorktreeWith?: string | undefined;
   readonly allowSecondWorker?: boolean | undefined;
+}
+
+interface IssueDispatch extends JoinRequest {
+  readonly parentThreadId: ThreadId;
 }
 
 const locks = new WeakMap<Database, Map<string, Semaphore.Semaphore>>();
@@ -25,7 +28,7 @@ const lockFor = (db: Database, issueId: string): Semaphore.Semaphore => {
 };
 
 /** Reviewers, panel seats and workers in a shared worktree join an issue's worker on purpose. */
-const joinsOnPurpose = (dispatch: IssueDispatch): boolean =>
+const joinsOnPurpose = (dispatch: JoinRequest): boolean =>
   dispatch.allowSecondWorker === true ||
   dispatch.shareWorktreeWith !== undefined ||
   dispatch.role === "review" ||
@@ -40,20 +43,29 @@ const findIssueWorker = (db: Database, issue: AgentIssue, parentThreadId: Thread
 };
 
 /**
- * Runs `start` unless the issue already has a queued or running worker. Dispatches for one issue
- * take turns, so the second of two at the same moment sees the first one's worker.
+ * Dispatches for one issue take turns in the order they arrive, so the second of two at the same
+ * moment sees the first one's worker. `dispatch` has to cover any slow preparation too: a wait
+ * before the turn is taken would let a later dispatch overtake.
  */
-export const startIssueWorkerOnce = <A, E, R>(
+export const inIssueOrder = <A, E, R>(
+  db: Database,
+  request: JoinRequest & { readonly issueId?: AgentIssueId | undefined },
+  dispatch: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> =>
+  request.issueId === undefined || joinsOnPurpose(request)
+    ? dispatch
+    : lockFor(db, request.issueId).withPermit(dispatch);
+
+/** Fails when the issue already has a queued or running worker. Call it within `inIssueOrder`. */
+export const refuseSecondWorker = (
   db: Database,
   issue: AgentIssue | null,
-  dispatch: IssueDispatch,
-  start: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E | AgentServiceError, R> => {
-  if (issue === null || joinsOnPurpose(dispatch)) return start;
-
-  const startIfFree = Effect.suspend((): Effect.Effect<A, E | AgentServiceError, R> => {
-    const worker = findIssueWorker(db, issue, dispatch.parentThreadId);
-    if (worker === undefined) return start;
+  request: IssueDispatch,
+): Effect.Effect<void, AgentServiceError> =>
+  Effect.suspend(() => {
+    if (issue === null || joinsOnPurpose(request)) return Effect.void;
+    const worker = findIssueWorker(db, issue, request.parentThreadId);
+    if (worker === undefined) return Effect.void;
 
     return Effect.fail(
       new AgentServiceError({
@@ -63,5 +75,3 @@ export const startIssueWorkerOnce = <A, E, R>(
       }),
     );
   });
-  return lockFor(db, issue.id).withPermit(startIfFree);
-};
