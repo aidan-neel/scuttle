@@ -124,7 +124,7 @@ describe("Workspace server services", () => {
         agents: unknown[];
       };
       expect(workspace.projects).toEqual([]);
-      expect(workspace.agents).toEqual([expect.objectContaining({ isDefault: true })]);
+      expect(workspace.agents).toEqual([]);
     } finally {
       await server.stop();
     }
