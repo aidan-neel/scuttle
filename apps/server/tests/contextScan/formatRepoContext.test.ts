@@ -51,6 +51,40 @@ describe("formatRepoContext inlining", () => {
     expect(text).not.toContain("NESTED-BODY");
   });
 
+  it.each(["@AGENTS.md\n", "# Rules\n\n@./AGENTS.md\n\nBe terse.\n"])(
+    "does not repeat AGENTS.md for claude when CLAUDE.md imports it: %j",
+    async (claudeMd) => {
+      fixture = makeFixture({ git: true });
+      fixture.write("AGENTS.md", "AGENTS-BODY");
+      fixture.write("CLAUDE.md", claudeMd);
+      fixture.commit("import", 1);
+
+      const snapshot = await scan();
+
+      expect(rulesSection(snapshot, "claude")).not.toContain("AGENTS-BODY");
+      expect(rulesSection(snapshot, "claude")).toMatch(/- AGENTS\.md[^\n]*auto-loaded/);
+      expect(rulesSection(snapshot, "antigravity")).toContain("AGENTS-BODY");
+    },
+  );
+
+  it.each([
+    "See AGENTS.md for the rules.\n",
+    "Rules: `@AGENTS.md`\n",
+    "```\n@AGENTS.md\n```\n",
+    "<!--\n@AGENTS.md\n-->\n",
+    "@docs/AGENTS.md\n",
+  ])(
+    "still inlines AGENTS.md for claude when CLAUDE.md does not import it: %j",
+    async (claudeMd) => {
+      fixture = makeFixture({ git: true });
+      fixture.write("AGENTS.md", "AGENTS-BODY");
+      fixture.write("CLAUDE.md", claudeMd);
+      fixture.commit("no import", 1);
+
+      expect(rulesSection(await scan(), "claude")).toContain("AGENTS-BODY");
+    },
+  );
+
   it("does not inline AGENTS.md for codex but inlines CLAUDE.md", async () => {
     seed();
     const text = rulesSection(await scan(), "codex");

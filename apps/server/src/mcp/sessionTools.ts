@@ -61,11 +61,8 @@ export const QUESTION_TOOL_NAMES: ReadonlySet<string> = new Set([
   "scuttle_ask_parent",
 ]);
 
-const WORKER_TOOL_NAMES: ReadonlySet<string> = new Set([
-  "scuttle_ask_parent",
-  "scuttle_delegate_task",
-  "scuttle_task_status",
-]);
+// Few workers delegate, so they find the delegation tools with scuttle_tool_search when they do.
+const WORKER_TOOL_NAMES: ReadonlySet<string> = new Set(["scuttle_ask_parent"]);
 
 const ORCHESTRATOR_TOOL_NAMES: ReadonlySet<string> = new Set([
   ...LEAD_TOOL_NAMES,

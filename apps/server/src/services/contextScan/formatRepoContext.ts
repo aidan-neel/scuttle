@@ -59,16 +59,32 @@ const basename = (relPath: string): string => relPath.slice(relPath.lastIndexOf(
 
 const scopeLabel = (scopeDir: string): string => (scopeDir.length === 0 ? "." : scopeDir);
 
+const AGENTS_MD_IMPORT = /^@(?:\.\/)?AGENTS\.md[ \t]*\r?$/m;
+
+/**
+ * Claude Code skips imports inside code fences and comments, so an import after either one doesn't
+ * count here. A repeated AGENTS.md is cheaper than a missing one.
+ */
+const claudeMdImportsAgentsMd = (snapshot: RepoContextSnapshot): boolean => {
+  const text = snapshot.bodies.get("CLAUDE.md")?.text ?? "";
+  const importAt = text.search(AGENTS_MD_IMPORT);
+  return importAt >= 0 && !/```|~~~|<!--/.test(text.slice(0, importAt));
+};
+
 const autoLoadedNames = (
   snapshot: RepoContextSnapshot,
   providerKind: ProviderKind,
-): ReadonlyArray<string> =>
-  autoloadedRootFiles(
+): ReadonlyArray<string> => {
+  const names = autoloadedRootFiles(
     providerKind,
     new Set(
       snapshot.scan.rules.filter((r) => r.scopeDir.length === 0).map((r) => basename(r.relPath)),
     ),
   );
+  return providerKind === "claude" && claudeMdImportsAgentsMd(snapshot)
+    ? [...names, "AGENTS.md"]
+    : names;
+};
 
 const isAutoLoaded = (rule: RepoContextFile, autoLoaded: ReadonlyArray<string>): boolean =>
   rule.scopeDir.length === 0 && autoLoaded.includes(basename(rule.relPath));
