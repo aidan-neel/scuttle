@@ -3,13 +3,13 @@ export const MAX_INSTRUCTIONS_CHARS = 6000;
 export const DELEGATION_RULE =
   "Delegate every concrete task to workers with `scuttle_delegate_task`. No workflow command is needed. Stay inline only for casual chat, quick answers from context, clarifying the request, writing briefs, answering worker questions, reviewing worker results, and reporting back.";
 
-export const ROLE_GUIDE = [
+const ROLE_GUIDE = [
   "Pass `role` to `scuttle_delegate_task` and omit providerId, model and effort. Scuttle resolves the model even when the stack is off or a tier is unset.",
   "Size each worker to its task. The model stack uses three tiers: `medium` for simple, bounded or routine tasks (small edits, lookups, tests, config, copy changes); `high` for complex coding, debugging, design (Bard first, then Paper, then code) and architecture; and `ultra` for maximum-intelligence problems, used rarely and only when strictly required. Use a configured custom role key when its description fits.",
   "Older role names still map onto those tiers (`nano`, `small`, `worker`, `exploration`, `verification` -> `medium`; `coding`, `debugging`, `design`, `kernel`, `ml`, `large`, `xlarge`, `hard` -> `high`; `max`, `escalation` -> `ultra`).",
   "Use `review` for one reviewer, `panel` for the Review group and `council` for Council. One group call starts a worker per seat. Link every seat. Use an independent reviewer who never wrote the code.",
   "Queued workers start automatically. Never retry a queued dispatch.",
-  "Run independent tasks in parallel workers. Explain the split first. Start at most two workers together, except for explicitly requested workers or configured panels. Never delegate recursively unless the brief explicitly allows it.",
+  "Run independent tasks in parallel workers. Start at most two workers together, except for explicitly requested workers or configured panels. Never delegate recursively unless the brief explicitly allows it.",
 ].join("\n");
 
 const ORCHESTRATION_RULES = [

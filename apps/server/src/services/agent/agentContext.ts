@@ -31,11 +31,7 @@ import { readScratchpad } from "./agentScratchpadStore.ts";
 import { listMemories, readAgentByPrimaryThreadId } from "./agentStore.ts";
 import { AGENT_ORCHESTRATION_GUIDELINES, MAX_INSTRUCTIONS_CHARS } from "./agentOrchestration.ts";
 import { truncate } from "./agentText.ts";
-import {
-  leadVoiceGuidelines,
-  omitRetiredVoiceSection,
-  THREAD_VOICE_GUIDELINES,
-} from "./agentVoice.ts";
+import { leadVoiceGuidelines, THREAD_VOICE_GUIDELINES } from "./agentVoice.ts";
 import { readActiveDelegationByChildThread, readAgentIdForThread } from "./agentWorkStore.ts";
 import type { PendingContextEffects } from "./turnContextEffects.ts";
 import { formatMemoryLine, matchMemories } from "./memoryMatching.ts";
@@ -47,7 +43,7 @@ import { assembleTurnNotes } from "./turnNotes.ts";
 import { SEND_IMAGE_HINT } from "./workerBrief.ts";
 
 const agentInstructions = (agent: Agent): string =>
-  truncate(omitRetiredVoiceSection(agent.instructionsMd), MAX_INSTRUCTIONS_CHARS);
+  truncate(agent.instructionsMd, MAX_INSTRUCTIONS_CHARS);
 
 const selectPinnedMemories = (db: Database, agentId: string): ReadonlyArray<AgentMemory> =>
   listMemories(db, agentId, 50)
@@ -90,7 +86,7 @@ const buildStableContext = (input: {
       : `Project: ${agent.projectName} (${agent.projectPath})`,
     ...(agent.purpose.trim().length > 0 ? [`Purpose: ${truncate(agent.purpose, 400)}`] : []),
     "",
-    "Messaging & Link Rules (always apply unless explicitly changed by the user):",
+    "Messaging & Link Rules (always apply unless explicitly changed by the user; they replace older rules about announcing work or message length):",
     leadVoiceGuidelines(input.speaksThroughTools),
     "",
     "Model Stack Orchestration:",

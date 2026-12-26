@@ -15,13 +15,14 @@ import {
 import { insertAgent } from "../../src/services/agent/agentStore.ts";
 import {
   AGENT_VOICE_GUIDELINES,
-  omitRetiredVoiceSection,
   THREAD_VOICE_GUIDELINES,
 } from "../../src/services/agent/agentVoice.ts";
 import { insertThreadRow, updateThreadContextHash } from "../../src/services/threadStore.ts";
 
 const NOW = "2026-11-29T00:00:00.000Z";
 const API = "http://127.0.0.1:4310";
+/** Raise this only for a rule that no existing one can absorb: every lead session pays for it. */
+const LEAD_CONTEXT_TOKEN_BUDGET = 4_000;
 
 const setup = (
   kind: ProviderKind,
@@ -74,17 +75,6 @@ const setup = (
   return { db, thread, agent };
 };
 
-const RETIRED_VOICE_SECTION = `${[
-  "## Voice & Messaging",
-  "Write like a sharp teammate sending a tight status update or reply, never an essay or assistant boilerplate.",
-  "Lead with the real state or answer in the first sentence. Skip greetings, cheerleading, throat-clearing, repeating the user's request, and sign-offs ('Let me know if you need anything else!').",
-  "Keep sentences short, plain, and direct. Use contractions naturally ('I'd', 'It'll', 'didn't').",
-  "Weave concrete identifiers (short commit SHAs, branch names, PR/issue keys, file paths) inline in prose instead of dumping markdown tables or layers of headings.",
-  "Use compact bold lead-ins (e.g. 'Waiting on you:', 'Blocked:', 'Backlog:') and tight numbered items only when there are distinct decisions or items; for simple replies, 1-3 plain sentences is enough.",
-  "When a decision is needed, give your concrete call ('I'd go with X. Say the word and I'll start.') and explicitly note anything you left untouched.",
-  "No emojis, no filler, no fluff.",
-].join("\n- ")}\n`;
-
 const delivered = (wrapped: ReturnType<typeof wrapPromptForThread>): string =>
   [wrapped.systemPromptAppend ?? "", wrapped.prompt].join("\n");
 
@@ -98,16 +88,57 @@ const completeFirstTurn = (db: Database, threadId: string) =>
     .run(threadId, NOW, NOW);
 
 describe("agent voice", () => {
-  it("limits chat for new leads and leads with saved instructions", () => {
-    const { db, thread } = setup("claude", { instructionsMd: "Check every change." });
-    const wrapped = wrapPromptForThread({ db, thread, userPrompt: "Fix it", apiBaseUrl: API });
+  it("asks a lead for one short message per turn, whatever its saved instructions", () => {
+    for (const options of [undefined, { instructionsMd: "Check every change." }]) {
+      const { db, thread } = setup("claude", options);
+      const text = delivered(
+        wrapPromptForThread({ db, thread, userPrompt: "Fix it", apiBaseUrl: API }),
+      );
+      db.close();
+
+      expect(occurrences(text, "Send one message per turn")).toBe(1);
+      expect(text).toContain("one to three short sentences with the outcome and what's next");
+      expect(text).toContain("Make your tool calls first and never narrate between them.");
+      expect(text).toContain("that one message names the work and links each worker");
+      expect(text).toContain(
+        "Never let brevity hide a failure, a risk, something you didn't verify",
+      );
+      expect(text).toContain("When a wake-up changes nothing the user cares about, send nothing");
+    }
+  });
+
+  it("carries no rule that contradicts the one short message", () => {
+    const { db, thread } = setup("claude");
+    const text = delivered(
+      wrapPromptForThread({
+        db,
+        thread,
+        userPrompt: "Fix it",
+        apiBaseUrl: API,
+        hasScuttleTools: true,
+      }),
+    );
     db.close();
 
-    for (const text of [defaultInstructionsMd("Demo", "demo", "/tmp/demo"), delivered(wrapped)]) {
-      expect(text).toContain("2–3 short conversational texts per turn");
-      expect(text).toContain("Never narrate play-by-play edits");
-      expect(text).not.toContain("activity trace");
-    }
+    expect(text).not.toMatch(
+      /two to four|2.3 short|texts per turn|announce line|Before you (?:dispatch|start a worker)|Explain the split|airy paragraphs|three or more distinct items|work inline by default/i,
+    );
+    expect(occurrences(text, "Delegate every concrete task to workers")).toBe(1);
+    expect(occurrences(text, "Pass `role` to `scuttle_delegate_task`")).toBe(1);
+  });
+
+  it("keeps a lead's own context within its token budget", () => {
+    const { db, thread } = setup("claude");
+    const { sectionTokens } = wrapPromptForThread({
+      db,
+      thread,
+      userPrompt: "Fix it",
+      apiBaseUrl: API,
+      hasScuttleTools: true,
+    });
+    db.close();
+
+    expect(sectionTokens.system + sectionTokens.rules).toBeLessThan(LEAD_CONTEXT_TOKEN_BUDGET);
   });
 
   it.each(ProviderKind.literals)("reaches %s unchanged and once on a fresh session", (kind) => {
@@ -228,26 +259,20 @@ describe("agent voice", () => {
     db.close();
   });
 
-  it("draws every thread voice rule from the Agent voice and asks for cited repo paths", () => {
-    const rules = THREAD_VOICE_GUIDELINES.split("\n");
-    expect(rules.length).toBeGreaterThan(4);
-    expect(rules.every((rule) => AGENT_VOICE_GUIDELINES.includes(rule))).toBe(true);
+  it("gives plain threads the reply style without the Agent's worker rules", () => {
     expect(THREAD_VOICE_GUIDELINES).toContain("Lead with the real state or outcome");
     expect(THREAD_VOICE_GUIDELINES).toContain("nested bullets");
     expect(THREAD_VOICE_GUIDELINES).toContain("`apps/web/src/App.tsx:42`");
     expect(THREAD_VOICE_GUIDELINES).not.toMatch(/worker|subagent|delegat|scuttle_send_image/i);
   });
 
-  it("models a completed update in short paragraphs without naming a provider", () => {
-    expect(AGENT_VOICE_GUIDELINES).toContain("a blank line between paragraphs");
+  it("keeps the lead's formatting, question and link rules without naming a provider", () => {
     expect(AGENT_VOICE_GUIDELINES).toContain(
-      "Don't use Markdown headings, nested bullets, or tables",
+      "Never use Markdown headings, nested bullets, or a wall of text",
     );
     expect(AGENT_VOICE_GUIDELINES).toContain("Never use an em dash");
-    expect(AGENT_VOICE_GUIDELINES).toContain(
-      "Fixed the tab widths across all three views.\n\nThe layout tests passed",
-    );
-    expect(AGENT_VOICE_GUIDELINES).toContain("Delegate every concrete task to workers");
+    expect(AGENT_VOICE_GUIDELINES).toContain("For ordinary conversation, just reply in the chat.");
+    expect(AGENT_VOICE_GUIDELINES).toContain("scuttle-thread://<childThreadId>");
     expect(AGENT_VOICE_GUIDELINES).toContain("scuttle-issue://<issueId>");
     expect(AGENT_VOICE_GUIDELINES).not.toMatch(
       /claude|anthropic|codex|openai|gpt|gemini|antigravity|opencode|copilot/i,
@@ -294,31 +319,8 @@ describe("agent voice", () => {
     db.close();
   });
 
-  it("lets a first hello through and keeps casual chat to a couple of sentences", () => {
+  it("lets a first hello through", () => {
     expect(THREAD_VOICE_GUIDELINES).toContain("A first hello is one short line");
-    expect(THREAD_VOICE_GUIDELINES).not.toContain("Skip preambles, greetings");
-    expect(AGENT_VOICE_GUIDELINES).toContain(
-      "Casual chat gets one or two conversational sentences",
-    );
-    expect(defaultInstructionsMd("Demo", "demo", "/tmp/demo")).toContain(
-      "Keep casual chat to one or two conversational sentences.",
-    );
-  });
-
-  it("drops an unedited voice section stored by an earlier release and keeps an edited one", () => {
-    const stored = `# Demo\n\nIntro.\n\n${RETIRED_VOICE_SECTION}\n## Responsibilities\n1. Work.`;
-    expect(omitRetiredVoiceSection(stored)).toBe(
-      "# Demo\n\nIntro.\n\n## Responsibilities\n1. Work.",
-    );
-
-    const edited = stored.replace("\n\n## Resp", "\n- Answer in Spanish.\n\n## Resp");
-    expect(edited).not.toBe(stored);
-    expect(omitRetiredVoiceSection(edited)).toBe(edited);
-
-    const { db, agent } = setup("claude", { instructionsMd: stored });
-    const context = buildAgentStableContext({ db, agent, apiBaseUrl: API });
-    expect(context).not.toContain("## Voice & Messaging");
-    expect(context).toContain("## Responsibilities\n1. Work.");
-    db.close();
+    expect(AGENT_VOICE_GUIDELINES).toContain("A first hello is one short line");
   });
 });

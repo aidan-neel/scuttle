@@ -18,6 +18,7 @@ import {
 } from "../rowDecoders.ts";
 import { type EnvironmentColumns, readEnvironmentBinding } from "../environment/environmentRows.ts";
 import { defaultMasterInstructionsMd } from "./agentPrompts.ts";
+import { upgradeStoredInstructions } from "./storedInstructions.ts";
 import { ACTIVE_STATUS_SQL } from "./delegationSchema.ts";
 
 export {
@@ -105,7 +106,12 @@ const rowToAgent = (row: AgentJoinRow): Agent => {
     runtime: lookupEnum(THREAD_RUNTIMES, row.runtime) ?? "local",
     modelSelection: parseModelSelection(row.model_selection_json, FALLBACK_MODEL),
     modelStack: parseModelStack(row.model_stack_json),
-    instructionsMd: row.instructions_md,
+    instructionsMd: upgradeStoredInstructions(row.instructions_md, {
+      isDefault: row.is_default === 1,
+      name: row.name,
+      projectName: row.project_name,
+      projectPath: row.project_path,
+    }),
     useGlobalContext: row.use_global_context !== 0,
     ...omitUndefined({
       checkInIntervalMinutes: row.check_in_interval_minutes ?? undefined,

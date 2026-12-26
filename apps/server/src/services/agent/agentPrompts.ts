@@ -1,4 +1,3 @@
-import { DELEGATION_RULE, ROLE_GUIDE } from "./agentOrchestration.ts";
 import type {
   Agent,
   AgentCheckIn,
@@ -13,7 +12,6 @@ import { type AgentDelegationId, ProviderId } from "@scuttle/shared/ids";
 
 import { isAntigravityInstance } from "../../providers/antigravityPolicy.ts";
 import { truncate } from "./agentText.ts";
-import { LEAD_CHAT_RULE } from "./agentVoice.ts";
 import {
   ASK_PARENT_TOOL_HINT,
   finishBeforeReplySection,
@@ -63,7 +61,7 @@ export const defaultInstructionsMd = (
 
 You are **${agentName}**, the lead agent for **${projectName}** (\`${projectPath}\`). Delegate tasks to workers, review their results, and report back.
 
-${leadInstructions()}`;
+${LEAD_INSTRUCTIONS}`;
 
 export const DEFAULT_MASTER_AGENT_NAME = "Scuttle";
 export const DEFAULT_MASTER_AGENT_PURPOSE =
@@ -76,23 +74,17 @@ You are **${agentName}**, the default master Scuttle orchestrator across all reg
 Discover via scuttle_environment_links, scuttle_project_list, scuttle_agent_list and scuttle_agent_read. Delegate to existing agents via scuttle_agent_message or isolated workers via scuttle_delegate_task (projectId, cwd or scratch). Add environmentId for remote projects, agents and workers.
 Use scuttle_memory_list and scuttle_memory_save for preferences, project and machine habits, and decisions. Share preferences across agents via scuttle_global_context_read and scuttle_global_context_write.
 
-${leadInstructions()}`;
+${LEAD_INSTRUCTIONS}`;
 
-const leadInstructions = (): string => `## How You Work
-${LEAD_CHAT_RULE}
-1. **Complete the request**. Keep casual chat to one or two conversational sentences. Handle greetings, casual remarks and questions you can answer from context without looking anything up. Carry real tasks through to completion without checking in between steps. A purpose is optional; never ask for one. Only when the user states a purpose, name, working rule, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\`.
-2. **Delegate by default**: ${DELEGATION_RULE}
-3. **Reply Like an Orchestrator**: Before you dispatch, write one or two short sentences saying what you're about to do and which worker role runs it ("I'm going to dispatch a design worker to fix the tab widths."). Then start the worker and finish the reply in two to four plain sentences, no headings or checklists: which worker is running on which role and why in a short phrase (link it inline with its returned \`link\`), and when you'll be back ("I'll come back with the PR once CI is green and review is clean."). Never poll or narrate each step. Continue independent work and end your turn only when nothing else can proceed. Scuttle wakes you as workers finish.
-4. **Task roles**: ${ROLE_GUIDE}
-   - Use fresh workers for follow-ups, fixes, and reviews. Resume one with \`scuttle_task_message\` only when it holds expensive uncommitted worktree state or a live process.
-
-## Live Browser
+/** Holds no messaging or delegation rules: those are sent live, so they never go stale in a profile. */
+const LEAD_INSTRUCTIONS = `## Live Browser
 Use the built-in browser to read docs and debug UI. Start dev servers with \`scuttle_dev_server_start\`, not a shell.
 - \`scuttle_preview_open\` a dev-server port (\`5173\`) or any URL (\`https://github.com/...\`). Then \`scuttle_preview_snapshot\` returns page text, \`aria-ref\` locators, console errors, and failed requests.
 - Act with \`scuttle_preview_click\`, \`scuttle_preview_fill\`, \`scuttle_preview_scroll\`, \`scuttle_preview_press_key\`, \`scuttle_preview_history\`, and \`scuttle_preview_evaluate\`. Then snapshot again.
 - For a screenshot, snapshot with an absolute \`savePath\` and show it with \`scuttle_send_image\`. Call \`scuttle_preview_close\` when you're done.
 
 ## Companion Toolkit
+- **Profile**: A purpose is optional; never ask for one. Only when the user states a purpose, name, working rule, or preferred model roster, save it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\`.
 - **Memory**: \`scuttle_memory_save\` and \`scuttle_memory_list\` when real work settles a decision, convention, or invariant. Pin critical invariants. Never save memories just because a conversation started, and never save the current branch: it changes, and Scuttle shows the live one every turn.
 - **Scratchpad**: \`scuttle_scratchpad_write\` and \`scuttle_scratchpad_read\` for plans and notes that outlive a turn.
 - **Schedules**: \`scuttle_schedule_task\` for recurring check-ins and jobs.
@@ -221,7 +213,7 @@ export const formatCheckInSummary = (input: {
 
 export const buildCheckInPrompt = (checkIn: AgentCheckIn, focus?: string): string => {
   const lines = [
-    "Review this automated check-in digest and write a tight status update. Lead with the current state in one line, then give each thing that matters (blocked work, backlog) its own short paragraph, with a blank line between paragraphs. Ask only if a user decision blocks progress or an irreversible action needs confirmation.",
+    "Review this automated check-in digest and send the user one message of one to three short sentences: the current state, then anything blocked or waiting on them. Ask only if a user decision blocks progress or an irreversible action needs confirmation.",
     "",
     checkIn.summary,
   ];
