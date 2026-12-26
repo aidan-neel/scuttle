@@ -132,7 +132,7 @@ function CloudAgentMenuContent({
           <ContextMenuSeparator />
           <ContextMenuItem onClick={() => actions.moveEnvironment(row)}>
             <Icon icon={ArrowLeftRightIcon} className="text-fg-muted" />
-            Move to environment…
+            Move to another machine…
           </ContextMenuItem>
         </>
       )}

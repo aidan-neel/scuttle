@@ -15,6 +15,7 @@ import { COMPOSER_CARET_SCENARIOS } from "./scenariosComposerCaret.ts";
 import { COMPOSER_IMAGE_SCENARIOS } from "./scenariosComposerImages.ts";
 import { PROMPT_CHIP_SCENARIOS } from "./scenariosPromptChips.ts";
 import { ENVIRONMENT_PICKER_SCENARIOS } from "./scenariosEnvironmentPicker.ts";
+import { MOVE_MACHINE_SCENARIOS } from "./scenariosMoveMachine.ts";
 import { COMPOSER_PICKER_SCENARIOS } from "./scenariosComposerPickers.ts";
 import { COMPOSER_UNIFIED_SCENARIOS } from "./scenariosComposerUnified.ts";
 import { QUESTION_SUBMIT_SCENARIOS } from "./scenariosQuestionSubmit.ts";
@@ -124,6 +125,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...BOT_STATE_SCENARIOS,
   ...BOT_QUEUE_SCENARIOS,
   ...ENVIRONMENT_PICKER_SCENARIOS,
+  ...MOVE_MACHINE_SCENARIOS,
   ...FREEZE_SCENARIOS,
   ...CHAT_END_SCENARIOS,
   ...COMPACTION_SCENARIOS,

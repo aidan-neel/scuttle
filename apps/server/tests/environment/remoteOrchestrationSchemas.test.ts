@@ -44,6 +44,7 @@ const expectRemoteSchema = (db: Database) => {
       "inbound_parents",
       "inbound_requests",
       "inbound_delegations",
+      "lead_handoffs",
     ]),
   );
   expect(namesOf(db, "trigger")).toContain("agent_delegations_remote_orphan");
@@ -176,7 +177,7 @@ describe("remote orchestration SQLite schema", () => {
       expect(
         reopened.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()
           ?.user_version,
-      ).toBe(20);
+      ).toBe(21);
       reopened.close();
     } finally {
       removeDir(dir);

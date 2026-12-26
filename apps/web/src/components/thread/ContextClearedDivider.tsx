@@ -38,11 +38,14 @@ export function ContextTailDividers({
   thread,
   providers,
   notice = null,
+  movedSince = false,
 }: {
   readonly turns: ReadonlyArray<SessionTurn>;
   readonly thread: Pick<Thread, "sessionEpoch" | "activeSummary" | "modelSelection">;
   readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly notice?: CompactingNotice | null;
+  /** A move compacts the context, and its own row already says so. */
+  readonly movedSince?: boolean;
 }) {
   const box = useRef<HTMLDivElement | null>(null);
   const [noticed, setNoticed] = useState(false);
@@ -51,7 +54,8 @@ export function ContextTailDividers({
 
   const last = turns.at(-1);
   const settled = last !== undefined && !isOptimisticTurnId(last.id) ? last : null;
-  const session = settled === null ? null : sessionBoundary(settled, thread);
+  const boundary = settled === null ? null : sessionBoundary(settled, thread);
+  const session = movedSince && boundary?.kind === "compacted" ? null : boundary;
   const handoff = settled !== null && changedModel(settled.modelSelection, thread.modelSelection);
 
   return (

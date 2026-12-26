@@ -84,7 +84,7 @@ describe("a waiting machine move that retries", () => {
     rig.moves.dispose();
   });
 
-  it("drops the move when its own last retry fails", async () => {
+  it("stops trying and keeps the reason when its own last retry fails", async () => {
     const rig = makePendingMoveRig([10]);
 
     const turnEnd = rig.drainQueue();
@@ -93,7 +93,7 @@ describe("a waiting machine move that retries", () => {
     await rig.answer(2, "unavailable");
     await waitUntil(() => rig.statuses.length === 1);
 
-    expect(rig.pendingMove()).toBeUndefined();
+    expect(rig.pendingMove()?.failure).toContain("Gave up after 2 tries");
     expect(rig.statuses[0]).toMatchObject({
       kind: "error",
       message: expect.stringContaining("Gave up after 2 tries"),

@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { unusedThreadHost } from "./unusedThreadHost.ts";
 import type {
   CreateThreadInput,
   Project,
@@ -129,6 +130,8 @@ export const makeScheduleHarness = (initialNow = new Date("2026-06-01T12:00:00.0
     Layer.provide(eventBusLayer),
   );
   const threadLayer = Layer.succeed(ThreadService.ThreadService, {
+    localThreadHost: unusedThreadHost,
+    settleHandoffs: () => Effect.die("unused"),
     list: () => Effect.succeed([...storedThreads.values()]),
     listPage: (options) =>
       Effect.succeed(
@@ -197,6 +200,7 @@ export const makeScheduleHarness = (initialNow = new Date("2026-06-01T12:00:00.0
     clear: unused,
     compact: unused,
     moveEnvironment: unused,
+    previewEnvironmentMove: () => Effect.die("unused"),
     queueEnvironmentMove: unused,
     rewindThread: unused,
     rewindPreflight: unused,

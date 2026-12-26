@@ -100,6 +100,7 @@ describe("GET /api/capabilities", () => {
             "orchestrate",
             "delegate",
             "handoff",
+            "lead-handoff",
             "ws-subscribe",
           ]);
           expect(body.roles).toEqual([...BuiltInAgentModelRole.literals]);

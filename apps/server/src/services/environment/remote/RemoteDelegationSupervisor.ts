@@ -2,10 +2,12 @@ import type {
   AgentDelegation,
   AgentDelegationQuestion,
   EnvironmentId,
+  PendingApproval,
+  RespondApprovalInput,
   RemoteWorkerSnapshot,
 } from "@scuttle/contracts";
 import { isActiveDelegationStatus } from "@scuttle/contracts";
-import type { ThreadId } from "@scuttle/shared/ids";
+import type { ApprovalId, ThreadId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -22,9 +24,11 @@ import {
   readIssueById,
   readPendingThreadQuestionForDelegation,
 } from "../../agent/agentWorkStore.ts";
+import { listOwedWakeups } from "../../agent/owedWakeupStore.ts";
 import { EventBus } from "../../EventBus.ts";
 import { readThreadById } from "../../threadStore.ts";
 import { applySnapshot, markRemoteStale, type SnapshotChange } from "./applySnapshot.ts";
+import type { CrewAdoption } from "./crewHandover.ts";
 import { EnvironmentTransport } from "./EnvironmentTransport.ts";
 import { RemoteEnvironmentClient } from "./RemoteEnvironmentClient.ts";
 import {
@@ -35,18 +39,23 @@ import {
   listPendingRemoteRequests,
   type PendingRequest,
   readRemoteDelegationById,
+  readRemoteWorker,
   saveRemoteRequest,
 } from "./remoteDelegationStore.ts";
+import { describeUnreachable, readRemoteMirror } from "./remoteMirror.ts";
 import {
   drainRemoteOutbox,
   enqueueRemoteCancel,
   onOutboxEnqueue,
   outboxDelay,
 } from "./remoteOutbox.ts";
+import { readWorkerSnapshot } from "./workerSnapshot.ts";
 
 interface ParentHooks {
   readonly delegationLeftActive: (id: ThreadId) => void;
   readonly enqueueQuestion: (question: AgentDelegationQuestion) => void;
+  readonly approvalRequested: (delegation: AgentDelegation, approval: PendingApproval) => void;
+  readonly approvalsClosed: (parentThreadId: ThreadId) => void;
 }
 
 const make = Effect.gen(function* () {
@@ -77,7 +86,7 @@ const make = Effect.gen(function* () {
   const requested = new Map<EnvironmentId, Set<string>>();
   const running = new Set<EnvironmentId>();
   const sending = new Set<string>();
-  let hooks: ParentHooks;
+  let hooks: ParentHooks | null = null;
   let started = false;
 
   const publish = (change: SnapshotChange) => {
@@ -86,10 +95,12 @@ const make = Effect.gen(function* () {
     bus.publishSync({ kind: "agent.delegation.upserted", delegation });
     for (const question of change.changedQuestions)
       bus.publishSync({ kind: "agent.delegation.question.upserted", question });
-    for (const question of change.newPendingQuestions) hooks.enqueueQuestion(question);
+    for (const question of change.newPendingQuestions) hooks?.enqueueQuestion(question);
+    for (const approval of change.newApprovals) hooks?.approvalRequested(delegation, approval);
+    if (change.approvalsClosed) hooks?.approvalsClosed(delegation.parentThreadId);
 
     if (change.becameTerminal) {
-      hooks.delegationLeftActive(delegation.parentThreadId);
+      hooks?.delegationLeftActive(delegation.parentThreadId);
       advanceLinkedIssue(db, bus, delegation, { url: delegation.prUrl });
     }
   };
@@ -244,7 +255,8 @@ const make = Effect.gen(function* () {
     for (const { worker: local, version } of revisions) {
       if (version !== generation(local.id)) continue;
       if (result._tag === "Failure" && result.failure.status !== 404) {
-        const delegation = markRemoteStale(db, local.id, result.failure);
+        const reason = describeUnreachable(db, local.remote.environment, result.failure);
+        const delegation = markRemoteStale(db, local.id, reason);
         if (delegation) bus.publishSync({ kind: "agent.delegation.upserted", delegation });
         continue;
       }
@@ -305,7 +317,11 @@ const make = Effect.gen(function* () {
         generation(id),
         reason ?? "Canceled locally. Remote cancellation is queued.",
       );
-      const delegation = markRemoteStale(db, id, result.failure);
+      const delegation = markRemoteStale(
+        db,
+        id,
+        describeUnreachable(db, remote.environment, result.failure),
+      );
 
       return canceled && delegation ? { ...canceled, updatedDelegation: delegation } : null;
     })();
@@ -314,6 +330,38 @@ const make = Effect.gen(function* () {
     if (!listLiveRemoteDelegationsByEnv(db, env).length) unwatch(env);
 
     return change?.updatedDelegation ?? readRemoteDelegationById(db, id) ?? local;
+  });
+
+  /** Picks up the workers of a lead that just arrived on this machine or came back to it. */
+  const welcome = (threadId: ThreadId, { mirrored, home }: CrewAdoption) => {
+    for (const change of mirrored) {
+      publish(change);
+      const env = change.updatedDelegation.remote?.environment.id;
+      if (env && !change.becameTerminal) trigger(env);
+    }
+    for (const id of home) {
+      const worker = readWorkerSnapshot(db, id);
+      if (!worker) continue;
+
+      const { delegation, approvals } = worker;
+      bus.publishSync({ kind: "agent.delegation.upserted", delegation });
+      const question = readPendingThreadQuestionForDelegation(db, id);
+      if (question) hooks?.enqueueQuestion(question);
+      for (const approval of approvals) hooks?.approvalRequested(delegation, approval);
+    }
+    if (listOwedWakeups(db).includes(threadId)) hooks?.delegationLeftActive(threadId);
+  };
+
+  const respondApproval = Effect.fn("RemoteDelegationSupervisor.respondApproval")(function* (
+    childThreadId: ThreadId,
+    approvalId: ApprovalId,
+    input: RespondApprovalInput,
+  ) {
+    const worker = readRemoteWorker(db, childThreadId);
+    if (!worker) return;
+    const { environment, threadId } = worker.remote;
+    yield* client.respondApproval(environment.id, threadId, approvalId, input);
+    trigger(environment.id);
   });
 
   const poll = Effect.sync(() => {
@@ -329,7 +377,9 @@ const make = Effect.gen(function* () {
     started = true;
     for (const d of listAllLiveRemoteDelegations(db)) {
       const question = readPendingThreadQuestionForDelegation(db, d.id);
-      if (question && !question.parentTurnId) hooks.enqueueQuestion(question);
+      if (question && !question.parentTurnId) hooks?.enqueueQuestion(question);
+      for (const approval of readRemoteMirror(db, d.id)?.approvals ?? [])
+        hooks?.approvalRequested(d, approval);
     }
     yield* Effect.forkIn(Effect.forever(processNext), scope);
     yield* Effect.forkIn(Effect.forever(poll.pipe(Effect.andThen(Effect.sleep(60_000)))), scope);
@@ -354,20 +404,28 @@ const make = Effect.gen(function* () {
       if (!listLiveRemoteDelegationsByEnv(db, env).length) unwatch(env);
     }
   });
+  const unlink = transport.links.onChange((env) => {
+    if (listLiveRemoteDelegationsByEnv(db, env).length) trigger(env);
+  });
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
       detach();
+      unlink();
       unsubscribe();
       for (const env of watchers.keys()) unwatch(env);
     }),
   );
 
   return {
+    /** Runs background work for as long as this service lives. */
+    fork: <A, E, R>(work: Effect.Effect<A, E, R>) => Effect.forkIn(work, scope),
     start,
     adopt,
     bump,
     generation,
     cancelRemoteTask,
+    welcome,
+    respondApproval,
     bind: (parent: ParentHooks) => {
       hooks = parent;
     },

@@ -14,11 +14,14 @@ import {
   repairCostSessionBaselines,
 } from "./platformSchemas.ts";
 import { ensureReviewSchemas, hasReviewSchema } from "./reviewSchemas.ts";
-import { ensureRemoteOrchestrationSchemas } from "./remoteOrchestrationSchemas.ts";
+import {
+  dropRetiredHandoffDeliveries,
+  ensureRemoteOrchestrationSchemas,
+} from "./remoteOrchestrationSchemas.ts";
 import { ensureThreadFeatureSchemas, ensureThreadTriageSchemas } from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
-const CURRENT_SCHEMA_VERSION = 20;
+const CURRENT_SCHEMA_VERSION = 21;
 
 const removeRegistryProviders = (db: Database) => {
   db.run("DELETE FROM provider_configs WHERE kind = 'acp-registry'");
@@ -407,6 +410,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       if (version < 7) ensureThreadFeatureSchemas(db);
       if (version < 8) removeRegistryProviders(db);
       if (version < 20) convertDefaultAgent(db, version);
+      if (version < 21) dropRetiredHandoffDeliveries(db);
       ensureTurnCostIndex(db);
       ensureDelegationCorrelationIndexes(db);
     })();

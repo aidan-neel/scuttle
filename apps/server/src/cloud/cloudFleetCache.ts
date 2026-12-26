@@ -3,12 +3,19 @@ import {
   CloudAgent,
   CloudThread,
   type CloudThreadsQuery,
+  type EnvironmentBinding,
+  EnvironmentId,
   type ServerPushEvent,
 } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import { safeJsonParse } from "../services/rowDecoders.ts";
 
 type Profile = CloudAgent | CloudThread;
+
+/** Where a synced conversation was before it moved. */
+export interface SyncedPlace extends EnvironmentBinding {
+  readonly cwd: string | null;
+}
 
 const keepDeletions = <
   A extends { readonly id: string; readonly deletedAt: string | null; readonly updatedAt: string },
@@ -42,6 +49,7 @@ const collection = <A extends Profile>(
   db: Database,
   kind: "agent" | "thread",
   schema: Schema.Decoder<A>,
+  onMoved?: (previous: A) => void,
 ) => {
   const table = `cloud_${kind}s_cache`;
   const key = `${kind}_id`;
@@ -80,7 +88,9 @@ const collection = <A extends Profile>(
     }
 
     for (const item of items) {
-      const value = merge(item, get(item.id));
+      const previous = get(item.id);
+      if (previous && previous.environmentId !== item.environmentId) onMoved?.(previous);
+      const value = merge(item, previous);
       put.run(item.id, JSON.stringify(value), value.updatedAt);
     }
 
@@ -97,7 +107,16 @@ const collection = <A extends Profile>(
 
 export const makeFleetCache = (db: Database) => {
   const agents = collection(db, "agent", CloudAgent);
-  const threads = collection(db, "thread", CloudThread);
+  const lastPlaces = new Map<string, SyncedPlace>();
+  const threads = collection(db, "thread", CloudThread, (previous) => {
+    const { environmentId, environmentName, cwd } = previous;
+    if (environmentId === null) lastPlaces.delete(previous.id);
+    else {
+      const id = EnvironmentId.make(environmentId);
+      lastPlaces.set(previous.id, { id, name: environmentName ?? environmentId, cwd });
+    }
+  });
+  const lastPlace = (threadId: string) => lastPlaces.get(threadId) ?? null;
   const useAccount = db.transaction((issuer: string, userId: string) => {
     const owner = JSON.stringify([issuer, userId]);
     const previous = db
@@ -170,7 +189,7 @@ export const makeFleetCache = (db: Database) => {
     }
   };
 
-  return { useAccount, agents, threads, listAgents, listThreads, recordDeletion };
+  return { useAccount, agents, threads, lastPlace, listAgents, listThreads, recordDeletion };
 };
 
 export type FleetCache = ReturnType<typeof makeFleetCache>;

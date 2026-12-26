@@ -5,6 +5,7 @@ import type {
   CreateThreadInput,
   EditQueuedTurnInput,
   EnvironmentBinding,
+  EnvironmentMovePreview,
   MoveEnvironmentInput,
   MoveThreadEnvironmentResult,
   QueueEnvironmentMoveInput,
@@ -95,7 +96,9 @@ export interface ThreadTurnWindowResult {
 }
 
 export interface ThreadServiceShape {
-  readonly localThreadHost?: ThreadHost;
+  readonly localThreadHost: ThreadHost;
+  /** Finishes the moves that stopped halfway because the other machine didn't answer. */
+  readonly settleHandoffs: () => Effect.Effect<void>;
   readonly list: () => Effect.Effect<ReadonlyArray<Thread>>;
   readonly listPage: (options: {
     readonly projectId?: string | undefined;
@@ -163,6 +166,9 @@ export interface ThreadServiceShape {
     threadId: ThreadId,
     input: MoveEnvironmentInput,
   ) => Effect.Effect<MoveThreadEnvironmentResult, EnvironmentMoveError>;
+  readonly previewEnvironmentMove: (
+    threadId: ThreadId,
+  ) => Effect.Effect<EnvironmentMovePreview, EnvironmentMoveError>;
   readonly queueEnvironmentMove: (
     threadId: ThreadId,
     input: QueueEnvironmentMoveInput,

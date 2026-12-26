@@ -1,6 +1,7 @@
 import {
   BuiltInAgentModelRole,
   CAPABILITIES_PROTOCOL_VERSION,
+  LEAD_HANDOFF_FEATURE,
   ProviderKind,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
@@ -22,6 +23,7 @@ const FEATURES = [
   "orchestrate",
   "delegate",
   "handoff",
+  LEAD_HANDOFF_FEATURE,
   "ws-subscribe",
 ];
 

@@ -111,6 +111,7 @@ describe("CloudProjectsGroup", () => {
 
     expect(requests.find((entry) => entry.body !== undefined)).toEqual({
       url: "/api/cloud/projects",
+      method: "POST",
       body: { repoUrl: "acme/beacon", sync: true },
     });
   });

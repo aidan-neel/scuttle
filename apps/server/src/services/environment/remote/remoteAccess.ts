@@ -1,5 +1,6 @@
+import { hostname } from "node:os";
 import { join } from "node:path";
-import type { EnvironmentId } from "@scuttle/contracts";
+import type { EnvironmentBinding, EnvironmentId } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import type { CloudFetch } from "../../../cloud/cloudClient.ts";
 import { makeCloudSession } from "../../../cloud/cloudSession.ts";
@@ -16,10 +17,14 @@ export const makeRemoteAccess = (
 ) => {
   const session = makeCloudSession(store, () => config.cloud.url);
   const cloudBaseUrl = () => config.cloud.url.replace(/\/+$/, "");
-  const selfEnvironmentId = (): EnvironmentId | null =>
-    readMachineCreds(credsPath ?? join(config.dataDir, "cloud.json"))?.environmentId ??
-    recordedPairing(config.dataDir)?.environmentId ??
-    null;
+  const selfEnvironment = (): EnvironmentBinding | null => {
+    const creds = readMachineCreds(credsPath ?? join(config.dataDir, "cloud.json"));
+    if (creds) return { id: creds.environmentId, name: creds.environmentName };
+
+    const paired = recordedPairing(config.dataDir)?.environmentId;
+    return paired ? { id: paired, name: hostname().slice(0, 100) || paired } : null;
+  };
+  const selfEnvironmentId = (): EnvironmentId | null => selfEnvironment()?.id ?? null;
 
   const onSessionChange = (reset: () => void) => {
     let token = session.activeSession()?.token;
@@ -74,6 +79,7 @@ export const makeRemoteAccess = (
   });
 
   return {
+    selfEnvironment,
     selfEnvironmentId,
     cloudBaseUrl,
     signRelayHeaders,

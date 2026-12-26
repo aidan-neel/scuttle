@@ -82,7 +82,8 @@ describe("inbound delegations", () => {
 
   it("rejects an in-flight replay and retries a failed project resolution", async () => {
     crew.db
-      .query(`INSERT INTO inbound_requests VALUES (?, 'busy', 'delegate', 'running', NULL, ?)`)
+      .query(`INSERT INTO inbound_requests
+        (origin_environment_id, request_id, kind, state, result_json, created_at) VALUES (?, 'busy', 'delegate', 'running', NULL, ?)`)
       .run(aId, new Date().toISOString());
     expect(await request("POST", inbound, { ...input, requestId: "busy" }, 409)).toEqual({
       error: "Request is already in progress",

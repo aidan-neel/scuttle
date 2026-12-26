@@ -3,16 +3,19 @@ import type {
   CloudAgent,
   CloudThread,
   CloudThreadDetailResponse,
+  EnvironmentBinding,
   Project,
 } from "@scuttle/contracts";
 import { AgentId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { readAgentById } from "../services/agent/agentStore.ts";
+import { followSyncedLead } from "../services/environment/remote/followSyncedLead.ts";
 import type { EventBus } from "../services/EventBus.ts";
 import type { LocalGitProject } from "../services/localGitProjects.ts";
 import type { ProjectService } from "../services/ProjectService.ts";
 import { readThreadById } from "../services/threadStore.ts";
 import { type CloudError, CloudRequestError } from "./cloudErrors.ts";
+import type { FleetCache } from "./cloudFleetCache.ts";
 import {
   applyAgentMetadata,
   applyThreadMetadata,
@@ -32,11 +35,13 @@ export const makeReconciler = (
   db: Database,
   bus: EventBus["Service"],
   projects: ProjectService["Service"],
-  self: string | null,
+  self: EnvironmentBinding | null,
   local: readonly Project[],
   repos: readonly LocalGitProject[],
   detail: (id: string) => Effect.Effect<CloudThreadDetailResponse, CloudError>,
+  cache: Pick<FleetCache, "lastPlace">,
 ) => {
+  const selfId = self?.id ?? null;
   const projectFor = (record: CloudAgent | CloudThread) => {
     const match =
       repos.find((entry) => entry.remote.projectId === record.cloudProjectId)?.project ??
@@ -60,6 +65,19 @@ export const makeReconciler = (
         }),
     });
 
+  /** Saves a synced conversation here and has its last machine let go of it. */
+  const materialize = (
+    incoming: CloudThreadDetailResponse,
+    project: Project,
+    lastSummary?: string | null,
+  ) => {
+    const from = cache.lastPlace(incoming.thread.id);
+    const thread = materializeCloudThread(db, incoming, project, lastSummary);
+    if (!thread || !from || from.id === selfId) return thread;
+
+    return followSyncedLead(db, { thread, from, fromCwd: from.cwd ?? thread.cwd, self });
+  };
+
   const applyThread = Effect.fn("CloudFleet.applyThread")(function* (
     thread: CloudThread,
     explicit = false,
@@ -68,7 +86,7 @@ export const makeReconciler = (
     const existing = readThreadById(db, thread.id);
     if (
       existing &&
-      thread.environmentId === self &&
+      thread.environmentId === selfId &&
       version === thread.bindingVersion &&
       Date.parse(thread.updatedAt) > Date.parse(existing.updatedAt)
     ) {
@@ -84,7 +102,7 @@ export const makeReconciler = (
     }
     if (thread.deletedAt || version >= thread.bindingVersion) return;
 
-    if (thread.environmentId !== self || (!self && !explicit)) {
+    if (thread.environmentId !== selfId || (!selfId && !explicit)) {
       if (!version || !thread.environmentId) return;
       const moved = fenceThread(db, thread);
       if (moved) bus.publishSync({ kind: "thread.upserted", thread: moved });
@@ -93,13 +111,13 @@ export const makeReconciler = (
 
     const incoming = yield* detail(thread.id);
     if (
-      incoming.thread.environmentId !== self ||
+      incoming.thread.environmentId !== selfId ||
       incoming.thread.bindingVersion < thread.bindingVersion
     )
       return;
 
     const project = yield* projectFor(incoming.thread);
-    const saved = yield* transaction(() => materializeCloudThread(db, incoming, project));
+    const saved = yield* transaction(() => materialize(incoming, project));
     if (saved) bus.publishSync({ kind: "thread.upserted", thread: saved });
   });
 
@@ -111,7 +129,7 @@ export const makeReconciler = (
     const existing = readAgentById(db, agent.id);
     if (
       existing &&
-      agent.environmentId === self &&
+      agent.environmentId === selfId &&
       version === agent.bindingVersion &&
       Date.parse(agent.updatedAt) > Date.parse(existing.updatedAt)
     ) {
@@ -126,7 +144,7 @@ export const makeReconciler = (
     }
     if (agent.deletedAt || version >= agent.bindingVersion) return;
 
-    const remote = agent.environmentId !== self || (!self && !explicit);
+    const remote = agent.environmentId !== selfId || (!selfId && !explicit);
     if (remote && (!version || !agent.environmentId)) return;
 
     const previous = readAgentById(db, agent.id);
@@ -149,7 +167,7 @@ export const makeReconciler = (
           agent.id,
         );
 
-        return incoming.thread.environmentId === self ? null : fenceThread(db, incoming.thread);
+        return incoming.thread.environmentId === selfId ? null : fenceThread(db, incoming.thread);
       });
       if (moved) bus.publishSync({ kind: "thread.upserted", thread: moved });
       const updated = readAgentById(db, agent.id);
@@ -157,10 +175,10 @@ export const makeReconciler = (
       return;
     }
 
-    if (incoming.thread.environmentId !== self) return;
+    if (incoming.thread.environmentId !== selfId) return;
     const project = yield* projectFor(agent);
     const saved = yield* transaction(() => {
-      const thread = materializeCloudThread(db, incoming, project, agent.lastSummary);
+      const thread = materialize(incoming, project, agent.lastSummary);
       const profile = materializeCloudAgent(db, agent, project);
 
       return { thread, profile };

@@ -36,12 +36,12 @@ import { EnvironmentTransport } from "./EnvironmentTransport.ts";
 import { missingProjectMessage } from "./launchRejection.ts";
 import { RemoteDelegationSupervisor } from "./RemoteDelegationSupervisor.ts";
 import { RemoteEnvironmentClient } from "./RemoteEnvironmentClient.ts";
+import { describeUnreachable, readRemoteMirror } from "./remoteMirror.ts";
 import {
   deleteRemoteRequest,
   type PendingRequest,
   type RemoteDelegation,
   readRemoteDelegationById,
-  readRemoteMirror,
 } from "./remoteDelegationStore.ts";
 
 export const rejected = (detail: string) => new AgentServiceError({ reason: "rejected", detail });
@@ -302,18 +302,24 @@ export const makeOutboundDelegations = Effect.gen(function* () {
   const updateTask = Effect.fn("OutboundDelegations.updateTask")(function* (
     session: McpSessionContext,
     local: RemoteDelegation,
-    tool: "scuttle_task_message" | "scuttle_task_steer" | "scuttle_task_answer",
+    tool:
+      | "scuttle_task_message"
+      | "scuttle_task_steer"
+      | "scuttle_task_answer"
+      | "scuttle_task_approve",
     args: Record<string, unknown>,
   ) {
     const caller = yield* callerFor(session);
     const { id, remote } = local;
     const env = remote.environment.id;
     const version = supervisor.generation(id);
-    const result = yield* client.orchestrate(env, {
-      caller,
-      tool,
-      args: { ...args, delegationId: remote.delegationId },
-    });
+    const result = yield* client
+      .orchestrate(env, { caller, tool, args: { ...args, delegationId: remote.delegationId } })
+      .pipe(
+        Effect.mapError((error) =>
+          rejected(describeUnreachable(db, remote.environment, error).message),
+        ),
+      );
     if (result.kind === "error") return yield* rejected(result.message);
     const delivered = decodeDelivery(result.result);
     if (supervisor.generation(id) !== version)
@@ -358,6 +364,8 @@ export const makeOutboundDelegations = Effect.gen(function* () {
       updateTask(s, d, "scuttle_task_message", args),
     steerRemoteTask: (s: McpSessionContext, d: RemoteDelegation, args: Record<string, unknown>) =>
       updateTask(s, d, "scuttle_task_steer", args),
+    approveRemoteTask: (s: McpSessionContext, d: RemoteDelegation, args: Record<string, unknown>) =>
+      updateTask(s, d, "scuttle_task_approve", args),
     answerRemoteTask: (s: McpSessionContext, d: RemoteDelegation, args: Record<string, unknown>) =>
       updateTask(s, d, "scuttle_task_answer", args),
   };

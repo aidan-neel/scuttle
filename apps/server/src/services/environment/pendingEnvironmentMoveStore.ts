@@ -11,31 +11,33 @@ export const writePendingMove = (
   db.prepare(
     `UPDATE threads
      SET pending_environment_at = ?, pending_environment_id = ?, pending_environment_name = ?,
-         pending_environment_request_id = ?
+         pending_environment_request_id = ?, pending_environment_cwd = ?,
+         pending_environment_project_id = ?, pending_environment_failure = NULL
      WHERE id = ?`,
   ).run(
     pending?.queuedAt ?? null,
     pending?.to?.id ?? null,
     pending?.to?.name ?? null,
     requestId,
+    pending?.targetCwd ?? null,
+    pending?.targetProjectId ?? null,
     threadId,
   );
   return requestId;
 };
 
-export const clearPendingMoveIfCurrent = (
+export const failPendingMoveIfCurrent = (
   db: Database,
   threadId: ThreadId,
   requestId: string | null,
+  failure: string,
 ): boolean =>
   db
     .prepare(
-      `UPDATE threads
-       SET pending_environment_at = NULL, pending_environment_id = NULL,
-           pending_environment_name = NULL, pending_environment_request_id = NULL
+      `UPDATE threads SET pending_environment_failure = ?
        WHERE id = ? AND pending_environment_request_id IS ?`,
     )
-    .run(threadId, requestId).changes > 0;
+    .run(failure, threadId, requestId).changes > 0;
 
 export const readPendingMoveRequestId = (db: Database, threadId: ThreadId): string | null =>
   db
@@ -53,7 +55,7 @@ export const listPendingMoveThreads = (
       `SELECT t.id,
               (SELECT status FROM turns WHERE thread_id = t.id ORDER BY seq DESC LIMIT 1) AS last_status
        FROM threads t
-       WHERE t.pending_environment_at IS NOT NULL`,
+       WHERE t.pending_environment_at IS NOT NULL AND t.pending_environment_failure IS NULL`,
     )
     .all()
     .map((row) => ({

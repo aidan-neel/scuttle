@@ -11,33 +11,16 @@ import {
   type ProjectTarget,
   type ProjectCandidate,
   type EnvironmentId,
-  type MoveEnvironmentInput,
   type CloudAgent,
   type CloudThread,
   type CloudTurn,
   type Thread,
 } from "@scuttle/contracts";
 import { LOCAL, targetBaseUrl } from "@/lib/workspaceScope.ts";
-import type { LiveMoveSubject } from "./MoveEnvironmentDialog.tsx";
+import type { LiveMoveSubject } from "./moveSubject.ts";
 
 export const getEnvironmentApi = async (source: WorkspaceTarget = LOCAL) =>
   createScuttleEnvironmentApi(await targetBaseUrl(source));
-
-export const moveSubject = async (
-  source: WorkspaceTarget,
-  subject: LiveMoveSubject,
-  input: MoveEnvironmentInput,
-) => {
-  const api = await getEnvironmentApi(source);
-  if (isMovingAfterTurn(subject.thread))
-    return api.queueThreadMove(subject.thread.id, {
-      targetEnvironmentId: input.targetEnvironmentId,
-    });
-
-  return subject.kind === "bot"
-    ? api.moveAgent(subject.agent.id, input)
-    : api.moveThread(subject.thread.id, input);
-};
 
 const targetProjects = async (environmentId: EnvironmentId | null) => {
   const base = await targetBaseUrl(environmentId ? { kind: "remote", environmentId } : LOCAL);

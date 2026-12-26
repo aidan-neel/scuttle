@@ -32,7 +32,7 @@
 
 ### Connect
 
-- Move an idle thread to a linked machine with its summary and queued messages. Moving back brings the latest work into the original thread.
+- Move a thread or agent to another machine at any time, even with workers running. The workers keep running where they are and still report back, ask questions and wait for approvals from the new machine. During a turn, the move waits for the turn to end, and you can cancel it. Before you move, Scuttle says how many workers and uncommitted files stay behind. If a move fails, the agent keeps working where it was, with the reason and **Try again**. Both machines need this version of Scuttle.
 
 - Run agents on a Linux or macOS machine over SSH, with no Scuttle Connect account. Add it under **Settings → Environments → SSH hosts**, where Scuttle suggests the hosts in your `~/.ssh/config`. See [docs/ssh.md](docs/ssh.md).
 

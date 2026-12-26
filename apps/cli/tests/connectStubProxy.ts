@@ -3,11 +3,13 @@ import {
   HandoffExportResult,
   HandoffImportedResult,
   HandoffImportInput,
+  HandoffReleaseResult,
+  LEAD_HANDOFF_FEATURE,
   type LinkedEnvironment,
   type ProjectCandidate,
+  type ProjectTarget,
   ResolveProjectInput,
   ResolveProjectResult,
-  type Thread,
 } from "@scuttle/contracts";
 import { ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
@@ -17,6 +19,10 @@ const encodeCapabilities = Schema.encodeSync(EnvironmentCapabilities);
 const encodeResolve = Schema.encodeSync(ResolveProjectResult);
 const encodeImported = Schema.encodeSync(HandoffImportedResult);
 const encodeExported = Schema.encodeSync(HandoffExportResult);
+const encodeReleased = Schema.encodeSync(HandoffReleaseResult);
+
+/** A move into a folder here is refused, so tests can watch one fail. */
+const FULL_DISK = "/mnt/full/";
 
 const STUB_PROJECT_ID = ProjectId.make("proj_remote_stub");
 
@@ -29,8 +35,14 @@ const stubProject = (cwd = "/workspace/remote"): ProjectCandidate => ({
   isScratch: true,
 });
 
+const folderOf = (target: ProjectTarget | undefined) =>
+  target?.kind === "cwd" ? target.cwd : undefined;
+const matchOf = (target: ProjectTarget | undefined) =>
+  target?.kind === "cwd" ? ("cwd" as const) : ("scratch" as const);
+
 export const makeStubProxy = () => {
-  const importedThreads = new Map<string, Thread>();
+  let resolved = stubProject();
+  const leads = new Map<ThreadId, HandoffImportInput>();
 
   return async (
     request: Request,
@@ -51,7 +63,7 @@ export const makeStubProxy = () => {
           protocolVersion: 1,
           serverVersion: environment.scuttleVersion ?? "0.0.0-stub",
           environment: { id: environment.id, name: environment.name },
-          features: ["handoff"],
+          features: [LEAD_HANDOFF_FEATURE],
           roles: [],
           roleModels: {},
           providers: [],
@@ -59,16 +71,21 @@ export const makeStubProxy = () => {
       );
     }
 
+    if (method === "GET" && proxyPath === "/api/workspace") {
+      return Response.json({ projects: [], threads: [], providers: [], agents: [] });
+    }
+
+    if (method === "GET" && proxyPath === "/api/delegations") return Response.json({ links: [] });
+
     if (method === "POST" && proxyPath === "/api/projects/resolve") {
       const body = await decodeBody(request, ResolveProjectInput);
-      const cwd = body?.target.kind === "cwd" ? body.target.cwd : "/workspace/remote";
-      const matchedBy = body?.target.kind === "cwd" ? "cwd" : "scratch";
+      resolved = stubProject(folderOf(body?.target));
 
       return Response.json(
         encodeResolve({
           kind: "resolved",
-          matchedBy,
-          project: stubProject(cwd),
+          matchedBy: matchOf(body?.target),
+          project: resolved,
           alternatives: [],
         }),
       );
@@ -78,58 +95,49 @@ export const makeStubProxy = () => {
       const body = await decodeBody(request, HandoffImportInput);
       if (body === null) return jsonError("Invalid handoff import.", 400);
 
-      const cwd = body.project.kind === "cwd" ? body.project.cwd : "/workspace/remote";
-      const project = stubProject(cwd);
-      const now = new Date().toISOString();
-      const thread: Thread = {
-        id: ThreadId.make(`remote_${crypto.randomUUID()}`),
-        projectId: project.id,
-        projectName: project.name,
-        title: body.title,
-        runtime: "local",
-        branch: body.branch ?? "main",
-        cwd: project.path,
-        modelSelection: body.modelSelection,
-        runtimeMode: body.runtimeMode,
-        interactionMode: body.interactionMode,
-        status: { kind: "idle" },
-        activeSummary: body.summary,
-        createdAt: now,
-        updatedAt: now,
-      };
-      importedThreads.set(thread.id, thread);
+      if (resolved.path.startsWith(FULL_DISK)) {
+        return jsonError("There is no space left on the disk.", 400);
+      }
+
+      const threadId = ThreadId.make(body.record.thread.id);
+      leads.set(threadId, body);
 
       return Response.json(
         encodeImported({
-          thread,
-          project,
-          matchedBy: body.project.kind === "cwd" ? "cwd" : "scratch",
+          threadId,
+          cwd: resolved.path,
+          project: resolved,
+          matchedBy: "id",
           warnings: [],
         }),
       );
     }
 
-    const completeMatch = /^\/api\/threads\/([^/]+)\/handoff-(complete|abort)$/.exec(proxyPath);
-    if (method === "POST" && completeMatch?.[1] !== undefined) {
-      return Response.json({ ok: true });
+    const step = /^\/api\/threads\/([^/]+)\/handoff-(export|release|complete|abort)$/.exec(
+      proxyPath,
+    );
+    if (method !== "POST" || !step?.[1]) {
+      return jsonError(`Unhandled proxy ${method} ${proxyPath}`, 404);
     }
+    const lead = leads.get(ThreadId.make(decodeURIComponent(step[1])));
+    if (lead === undefined) return jsonError("Remote thread not found.", 404);
 
-    const exportMatch = /^\/api\/threads\/([^/]+)\/handoff-export$/.exec(proxyPath);
-    if (method === "POST" && exportMatch?.[1] !== undefined) {
-      const thread = importedThreads.get(decodeURIComponent(exportMatch[1]));
-      if (thread === undefined) return jsonError("Remote thread not found.", 404);
-
-      return Response.json(
-        encodeExported({
-          thread,
-          summary: thread.activeSummary ?? "",
-          queued: [],
-          branch: thread.branch,
-          cloudProjectId: null,
-        }),
-      );
+    switch (step[2]) {
+      case "export":
+        return Response.json(
+          encodeExported({
+            record: lead.record,
+            sessionEpoch: 0,
+            lastTurnId: null,
+            summary: lead.summary,
+            workers: [],
+            cloudProjectId: null,
+          }),
+        );
+      case "release":
+        return Response.json(encodeReleased({ kind: "released", queued: [], workers: [] }));
+      default:
+        return new Response(null, { status: 204 });
     }
-
-    return jsonError(`Unhandled proxy ${method} ${proxyPath}`, 404);
   };
 };

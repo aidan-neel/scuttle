@@ -40,6 +40,7 @@ export const RemoteToolName = Schema.Literals([
   "scuttle_task_message",
   "scuttle_task_steer",
   "scuttle_task_answer",
+  "scuttle_task_approve",
 ]);
 export type RemoteToolName = typeof RemoteToolName.Type;
 
@@ -86,6 +87,8 @@ export const RemoteWorkerSnapshot = Schema.Struct({
   thread: Thread,
   questions: Schema.Array(AgentDelegationQuestion),
   approvals: Schema.Array(ApprovalRequest),
+  /** What the worker is doing now, or did last. Older machines leave it out. */
+  doing: Schema.optionalKey(Schema.String),
 });
 export type RemoteWorkerSnapshot = typeof RemoteWorkerSnapshot.Type;
 

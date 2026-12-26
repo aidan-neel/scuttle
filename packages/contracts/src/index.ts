@@ -13,6 +13,7 @@ export * from "./environmentMove.ts";
 export * from "./environmentProxy.ts";
 export * from "./capabilities.ts";
 export * from "./handoffTransfer.ts";
+export * from "./leadLink.ts";
 export * from "./projectResolve.ts";
 export * from "./remoteOrchestration.ts";
 export * from "./remoteWorker.ts";

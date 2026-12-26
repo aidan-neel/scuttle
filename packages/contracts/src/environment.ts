@@ -44,14 +44,37 @@ export type MoveEnvironmentInput = typeof MoveEnvironmentInput.Type;
 export const PendingEnvironmentMove = Schema.Struct({
   to: Schema.NullOr(EnvironmentBinding),
   queuedAt: Schema.String,
+  targetCwd: Schema.optionalKey(WorkspacePath),
+  targetProjectId: Schema.optionalKey(ProjectId),
+  /** Why the move didn't happen. The thread stays here until the user retries or drops it. */
+  failure: Schema.optionalKey(Schema.String),
 });
 export type PendingEnvironmentMove = typeof PendingEnvironmentMove.Type;
 
 /** Picks the machine a thread moves to: now when idle, after the running turn otherwise. */
 export const QueueEnvironmentMoveInput = Schema.Struct({
   targetEnvironmentId: EnvironmentChoice,
+  targetCwd: Schema.optionalKey(WorkspacePath),
+  targetProjectId: Schema.optionalKey(ProjectId),
+  /** Continues from the last handoff when the machine that has the thread doesn't answer. */
+  discardRemoteWork: Schema.optionalKey(Schema.Boolean),
 });
 export type QueueEnvironmentMoveInput = typeof QueueEnvironmentMoveInput.Type;
+
+/** What a move leaves behind on the machine that has the thread now. */
+export const EnvironmentMovePreview = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("ready"),
+    isRunning: Schema.Boolean,
+    activeWorkers: Schema.Int,
+    uncommittedFiles: Schema.Int,
+    unpushedCommits: Schema.Int,
+    /** Queued messages whose attachments the move leaves behind. */
+    queuedWithAttachments: Schema.Int,
+  }),
+  Schema.Struct({ kind: Schema.Literal("unreachable"), environment: EnvironmentBinding }),
+]);
+export type EnvironmentMovePreview = typeof EnvironmentMovePreview.Type;
 
 export const EnvironmentHandoffId = Schema.String.pipe(Schema.brand("EnvironmentHandoffId"));
 export type EnvironmentHandoffId = typeof EnvironmentHandoffId.Type;

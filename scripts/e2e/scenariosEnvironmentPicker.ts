@@ -16,6 +16,7 @@ import {
   setTheme,
   signUp,
 } from "./scenariosConnectAccount.ts";
+import { giveFolder } from "./scenariosMoveMachine.ts";
 
 const PILL = 'button[aria-label^="Environment: "]';
 const MENU = '[role="menu"][aria-label="Environment"]';
@@ -109,7 +110,7 @@ const moveFromTray = async (ctx: ScenarioContext) => {
   const item = await page.pick(`${MENU} [role="menuitemradio"]`, { text: "build-box" });
   if (item === null) throw new Error("The environment menu has no build-box row.");
   await page.click(item);
-  await bodyIncludes(page, "handoff summary", 5_000);
+  await bodyIncludes(page, "Move to build-box", 5_000);
   await Bun.sleep(400);
   check(
     "Picking build-box in the tray opens the move with build-box chosen",
@@ -143,7 +144,7 @@ const pickInPill = async (page: Page, name: string) => {
 
 const queueDuringTurn = async (ctx: ScenarioContext) => {
   const { h, fx, page, check } = ctx;
-  const threadId = await createThread(h, fx, "Busy environment thread [slow:14]");
+  const threadId = await createThread(h, fx, "Busy environment thread [slow:28]");
   await waitForRunning(h, threadId);
   await openThread(ctx, threadId);
   await page.waitForSelector(PILL, 20_000);
@@ -154,10 +155,7 @@ const queueDuringTurn = async (ctx: ScenarioContext) => {
 
   await pickInPill(page, "build-box");
   await bodyIncludes(page, "Move after this turn", 5_000);
-  await page.waitFor(
-    `document.querySelector('[role="dialog"] button[type="submit"]')?.disabled === false`,
-    5_000,
-  );
+  await giveFolder(page);
   const confirmQueue = await page.pick('[role="dialog"] button', {
     text: "Move after this turn",
     exact: true,
@@ -195,10 +193,7 @@ const queueDuringTurn = async (ctx: ScenarioContext) => {
 
   await pickInPill(page, "build-box");
   await bodyIncludes(page, "Move after this turn", 5_000);
-  await page.waitFor(
-    `document.querySelector('[role="dialog"] button[type="submit"]')?.disabled === false`,
-    5_000,
-  );
+  await giveFolder(page);
   const reconfirm = await page.pick('[role="dialog"] button', {
     text: "Move after this turn",
     exact: true,
@@ -207,14 +202,18 @@ const queueDuringTurn = async (ctx: ScenarioContext) => {
   await page.click(reconfirm);
   await page.waitForGone('[role="dialog"]', 5_000);
   await pillLabelIs(page, "Environment: build-box, after this turn");
-  await waitForIdle(h, threadId, 40_000);
-  const movedInUi = await page
-    .waitFor(`document.body.textContent.includes("Moved to build-box")`, 20_000)
+  await waitForIdle(h, threadId, 50_000);
+  // The machine here is a stub without the conversation, so the page can only start to connect.
+  const followed = await page
+    .waitFor(
+      `["Moved to build-box", "Connecting to build-box"].some((text) => document.body.textContent.includes(text))`,
+      20_000,
+    )
     .then(
       () => true,
       () => false,
     );
-  check("The queued move applies once the turn ends", movedInUi);
+  check("The queued move applies once the turn ends, and the page follows", followed);
   await Bun.sleep(300);
   await ctx.shot("obsidian-thread-environment-switched");
 };

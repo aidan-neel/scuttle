@@ -11,14 +11,9 @@ import { buildScuttleMcpDeps } from "../../../mcp/wireMcpDeps.ts";
 import { SqliteDatabase } from "../../../persistence/Sqlite.ts";
 import { asString, errorMessage } from "../../../providers/guards.ts";
 import { AgentService } from "../../AgentService.ts";
-import {
-  listQuestionsByDelegationId,
-  readDelegationByDelegationId,
-} from "../../agent/agentWorkStore.ts";
 import { resolveProject } from "../../projectResolve.ts";
 import { ProviderService } from "../../ProviderService.ts";
 import { readThreadById } from "../../threadStore.ts";
-import { type ApprovalRow, rowToApproval } from "../../turnQueries.ts";
 import {
   originOf,
   readInboundParent,
@@ -26,6 +21,7 @@ import {
   upsertInboundParent,
 } from "./inboundParents.ts";
 import { remoteSession } from "./remoteSession.ts";
+import { readWorkerSnapshot } from "./workerSnapshot.ts";
 
 export class InboundError extends Schema.TaggedError<InboundError>()("InboundError", {
   status: Schema.Number,
@@ -36,25 +32,8 @@ const invalid = (message: string) => new InboundError({ status: 400, message });
 const decodeResult = Schema.decodeUnknownSync(Schema.fromJsonString(C.InboundDelegationResult));
 const isRemoteTool = Schema.is(C.RemoteToolName);
 
-const trySnapshot = (db: Database, id: string): C.RemoteWorkerSnapshot | null => {
-  const delegation = readDelegationByDelegationId(db, id);
-  if (!delegation) return null;
-
-  const thread = readThreadById(db, delegation.childThreadId);
-  if (!thread) return null;
-
-  const approvals = db
-    .query<ApprovalRow, [string]>(
-      "SELECT * FROM approvals WHERE thread_id = ? AND status = 'pending' ORDER BY created_at",
-    )
-    .all(thread.id)
-    .map(rowToApproval);
-
-  return { delegation, thread, questions: listQuestionsByDelegationId(db, id), approvals };
-};
-
 const snapshot = (db: Database, id: string): C.RemoteWorkerSnapshot => {
-  const found = trySnapshot(db, id);
+  const found = readWorkerSnapshot(db, id);
   if (!found) throw new Error(`Inbound delegation "${id}" was not found.`);
 
   return found;
@@ -197,7 +176,7 @@ export const listInboundDelegations = Effect.fn("InboundDelegations.list")(funct
     .all(query.origin ?? null, query.requestId ?? null);
 
   return rows.flatMap((row) => {
-    const found = trySnapshot(db, row.delegation_id);
+    const found = readWorkerSnapshot(db, row.delegation_id);
     return found ? [found] : [];
   });
 });

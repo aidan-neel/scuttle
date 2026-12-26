@@ -3,6 +3,7 @@ import {
   type EnvironmentBinding,
   type PendingEnvironmentMove,
 } from "@scuttle/contracts";
+import { ProjectId } from "@scuttle/shared/ids";
 
 export interface EnvironmentColumns {
   readonly environment_id?: string | null;
@@ -13,6 +14,9 @@ export interface PendingEnvironmentColumns {
   readonly pending_environment_at?: string | null;
   readonly pending_environment_id?: string | null;
   readonly pending_environment_name?: string | null;
+  readonly pending_environment_cwd?: string | null;
+  readonly pending_environment_project_id?: string | null;
+  readonly pending_environment_failure?: string | null;
 }
 
 export const readEnvironmentBinding = (row: EnvironmentColumns): EnvironmentBinding | null =>
@@ -33,5 +37,10 @@ export const readPendingEnvironmentMove = (
           environment_name: row.pending_environment_name ?? null,
         }),
         queuedAt: row.pending_environment_at,
+        ...(row.pending_environment_cwd ? { targetCwd: row.pending_environment_cwd } : {}),
+        ...(row.pending_environment_failure ? { failure: row.pending_environment_failure } : {}),
+        ...(row.pending_environment_project_id
+          ? { targetProjectId: ProjectId.make(row.pending_environment_project_id) }
+          : {}),
       }
     : null;

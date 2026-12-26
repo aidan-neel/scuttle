@@ -92,7 +92,6 @@ export const makeAppLayer = (
     readonly enableTelemetry?: boolean;
     readonly cloudFetch?: CloudFetch;
     readonly remoteFetch?: CloudFetch;
-    readonly enableRemoteHandoffs?: boolean;
     readonly remoteSocketFactory?: EnvironmentTransport.EnvironmentTransportOptions["remoteSocketFactory"];
     readonly resolveAddresses?: EnvironmentTransport.EnvironmentTransportOptions["resolveAddresses"];
     readonly cloudNow?: () => Date;
@@ -248,11 +247,16 @@ export const makeAppLayer = (
     sharedBrowser,
     platformOptions?.enableResourceWatcher ?? false,
   ).pipe(Layer.provide(configLayer), Layer.provide(previewLayer), Layer.provide(sqliteLayer));
+  const supervisorLayer = RemoteDelegationSupervisor.layer.pipe(
+    Layer.provide(transportLayer),
+    Layer.provide(remoteClientLayer),
+    Layer.provide(sqliteLayer),
+    Layer.provide(eventBusLayer),
+  );
   const threadLayer = ThreadService.layer.pipe(
     Layer.provide(resourceLayer),
-    Layer.provide(
-      platformOptions?.enableRemoteHandoffs === false ? Layer.empty : remoteClientLayer,
-    ),
+    Layer.provide(remoteClientLayer),
+    Layer.provide(supervisorLayer),
     Layer.provide(environmentDirectoryLayer),
     Layer.provide(worktreeLayer),
     Layer.provide(configLayer),
@@ -282,12 +286,6 @@ export const makeAppLayer = (
     Layer.provide(gitLayer),
     Layer.provide(projectLayer),
     Layer.provide(threadLayer),
-  );
-  const supervisorLayer = RemoteDelegationSupervisor.layer.pipe(
-    Layer.provide(transportLayer),
-    Layer.provide(remoteClientLayer),
-    Layer.provide(sqliteLayer),
-    Layer.provide(eventBusLayer),
   );
   const agentLayer = AgentService.layer({
     runner: forgeOptions.runner,

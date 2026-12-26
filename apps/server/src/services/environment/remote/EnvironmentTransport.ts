@@ -1,7 +1,9 @@
 import {
+  type EnvironmentBinding,
   type EnvironmentConnection,
   type EnvironmentId,
   type FleetEnvironmentList,
+  isLinkEnvironmentId,
   isSshEnvironmentId,
   type LinkedEnvironment,
   RELAY_BODY_LIMIT,
@@ -17,6 +19,8 @@ import { CloudSyncService } from "../../../cloud/CloudSyncService.ts";
 import { ServerConfig } from "../../../config.ts";
 import { SshEnvironmentService } from "../ssh/SshEnvironmentService.ts";
 import { sshFleetEnvironment } from "../ssh/sshFleet.ts";
+import { type EnvironmentLinks, makeEnvironmentLinks } from "./environmentLinks.ts";
+import { isLeadRequest } from "./leadLinkPaths.ts";
 import { directOptions, type ResolveAddresses } from "./reachabilityGuard.ts";
 import { makeRemoteAccess } from "./remoteAccess.ts";
 import { readRemoteReason } from "./remoteReason.ts";
@@ -71,7 +75,10 @@ type Result<A> = Effect.Effect<A, RemoteTransportError>;
 export class EnvironmentTransport extends Context.Service<
   EnvironmentTransport,
   {
+    readonly self: () => Effect.Effect<EnvironmentBinding | null>;
     readonly selfId: () => Effect.Effect<EnvironmentId | null>;
+    /** Machines that connect to this one, which it may have no other way to reach. */
+    readonly links: EnvironmentLinks;
     readonly listFleet: (options?: {
       readonly fresh?: boolean;
     }) => Effect.Effect<FleetEnvironmentList>;
@@ -149,6 +156,13 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
         for (const id of states.keys()) if (!isSshEnvironmentId(id)) states.delete(id);
       });
       yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
+
+      const links = makeEnvironmentLinks();
+      yield* Effect.addFinalizer(() => Effect.sync(links.dispose));
+
+      const self = Effect.fn("EnvironmentTransport.self")(() =>
+        Effect.sync(access.selfEnvironment),
+      );
 
       const selfId = Effect.fn("EnvironmentTransport.selfId")(() =>
         Effect.sync(access.selfEnvironmentId),
@@ -234,6 +248,8 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
         id: EnvironmentId,
       ): Effect.fn.Return<PickRoute, RemoteTransportError> {
         if (isSshEnvironmentId(id)) return () => sshRoute(id);
+        if (isLinkEnvironmentId(id))
+          return yield* failure("offline", "That machine isn't connected right now.");
         const peer = yield* lookup(id);
 
         return (exclude, allowLegacyRelay) => choose(peer, exclude, allowLegacyRelay);
@@ -299,6 +315,30 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
         return { status: response.status, headers: response.headers, body: response.body };
       });
 
+      const sendOverLink = Effect.fn("EnvironmentTransport.sendOverLink")(function* (
+        id: EnvironmentId,
+        { method, path, body, timeoutMs }: RemoteRequestInit,
+      ) {
+        const outcome = yield* Effect.promise(() =>
+          links.send(
+            id,
+            { method: method === "GET" ? "GET" : "POST", path, body: body ?? null },
+            timeoutMs ?? DEFAULT_REMOTE_REQUEST_TIMEOUT_MS,
+          ),
+        );
+        if (outcome.kind === "offline")
+          return yield* failure("offline", "That machine isn't connected right now.");
+        if (outcome.kind === "timeout")
+          return yield* failure("timeout", "The remote request timed out.");
+
+        const answer = Buffer.from(JSON.stringify(outcome.body));
+        if (outcome.status >= 400) {
+          const reason = yield* Effect.promise(() => readRemoteReason(new Response(answer)));
+          return yield* httpFailure(outcome.status, reason);
+        }
+        return { status: outcome.status, headers: new Headers(), body: answer };
+      });
+
       const perform = Effect.fn("EnvironmentTransport.perform")(function* (
         id: EnvironmentId,
         init: RemoteRequestInit,
@@ -314,6 +354,8 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
         const body = yield* prepareBody(init);
         if (body !== undefined && Buffer.byteLength(body) > RELAY_BODY_LIMIT)
           return yield* tooLarge();
+
+        if (isLeadRequest(init) && links.isConnected(id)) return yield* sendOverLink(id, init);
 
         const pickRoute = yield* routesTo(id);
         const route = yield* pickRoute(undefined, init.allowLegacyRelay);
@@ -380,6 +422,8 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
         id: EnvironmentId,
         handlers: RemoteSocketHandlers,
       ) {
+        // A link reports its own changes, so there is no socket to open.
+        if (isLinkEnvironmentId(id)) return () => undefined;
         yield* routesTo(id);
         let entry = sockets.get(id);
 
@@ -412,6 +456,15 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
         };
       });
 
-      return EnvironmentTransport.of({ selfId, listFleet, connection, request, call, subscribe });
+      return EnvironmentTransport.of({
+        self,
+        selfId,
+        links,
+        listFleet,
+        connection,
+        request,
+        call,
+        subscribe,
+      });
     }),
   );
