@@ -63,6 +63,10 @@ export const LazyGitSection = preloadableLazy(() =>
   import("./GitSection.tsx").then((m) => m.GitSection),
 );
 
+export const LazyReviewsSection = preloadableLazy(() =>
+  import("./ReviewsSettingsSection.tsx").then((m) => m.ReviewsSettingsSection),
+);
+
 export const LazyUpdatesSection = preloadableLazy(() =>
   import("./UpdatesSection.tsx").then((m) => m.UpdatesSection),
 );
@@ -103,6 +107,7 @@ const PRELOADABLE = {
   skills: LazySkillsSection,
   projects: LazyProjectsSection,
   git: LazyGitSection,
+  reviews: LazyReviewsSection,
   updates: LazyUpdatesSection,
   backend: LazyBackendSection,
   developer: LazyDeveloperSection,

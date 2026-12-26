@@ -18,6 +18,7 @@ export const SECTION_IDS = [
   "skills",
   "projects",
   "git",
+  "reviews",
   "updates",
   "backend",
   "developer",

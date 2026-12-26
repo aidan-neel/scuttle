@@ -19,6 +19,7 @@ import * as TelemetryService from "./cloud/TelemetryService.ts";
 import * as ServerConfig from "./config.ts";
 import type { McpSessionRegistry } from "./mcp/McpSessionRegistry.ts";
 import * as Sqlite from "./persistence/Sqlite.ts";
+import { reviewLayer, type ReviewOptions } from "./reviewLayer.ts";
 import * as ResponseCache from "./responseCache.ts";
 import * as AgentService from "./services/AgentService.ts";
 import * as AttachmentService from "./services/AttachmentService.ts";
@@ -80,10 +81,9 @@ export const makeAppLayer = (
     | "promotionModel"
   >,
   mcpRegistry?: McpSessionRegistry,
-  platformOptions?: {
+  platformOptions?: ReviewOptions & {
     readonly enableResourceWatcher?: boolean;
     readonly browserEngine?: CdpBrowserEngine;
-    readonly enablePrWatchPolling?: boolean;
     readonly enableGithubIssueSync?: boolean;
     readonly githubIssueSyncOptions?: GithubIssueSyncService.GithubIssueSyncOptions;
     readonly enableTaskScheduler?: boolean;
@@ -434,7 +434,7 @@ export const makeAppLayer = (
     Layer.provide(cloudSyncLayer),
   );
 
-  return Layer.mergeAll(
+  const base = Layer.mergeAll(
     configLayer,
     sqliteLayer,
     responseCacheLayer,
@@ -495,4 +495,5 @@ export const makeAppLayer = (
     devServerThreadsLayer,
     tunnelLayer,
   );
+  return reviewLayer(forgeOptions.runner, platformOptions).pipe(Layer.provideMerge(base));
 };

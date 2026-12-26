@@ -12,6 +12,7 @@ import {
   ensurePlatformSchemas,
   repairCostSessionBaselines,
 } from "./platformSchemas.ts";
+import { ensureReviewSchemas, hasReviewSchema } from "./reviewSchemas.ts";
 import { ensureRemoteOrchestrationSchemas } from "./remoteOrchestrationSchemas.ts";
 import { ensureThreadFeatureSchemas, ensureThreadTriageSchemas } from "./threadSchemas.ts";
 
@@ -383,7 +384,8 @@ export const applyScuttleMigrations = (db: Database): boolean => {
   const version =
     db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
   if (version > CURRENT_SCHEMA_VERSION) return false;
-  if (version === CURRENT_SCHEMA_VERSION && schemaIsCurrent(db)) return false;
+  if (version === CURRENT_SCHEMA_VERSION && schemaIsCurrent(db) && hasReviewSchema(db))
+    return false;
 
   if (version >= 1) {
     db.transaction(() => {
@@ -395,6 +397,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       }
       ensurePerformanceSchema(db);
       ensurePlatformSchemas(db);
+      ensureReviewSchemas(db);
       ensureDelegationColumns(db);
       ensureRemoteOrchestrationSchemas(db);
       ensureThreadTriageSchemas(db);
@@ -433,6 +436,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       ensureThreadFeatureSchemas(db);
       ensurePerformanceSchema(db);
       ensurePlatformSchemas(db);
+      ensureReviewSchemas(db);
       if (wasExisting) {
         migrateV0ColumnsAndBackfill(db, migrateDelegations, migrateQuestions);
         removeRegistryProviders(db);
