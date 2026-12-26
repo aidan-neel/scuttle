@@ -9,7 +9,6 @@ import {
 } from "./fixtures.ts";
 import { getNumber, getString, type JsonRecord, records } from "./json.ts";
 import {
-  bodyIncludes,
   COMPOSER,
   js,
   openThread,
@@ -20,6 +19,7 @@ import {
 } from "./scenarioKit.ts";
 import { tallPrompt } from "./scenariosAutoScroll.ts";
 
+const TRANSCRIPT = `document.querySelector("[data-reading-column]")`;
 const BANNER = "[data-compacting-banner]";
 const THEME_KEY = "scuttle.preferences.v1";
 const SETTLE_MS = 900;
@@ -149,7 +149,8 @@ const midTurn = (motion: "smooth" | "reduced", id: number): Scenario => ({
     await typeInComposer(page, "Work through it [slow:30]");
     await page.press("Enter");
     await waitForRunning(h, threadId);
-    await bodyIncludes(page, "tick 2");
+    // The sidebar previews other threads' replies, so only this transcript shows the reply is here.
+    await page.waitFor(`${TRANSCRIPT}?.innerText.includes("tick 2")`, 10_000);
     const first = await compactionStep(ctx, threadId);
     await appearsInPlace(ctx, "start", () => first("running"));
     const announced = await page.eval(ANNOUNCED);
