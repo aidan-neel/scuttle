@@ -75,10 +75,10 @@ const payloadFor = (targetThreadId: string | null): LensSubmitPayload => ({
 describe("Lens preferences", () => {
   beforeEach(installStorage);
 
-  test("a fresh install enables Lens with the mod+space default shortcut", () => {
+  test("a fresh install enables Lens with the mod+shift+space default shortcut", () => {
     expect(readPreferences().lensEnabled).toBe(true);
     expect(readPreferences().lensShortcutChord).toBe(DEFAULT_LENS_SHORTCUT);
-    expect(DEFAULT_LENS_SHORTCUT).toBe("mod+space");
+    expect(DEFAULT_LENS_SHORTCUT).toBe("mod+shift+space");
   });
 
   test("changing Lens preferences persists them without pinning unrelated defaults", () => {
@@ -87,7 +87,11 @@ describe("Lens preferences", () => {
 
     expect(readPreferences().lensEnabled).toBe(false);
     expect(readPreferences().lensShortcutChord).toBe("alt+shift+l");
-    expect(storedBlob()).toEqual({ lensEnabled: false, lensShortcutChord: "alt+shift+l" });
+    expect(storedBlob()).toEqual({
+      lensEnabled: false,
+      lensShortcutChord: "alt+shift+l",
+      lensShortcutSetSinceMove: true,
+    });
   });
 
   test("stored Lens preferences survive a reload", () => {
@@ -97,6 +101,29 @@ describe("Lens preferences", () => {
     );
     expect(readPreferences().lensEnabled).toBe(false);
     expect(readPreferences().lensShortcutChord).toBe("mod+shift+s");
+  });
+
+  test("a saved previous default moves to the new default and stays moved after other changes", () => {
+    localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ lensShortcutChord: "mod+space" }));
+    expect(readPreferences().lensShortcutChord).toBe(DEFAULT_LENS_SHORTCUT);
+
+    writePreference("lensEnabled", false);
+
+    expect(storedBlob()).toEqual({ lensEnabled: false });
+    expect(readPreferences().lensShortcutChord).toBe(DEFAULT_LENS_SHORTCUT);
+  });
+
+  test("Ctrl+Space chosen again after the move survives a reload", () => {
+    localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ lensShortcutChord: "mod+space" }));
+    expect(readPreferences().lensShortcutChord).toBe(DEFAULT_LENS_SHORTCUT);
+
+    writePreference("lensShortcutChord", "mod+space");
+    const saved = localStorage.getItem(PREFERENCES_KEY);
+    localStorage.removeItem(PREFERENCES_KEY);
+    readPreferences();
+    localStorage.setItem(PREFERENCES_KEY, saved ?? "");
+
+    expect(readPreferences().lensShortcutChord).toBe("mod+space");
   });
 });
 

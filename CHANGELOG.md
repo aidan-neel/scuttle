@@ -14,6 +14,8 @@
 
 - A busy backend is no longer restarted after about 10 seconds of slow answers, which cut off every running agent. Scuttle still restarts one that stopped at once, and one that stays unresponsive after about two minutes. Agents now run at a lower priority than Scuttle itself.
 
+- The Lens capture shortcut is now Ctrl+Shift+Space (⌘⇧Space on macOS) by default. If yours was still Ctrl+Space, it moves once; set it back under **Settings → Shortcuts** and it stays.
+
 ### Secrets
 
 - Save a secret from an agent prompt, choose a saved value on a later request, and rotate or delete credentials in **Settings → Secrets**. Saving is optional.
