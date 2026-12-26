@@ -6,6 +6,7 @@ import { EnvironmentPicker } from "../../../src/components/environment/Environme
 import {
   EnvironmentTargetList,
   LOCAL_TARGET,
+  useMoveDestinations,
 } from "../../../src/components/environment/EnvironmentTargetList.tsx";
 import {
   type LinkedEnvironments,
@@ -75,18 +76,27 @@ describe("EnvironmentPicker", () => {
   });
 });
 
+function Targets({
+  currentId,
+  environments,
+}: {
+  readonly currentId: string | null;
+  readonly environments: ReadonlyArray<LinkedEnvironment>;
+}) {
+  return (
+    <EnvironmentTargetList
+      value={LOCAL_TARGET}
+      onValueChange={() => undefined}
+      destinations={useMoveDestinations(environments, currentId)}
+    />
+  );
+}
+
 describe("EnvironmentTargetList", () => {
   test("omits both the server and its own linked machine while the thread runs here", async () => {
     setLocalHealth(HEALTH);
     const host = await renderComponent(
-      () => (
-        <EnvironmentTargetList
-          value={LOCAL_TARGET}
-          onValueChange={() => undefined}
-          currentId={null}
-          environments={[SELF_BOX, BUILD]}
-        />
-      ),
+      () => <Targets currentId={null} environments={[SELF_BOX, BUILD]} />,
       "build-box",
     );
 
@@ -99,14 +109,7 @@ describe("EnvironmentTargetList", () => {
   test("lets a thread bound to the server's own linked id move back to the local target", async () => {
     setLocalHealth(HEALTH);
     const host = await renderComponent(
-      () => (
-        <EnvironmentTargetList
-          value={LOCAL_TARGET}
-          onValueChange={() => undefined}
-          currentId={SELF_BOX.id}
-          environments={[SELF_BOX, BUILD]}
-        />
-      ),
+      () => <Targets currentId={SELF_BOX.id} environments={[SELF_BOX, BUILD]} />,
       "Aidan-PC",
     );
 
@@ -182,14 +185,7 @@ describe("in the desktop app on a Mac", () => {
   test("the move targets never name this machine's host", async () => {
     openDesktopApp();
     const host = await renderComponent(
-      () => (
-        <EnvironmentTargetList
-          value={LOCAL_TARGET}
-          onValueChange={() => undefined}
-          currentId={null}
-          environments={[OWN_LINK, BUILD]}
-        />
-      ),
+      () => <Targets currentId={null} environments={[OWN_LINK, BUILD]} />,
       "build-box",
     );
 

@@ -65,6 +65,22 @@ describe("context boundaries", () => {
     expect(contextTurnBoundary(next, next)).toBeNull();
   });
 
+  test("a move's own row stands in for the compaction it caused", () => {
+    const moved = { ...first, sessionEpoch: 2, activeSummary: "Moved" };
+    const tail = (movedSince: boolean) =>
+      renderToStaticMarkup(
+        <ContextTailDividers
+          turns={[first]}
+          thread={moved}
+          providers={[]}
+          movedSince={movedSince}
+        />,
+      );
+
+    expect(tail(false)).toContain("Context compacted");
+    expect(tail(true)).not.toContain(DIVIDER);
+  });
+
   test("the optimistic send replaces pending without flashing a compaction", () => {
     const optimistic = { id: TurnId.make("optimistic:1"), modelSelection: next.modelSelection };
     expect(renderTail(next, [first, optimistic])).not.toContain(DIVIDER);

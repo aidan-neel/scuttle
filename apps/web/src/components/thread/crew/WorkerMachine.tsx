@@ -5,13 +5,13 @@ export function WorkerMachine({ remote }: { remote: RemoteWorkerRef | undefined 
 
   return (
     <span
-      className="inline-flex min-w-0 max-w-32 items-center gap-1 rounded-chip bg-fg/6 px-1.5 py-0.5 text-meta text-fg-secondary"
+      className="inline-flex min-w-0 max-w-44 items-center gap-1 rounded-chip bg-fg/6 px-1.5 py-0.5 text-meta text-fg-secondary"
       title={remote.environment.name}
     >
       <span className="truncate">{remote.environment.name}</span>
       {remote.sync.kind === "stale" && (
-        <span className="text-fg-muted" title={remote.sync.message}>
-          Stale
+        <span className="shrink-0 text-fg-muted" title={remote.sync.message}>
+          Unreachable
         </span>
       )}
     </span>

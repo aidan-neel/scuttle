@@ -2,7 +2,7 @@ import type { EnvironmentBinding } from "@scuttle/contracts";
 import { EnvironmentPicker } from "@/components/environment/EnvironmentPicker.tsx";
 import { useLinkedEnvironments } from "@/components/environment/linkedEnvironments.ts";
 import { useFleet } from "@/lib/fleet.tsx";
-import type { LiveMoveSubject } from "@/components/environment/MoveEnvironmentDialog.tsx";
+import type { LiveMoveSubject } from "@/components/environment/moveSubject.ts";
 import { MoveEnvironmentPicker } from "@/components/environment/MoveEnvironmentPicker.tsx";
 import { cn } from "@/lib/utils";
 import { TRAY_ICON_CHIP, TRAY_ICON_LABEL, TRAY_YIELDS_NEXT } from "./ComposerContextBar.tsx";

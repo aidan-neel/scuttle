@@ -70,7 +70,7 @@ export function OfflineDock({
   const destination = staysPut
     ? undefined
     : localReady
-      ? ({ id: LOCAL_TARGET, name: "This machine" } as const)
+      ? ({ id: LOCAL_TARGET, name: "this machine" } as const)
       : remote;
 
   const close = () => setTarget(null);
@@ -81,14 +81,14 @@ export function OfflineDock({
 
   return (
     <ComposerDock>
-      <div className="mx-auto flex w-full max-w-(--container-composer) flex-col gap-3 rounded-composer border border-edge bg-panel p-3 shadow-raised sm:flex-row sm:items-center sm:justify-between">
+      <div className="mx-auto flex w-full max-w-(--container-composer) flex-col gap-3 rounded-composer bg-composer py-3 pr-3 pl-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-start gap-2">
           <Icon icon={CloudOff} className="mt-0.5 size-4 shrink-0 text-fg-muted" />
           <div className="min-w-0 wrap-anywhere">
             <h2 className="text-body font-medium text-fg">{hostName} is offline</h2>
             <p className="text-label text-fg-muted">
               {destination
-                ? `Synced through ${syncedLabel}. Newer work stays on ${hostName}.`
+                ? `You can continue from ${syncedLabel} on another machine.`
                 : `This conversation resumes when ${hostName} reconnects.`}
             </p>
           </div>

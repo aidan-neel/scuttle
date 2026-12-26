@@ -1,78 +1,70 @@
-import { Dialog } from "@base-ui/react/dialog";
 import { Link as LinkIcon } from "@mynaui/icons-react";
-import { describeApiError, ServerFetchError, type WorkspaceTarget } from "@scuttle/client-runtime";
+import { describeApiError } from "@scuttle/client-runtime";
 import {
-  type Agent,
   type CloudAgent,
   type CloudThread,
-  EnvironmentId,
+  type EnvironmentId,
   isSshEnvironmentId,
-  type Thread,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { agentComposerId, COMPOSER_ID, threadComposerId } from "@/components/shell/composerIds.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import {
   DialogAlert,
+  DialogBody,
   DialogCloseButton,
   DialogFooter,
+  DialogSettings,
   DialogShell,
   DialogTitle,
 } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { agentComposerId, threadComposerId, COMPOSER_ID } from "@/components/shell/composerIds.ts";
 import { focusWhenMounted } from "@/lib/editorReturnFocus.ts";
-import { useServerOnline } from "@/lib/serverLink.ts";
-import { useSyncedHistory } from "./OfflineDock.tsx";
-import { useLocalMachine } from "@/lib/useLocalMachine.ts";
-import { LOCAL, agentLocation, threadLocation, useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import {
-  useFleet,
+  environmentConnectionState,
   hasTransportRoute,
   isReachable,
-  environmentConnectionState,
+  useFleet,
 } from "@/lib/fleet.tsx";
-import { moveSubject, isMovingAfterTurn } from "./environmentClient.ts";
-import { EnvironmentStatusDot } from "./EnvironmentStatusDot.tsx";
+import { useLocalMachine } from "@/lib/useLocalMachine.ts";
+import { agentLocation, LOCAL, threadLocation, useWorkspaceTarget } from "@/lib/workspaceScope.ts";
+import { getEnvironmentApi, isMovingAfterTurn } from "./environmentClient.ts";
 import {
   EnvironmentTargetList,
   LOCAL_TARGET,
-  LocalMachineIcon,
-  moveDestinations,
+  onlyReachable,
   type TargetKey,
+  useMoveDestinations,
 } from "./EnvironmentTargetList.tsx";
-import { linkedList, linkSettingsSection, useLinkedEnvironments } from "./linkedEnvironments.ts";
+import {
+  type LinkedEnvironments,
+  linkedList,
+  linkSettingsSection,
+  useLinkedEnvironments,
+} from "./linkedEnvironments.ts";
 import { MoveFolderRow, useMoveFolder } from "./MoveFolderRow.tsx";
-import { MoveRoutePill } from "./MoveRoutePill.tsx";
-
-export type MoveSubject =
-  | { readonly kind: "thread"; readonly thread: Thread; readonly environmentId?: string | null }
-  | {
-      readonly kind: "bot";
-      readonly agent: Agent;
-      readonly thread: Thread;
-      readonly environmentId?: string | null;
-    }
-  | { readonly kind: "cloud-thread"; readonly thread: CloudThread }
-  | { readonly kind: "cloud-agent"; readonly agent: CloudAgent };
-
-export type LiveMoveSubject = Extract<MoveSubject, { kind: "thread" | "bot" }>;
-
-export const MOVE_COPY =
-  "Scuttle writes a handoff summary, then picks up in a fresh session there.";
-
-export type MoveMode = "move" | "finish" | "discard" | "return";
+import { moveNotes, MoveNotes } from "./MoveNotes.tsx";
+import {
+  inSentence,
+  liveSubject,
+  type LiveMoveSubject,
+  type MoveSubject,
+  moveSubjectName,
+  sourceWorkspace,
+  syncedRecord,
+} from "./moveSubject.ts";
+import { useSyncedHistory } from "./OfflineDock.tsx";
+import { useMovePreview } from "./useMovePreview.ts";
 
 export function MoveEnvironmentDialog({
   subject,
   open,
   onOpenChange,
   initialTarget = null,
-  mode = "move",
 }: {
   readonly subject: MoveSubject;
-  readonly mode?: MoveMode;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly initialTarget?: TargetKey | null;
@@ -80,15 +72,12 @@ export function MoveEnvironmentDialog({
   const navigate = useNavigate();
   const workspace = useWorkspaceTarget();
   const { cloud, machines, selfId, local, remotes, refreshFleet } = useFleet();
-  const online = useServerOnline();
   const machine = useLocalMachine();
   const [linked, retryLinked] = useLinkedEnvironments(open && !machines.length);
   const [targetChoice, setTarget] = useState<TargetKey | null>(null);
   const [moving, setMoving] = useState(false);
+  const [failures, setFailures] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const finishing = mode === "finish";
-  const discarding = mode === "discard";
-  const recovery = finishing || discarding;
 
   const wasOpenRef = useRef(false);
   useEffect(() => {
@@ -96,7 +85,7 @@ export function MoveEnvironmentDialog({
     wasOpenRef.current = open;
   });
 
-  const live = subject.kind === "thread" || subject.kind === "bot" ? subject : null;
+  const live = liveSubject(subject);
   const record = syncedRecord(subject, cloud);
   const source = live ? sourceWorkspace(live, workspace, selfId) : LOCAL;
   const binding = live?.thread.environment;
@@ -107,14 +96,14 @@ export function MoveEnvironmentDialog({
   const sourceName =
     currentId === null
       ? machine.label
-      : (host?.environment.name ?? binding?.name ?? record?.environmentName ?? "Unknown machine");
-  const subjectName = "agent" in subject ? subject.agent.name : subject.thread.title;
-  const offline = !live || (!recovery && !!host && environmentConnectionState(host) === "offline");
+      : (host?.environment.name ?? binding?.name ?? record?.environmentName ?? "the other machine");
+
+  const hostOffline = !live || (!!host && environmentConnectionState(host) === "offline");
+  const preview = useMovePreview(source, hostOffline ? null : live, open, failures);
+  const canUseRecord = !!record && record.environmentId === currentId;
+  const offline = hostOffline || (preview.kind === "unreachable" && canUseRecord);
   const synced = offline ? record : undefined;
-  const { label } = useSyncedHistory(open ? synced : undefined);
-  const description = synced
-    ? `Continues from the last sync at ${label}. Newer work stays on ${sourceName}.`
-    : MOVE_COPY;
+  const { label: syncedAt } = useSyncedHistory(open ? synced : undefined);
 
   /** Only this server knows its SSH hosts, so moves made by Connect or another machine skip them. */
   const canTarget = (id: EnvironmentId) =>
@@ -130,60 +119,38 @@ export function MoveEnvironmentDialog({
               : ("offline" as const),
         }))
     : linkedList(linked).filter(({ id }) => canTarget(id));
-  const destinations = moveDestinations(machine, environments, currentId);
-  const onlyLocal = destinations.every((d) => d.kind === "local");
-  const target = finishing
-    ? (binding?.id ?? null)
-    : (targetChoice ?? initialTarget ?? (currentId === null ? null : LOCAL_TARGET));
-  const here = target === LOCAL_TARGET;
-  const destination = environments.find((e) => e.id === target);
-  const destinationMachine = machines.find((m) => m.environment.id === target);
-  const canProbeDestination =
-    here || destinationMachine === undefined || hasTransportRoute(destinationMachine);
-  const targetName = here ? machine.label : (destination?.name ?? null);
-  const reachable = here
-    ? online && currentId !== null
-    : destination?.status === "online" && (finishing || target !== currentId);
-  const afterTurn = !!live && !offline && isMovingAfterTurn(live.thread);
+  const destinations = useMoveDestinations(environments, currentId);
+  const target = targetChoice ?? initialTarget ?? onlyReachable(destinations);
+  const destination = destinations.find(({ key }) => key === target);
+  const targetMachine = machines.find((m) => m.environment.id === target);
+  const reachable = destination?.online === true;
   const folder = useMoveFolder(
     source,
     offline ? null : live,
     record,
-    open && reachable && !recovery && !afterTurn ? target : null,
-    canProbeDestination,
+    open && reachable ? target : null,
+    targetMachine === undefined || hasTransportRoute(targetMachine),
   );
-  const disabled =
-    moving ||
+
+  const afterTurn = !!live && !offline && isMovingAfterTurn(live.thread);
+  const blocked =
     !reachable ||
-    (!recovery && !afterTurn && !folder.valid) ||
+    !folder.valid ||
+    preview.kind === "loading" ||
     (offline && (!synced || !cloud?.userId)) ||
-    (!offline && here && source.kind === "remote" && !selfId);
+    (!offline && target === LOCAL_TARGET && source.kind === "remote" && !selfId);
 
-  const confirmLabel = afterTurn
-    ? "Move after this turn"
-    : targetName
-      ? `Move to ${targetName}`
-      : "Move";
+  const reset = () => {
+    folder.reset();
+    setTarget(null);
+    setError(null);
+    setMoving(false);
+  };
 
-  const endMarker = (key: string | null) =>
-    key === null || key === LOCAL_TARGET ? (
-      <LocalMachineIcon machine={machine} />
-    ) : (
-      <EnvironmentStatusDot
-        status={environments.find((e) => e.id === key)?.status ?? "offline"}
-        className="size-2"
-      />
-    );
-
-  const choose = (next: TargetKey | null) => {
+  const choose = (next: TargetKey) => {
     if (next !== target) folder.reset();
     setTarget(next);
     setError(null);
-  };
-
-  const reset = () => {
-    choose(null);
-    setMoving(false);
   };
 
   const requestOpenChange = (next: boolean) => {
@@ -193,73 +160,58 @@ export function MoveEnvironmentDialog({
   const moveFromSync = async (saved: CloudThread | CloudAgent) => {
     if (!cloud?.userId) throw new Error("Sign in to Scuttle Connect to move this conversation.");
     const input = {
-      targetEnvironmentId: destination?.id ?? null,
-      targetEnvironmentName: destination?.name ?? null,
+      targetEnvironmentId: target === LOCAL_TARGET ? null : target,
+      targetEnvironmentName: target === LOCAL_TARGET ? null : (destination?.name ?? null),
       targetCwd: folder.cwd || null,
       expectedBindingVersion: saved.bindingVersion,
       ...(folder.choice && saved.cloudProjectId && { targetCloudProjectId: null }),
     };
-
     if ("primaryThreadId" in saved) {
-      const agent = await cloud.moveCloudAgentEnvironment(saved.id, input);
-      return agentLocation(agent.id);
+      return agentLocation((await cloud.moveCloudAgentEnvironment(saved.id, input)).id);
     }
 
-    const thread = await cloud.moveCloudThreadEnvironment(saved.id, input);
-    return threadLocation(thread.id);
+    return threadLocation((await cloud.moveCloudThreadEnvironment(saved.id, input)).id);
   };
 
+  /** Where the conversation is once it moved, or null while it waits for the turn to end. */
   const moveLive = async (item: LiveMoveSubject, key: TargetKey) => {
     const targetEnvironmentId =
       key !== LOCAL_TARGET ? key : source.kind === "remote" ? selfId : null;
-    const input = {
-      targetEnvironmentId,
-      ...(discarding && { discardRemoteWork: true }),
-      ...(finishing && { finishMove: true }),
-    };
-    const project =
+    const place =
       folder.selected && targetEnvironmentId
         ? { targetProjectId: folder.selected.id }
-        : { targetCwd: folder.cwd };
-    const handoff = !recovery && !afterTurn && folder.cwd ? { ...input, ...project } : input;
+        : folder.cwd
+          ? { targetCwd: folder.cwd }
+          : {};
+    const api = await getEnvironmentApi(source);
+    const result = await api.moveThread(item.thread.id, {
+      targetEnvironmentId,
+      ...place,
+      ...(preview.kind === "unreachable" && { discardRemoteWork: true }),
+    });
+    if (result.kind !== "moved") return null;
 
-    try {
-      const result = await moveSubject(source, item, handoff);
-      if (item.kind === "bot") return agentLocation(item.agent.id);
-
-      return threadLocation(result.thread.remoteThreadId ?? result.thread.id);
-    } catch (cause) {
-      const proxyOffline =
-        source.kind === "remote" && cause instanceof ServerFetchError && cause.status === 503;
-      const pointerOffline =
-        binding && describeApiError(cause, "").includes(`${binding.name} is offline`);
-      if (
-        !record ||
-        record.environmentId !== currentId ||
-        recovery ||
-        isSshEnvironmentId(targetEnvironmentId) ||
-        !(proxyOffline || pointerOffline)
-      )
-        throw cause;
-
-      return moveFromSync(record);
-    }
+    return item.kind === "bot"
+      ? agentLocation(item.agent.id)
+      : threadLocation(result.thread.remoteThreadId ?? result.thread.id);
   };
 
   const move = async () => {
-    if (disabled || target === null) return;
+    if (blocked || moving || target === null) return;
     const leaving = document.activeElement?.closest('[role="dialog"]') ?? null;
     setMoving(true);
     setError(null);
 
     try {
       const route = synced ? await moveFromSync(synced) : live && (await moveLive(live, target));
-      if (!route) return;
+      if (!route) {
+        onOpenChange(false);
+        return;
+      }
 
       refreshFleet();
-      const controller = here ? local : remotes.get(target);
-      if (!afterTurn) await controller?.actions.refreshWorkspace();
-
+      const controller = target === LOCAL_TARGET ? local : remotes.get(target);
+      await controller?.actions.refreshWorkspace();
       onOpenChange(false);
       await navigate(route);
       const composerId =
@@ -268,7 +220,9 @@ export function MoveEnvironmentDialog({
           : threadComposerId(route.params.threadId);
       focusWhenMounted(document.getElementById(COMPOSER_ID) ? COMPOSER_ID : composerId, leaving);
     } catch (cause) {
-      setError(describeApiError(cause, "Couldn’t move this conversation."));
+      const reason = describeApiError(cause, "The other machine didn’t answer.");
+      setError(`Still on ${inSentence(sourceName)}. ${reason}`);
+      setFailures((total) => total + 1);
     } finally {
       setMoving(false);
     }
@@ -279,14 +233,24 @@ export function MoveEnvironmentDialog({
     void navigate({ to: "/settings/$section", params: { section: linkSettingsSection(linked) } });
   };
 
+  const name = moveSubjectName(subject);
+  const confirmLabel = afterTurn
+    ? "Move after this turn"
+    : error !== null
+      ? "Try again"
+      : destination
+        ? `Move to ${inSentence(destination.name)}`
+        : "Move";
+
   return (
     <DialogShell
       open={open}
       onOpenChange={requestOpenChange}
       onExitComplete={reset}
-      className="top-[12vh] max-h-[calc(88dvh-1rem)] w-[min(28.25rem,calc(100vw-2rem))]"
+      className="top-[12vh] max-h-[calc(88dvh-1rem)] w-[min(26.25rem,calc(100vw-2rem))]"
     >
       <form
+        aria-busy={moving}
         onSubmit={(event) => {
           event.preventDefault();
           void move();
@@ -294,84 +258,42 @@ export function MoveEnvironmentDialog({
         className="flex min-h-0 flex-1 flex-col"
       >
         <DialogCloseButton />
-        <div className="flex shrink-0 flex-col gap-2.5 px-5 pt-5 pb-4">
-          <DialogTitle className="truncate pr-8">
-            <span title={subjectName}>Move {subjectName}</span>
-          </DialogTitle>
-          <MoveRoutePill
-            from={{ name: sourceName, marker: endMarker(currentId) }}
-            to={
-              target === null || targetName === null
-                ? null
-                : { name: targetName, marker: endMarker(target) }
-            }
-          />
-          <Dialog.Description className="text-label leading-5 text-pretty text-fg-muted">
-            {discarding
-              ? "Work since the last handoff won’t be included. Move back using the last saved conversation?"
-              : description}
-          </Dialog.Description>
-        </div>
+        <DialogTitle className="shrink-0 truncate pt-5 pr-14 pb-3 pl-5">
+          <span title={name}>Move {name}</span>
+        </DialogTitle>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-5 pb-4">
-          {mode === "move" && (
+        <DialogBody>
+          <div className="px-2 pb-3">
             <EnvironmentTargetList
               value={target}
               onValueChange={choose}
-              currentId={currentId}
-              environments={environments}
+              destinations={destinations}
               disabled={moving}
             />
+            {!machines.length && (
+              <NoMachines
+                linked={linked}
+                empty={destinations.every(({ key }) => key === LOCAL_TARGET)}
+                onRetry={retryLinked}
+                onOpenSettings={openSettings}
+              />
+            )}
+          </div>
+          {reachable && (
+            <DialogSettings>
+              <MoveFolderRow targetName={destination.name} folder={folder} disabled={moving} />
+            </DialogSettings>
           )}
-          {!machines.length && linked.kind === "loading" && (
-            <p className="px-4 text-meta text-fg-faint">Checking linked machines…</p>
-          )}
-          {!machines.length && linked.kind === "error" && (
-            <div className="flex items-center gap-2 pl-4">
-              <p role="alert" className="min-w-0 flex-1 text-label text-danger">
-                {linked.message}
-              </p>
-              <Button type="button" variant="ghost" size="sm" onClick={retryLinked}>
-                Retry
-              </Button>
+          <MoveNotes notes={moveNotes(preview, sourceName, synced ? syncedAt : null)} />
+          {error !== null && (
+            <div className="px-5 pb-4">
+              <DialogAlert message={error} wrap />
             </div>
           )}
-
-          {reachable &&
-            targetName &&
-            !recovery &&
-            (afterTurn ? (
-              <p className="px-3 text-meta text-fg-muted">
-                Scuttle will match the project when this turn ends.
-              </p>
-            ) : (
-              <MoveFolderRow
-                targetName={targetName}
-                folder={folder}
-                disabled={moving}
-                onChange={() => setError(null)}
-              />
-            ))}
-          {!machines.length &&
-            (linked.kind === "signed-out" || (linked.kind === "ready" && onlyLocal)) && (
-              <button
-                type="button"
-                tabIndex={0}
-                onClick={openSettings}
-                className="flex h-9 items-center gap-2.5 rounded-row px-4 text-left text-label text-fg-muted outline-none transition-colors duration-(--dur-hover) hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
-              >
-                <Icon icon={LinkIcon} className="size-4" />
-                {linked.kind === "signed-out"
-                  ? "Sign in to Scuttle Connect to link another machine"
-                  : "Link another machine in Settings"}
-              </button>
-            )}
-        </div>
+        </DialogBody>
 
         <DialogFooter>
-          <div className="min-w-0 flex-1">
-            {error !== null && <DialogAlert message={error} wrap />}
-          </div>
+          <span className="flex-1" />
           <Button
             type="button"
             variant="ghost"
@@ -385,11 +307,11 @@ export function MoveEnvironmentDialog({
             type="submit"
             variant="primary"
             size="dialog"
-            disabled={disabled}
-            className="px-3.5 font-medium"
+            disabled={moving || blocked}
+            className="max-w-64 min-w-0"
           >
             {moving && <DotSpinner variant="working" label="Moving" />}
-            {moving ? "Moving…" : confirmLabel}
+            <span className="truncate leading-normal">{moving ? "Moving…" : confirmLabel}</span>
           </Button>
         </DialogFooter>
       </form>
@@ -397,27 +319,47 @@ export function MoveEnvironmentDialog({
   );
 }
 
-function syncedRecord(subject: MoveSubject, cloud: ReturnType<typeof useFleet>["cloud"]) {
-  switch (subject.kind) {
-    case "cloud-agent":
-      return subject.agent;
-    case "cloud-thread":
-      return subject.thread;
-    case "bot":
-      return cloud?.cloudAgents.find((a) => a.id === subject.agent.id);
-    case "thread":
-      return cloud?.cloudThreads.find(
-        (t) => t.id === (subject.thread.remoteThreadId ?? subject.thread.id),
-      );
+function NoMachines({
+  linked,
+  empty,
+  onRetry,
+  onOpenSettings,
+}: {
+  readonly linked: LinkedEnvironments;
+  readonly empty: boolean;
+  readonly onRetry: () => void;
+  readonly onOpenSettings: () => void;
+}) {
+  if (linked.kind === "loading") {
+    return (
+      <p role="status" className="px-3 py-2 text-label text-fg-muted">
+        Looking for machines…
+      </p>
+    );
   }
-}
+  if (linked.kind === "error") {
+    return (
+      <div className="flex items-center gap-2 pr-1 pl-3">
+        <p role="alert" className="min-w-0 flex-1 text-label text-danger">
+          {linked.message}
+        </p>
+        <Button type="button" variant="ghost" size="sm" onClick={onRetry}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
+  if (linked.kind === "ready" && !empty) return null;
 
-function sourceWorkspace(
-  subject: LiveMoveSubject,
-  workspace: WorkspaceTarget,
-  selfId: EnvironmentId | null,
-): WorkspaceTarget {
-  if (subject.environmentId === undefined) return workspace;
-  if (!subject.environmentId || subject.environmentId === selfId) return LOCAL;
-  return { kind: "remote", environmentId: EnvironmentId.make(subject.environmentId) };
+  return (
+    <button
+      type="button"
+      tabIndex={0}
+      onClick={onOpenSettings}
+      className="flex h-10 w-full items-center gap-2.5 rounded-row px-3 text-left text-body text-fg outline-none transition-colors duration-(--dur-hover) hover:bg-(--wash) focus-visible:shadow-focus"
+    >
+      <Icon icon={LinkIcon} className="size-4 text-fg-muted" />
+      {linked.kind === "signed-out" ? "Sign in to link a machine" : "Link a machine"}
+    </button>
+  );
 }

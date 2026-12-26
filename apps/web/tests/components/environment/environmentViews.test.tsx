@@ -1,15 +1,24 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { EnvironmentHandoff, type HealthStatus, LinkedEnvironment } from "@scuttle/contracts";
+import {
+  EnvironmentHandoff,
+  type HealthStatus,
+  LinkedEnvironment,
+  RemoteWorkerRef,
+} from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EnvironmentBadge } from "../../../src/components/environment/EnvironmentBadge.tsx";
-import { EnvironmentHandoffList } from "../../../src/components/environment/EnvironmentHandoffCard.tsx";
+import { moveNotes } from "../../../src/components/environment/MoveNotes.tsx";
+import { MovedRows } from "../../../src/components/environment/MoveRow.tsx";
+import { deriveLocalMachine } from "../../../src/lib/localMachine.ts";
+import { WorkerMachine } from "../../../src/components/thread/crew/WorkerMachine.tsx";
 import { setLocalHealth } from "../../../src/lib/useLocalMachine.ts";
 import {
   EnvironmentTargetList,
   LOCAL_TARGET,
-  offlineLabel,
+  moveDestinations,
+  onlyReachable,
 } from "../../../src/components/environment/EnvironmentTargetList.tsx";
 
 const HEALTH: HealthStatus = {
@@ -64,10 +73,39 @@ describe("EnvironmentBadge", () => {
   });
 });
 
-describe("EnvironmentHandoffList", () => {
+describe("WorkerMachine", () => {
+  const remote = (sync: unknown) =>
+    Schema.decodeUnknownSync(RemoteWorkerRef)({
+      environment: { id: "env-ws", name: "workstation" },
+      threadId: "t2",
+      delegationId: "d1",
+      sync,
+    });
+  const at = "2026-12-07T00:00:00Z";
+
+  test("says a worker's machine is unreachable, not that the worker finished", () => {
+    const stale = remote({
+      kind: "stale",
+      at,
+      reason: "offline",
+      message: "workstation isn't connected right now.",
+    });
+
+    expect(renderToStaticMarkup(<WorkerMachine remote={stale} />)).toContain("Unreachable");
+  });
+
+  test("names only the machine while it is connected", () => {
+    const markup = renderToStaticMarkup(<WorkerMachine remote={remote({ kind: "live", at })} />);
+
+    expect(markup).toContain("workstation");
+    expect(markup).not.toContain("Unreachable");
+  });
+});
+
+describe("MovedRows", () => {
   test("shows where the conversation moved and keeps the summary collapsed", () => {
     setLocalHealth({ ...HEALTH, hostname: "homeserver" });
-    const markup = renderToStaticMarkup(<EnvironmentHandoffList handoffs={[HANDOFF]} />);
+    const markup = renderToStaticMarkup(<MovedRows handoffs={[HANDOFF]} />);
 
     expect(markup).toContain("Moved to workstation");
     expect(markup).toContain("From homeserver");
@@ -76,87 +114,116 @@ describe("EnvironmentHandoffList", () => {
   });
 
   test("renders nothing when a turn has no moves after it", () => {
-    expect(renderToStaticMarkup(<EnvironmentHandoffList handoffs={undefined} />)).toBe("");
+    expect(renderToStaticMarkup(<MovedRows handoffs={undefined} />)).toBe("");
   });
 });
+
+const OFFLINE = Schema.decodeUnknownSync(LinkedEnvironment)({
+  ...Schema.encodeSync(LinkedEnvironment)(WORKSTATION),
+  id: "env-air",
+  name: "macbook-pro",
+  status: "offline",
+  lastSeenAt: null,
+});
+
+const MACHINE = deriveLocalMachine({
+  health: { ...HEALTH, hostname: "homeserver" },
+  desktopServerHost: null,
+  pageHostname: "homeserver",
+  userAgent: "",
+});
+
+const destinationsFrom = (
+  currentId: string | null,
+  environments: ReadonlyArray<LinkedEnvironment>,
+) => moveDestinations(MACHINE, true, environments, currentId);
+
+const renderTargets = (
+  destinations: ReturnType<typeof destinationsFrom>,
+  value: typeof LOCAL_TARGET | null = null,
+) =>
+  renderToStaticMarkup(
+    <EnvironmentTargetList
+      value={value}
+      onValueChange={() => undefined}
+      destinations={destinations}
+    />,
+  );
 
 describe("EnvironmentTargetList", () => {
-  const OFFLINE = Schema.decodeUnknownSync(LinkedEnvironment)({
-    ...Schema.encodeSync(LinkedEnvironment)(WORKSTATION),
-    id: "env-air",
-    name: "macbook-pro",
-    status: "offline",
-    lastSeenAt: null,
+  test("leaves out the machine the conversation runs on", () => {
+    const here = destinationsFrom(null, [WORKSTATION]);
+    const there = destinationsFrom(WORKSTATION.id, [WORKSTATION]);
+
+    expect(here.map(({ name }) => name)).toEqual(["workstation"]);
+    expect(there.map(({ key }) => key)).toEqual([LOCAL_TARGET]);
+    expect(renderTargets(there, LOCAL_TARGET)).toContain('aria-checked="true"');
   });
 
-  test("leaves the machine the conversation runs on out of the destinations", () => {
-    const markup = renderToStaticMarkup(
-      <EnvironmentTargetList
-        value={null}
-        onValueChange={() => undefined}
-        currentId={null}
-        environments={[WORKSTATION]}
-      />,
-    );
+  test("lists reachable machines first and won't let an offline one be picked", () => {
+    const destinations = destinationsFrom(null, [OFFLINE, WORKSTATION]);
+    const markup = renderTargets(destinations);
 
-    expect(markup.match(/role="radio"/g)).toHaveLength(1);
-    expect(markup).toContain("workstation");
-    expect(markup).toContain("Linux · x64 · ws.local");
-    expect(markup).toContain("Relay");
-    expect(markup).not.toContain("Current");
-    expect(markup).not.toContain("data-disabled");
-  });
-
-  test("offers only This machine once the thread runs on the one linked machine", () => {
-    const markup = renderToStaticMarkup(
-      <EnvironmentTargetList
-        value={LOCAL_TARGET}
-        onValueChange={() => undefined}
-        currentId={WORKSTATION.id}
-        environments={[WORKSTATION]}
-      />,
-    );
-
-    expect(markup.match(/role="radio"/g)).toHaveLength(1);
-    expect(markup).toContain('aria-checked="true"');
-    expect(markup).toContain("Ready");
-    expect(markup).not.toContain("workstation");
-  });
-
-  test("labels an offline machine that was never seen as plain Offline", () => {
-    const markup = renderToStaticMarkup(
-      <EnvironmentTargetList
-        value={null}
-        onValueChange={() => undefined}
-        currentId={null}
-        environments={[OFFLINE]}
-      />,
-    );
-
-    expect(markup).toContain("macbook-pro");
+    expect(destinations.map(({ name }) => name)).toEqual(["workstation", "macbook-pro"]);
     expect(markup).toContain(">Offline<");
-    expect(markup).toContain("data-disabled");
+    expect(markup.match(/data-disabled/g)).toHaveLength(1);
   });
 
-  test("renders nothing when there is no other machine to move to", () => {
-    const markup = renderToStaticMarkup(
-      <EnvironmentTargetList
-        value={null}
-        onValueChange={() => undefined}
-        currentId={null}
-        environments={[]}
-      />,
-    );
+  test("adds how long ago an offline machine was seen", () => {
+    const lastSeenAt = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+    const markup = renderTargets(destinationsFrom(null, [{ ...OFFLINE, lastSeenAt }]));
 
-    expect(markup).toBe("");
+    expect(markup).toContain("Offline, seen 2h ago");
+  });
+
+  test("renders nothing when there is no other machine", () => {
+    expect(renderTargets(destinationsFrom(null, []))).toBe("");
   });
 });
 
-describe("offlineLabel", () => {
-  test("adds how long ago the machine was last seen", () => {
-    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+describe("onlyReachable", () => {
+  test("picks the one machine that can take the move", () => {
+    expect(onlyReachable(destinationsFrom(null, [WORKSTATION, OFFLINE]))).toBe(WORKSTATION.id);
+  });
 
-    expect(offlineLabel(twoHoursAgo)).toBe("Offline · 2h ago");
-    expect(offlineLabel(null)).toBe("Offline");
+  test("leaves the choice open with none or several", () => {
+    expect(onlyReachable(destinationsFrom(null, [OFFLINE]))).toBeNull();
+    expect(onlyReachable(destinationsFrom(OFFLINE.id, [WORKSTATION, OFFLINE]))).toBeNull();
+  });
+});
+
+describe("moveNotes", () => {
+  const ready = {
+    kind: "ready",
+    isRunning: false,
+    activeWorkers: 0,
+    uncommittedFiles: 0,
+    unpushedCommits: 0,
+  } as const;
+  const texts = (...input: Parameters<typeof moveNotes>) =>
+    moveNotes(...input).map(({ text }) => text);
+
+  test("says nothing when everything travels", () => {
+    expect(texts(ready, "homeserver", null)).toEqual([]);
+    expect(texts({ kind: "unknown" }, "homeserver", null)).toEqual([]);
+  });
+
+  test("says workers keep running and what stays behind", () => {
+    const busy = { ...ready, activeWorkers: 2, uncommittedFiles: 3, unpushedCommits: 1 };
+
+    expect(texts(busy, "homeserver", null)).toEqual([
+      "2 workers keep running on homeserver and still report back.",
+      "3 uncommitted files and 1 unpushed commit stay on homeserver.",
+    ]);
+  });
+
+  test("says an offline machine's newer work stays and its workers aren't finished", () => {
+    const environment = { id: WORKSTATION.id, name: "workstation" };
+    const [unreachable] = texts({ kind: "unreachable", environment }, "workstation", null);
+    const [synced] = texts(ready, "workstation", "10:38 AM");
+
+    expect(unreachable).toContain("workstation is offline. This continues from the last move.");
+    expect(synced).toContain("This continues from 10:38 AM.");
+    expect(synced).toContain("running workers report back once it’s online");
   });
 });

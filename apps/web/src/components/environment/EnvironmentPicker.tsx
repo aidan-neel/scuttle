@@ -3,6 +3,7 @@ import {
   Link as LinkIcon,
   Monitor as MonitorIcon,
   Servers as ServersIcon,
+  X as XIcon,
 } from "@mynaui/icons-react";
 import type { EnvironmentBinding, LinkedEnvironment } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
@@ -41,6 +42,7 @@ export interface EnvironmentPickerNote {
   readonly tone: "pending" | "error";
   readonly text: string;
   readonly detail: string;
+  readonly action: { readonly label: string; readonly onSelect: () => void };
 }
 
 const linkHint = (state: LinkedEnvironments): string | null => {
@@ -151,14 +153,21 @@ export function EnvironmentPicker({
         className="w-80 max-w-[calc(100vw-2rem)]"
       >
         {note !== null && (
-          <p
-            className={cn(
-              "px-2 pt-1 pb-1.5 text-meta text-pretty",
-              note.tone === "error" ? "text-danger" : "text-fg-muted",
-            )}
-          >
-            {note.detail}
-          </p>
+          <>
+            <p
+              className={cn(
+                "px-2 pt-1 pb-1.5 text-label text-pretty",
+                note.tone === "error" ? "text-danger" : "text-fg-muted",
+              )}
+            >
+              {note.detail}
+            </p>
+            <Menu.Item className={MENU_ITEM_CLASS} onClick={note.action.onSelect}>
+              <Icon icon={XIcon} className="text-fg-muted" />
+              <span className="min-w-0 flex-1 truncate">{note.action.label}</span>
+            </Menu.Item>
+            <MenuSeparator />
+          </>
         )}
         <Menu.RadioGroup
           value={value?.id ?? LOCAL_VALUE}

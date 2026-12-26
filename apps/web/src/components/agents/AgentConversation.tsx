@@ -33,7 +33,7 @@ import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
 import { threadNotices } from "@/components/thread/threadNotices.ts";
 import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { useTranscriptSelection } from "@/components/thread/useTranscriptSelection.ts";
-import { EnvironmentHandoffList } from "@/components/environment/EnvironmentHandoffCard.tsx";
+import { MovedRows, PendingMoveRow } from "@/components/environment/MoveRow.tsx";
 import { placeHandoffs } from "@/components/environment/handoffPlacement.ts";
 import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
 import { ComposerDock } from "@/components/thread/ComposerDock.tsx";
@@ -293,7 +293,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                 )}
               </header>
 
-              <EnvironmentHandoffList handoffs={handoffs.leading} />
+              <MovedRows handoffs={handoffs.leading} />
               <CompactingNoticeContext value={compactingNotice}>
                 <ThreadTurnList
                   providers={providers}
@@ -308,7 +308,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                   onRewind={rewind.requestRewind}
                   canRewind={!isRunning}
                   renderAfterTurn={(turnId) => (
-                    <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
+                    <MovedRows handoffs={handoffs.afterTurn.get(turnId)} />
                   )}
                   returnFocusId={composerId}
                   onRespondApproval={respondApproval}
@@ -316,6 +316,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
               </CompactingNoticeContext>
               <ContextTailDividers
                 key={`tail-${thread.id}`}
+                movedSince={handoffs.afterTurn.has(turns.at(-1)?.id ?? "")}
                 turns={detail.turns}
                 thread={thread}
                 providers={providers}
@@ -334,6 +335,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                     })
                   }
                 />
+                <PendingMoveRow thread={thread} />
                 <QueuedTurnBubbles key={turns.at(-1)?.id ?? thread.id} lead {...queue.bubbles} />
               </HoldEndContext>
               <WaitingAnnouncement key={thread.id} waiting={waiting} />
@@ -353,7 +355,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
         <ThreadNotices
           notices={threadNotices({
             submitError,
-            status: thread.status,
+            thread,
             turns: detail.turns,
           })}
         />

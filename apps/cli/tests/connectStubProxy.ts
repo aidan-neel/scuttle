@@ -21,6 +21,9 @@ const encodeImported = Schema.encodeSync(HandoffImportedResult);
 const encodeExported = Schema.encodeSync(HandoffExportResult);
 const encodeReleased = Schema.encodeSync(HandoffReleaseResult);
 
+/** A move into a folder here is refused, so tests can watch one fail. */
+const FULL_DISK = "/mnt/full/";
+
 const STUB_PROJECT_ID = ProjectId.make("proj_remote_stub");
 
 const stubProject = (cwd = "/workspace/remote"): ProjectCandidate => ({
@@ -68,6 +71,12 @@ export const makeStubProxy = () => {
       );
     }
 
+    if (method === "GET" && proxyPath === "/api/workspace") {
+      return Response.json({ projects: [], threads: [], providers: [], agents: [] });
+    }
+
+    if (method === "GET" && proxyPath === "/api/delegations") return Response.json({ links: [] });
+
     if (method === "POST" && proxyPath === "/api/projects/resolve") {
       const body = await decodeBody(request, ResolveProjectInput);
       resolved = stubProject(folderOf(body?.target));
@@ -85,6 +94,10 @@ export const makeStubProxy = () => {
     if (method === "POST" && proxyPath === "/api/threads/handoff-import") {
       const body = await decodeBody(request, HandoffImportInput);
       if (body === null) return jsonError("Invalid handoff import.", 400);
+
+      if (resolved.path.startsWith(FULL_DISK)) {
+        return jsonError("There is no space left on the disk.", 400);
+      }
 
       const threadId = ThreadId.make(body.record.thread.id);
       leads.set(threadId, body);
