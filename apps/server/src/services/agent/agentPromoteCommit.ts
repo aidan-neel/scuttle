@@ -71,6 +71,7 @@ const buildAgent = (thread: Thread, input: CommitInput): Agent => {
   const now = new Date().toISOString();
   return {
     id: input.agentId,
+    kind: "lead",
     projectId: thread.projectId,
     projectName: input.project.name,
     projectPath: input.project.path,

@@ -8,6 +8,7 @@ import { MEMORY_FTS_SQL } from "./agentMemorySchemas.ts";
 import { finishMigration, schemaIsCurrent } from "./bootSchema.ts";
 import { ensurePerformanceSchema } from "./performanceSchema.ts";
 import {
+  convertDefaultAgent,
   ensureDelegationColumns,
   ensurePlatformSchemas,
   repairCostSessionBaselines,
@@ -17,7 +18,7 @@ import { ensureRemoteOrchestrationSchemas } from "./remoteOrchestrationSchemas.t
 import { ensureThreadFeatureSchemas, ensureThreadTriageSchemas } from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
-const CURRENT_SCHEMA_VERSION = 19;
+const CURRENT_SCHEMA_VERSION = 20;
 
 const removeRegistryProviders = (db: Database) => {
   db.run("DELETE FROM provider_configs WHERE kind = 'acp-registry'");
@@ -405,7 +406,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       if (version < 6) ensureAgentPrimaryThreadUnique(db);
       if (version < 7) ensureThreadFeatureSchemas(db);
       if (version < 8) removeRegistryProviders(db);
-      if (version < 15) db.run("UPDATE agents SET pinned = 1 WHERE is_default = 1 AND pinned = 0");
+      if (version < 20) convertDefaultAgent(db, version);
       ensureTurnCostIndex(db);
       ensureDelegationCorrelationIndexes(db);
     })();

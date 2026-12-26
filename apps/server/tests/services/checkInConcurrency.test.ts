@@ -145,6 +145,7 @@ describe("check-in concurrency, profile preservation, and scheduler resilience",
   it("isolates defects per due agent and fires check-in scheduler at 1x interval", async () => {
     const baseAgent: Agent = {
       id: AgentId.make("a-1"),
+      kind: "lead",
       projectId: ProjectId.make("p-1"),
       projectName: "r",
       projectPath: "/tmp/r",

@@ -19,6 +19,7 @@ const project: Project = {
 
 const agent: Agent = {
   id: AgentId.make("agent-1"),
+  kind: "lead",
   projectId: project.id,
   projectName: project.name,
   projectPath: project.path,

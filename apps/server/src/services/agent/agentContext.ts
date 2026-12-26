@@ -81,8 +81,8 @@ const buildStableContext = (input: {
   return [
     "<scuttle_agent_context>",
     `Agent: ${agent.name} (${agent.id})`,
-    agent.isDefault
-      ? "Scope: Master orchestrator (all projects, agents, and linked machines)"
+    agent.kind === "orchestrator"
+      ? "Scope: Orchestrator (all projects, agents, and linked machines)"
       : `Project: ${agent.projectName} (${agent.projectPath})`,
     ...(agent.purpose.trim().length > 0 ? [`Purpose: ${truncate(agent.purpose, 400)}`] : []),
     "",
@@ -179,7 +179,7 @@ interface WrappedThreadPrompt {
   /** Byte-identical on every turn of a session, so the provider's prefix cache survives. */
   readonly systemPromptAppend?: string;
   readonly agentId?: string;
-  readonly isDefaultAgent?: boolean;
+  readonly agentKind?: Agent["kind"];
   /** The lead was told that only its message tools reach the user. */
   readonly speaksThroughTools?: boolean;
   readonly delegationId?: string;
@@ -338,7 +338,7 @@ export const wrapPromptForThread = (input: {
     includeRestBridge: !useSystemAppend,
     speaksThroughTools,
   });
-  const checkout = agent.isDefault ? "" : formatCheckoutContext(thread);
+  const checkout = agent.kind === "orchestrator" ? "" : formatCheckoutContext(thread);
   const instructionsChars = agentInstructions(agent).length;
   const pinnedChars = formatPinnedInvariants(pinned).length;
   const stablePinnedChars = useSystemAppend ? 0 : pinnedChars;
@@ -393,7 +393,7 @@ export const wrapPromptForThread = (input: {
       isResumedSession,
     ),
     agentId: agent.id,
-    isDefaultAgent: agent.isDefault === true,
+    agentKind: agent.kind,
     speaksThroughTools,
     sectionTokens: addRepoTokens(
       sectionTokensFromChars({

@@ -58,6 +58,7 @@ const setup = (options: { readonly bot: boolean }) => {
   if (options.bot) {
     const agent: Agent = {
       id: AgentId.make("agent-1"),
+      kind: "lead",
       projectId,
       projectName: "demo",
       projectPath: "/tmp/demo",

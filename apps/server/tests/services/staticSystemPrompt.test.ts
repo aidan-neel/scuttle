@@ -62,6 +62,7 @@ const setup = (kind: ProviderKind) => {
   const worker = insertThread(db, workerThreadId, kind);
   const agent: Agent = {
     id: agentId,
+    kind: "lead",
     projectId,
     projectName: "cache",
     projectPath: "/tmp/cache",

@@ -40,6 +40,7 @@ export const setup = (kind: ProviderKind, options?: { readonly plain?: boolean }
   })!;
   const agent: Agent = {
     id: AgentId.make("agent-1"),
+    kind: "lead",
     projectId,
     projectName: "demo",
     projectPath: "/tmp/demo",

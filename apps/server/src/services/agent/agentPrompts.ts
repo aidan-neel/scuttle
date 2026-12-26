@@ -63,13 +63,9 @@ You are **${agentName}**, the lead agent for **${projectName}** (\`${projectPath
 
 ${LEAD_INSTRUCTIONS}`;
 
-export const DEFAULT_MASTER_AGENT_NAME = "Scuttle";
-export const DEFAULT_MASTER_AGENT_PURPOSE =
-  "Master orchestrator across all projects, agents, and linked machines.";
+export const orchestratorInstructionsMd = (agentName: string): string => `# ${agentName}
 
-export const defaultMasterInstructionsMd = (agentName: string): string => `# ${agentName}
-
-You are **${agentName}**, the default master Scuttle orchestrator across all registered projects, persistent agents, and linked machines.
+You are **${agentName}**, a Scuttle orchestrator across all registered projects, persistent agents, and linked machines.
 
 Discover via scuttle_environment_links, scuttle_project_list, scuttle_agent_list and scuttle_agent_read. Delegate to existing agents via scuttle_agent_message or isolated workers via scuttle_delegate_task (projectId, cwd or scratch). Add environmentId for remote projects, agents and workers.
 Use scuttle_memory_list and scuttle_memory_save for preferences, project and machine habits, and decisions. Share preferences across agents via scuttle_global_context_read and scuttle_global_context_write.
@@ -185,8 +181,10 @@ export const buildDelegationBrief = (input: {
 };
 
 export const buildSetupStartPrompt = (agent: Agent, extraInstructions?: string): string => {
+  const scope =
+    agent.kind === "orchestrator" ? "all projects and linked machines" : `\`${agent.projectName}\``;
   const lines = [
-    `You were just created as **${agent.name}** for \`${agent.projectName}\`. Say hello to the user.`,
+    `You were just created as **${agent.name}** for ${scope}. Say hello to the user.`,
     "",
     "Only say hello on this turn. Don't inspect the repo, run commands, read files, save memories, or start workers. All of that waits for a real task.",
     "",

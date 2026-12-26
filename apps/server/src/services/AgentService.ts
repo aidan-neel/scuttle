@@ -2,7 +2,6 @@ import { omitUndefined } from "@scuttle/shared/object";
 import { formatAgentName } from "@scuttle/shared/agentName";
 import type {
   AgentDetail,
-  CreateAgentInput,
   SendTurnInput,
   SetupAgentStartInput,
   TurnOrigin,
@@ -17,7 +16,6 @@ import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { pruneAttachments } from "./AttachmentService.ts";
 import { makeAgentEnvironmentMove } from "./environment/agentEnvironmentMove.ts";
-import { localPlacementProblem } from "./environment/localPlacement.ts";
 import { RemoteDelegationSupervisor } from "./environment/remote/RemoteDelegationSupervisor.ts";
 import { environmentResolver } from "./environment/EnvironmentDirectory.ts";
 import * as EventBus from "./EventBus.ts";
@@ -30,6 +28,7 @@ import { WorktreeService } from "./WorktreeService.ts";
 import * as ThreadService from "./ThreadService.ts";
 import { makeAgentQueries } from "./agent/agentQueries.ts";
 import { makeAgentCreator } from "./agent/agentCreate.ts";
+import { makeAgentCreateOp } from "./agent/agentCreateOp.ts";
 import { makeAgentBounceOps } from "./agent/agentBounceOps.ts";
 import { forkCheckInScheduler } from "./agent/agentCheckInScheduler.ts";
 import { advanceLinkedIssue } from "./agent/agentIssueTransitions.ts";
@@ -40,11 +39,7 @@ import { makeAgentIssueOps } from "./agent/agentIssueOps.ts";
 import { ForgeAccounts } from "./gitForge/forgeAccounts.ts";
 import { makeAgentMemoryOps } from "./agent/agentMemoryOps.ts";
 import { makeAgentScratchpadOps } from "./agent/agentScratchpadOps.ts";
-import {
-  buildSetupStartPrompt,
-  DEFAULT_MASTER_AGENT_NAME,
-  DEFAULT_MASTER_AGENT_PURPOSE,
-} from "./agent/agentPrompts.ts";
+import { buildSetupStartPrompt } from "./agent/agentPrompts.ts";
 import { makeThreadRestartResume } from "./agent/threadRestartResume.ts";
 import type { UnifiedAgentServiceShape } from "./agent/agentServiceTypes.ts";
 import {
@@ -59,7 +54,6 @@ import {
   listCheckIns,
   listMemories,
   listProjectsMissingAgents,
-  readDefaultAgent,
   updateAgentRow,
 } from "./agent/agentStore.ts";
 import {
@@ -74,12 +68,7 @@ import { readThreadById } from "./threadStore.ts";
 import { refreshLocalThreadBranch } from "./threadLocationUpdate.ts";
 import { type ChecksWait, DEFAULT_CHECKS_WAIT } from "./agent/checksHold.ts";
 import { type CompletionProbe, makeCompletionProbe } from "./agent/completionCheck.ts";
-import {
-  AgentServiceError,
-  toInvalidError,
-  toNotFoundError,
-  toRejectedError,
-} from "./agent/errors.ts";
+import { AgentServiceError, toNotFoundError, toRejectedError } from "./agent/errors.ts";
 import {
   makeAgentPromoteOps,
   makePromotionModel,
@@ -143,22 +132,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     const createAgentForProject = makeAgentCreator({ db, eventBus, providers, threads, git });
 
     const seedLock = Semaphore.makeUnsafe(1);
-    const ensureSeeded = Effect.fn("AgentService.ensureSeeded")(function* () {
-      if (readDefaultAgent(db) === null) {
-        const scratch = yield* projects.ensureScratch({}).pipe(Effect.orDie);
-        yield* createAgentForProject({
-          project: scratch,
-          name: DEFAULT_MASTER_AGENT_NAME,
-          purpose: DEFAULT_MASTER_AGENT_PURPOSE,
-          isDefault: true,
-          runtime: "local",
-          useGlobalContext: true,
-        }).pipe(
-          Effect.catch((error) =>
-            readDefaultAgent(db) === null ? Effect.die(error) : Effect.void,
-          ),
-        );
-      }
+    const ensureProjectLeads = Effect.fn("AgentService.ensureProjectLeads")(function* () {
       const missing = listProjectsMissingAgents(db);
       for (const row of missing) {
         const project = yield* projects.get(ProjectId.make(row.id)).pipe(Effect.option);
@@ -292,12 +266,12 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     }
 
     const list = Effect.fn("AgentService.list")(function* () {
-      yield* ensureSeeded();
+      yield* ensureProjectLeads();
       return listAgents(db);
     });
 
     const getDetail = Effect.fn("AgentService.getDetail")(function* (agentId: AgentId) {
-      yield* ensureSeeded();
+      yield* ensureProjectLeads();
       const agent = yield* requireAgent(agentId);
       yield* refreshLocalThreadBranch({ db, eventBus, git, projects }, agent.primaryThreadId).pipe(
         Effect.mapError(toNotFoundError),
@@ -313,45 +287,6 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
         delegations: listDelegations(db, agent.id),
         checkIns: listCheckIns(db, agent.id),
       } satisfies AgentDetail;
-    });
-
-    const create = Effect.fn("AgentService.create")(function* (input: CreateAgentInput) {
-      if (!input.projectId && !input.path) {
-        return yield* new AgentServiceError({
-          reason: "invalid",
-          detail: "Either projectId or path is required.",
-        });
-      }
-      const environment =
-        input.environmentId === undefined
-          ? undefined
-          : yield* resolveEnvironment(input.environmentId).pipe(Effect.mapError(toInvalidError));
-      const project = input.projectId
-        ? yield* projects.get(input.projectId).pipe(Effect.mapError(toNotFoundError))
-        : yield* projects
-            .create({ path: input.path!, ...omitUndefined({ environmentId: input.environmentId }) })
-            .pipe(Effect.mapError(toInvalidError));
-      const misplaced = localPlacementProblem(project, environment);
-      if (misplaced !== null) return yield* toInvalidError({ message: misplaced });
-      const created = yield* createAgentForProject({
-        project,
-        name: input.name.trim(),
-        ...omitUndefined({
-          avatar: input.avatar,
-          purpose: input.purpose,
-          runtime: input.runtime,
-          modelSelection: input.modelSelection,
-          modelStack: input.modelStack,
-          instructionsMd: input.instructionsMd,
-          useGlobalContext: input.useGlobalContext,
-          checkInIntervalMinutes: input.checkInIntervalMinutes,
-          environment,
-        }),
-      });
-      if (input.startOnboarding === true) {
-        yield* startSetup(created.id).pipe(Effect.ignore);
-      }
-      return created;
     });
 
     const update = Effect.fn("AgentService.update")(function* (
@@ -379,12 +314,6 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
 
     const remove = Effect.fn("AgentService.remove")(function* (agentId: AgentId, images?: "keep") {
       const existing = yield* requireAgent(agentId);
-      if (existing.isDefault === true) {
-        return yield* new AgentServiceError({
-          reason: "rejected",
-          detail: `${existing.name} is the default Scuttle agent and cannot be removed.`,
-        });
-      }
       const reason = "Agent was deleted.";
       bounceOps.cancelPendingForAgent(existing.id, reason);
       const work = collectAgentOwnedWork(db, existing.id, existing.primaryThreadId);
@@ -430,7 +359,12 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       list,
       getDetail,
       getTokens,
-      create,
+      create: makeAgentCreateOp({
+        projects,
+        resolveEnvironment,
+        createAgentForProject,
+        startSetup,
+      }),
       moveEnvironment: makeAgentEnvironmentMove({ db, threads }),
       update,
       remove,

@@ -82,7 +82,7 @@ const identity = (target: Agent) => ({
 });
 const summary = (target: Agent, bot: BotSummary) => ({
   ...identity(target),
-  isDefault: target.isDefault === true,
+  kind: target.kind,
   projectPath: target.projectPath,
   purpose: target.purpose,
   status: bot.status,

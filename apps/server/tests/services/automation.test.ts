@@ -85,6 +85,7 @@ it("persists settings, catches up once in hours, records only owned reports, pau
       const thread = h.seedExistingThread(db);
       insertAgent(db, {
         id: agentId,
+        kind: "lead",
         name: "Triageman",
         projectId: h.project.id,
         projectName: "Scuttle",

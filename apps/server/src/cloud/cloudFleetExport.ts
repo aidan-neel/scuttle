@@ -208,7 +208,7 @@ export const localFleet = (
 
       const agent = {
         id: a.id,
-        ...(a.isDefault ? { isDefault: true } : {}),
+        ...(a.kind === "orchestrator" ? { isDefault: true } : {}),
         name: a.name.slice(0, 200),
         identiconStyle: a.avatar ? encodeBotAvatar(a.avatar) : null,
         purpose: a.purpose.slice(0, 4096),
