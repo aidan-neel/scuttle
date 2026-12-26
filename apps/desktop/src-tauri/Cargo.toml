@@ -3,7 +3,7 @@ name = "scuttle-desktop"
 description = "Scuttle desktop shell"
 edition.workspace = true
 rust-version.workspace = true
-version = "0.10.0"
+version = "0.11.0"
 license.workspace = true
 publish = false
 
