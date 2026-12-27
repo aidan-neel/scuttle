@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { refreshCloudAccount, useCloudAccount } from "@/lib/cloudAccount.ts";
 import { useFleet } from "@/lib/fleet.tsx";
 import { BackgroundServiceRow } from "./BackgroundServiceRow.tsx";
+import { HatchGroup } from "./HatchGroup.tsx";
 import { LinkEnvironmentDialog } from "./LinkEnvironmentDialog.tsx";
 import { LinkedEnvironmentList } from "./LinkedEnvironmentList.tsx";
 import { SshEnvironmentsGroup } from "./SshEnvironmentsGroup.tsx";
@@ -55,6 +56,7 @@ export function EnvironmentsSection() {
       >
         <BackgroundServiceRow />
       </LinkedEnvironmentList>
+      <HatchGroup />
       <SshEnvironmentsGroup />
       <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} />
       {signedIn && status !== null && (

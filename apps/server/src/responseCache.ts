@@ -91,7 +91,9 @@ const isUncacheablePath = (key: string): boolean =>
   key.startsWith("/api/environments/") ||
   key.startsWith("/api/environments?") ||
   key === "/api/ssh-environments" ||
-  key.startsWith("/api/ssh-environments/");
+  key.startsWith("/api/ssh-environments/") ||
+  key === "/api/hatch" ||
+  key.startsWith("/api/hatch/");
 
 export const makeResponseCache = (
   db: Database,
