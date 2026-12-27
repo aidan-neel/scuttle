@@ -2,8 +2,8 @@ import {
   type EnvironmentId,
   SshConfigHostList,
   SshEnvironment,
+  type SshEnvironmentInput,
   SshEnvironmentList,
-  type SshHostInput,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import { lazyDecode, postJson, putJson, requestJsonSync, requestVoid } from "./httpHelpers.ts";
@@ -20,8 +20,8 @@ export interface ScuttleSshEnvironmentApi {
   /** Hosts in the server's ssh config that aren't added yet. */
   readonly configHosts: () => Promise<SshConfigHostList>;
   /** Checks the host over ssh before saving it, so this can take as long as a login does. */
-  readonly add: (input: SshHostInput) => Promise<SshEnvironment>;
-  readonly update: (id: EnvironmentId, input: SshHostInput) => Promise<SshEnvironment>;
+  readonly add: (input: SshEnvironmentInput) => Promise<SshEnvironment>;
+  readonly update: (id: EnvironmentId, input: SshEnvironmentInput) => Promise<SshEnvironment>;
   readonly reconnect: (id: EnvironmentId) => Promise<SshEnvironment>;
   readonly remove: (id: EnvironmentId) => Promise<void>;
 }

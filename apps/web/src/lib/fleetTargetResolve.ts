@@ -80,6 +80,9 @@ export const resolveThreadTarget = (
         cloudThread: null,
       };
     }
+    if (host.hostState === "idle") {
+      return { kind: "idle", environment: host.environment ?? pointer.environment };
+    }
   }
 
   return loading ? { kind: "loading" } : { kind: "not-found" };

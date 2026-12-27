@@ -185,13 +185,14 @@ export const wantsRemoteWorkspace = (machine: FleetEnvironment, attached: boolea
   (attached && machine.connection.kind === "connecting") ||
   (hasTransportRoute(machine) && (isReachable(machine) || machine.environment.status === "online"));
 
-export type EnvironmentConnectionState = "online" | "connecting" | "offline";
+export type EnvironmentConnectionState = "online" | "connecting" | "idle" | "offline";
 
 export const environmentConnectionState = (
   machine: FleetEnvironment | undefined,
 ): EnvironmentConnectionState => {
   if (machine === undefined) return "offline";
   if (machine.connection.kind === "connecting") return "connecting";
+  if (machine.environment.status === "idle") return "idle";
   return isReachable(machine) ? "online" : "offline";
 };
 
@@ -201,9 +202,12 @@ export const ROUTE_LABELS = {
   ssh: "SSH",
 } as const satisfies Record<Extract<EnvironmentConnection, { kind: "connected" }>["route"], string>;
 
+export const ON_DEMAND_LABEL = "Connects when used";
+
 export const connectionLabel = (machine: FleetEnvironment) => {
   const { connection } = machine;
   if (connection.kind === "connected") return ROUTE_LABELS[connection.route];
   if (connection.kind === "connecting") return "Connecting";
+  if (machine.environment.status === "idle") return ON_DEMAND_LABEL;
   return isReachable(machine) ? "Online" : "Offline";
 };

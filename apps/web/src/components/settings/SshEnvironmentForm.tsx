@@ -1,6 +1,7 @@
-import type { SshHostInput } from "@scuttle/contracts";
+import type { SshEnvironmentInput } from "@scuttle/contracts";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
+import { Checkbox } from "@/components/ui/Checkbox.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { SshConfigHostPicker } from "./SshConfigHostPicker.tsx";
 import { SshHostFields, useSshHostFields } from "./SshHostFields.tsx";
@@ -8,9 +9,9 @@ import { EMPTY_SSH_FORM, toSshFormValues } from "./sshHostForm.ts";
 
 interface SshEnvironmentFormProps {
   /** The saved host being edited, or null to add one. */
-  readonly host: SshHostInput | null;
+  readonly host: SshEnvironmentInput | null;
   /** Saves the host and returns why it couldn't, or null once it is saved. */
-  readonly onSave: (input: SshHostInput) => Promise<string | null>;
+  readonly onSave: (input: SshEnvironmentInput) => Promise<string | null>;
   readonly onCancel: () => void;
 }
 
@@ -18,6 +19,7 @@ export function SshEnvironmentForm({ host, onSave, onCancel }: SshEnvironmentFor
   const { fields, fill, validated } = useSshHostFields(
     host === null ? EMPTY_SSH_FORM : toSshFormValues(host),
   );
+  const [connectOnDemand, setConnectOnDemand] = useState(host?.connectOnDemand === true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,7 +28,7 @@ export function SshEnvironmentForm({ host, onSave, onCancel }: SshEnvironmentFor
     if (input === null || saving) return;
     setSaving(true);
     setError(null);
-    setError(await onSave(input));
+    setError(await onSave(connectOnDemand ? { ...input, connectOnDemand } : input));
     setSaving(false);
   };
 
@@ -47,6 +49,14 @@ export function SshEnvironmentForm({ host, onSave, onCancel }: SshEnvironmentFor
         />
       )}
       <SshHostFields {...fields} examples={{ label: "Build server", target: "user@host" }} />
+      <div className="space-y-0.5">
+        <Checkbox checked={connectOnDemand} onCheckedChange={setConnectOnDemand} disabled={saving}>
+          Connect only when used
+        </Checkbox>
+        <p className="pl-6 text-meta text-fg-muted">
+          For a machine that sleeps when idle and wakes when you log in.
+        </p>
+      </div>
       {error !== null && (
         <p role="alert" className="text-meta break-words text-danger">
           {error}

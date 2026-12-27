@@ -1,11 +1,12 @@
 import type { Database } from "bun:sqlite";
 import {
   EnvironmentId,
+  type EnvironmentStatus,
   type LinkedEnvironment,
   OsPlatform,
   type SshEnvironment,
+  SshEnvironmentInput,
   type SshEnvironmentState,
-  SshHostInput,
 } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 
@@ -22,7 +23,7 @@ export type RemoteHostFacts = typeof RemoteHostFacts.Type;
 
 export const SshEnvironmentRecord = Schema.Struct({
   id: EnvironmentId,
-  ssh: SshHostInput,
+  ssh: SshEnvironmentInput,
   host: RemoteHostFacts,
   createdAt: Schema.String,
   lastSeenAt: Schema.String,
@@ -67,6 +68,15 @@ export const deleteSshEnvironment = (db: Database, id: EnvironmentId) =>
     readSshEnvironments(db).filter((entry) => entry.id !== id),
   );
 
+/** An on-demand host stays `idle`, so it can be picked, until it connects or fails. */
+const linkedStatus = (
+  { ssh }: SshEnvironmentRecord,
+  { kind }: SshEnvironmentState,
+): EnvironmentStatus => {
+  if (kind === "connected") return "online";
+  return ssh.connectOnDemand === true && kind !== "failed" ? "idle" : "offline";
+};
+
 export const toLinkedEnvironment = (
   record: SshEnvironmentRecord,
   state: SshEnvironmentState,
@@ -74,7 +84,7 @@ export const toLinkedEnvironment = (
   id: record.id,
   name: record.ssh.label,
   ...record.host,
-  status: state.kind === "connected" ? "online" : "offline",
+  status: linkedStatus(record, state),
   localServer: state.kind === "connected" ? "up" : "unknown",
   lastSeenAt: record.lastSeenAt,
   createdAt: record.createdAt,

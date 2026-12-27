@@ -2,6 +2,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   EnvironmentHandoff,
+  EnvironmentId,
   type HealthStatus,
   LinkedEnvironment,
   RemoteWorkerRef,
@@ -174,6 +175,25 @@ describe("EnvironmentTargetList", () => {
     const markup = renderTargets(destinationsFrom(null, [{ ...OFFLINE, lastSeenAt }]));
 
     expect(markup).toContain("Offline, seen 2h ago");
+  });
+
+  test("keeps an idle on-demand SSH host selectable and labels it", () => {
+    const idleHost: LinkedEnvironment = {
+      ...WORKSTATION,
+      id: EnvironmentId.make("ssh_hatch"),
+      name: "hatch-box",
+      status: "idle",
+    };
+    const destinations = destinationsFrom(null, [OFFLINE, idleHost, WORKSTATION]);
+    const markup = renderTargets(destinations);
+
+    expect(destinations.map(({ name }) => name)).toEqual([
+      "workstation",
+      "hatch-box",
+      "macbook-pro",
+    ]);
+    expect(markup).toContain("Connects when used");
+    expect(markup.match(/data-disabled/g)).toHaveLength(1);
   });
 
   test("renders nothing when there is no other machine", () => {

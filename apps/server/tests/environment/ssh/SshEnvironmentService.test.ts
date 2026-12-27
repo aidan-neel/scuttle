@@ -1,71 +1,11 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { EnvironmentId, SshHostInput } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
-import * as ManagedRuntime from "effect/ManagedRuntime";
-import { makeAppLayer } from "../../../src/server.ts";
-import { SshEnvironmentService } from "../../../src/services/environment/ssh/SshEnvironmentService.ts";
-import { useTempDirs } from "../../support/tempDirs.ts";
-import { makeWaitUntil } from "../../support/wait.ts";
 import { makeFakeSshHost, sshFailure } from "./fakeSshHost.ts";
+import { DEVBOX, HEALTH, useSshServices } from "./sshServiceHarness.ts";
 
-const DEVBOX: SshHostInput = { label: "Devbox", target: "dev@devbox", port: 2222 };
-const HEALTH = {
-  status: "ok",
-  service: "scuttle-server",
-  version: "0.9.8",
-  uptimeMs: 1,
-  databaseReady: true,
-  timestamp: "2026-12-07T00:00:00.000Z",
-};
-
-const cleanup: Array<() => void | Promise<void>> = [];
-
-afterEach(async () => {
-  while (cleanup.length > 0) await cleanup.pop()?.();
-});
-
-const dirs = useTempDirs();
-const waitUntil = makeWaitUntil(8_000);
-
-const serve = (respond: () => Response) => {
-  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: respond });
-  cleanup.push(() => server.stop(true));
-
-  return server.port ?? 0;
-};
-const serveScuttle = () => serve(() => Response.json(HEALTH));
-
-const openService = async (
-  host: ReturnType<typeof makeFakeSshHost>,
-  dbPath = join(dirs.make("scuttle-ssh-"), "state.sqlite"),
-) => {
-  const runtime = ManagedRuntime.make(
-    makeAppLayer({ dbPath }, undefined, undefined, undefined, {
-      sshEnvironmentOptions: {
-        runner: host.runner,
-        spawnSsh: host.spawnSsh,
-        sshConfigPath: join(dirname(dbPath), "config"),
-      },
-    }),
-  );
-  cleanup.push(() => runtime.dispose());
-  const service = await runtime.runPromise(SshEnvironmentService);
-  const stateOf = async (id: EnvironmentId) => (await runtime.runPromise(service.get(id))).state;
-
-  return {
-    ...service,
-    dbPath,
-    run: runtime.runPromise,
-    dispose: () => runtime.dispose(),
-    stateOf,
-    settled: async (id: EnvironmentId) => {
-      await waitUntil(async () => (await stateOf(id)).kind !== "connecting");
-      return stateOf(id);
-    },
-  };
-};
+const { openService, serve, serveScuttle, waitUntil } = useSshServices();
 
 describe("SshEnvironmentService", () => {
   it("connects to a running server and reports what the host says about itself", async () => {
@@ -167,7 +107,7 @@ describe("SshEnvironmentService", () => {
     await first.dispose();
     expect(host.openTunnels()).toBe(0);
 
-    const ssh = await openService(host, first.dbPath);
+    const ssh = await openService(host, { dbPath: first.dbPath });
     expect(await ssh.settled(id)).toMatchObject({ kind: "connected" });
 
     const edited = await ssh.run(ssh.update(id, { label: "Renamed", target: "dev@other" }));

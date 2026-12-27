@@ -7,6 +7,8 @@ import type {
 
 const toConnection = (state: SshEnvironmentState): EnvironmentConnection => {
   switch (state.kind) {
+    case "idle":
+      return { kind: "idle" };
     case "connecting":
       return { kind: "connecting" };
     case "connected":

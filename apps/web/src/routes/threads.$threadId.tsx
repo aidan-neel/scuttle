@@ -1,3 +1,4 @@
+import { IdleHostConversation } from "@/components/environment/IdleHostConversation.tsx";
 import { OfflineConversation } from "@/components/environment/OfflineConversation.tsx";
 import {
   hasPendingComposerHandoff,
@@ -45,6 +46,9 @@ function ThreadRoute() {
         hostName={resolved.hostName}
       />
     );
+  }
+  if (resolved.kind === "idle") {
+    return <IdleHostConversation host={resolved.environment} />;
   }
   if (resolved.kind === "offline") {
     return (

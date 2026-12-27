@@ -69,7 +69,11 @@ export function ProvidersSection() {
       <ProvidersFrame actions={environmentPicker}>
         <div className="flex items-center gap-2.5 px-3 py-4 text-body text-fg-muted">
           <Icon icon={CloudOffIcon} className="size-4 shrink-0 text-fg-faint" />
-          {selectedMachine.environment.name} is offline. Reconnect it to manage its providers.
+          {selectedMachine.environment.name}{" "}
+          {selectedMachine.environment.status === "idle"
+            ? "isn’t connected. Connect to it under Environments"
+            : "is offline. Reconnect it"}{" "}
+          to manage its providers.
         </div>
       </ProvidersFrame>
     );

@@ -42,7 +42,7 @@ const state = (overrides: Partial<WorkspaceState> = {}): WorkspaceState => ({
 const linked = (
   id: string,
   name: string,
-  status: "online" | "offline",
+  status: LinkedEnvironment["status"],
   connectionKind: "idle" | "connecting" = "idle",
 ): FleetEnvironment => {
   const env: LinkedEnvironment = {
@@ -208,6 +208,30 @@ describe("resolveThreadTarget", () => {
     });
     expect(resolveThreadTarget(input, "missing", true)).toEqual({ kind: "loading" });
     expect(resolveThreadTarget(input, "missing", false)).toEqual({ kind: "not-found" });
+  });
+});
+
+describe("an on-demand SSH host", () => {
+  const sleeper = { id: EnvironmentId.make("ssh_1"), name: "Sleeper" };
+
+  test("stays detached while idle, and its moved threads offer to connect", () => {
+    const idle = linked(sleeper.id, sleeper.name, "idle");
+    expect(wantsRemoteWorkspace(idle, true)).toBe(false);
+    expect(wantsRemoteWorkspace(idle, false)).toBe(false);
+
+    const pointer = makeThread("pointer", {
+      environment: sleeper,
+      remoteThreadId: ThreadId.make("remote_t1"),
+    });
+    const resolve = (machine: FleetEnvironment) =>
+      resolveThreadTarget(
+        threadInput([pointer], [], { resolveCloudHost: makeCloudHostResolver([machine], null) }),
+        "remote_t1",
+        false,
+      );
+    expect(resolve(idle)).toEqual({ kind: "idle", environment: sleeper });
+    expect(resolve(linked(sleeper.id, sleeper.name, "idle", "connecting")).kind).toBe("connecting");
+    expect(resolve(linked(sleeper.id, sleeper.name, "offline")).kind).toBe("not-found");
   });
 });
 

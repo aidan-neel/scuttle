@@ -1,11 +1,11 @@
 import { Plus as PlusIcon } from "@mynaui/icons-react";
 import { describeApiError, resourceValue } from "@scuttle/client-runtime";
-import type { SshEnvironment, SshEnvironmentState, SshHostInput } from "@scuttle/contracts";
+import type { SshEnvironment, SshEnvironmentInput, SshEnvironmentState } from "@scuttle/contracts";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { useFleet } from "@/lib/fleet.tsx";
+import { ON_DEMAND_LABEL, useFleet } from "@/lib/fleet.tsx";
 import {
   getSshEnvironmentApi,
   refreshSshEnvironments,
@@ -19,12 +19,13 @@ const STATUS: Record<
   SshEnvironmentState["kind"],
   { readonly tone: PillTone; readonly label: string }
 > = {
+  idle: { tone: "neutral", label: ON_DEMAND_LABEL },
   connecting: { tone: "neutral", label: "Connecting" },
   connected: { tone: "success", label: "Online" },
   failed: { tone: "danger", label: "Offline" },
 };
 
-const sshAddress = ({ target, port }: SshHostInput) =>
+const sshAddress = ({ target, port }: SshEnvironmentInput) =>
   port === undefined ? target : `${target}:${port}`;
 
 function SshEnvironmentRow({
@@ -40,6 +41,9 @@ function SshEnvironmentRow({
 }) {
   const { environment, ssh, state } = host;
   const status = STATUS[state.kind];
+  const connectLabel = { idle: "Connect", failed: "Reconnect", connecting: null, connected: null }[
+    state.kind
+  ];
   const meta = [
     sshAddress(ssh),
     environmentPlatform(environment),
@@ -61,14 +65,14 @@ function SshEnvironmentRow({
           </div>
         </div>
         <div className="-mr-2 flex flex-wrap items-center justify-end gap-1.5">
-          {state.kind === "failed" && (
+          {connectLabel !== null && (
             <Button
               variant="secondary"
               size="md"
-              aria-label={`Reconnect ${environment.name}`}
+              aria-label={`${connectLabel} ${environment.name}`}
               onClick={onReconnect}
             >
-              Reconnect
+              {connectLabel}
             </Button>
           )}
           <Button
@@ -118,7 +122,7 @@ export function SshEnvironmentsGroup() {
     refreshSshEnvironments();
     refreshFleet();
   };
-  const save = async (input: SshHostInput) => {
+  const save = async (input: SshEnvironmentInput) => {
     try {
       const api = await getSshEnvironmentApi();
       await (editing.kind === "host" ? api.update(editing.id, input) : api.add(input));

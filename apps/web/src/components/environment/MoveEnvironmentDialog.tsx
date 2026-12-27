@@ -117,7 +117,7 @@ export function MoveEnvironmentDialog({
           status:
             isReachable(m) || m.environment.status === "online"
               ? ("online" as const)
-              : ("offline" as const),
+              : m.environment.status,
         }))
     : linkedList(linked).filter(({ id }) => canTarget(id));
   const destinations = useMoveDestinations(environments, currentId);
@@ -130,7 +130,9 @@ export function MoveEnvironmentDialog({
     offline ? null : live,
     record,
     open && reachable ? target : null,
-    targetMachine === undefined || hasTransportRoute(targetMachine),
+    targetMachine === undefined ||
+      targetMachine.environment.status === "idle" ||
+      hasTransportRoute(targetMachine),
   );
 
   const signedOutForges = useSignedOutForges(

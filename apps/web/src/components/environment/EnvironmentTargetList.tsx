@@ -8,6 +8,7 @@ import {
 import type { EnvironmentId, LinkedEnvironment } from "@scuttle/contracts";
 import { relativeAgo } from "@/components/settings/cloudFormat.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { ON_DEMAND_LABEL } from "@/lib/fleet.tsx";
 import { type LocalMachine, remoteEnvironments } from "@/lib/localMachine.ts";
 import { useServerOnline } from "@/lib/serverLink.ts";
 import { useLocalMachine } from "@/lib/useLocalMachine.ts";
@@ -21,8 +22,12 @@ export interface MoveDestination {
   readonly name: string;
   readonly hint: string | undefined;
   readonly online: boolean;
+  readonly onDemand?: boolean;
   readonly offlineSince: string | null;
 }
+
+const destinationRank = (destination: MoveDestination) =>
+  !destination.online ? 0 : destination.onDemand ? 1 : 2;
 
 /** Every machine the conversation can move to, reachable ones first. */
 export const moveDestinations = (
@@ -37,7 +42,8 @@ export const moveDestinations = (
       key: environment.id,
       name: environment.name,
       hint: environment.hostname,
-      online: environment.status === "online",
+      online: environment.status !== "offline",
+      onDemand: environment.status === "idle",
       offlineSince: environment.lastSeenAt,
     }));
   const here = {
@@ -49,7 +55,7 @@ export const moveDestinations = (
   } as const;
   const all: ReadonlyArray<MoveDestination> = currentId === null ? remote : [here, ...remote];
 
-  return all.toSorted((a, b) => Number(b.online) - Number(a.online));
+  return all.toSorted((a, b) => destinationRank(b) - destinationRank(a));
 };
 
 /** The machine to start on when only one can take the move. */
@@ -77,7 +83,7 @@ function TargetRow({
   readonly icon: typeof ServersIcon;
   readonly locked: boolean;
 }) {
-  const { key, name, hint, online, offlineSince } = destination;
+  const { key, name, hint, online, onDemand, offlineSince } = destination;
   const ago = relativeAgo(offlineSince);
 
   return (
@@ -87,10 +93,13 @@ function TargetRow({
         {name}
       </span>
       {online ? (
-        <Icon
-          icon={CheckIcon}
-          className="size-4 text-fg opacity-0 group-data-[checked]/target:opacity-100"
-        />
+        <>
+          {onDemand && <span className="shrink-0 text-label text-fg-muted">{ON_DEMAND_LABEL}</span>}
+          <Icon
+            icon={CheckIcon}
+            className="size-4 text-fg opacity-0 group-data-[checked]/target:opacity-100"
+          />
+        </>
       ) : (
         <span className="shrink-0 text-label text-fg-muted">
           {ago === null ? "Offline" : `Offline, seen ${ago}`}

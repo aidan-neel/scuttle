@@ -1,8 +1,8 @@
 import {
   EnvironmentId,
   type SshConfigHostList,
+  SshEnvironmentInput,
   type SshEnvironmentList,
-  SshHostInput,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import { jsonError, makeResponders, matchRoute, readAndDecode } from "./httpHelpers.ts";
@@ -43,7 +43,7 @@ export const handleSshEnvironmentApiRequest = (
     }
     if (pathname === ROOT && method === "POST") {
       return yield* respond(
-        readAndDecode(request, SshHostInput).pipe(Effect.flatMap(environments.add)),
+        readAndDecode(request, SshEnvironmentInput).pipe(Effect.flatMap(environments.add)),
         201,
       );
     }
@@ -64,7 +64,7 @@ export const handleSshEnvironmentApiRequest = (
     const id = EnvironmentId.make(match[0]!);
     if (method === "PUT") {
       return yield* respond(
-        readAndDecode(request, SshHostInput).pipe(
+        readAndDecode(request, SshEnvironmentInput).pipe(
           Effect.flatMap((input) => environments.update(id, input)),
         ),
       );

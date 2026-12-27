@@ -28,7 +28,7 @@ export const ENVIRONMENT_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_environment_links",
     title: "List Linked Environments",
     description:
-      "List the machines linked to the user's Scuttle Connect account and the SSH hosts added in Settings, and whether each is online now, with its hostname, OS, and Scuttle version. Pass an `environmentId` to scuttle_thread_handoff to move a thread there. A machine the user has not linked does not appear; they link one with `scuttle pair`.",
+      "List the machines linked to the user's Scuttle Connect account and the SSH hosts added in Settings, and whether each is online now, with its hostname, OS, and Scuttle version. An `idle` SSH host connects when you use it, which can take a minute or two. Pass an `environmentId` to scuttle_thread_handoff to move a thread there. A machine the user has not linked does not appear; they link one with `scuttle pair`.",
     inputSchema: { type: "object", properties: {}, required: [] },
   },
   {
