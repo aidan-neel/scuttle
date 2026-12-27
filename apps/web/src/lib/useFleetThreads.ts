@@ -3,7 +3,7 @@ import { createContext, use, useSyncExternalStore, useState } from "react";
 import { useFleet } from "./fleet.tsx";
 import {
   buildEnvironmentHostCounts,
-  fleetAgentDirectory,
+  buildUnifiedAgents,
   buildUnifiedThreads,
   makeCloudHostResolver,
   resolveAgentTarget,
@@ -20,13 +20,13 @@ import type { WorkspaceState } from "./workspaceReducer.ts";
 
 export type * from "./fleetSelectors.ts";
 export {
-  agentChoices,
   buildEnvironmentHostCounts,
   buildUnifiedAgents,
   buildUnifiedThreads,
   makeCloudHostResolver,
   resolveAgentTarget,
   resolveThreadTarget,
+  withLinkedOrchestrators,
 } from "./fleetSelectors.ts";
 
 type View = "agents" | "threads" | "counts" | "target";
@@ -163,7 +163,6 @@ function useFleetSources(view: View, threadId?: string) {
     remoteFailed: remoteSources.some(({ state }) => state.error !== null),
     cloudLoading: cloud?.loading === true,
     fleetLoading: fleet.loading || store.remotes !== remotes,
-    userId: cloud?.userId ?? null,
   };
 }
 
@@ -192,8 +191,6 @@ const agentInputOf = (sources: ReturnType<typeof useFleetSources>): UnifiedAgent
 
 export const FleetAgentsContext = createContext<ReturnType<typeof useAgentDirectory>>({
   rows: [],
-  defaults: [],
-  master: undefined,
   loading: false,
 });
 
@@ -201,12 +198,7 @@ export function useAgentDirectory() {
   const sources = useFleetSources("agents");
   const loading =
     sources.fleetLoading || sources.cloudLoading || sources.localLoading || sources.remoteLoading;
-  const [selection, select] = useState<{ userId: string | null; id: string }>();
-  const selectedId = selection?.userId === sources.userId ? selection.id : undefined;
-  const directory = fleetAgentDirectory(agentInputOf(sources), selectedId);
-  const id = directory.master?.agent.id;
-  if (!loading && id && id !== selectedId) select({ userId: sources.userId, id });
-  return { ...directory, loading };
+  return { rows: buildUnifiedAgents(agentInputOf(sources)), loading };
 }
 
 export function useUnifiedAgents() {
@@ -250,10 +242,8 @@ export function useEnvironmentHostCounts(): ReadonlyMap<
   { readonly agents: number; readonly threads: number }
 > {
   const sources = useFleetSources("counts");
-  const { master } = useUnifiedAgents();
   return buildEnvironmentHostCounts({
     ...threadInputOf(sources),
-    ...(master && { selectedId: master.agent.id }),
     hosts: ["local", ...sources.machines.map((machine) => String(machine.environment.id))],
   });
 }

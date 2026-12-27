@@ -314,6 +314,7 @@ rl.on("line", (line) => {
     })!;
     const agent: Agent = {
       id: agentId,
+      kind: "lead",
       projectId,
       projectName: "scuttle",
       projectPath: "/tmp/scuttle",

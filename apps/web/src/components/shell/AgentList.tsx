@@ -29,7 +29,7 @@ import { SidebarEmptyState } from "./SidebarEmptyState.tsx";
 
 export type AgentSort = "recent" | "name";
 
-type AgentOrder = Pick<Agent, "isDefault" | "pinned" | "name" | "updatedAt">;
+type AgentOrder = Pick<Agent, "pinned" | "name" | "updatedAt">;
 
 const agentOf = (item: AgentOrder | { agent: AgentOrder }) => ("agent" in item ? item.agent : item);
 
@@ -40,7 +40,6 @@ export const orderAgents = <T extends AgentOrder | { agent: AgentOrder }>(
   agents.toSorted((left, right) => {
     const a = agentOf(left);
     const b = agentOf(right);
-    if (!!a.isDefault !== !!b.isDefault) return a.isDefault ? -1 : 1;
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
 
     return sort === "name"
@@ -130,9 +129,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
     },
     menuRow: () => menuRowRef.current,
     openProfile,
-    requestRemove: (row) => {
-      if (row.kind === "cloud" || !row.agent.isDefault) setRemoving(row);
-    },
+    requestRemove: setRemoving,
     openWorkers: (row) => {
       setWorkersRow(row);
       setWorkersOpen(true);
@@ -286,7 +283,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           returnFocus={removalFocus.returnFocus}
           onConfirm={async () => {
             const row = removing;
-            if (row === null || (row.kind === "live" && row.agent.isDefault)) return;
+            if (row === null) return;
             const rows = [
               ...(listRef.current?.querySelectorAll<HTMLElement>("[data-agent-row]") ?? []),
             ];

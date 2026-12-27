@@ -128,7 +128,7 @@ const agentDeletion: Scenario = {
 
 const hiddenWorkers: Scenario = {
   id: 9,
-  name: "Worker/delegated threads hidden from sidebar and reachable from the crew row",
+  name: "Worker/delegated threads hidden from sidebar and reachable from the Workers list",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const parent = await createThread(h, fx, "Parent of hidden worker");
@@ -162,15 +162,21 @@ const hiddenWorkers: Scenario = {
       },
       30_000,
     );
-    await page.waitForSelector('[data-crew-row="done"]', 10_000);
-    await Bun.sleep(400);
-    await page.click('[data-crew-row="done"] [data-crew-header] button[aria-expanded]');
-    const workerLink = `[data-crew-row] [aria-label="Workers"] a[href=${js(`/threads/${child}`)}]`;
-    const linkShown = await succeeds(page.waitForSelector(workerLink, 5_000));
-    check("Parent thread exposes a clickable worker entry", linkShown);
-    if (!linkShown) return;
+    check(
+      "The finished worker leaves the conversation",
+      await succeeds(page.waitForGone("[data-crew-row]", 10_000)),
+    );
+    await page.click('button[aria-label="Thread options"]');
+    await page.waitForSelector('[role="menuitem"]', 5_000);
+    await Bun.sleep(300);
+    const workers = await page.pick('[role="menuitem"]', { text: "Workers" });
+    if (workers !== null) await page.click(workers);
+    const entry = `[role="dialog"] ul button`;
+    const listed = workers !== null && (await succeeds(page.waitForSelector(entry, 5_000)));
+    check("The thread's Workers list still holds the finished worker", listed);
+    if (!listed) return;
     await Bun.sleep(600);
-    await page.click(workerLink);
+    await page.click(entry);
     await page.waitFor(`location.pathname === ${js(`/threads/${child}`)}`, 10_000);
     await Bun.sleep(600);
     check(

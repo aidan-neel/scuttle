@@ -1,4 +1,10 @@
-import type { EnvironmentBinding, PendingEnvironmentMove, Thread } from "@scuttle/contracts";
+import type {
+  EnvironmentBinding,
+  PendingEnvironmentMove,
+  QueueEnvironmentMoveInput,
+  Thread,
+} from "@scuttle/contracts";
+import { omitUndefined } from "@scuttle/shared/object";
 
 export type PendingMoveDecision =
   | { readonly kind: "move-now" }
@@ -15,10 +21,12 @@ const bindingId = (binding: EnvironmentBinding | null | undefined) => binding?.i
 export const decidePendingMove = (input: {
   readonly thread: Thread;
   readonly target: EnvironmentBinding | null;
+  readonly folder: Pick<QueueEnvironmentMoveInput, "targetCwd" | "targetProjectId">;
   readonly isRunning: boolean;
   readonly now: string;
 }): PendingMoveDecision => {
   const { thread, target } = input;
+  const { targetCwd, targetProjectId } = input.folder;
   const pending = thread.pendingEnvironmentMove;
   const targetId = bindingId(target);
   if (targetId === bindingId(thread.environment)) {
@@ -26,9 +34,22 @@ export const decidePendingMove = (input: {
   }
 
   if (!input.isRunning) return { kind: "move-now" };
-  if (pending !== undefined && bindingId(pending.to) === targetId) return { kind: "unchanged" };
+  const isQueued =
+    pending !== undefined &&
+    pending.failure === undefined &&
+    bindingId(pending.to) === targetId &&
+    pending.targetCwd === targetCwd &&
+    pending.targetProjectId === targetProjectId;
+  if (isQueued) return { kind: "unchanged" };
 
-  return { kind: "queue", pending: { to: target, queuedAt: input.now } };
+  return {
+    kind: "queue",
+    pending: {
+      to: target,
+      queuedAt: input.now,
+      ...omitUndefined({ targetCwd, targetProjectId }),
+    },
+  };
 };
 
 /** Whether the queue starts once the waiting move applies, or stays held after a failed turn. */

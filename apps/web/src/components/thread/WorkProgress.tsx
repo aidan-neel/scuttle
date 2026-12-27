@@ -9,8 +9,8 @@ import {
   Terminal as TerminalIcon,
 } from "@mynaui/icons-react";
 import type { ActivityItem, ThreadTurn } from "@scuttle/contracts";
-import { AnimatePresence } from "motion/react";
-import { useId, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { use, useId, useState } from "react";
 import { CopyCodeButton } from "@/components/account/CopyCodeButton.tsx";
 import { ToolPhrase } from "@/components/ui/CodePill.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
@@ -20,7 +20,9 @@ import { RollingText } from "@/components/ui/RollingText.tsx";
 import { Shimmer } from "@/components/ui/Shimmer.tsx";
 import { useLiveNow } from "@/lib/liveClock.ts";
 import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
+import { crossfade } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
+import { CompactingNoticeContext, CompactingRow } from "./CompactingRow.tsx";
 import { TurnFailureMessage } from "./TurnFailure.tsx";
 import { useWorkReveal, type WorkReveal } from "./workReveal.ts";
 
@@ -52,14 +54,8 @@ const failureError = (turn: ThreadTurn): string =>
 
 const FAILURE_CARD = "w-fit rounded-card border border-edge bg-panel px-3 pt-0.5 pb-2.5";
 
-const headTone = (
-  turn: ThreadTurn,
-  failure: boolean,
-  working: boolean,
-  compacting: boolean,
-): string => {
+const headTone = (turn: ThreadTurn, failure: boolean, working: boolean): string => {
   if (failure) return "font-medium text-fg";
-  if (compacting) return "font-medium text-fg-secondary enabled:hover:text-fg";
   if (turn.status === "failed") return "text-danger/80";
   return working
     ? "text-fg-muted enabled:hover:text-fg-secondary"
@@ -91,12 +87,8 @@ const hasCompletedCompaction = (turn: ThreadTurn): boolean =>
     (activity) => activity.kind === "compaction" && activity.status === "completed",
   );
 
-const runningCompactionOf = (turn: ThreadTurn): ActivityItem | undefined =>
-  turn.status === "running"
-    ? turn.activities.findLast(
-        (activity) => activity.kind === "compaction" && activity.status === "running",
-      )
-    : undefined;
+const isRunningCompaction = (activity: ActivityItem): boolean =>
+  activity.kind === "compaction" && activity.status === "running";
 
 const stepMs = (step: ActivityItem): number | null => {
   if (step.durationMs !== undefined) return step.durationMs;
@@ -105,24 +97,6 @@ const stepMs = (step: ActivityItem): number | null => {
 };
 
 const LIVE_STEP_LIMIT = 6;
-
-function CompactingClock({ step }: { readonly step: ActivityItem }) {
-  const now = useLiveNow(true);
-  const ms = elapsedSince(step.startedAt, now);
-
-  return (
-    <span data-work-compacting="" className="inline-flex items-center gap-1.5">
-      <DotSpinner variant="working" label="Compacting" className="size-3 text-fg-secondary" />
-      <Icon icon={MinimizeIcon} className="size-3.5 text-fg-secondary" />
-      <Shimmer active>
-        <span>
-          {`${step.activeLabel || "Compacting context"} · `}
-          <RollingText text={formatLiveElapsed(ms)} live />
-        </span>
-      </Shimmer>
-    </span>
-  );
-}
 
 function StatusClock({ turn, spinner }: { readonly turn: ThreadTurn; readonly spinner: boolean }) {
   const live = turn.status === "running";
@@ -225,6 +199,10 @@ function TraceStep({ step, live }: { readonly step: ActivityItem; readonly live:
  *
  * The row starts collapsed. Opened while running, it lists the latest steps under the clock; once
  * the turn settles it shows the full trace. The user's toggle holds for the rest of the turn.
+ *
+ * While the conversation compacts, the row gives way to the compaction notice in its own place and
+ * comes back after, so nothing around it moves. A lead's row sits above its messages, so there the
+ * notice shows at the end of the conversation instead.
  */
 export function WorkProgress({
   turn,
@@ -240,7 +218,9 @@ export function WorkProgress({
   const panelId = useId();
   const working = turn.status === "running";
   const [mountedRunning] = useState(working);
-  const allSteps = turn.activities.filter((activity) => activity.kind !== "thinking");
+  const allSteps = turn.activities.filter(
+    (activity) => activity.kind !== "thinking" && !isRunningCompaction(activity),
+  );
   const open = toggled ?? false;
   const live = working && allSteps.length > 0;
   const thinking = live ? "" : turn.thinkingText.trim();
@@ -250,7 +230,8 @@ export function WorkProgress({
   const shown = open && hasTrace && (steps.length > 0 || thinking.length > 0);
   const waiting =
     working && (pendingSecret || turn.approvals.some((item) => item.status === "pending"));
-  const activeCompaction = runningCompactionOf(turn);
+  const notice = use(CompactingNoticeContext);
+  const compacting = working ? notice : null;
   const reveal = useWorkReveal(turn, waiting, inLeadChat);
   const error = failureError(turn);
   const failure = error.length > 0;
@@ -273,9 +254,30 @@ export function WorkProgress({
         !failure && sender && "ml-11",
       )}
     >
-      <div className={cn("flex", headLayout(failure))}>
+      <div className={cn("relative flex", headLayout(failure))}>
+        <AnimatePresence initial={false}>
+          {compacting !== null && !inLeadChat && (
+            <motion.div
+              key="compacting"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={crossfade}
+              className="absolute inset-0 flex items-center"
+            >
+              <CompactingRow notice={compacting} />
+            </motion.div>
+          )}
+        </AnimatePresence>
         {failure && <Icon icon={DangerCircleIcon} className="size-3.5 shrink-0 text-danger" />}
-        <div data-work-head="" className="flex min-w-0 items-center">
+        <div
+          data-work-head=""
+          inert={compacting !== null}
+          className={cn(
+            "flex min-w-0 items-center transition-opacity duration-150 ease-out motion-reduce:transition-none",
+            compacting !== null && "opacity-0",
+          )}
+        >
           <button
             type="button"
             tabIndex={0}
@@ -285,17 +287,11 @@ export function WorkProgress({
             onClick={() => setToggled(!open)}
             className={cn(
               "inline-flex max-w-full items-center gap-1 rounded-[0.25rem] text-[0.8125rem] leading-[1.125rem] font-normal outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
-              headTone(turn, failure, working, activeCompaction !== undefined),
+              headTone(turn, failure, working),
               "enabled:cursor-pointer",
             )}
           >
-            {waiting ? (
-              "Waiting for an answer"
-            ) : activeCompaction !== undefined ? (
-              <CompactingClock step={activeCompaction} />
-            ) : (
-              <StatusClock turn={turn} spinner={!inLeadChat} />
-            )}
+            {waiting ? "Waiting for an answer" : <StatusClock turn={turn} spinner={!inLeadChat} />}
             {hasTrace && (
               <Icon
                 icon={ChevronRightIcon}

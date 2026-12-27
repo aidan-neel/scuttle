@@ -13,7 +13,7 @@ import {
 } from "@/lib/agentStatus.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { agentChoices, useUnifiedAgents } from "@/lib/useFleetThreads.ts";
+import { withLinkedOrchestrators, useUnifiedAgents } from "@/lib/useFleetThreads.ts";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { createWorkspaceTabRestore, storedTabsForRoute } from "@/lib/workspaceTabRestore.ts";
 import {
@@ -113,11 +113,9 @@ export function WorkspaceTabBar({
   const workspaceLoading = useWorkspaceSelector((s) => s.loading);
   const error = useWorkspaceSelector((s) => s.error);
   const workspaceAgents = useWorkspaceSelector((s) => s.agents);
-  const { master, defaults, loading: fleetLoading } = useUnifiedAgents();
+  const { rows: fleetAgents, loading: fleetLoading } = useUnifiedAgents();
   const loading = workspaceLoading || fleetLoading;
-  const activeDefault = defaults.find((row) => pathname === `/bots/${row.agent.id}`);
-  const shown = activeDefault?.kind === "live" ? activeDefault : master;
-  const agents = agentChoices(workspaceAgents, shown?.agent);
+  const agents = withLinkedOrchestrators(workspaceAgents, fleetAgents);
   const threads = useWorkspaceSelector((s) => s.threads);
   const agentWork = useWorkspaceSelector((s) => s.agentWork);
   const delegationLinks = useWorkspaceSelector((s) => s.delegationLinks);
@@ -336,9 +334,10 @@ export function WorkspaceTabBar({
                   void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } })
                 }
                 onPrefetch={() => {
+                  const row = fleetAgents.find((candidate) => candidate.agent.id === agent.id);
                   const load =
-                    agent.isDefault && shown?.controller
-                      ? shown.controller.actions.loadAgentDetail
+                    row?.kind === "live" && row.location === "remote"
+                      ? row.controller.actions.loadAgentDetail
                       : loadAgentDetail;
                   void load(agent.id).catch(() => undefined);
                 }}

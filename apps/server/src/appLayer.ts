@@ -19,6 +19,7 @@ import * as TelemetryService from "./cloud/TelemetryService.ts";
 import * as ServerConfig from "./config.ts";
 import type { McpSessionRegistry } from "./mcp/McpSessionRegistry.ts";
 import * as Sqlite from "./persistence/Sqlite.ts";
+import { reviewLayer, type ReviewOptions } from "./reviewLayer.ts";
 import * as ResponseCache from "./responseCache.ts";
 import * as AgentService from "./services/AgentService.ts";
 import * as AttachmentService from "./services/AttachmentService.ts";
@@ -81,10 +82,9 @@ export const makeAppLayer = (
     | "promotionModel"
   >,
   mcpRegistry?: McpSessionRegistry,
-  platformOptions?: {
+  platformOptions?: ReviewOptions & {
     readonly enableResourceWatcher?: boolean;
     readonly browserEngine?: CdpBrowserEngine;
-    readonly enablePrWatchPolling?: boolean;
     readonly enableGithubIssueSync?: boolean;
     readonly githubIssueSyncOptions?: GithubIssueSyncService.GithubIssueSyncOptions;
     readonly enableTaskScheduler?: boolean;
@@ -93,7 +93,6 @@ export const makeAppLayer = (
     readonly enableTelemetry?: boolean;
     readonly cloudFetch?: CloudFetch;
     readonly remoteFetch?: CloudFetch;
-    readonly enableRemoteHandoffs?: boolean;
     readonly remoteSocketFactory?: EnvironmentTransport.EnvironmentTransportOptions["remoteSocketFactory"];
     readonly resolveAddresses?: EnvironmentTransport.EnvironmentTransportOptions["resolveAddresses"];
     readonly cloudNow?: () => Date;
@@ -245,11 +244,16 @@ export const makeAppLayer = (
     sharedBrowser,
     platformOptions?.enableResourceWatcher ?? false,
   ).pipe(Layer.provide(configLayer), Layer.provide(previewLayer), Layer.provide(sqliteLayer));
+  const supervisorLayer = RemoteDelegationSupervisor.layer.pipe(
+    Layer.provide(transportLayer),
+    Layer.provide(remoteClientLayer),
+    Layer.provide(sqliteLayer),
+    Layer.provide(eventBusLayer),
+  );
   const threadLayer = ThreadService.layer.pipe(
     Layer.provide(resourceLayer),
-    Layer.provide(
-      platformOptions?.enableRemoteHandoffs === false ? Layer.empty : remoteClientLayer,
-    ),
+    Layer.provide(remoteClientLayer),
+    Layer.provide(supervisorLayer),
     Layer.provide(environmentDirectoryLayer),
     Layer.provide(worktreeLayer),
     Layer.provide(configLayer),
@@ -279,12 +283,6 @@ export const makeAppLayer = (
     Layer.provide(gitLayer),
     Layer.provide(projectLayer),
     Layer.provide(threadLayer),
-  );
-  const supervisorLayer = RemoteDelegationSupervisor.layer.pipe(
-    Layer.provide(transportLayer),
-    Layer.provide(remoteClientLayer),
-    Layer.provide(sqliteLayer),
-    Layer.provide(eventBusLayer),
   );
   const agentLayer = AgentService.layer({
     runner: forgeOptions.runner,
@@ -331,6 +329,7 @@ export const makeAppLayer = (
     enableScheduler: platformOptions?.enableTaskScheduler ?? false,
   }).pipe(
     Layer.provide(githubIssueSyncLayer),
+    Layer.provide(remoteClientLayer),
     Layer.provide(sqliteLayer),
     Layer.provide(eventBusLayer),
     Layer.provide(threadLayer),
@@ -431,7 +430,7 @@ export const makeAppLayer = (
     Layer.provide(cloudSyncLayer),
   );
 
-  return Layer.mergeAll(
+  const base = Layer.mergeAll(
     configLayer,
     sqliteLayer,
     responseCacheLayer,
@@ -495,4 +494,5 @@ export const makeAppLayer = (
     devServerThreadsLayer,
     tunnelLayer,
   );
+  return reviewLayer(forgeOptions.runner, platformOptions).pipe(Layer.provideMerge(base));
 };

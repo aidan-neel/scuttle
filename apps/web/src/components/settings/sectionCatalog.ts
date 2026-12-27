@@ -24,6 +24,7 @@ import {
 import { CloudIcon } from "@/components/ui/CloudIcon.tsx";
 import { composerShortcutSearchTerms } from "@/lib/composerShortcutList.ts";
 import { shortcutSearchTerms } from "@/lib/globalShortcutList.ts";
+import { REVIEWS_CATALOG_ENTRY } from "./reviews/catalogEntry.ts";
 import type { SectionGroup } from "./sections.ts";
 
 export const SETTINGS_CATALOG: ReadonlyArray<SectionGroup> = [
@@ -396,6 +397,7 @@ export const SETTINGS_CATALOG: ReadonlyArray<SectionGroup> = [
           "merge request",
         ],
       },
+      REVIEWS_CATALOG_ENTRY,
     ],
   },
   {

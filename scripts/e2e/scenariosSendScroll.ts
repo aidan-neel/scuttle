@@ -157,7 +157,7 @@ const turn = async (ctx: ScenarioContext, threadId: string, prompt: string) => {
   await waitForIdle(ctx.h, threadId);
 };
 
-/** Tall history, then a short last turn, so the last turn still holds its anchored reserve. */
+/** Tall history, then a short last turn. */
 const seedTurns = async (ctx: ScenarioContext, threadId: string, label: string) => {
   await turn(ctx, threadId, tallPrompt(`${label} 1`, 40));
   await turn(ctx, threadId, tallPrompt(`${label} 2`, 40));

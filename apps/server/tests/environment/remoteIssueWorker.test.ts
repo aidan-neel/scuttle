@@ -62,8 +62,10 @@ it("returns the issue's worker on a linked machine instead of starting a second 
     const results = await Promise.all([delegate("One"), delegate("Two")]);
     const onPurpose = await delegate("Three", { allowSecondWorker: true });
 
-    expect(results[0]).not.toHaveProperty("existing");
-    expect(results[1]).toMatchObject({ existing: true, title: "One" });
+    const reused = results.filter((result) => Reflect.get(Object(result), "existing") === true);
+    const [started] = results.filter((result) => !reused.includes(result));
+    expect(reused).toHaveLength(1);
+    expect(reused[0]).toMatchObject({ title: Reflect.get(Object(started), "title") });
     expect(onPurpose).toMatchObject({ title: "Three" });
     expect(onPurpose).not.toHaveProperty("existing");
   } finally {

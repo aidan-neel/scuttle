@@ -1,8 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import type { AgentIssue } from "@scuttle/contracts";
 import { AgentDelegationId, ProviderId, ThreadId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { executeMcpTool } from "../../src/mcp/ScuttleMcpServer.ts";
+import { GitService } from "../../src/services/GitService.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 
 const decodeStarted = Schema.decodeUnknownSync(
@@ -59,6 +61,22 @@ describe("dispatching for an issue that already has a worker", () => {
     expect(results.map((result) => result.existing)).toEqual([undefined, true]);
     expect(results[1]?.delegationId).toBe(results[0]!.delegationId);
     expect(crew.workers()).toHaveLength(1);
+  });
+
+  it("starts the first dispatch even when reading its branch takes longest", async () => {
+    const git = await crew.run(Effect.service(GitService));
+    const reads = spyOn(git, "currentBranch")
+      .mockImplementation(() => Effect.succeed("main"))
+      .mockImplementationOnce(() => Effect.succeed("main").pipe(Effect.delay("100 millis")));
+
+    const [first, second] = await Promise.all([
+      delegate({ title: "One" }),
+      delegate({ title: "Two" }),
+    ]);
+
+    expect(reads).toHaveBeenCalled();
+    expect(first.existing).toBeUndefined();
+    expect(second).toMatchObject({ existing: true, title: "One" });
   });
 
   it("returns a queued worker", async () => {

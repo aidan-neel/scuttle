@@ -62,7 +62,7 @@ export interface SessionRolloverDeps {
     readonly threadId: string;
     readonly projectId: string;
     readonly agentId: string;
-    readonly isDefaultAgent?: boolean | undefined;
+    readonly agentKind: Agent["kind"];
     readonly providerId: string;
   }) => HarnessTurnInput["mcpServer"];
   readonly apiBaseUrl: () => string;
@@ -116,7 +116,7 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
       threadId: thread.id,
       projectId: thread.projectId,
       agentId: agent.id,
-      isDefaultAgent: agent.isDefault || undefined,
+      agentKind: agent.kind,
       providerId: config.id,
     });
     const outcome = await runOneShotTurn({

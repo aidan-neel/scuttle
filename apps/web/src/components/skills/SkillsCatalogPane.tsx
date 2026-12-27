@@ -7,7 +7,7 @@ import {
   Trash as TrashIcon,
 } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import type { HarnessSyncState, ScuttleSkill, SkillsInvocationReport } from "@scuttle/contracts";
+import type { HarnessSyncState, ScuttleSkill } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
 import { type Brand, BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/Menu.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
+import type { SkillUsage } from "@/lib/skillListing.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SkillEditFooter } from "./SkillEditFooter.tsx";
@@ -39,12 +40,25 @@ const HARNESS_BRAND: Readonly<Record<string, Brand>> = {
   muse: "muse",
 };
 
+interface OpenSkillFile {
+  readonly skillId: string;
+  readonly file: string;
+}
+
+const emptyListMessage = (skillCount: number, builtInSkillsOff: boolean): string => {
+  if (skillCount > 0) return "No matching skills.";
+  return builtInSkillsOff
+    ? "No personal skills yet. Scuttle's own skills are off in Settings."
+    : "No skills yet.";
+};
+
 interface SkillsCatalogPaneProps {
   readonly skills: ReadonlyArray<ScuttleSkill>;
+  readonly builtInSkillsOff: boolean;
   readonly harnesses: ReadonlyArray<HarnessSyncState>;
   readonly localEdits: ReadonlyArray<string>;
   readonly revision: string | null;
-  readonly invocations: SkillsInvocationReport | null;
+  readonly usage: SkillUsage | null;
   readonly refreshToken: number;
   readonly selectedSkillId: string | null;
   readonly syncBusy: boolean;
@@ -61,10 +75,11 @@ interface SkillsCatalogPaneProps {
 
 export function SkillsCatalogPane({
   skills,
+  builtInSkillsOff,
   harnesses,
   localEdits,
   revision,
-  invocations,
+  usage,
   refreshToken,
   selectedSkillId,
   syncBusy,
@@ -78,10 +93,10 @@ export function SkillsCatalogPane({
   const { getSkillDetail } = useWorkspaceActions();
   const leadAgent = useWorkspaceSelector((s) => s.agents[0] ?? null);
   const [query, setQuery] = useState("");
-  const [activeFile, setActiveFile] = useState("SKILL.md");
+  const [openFile, setOpenFile] = useState<OpenSkillFile | null>(null);
   const [detailState, setDetailState] = useState<SkillDetailState>({ kind: "idle" });
   const [copied, setCopied] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
@@ -101,6 +116,9 @@ export function SkillsCatalogPane({
   });
 
   const activeSkill = visible.find((s) => s.id === selectedSkillId) ?? visible[0] ?? null;
+  const activeFile =
+    openFile !== null && openFile.skillId === activeSkill?.id ? openFile.file : "SKILL.md";
+  const editing = activeSkill !== null && editingSkillId === activeSkill.id;
 
   useEffect(() => {
     if (activeSkill === null) {
@@ -129,8 +147,8 @@ export function SkillsCatalogPane({
 
   const selectSkill = (skill: ScuttleSkill) => {
     onSelectSkillId(skill.id);
-    setActiveFile("SKILL.md");
-    setEditing(false);
+    setOpenFile(null);
+    setEditingSkillId(null);
     setEditError(null);
   };
 
@@ -140,7 +158,8 @@ export function SkillsCatalogPane({
     try {
       const raw = await onLoadRawFile(skill.id, activeFile);
       setDraft(raw.content);
-      setEditing(true);
+      onSelectSkillId(skill.id);
+      setEditingSkillId(skill.id);
     } catch (cause: unknown) {
       setEditError(describeApiError(cause, "Could not load skill for editing."));
     } finally {
@@ -153,7 +172,7 @@ export function SkillsCatalogPane({
     setSaving(true);
     try {
       await onSaveSkillFile(skill.id, draft, activeFile);
-      setEditing(false);
+      setEditingSkillId(null);
     } catch (cause: unknown) {
       setEditError(describeApiError(cause, "Could not save skill."));
     } finally {
@@ -162,7 +181,7 @@ export function SkillsCatalogPane({
   };
 
   const cancelEditing = () => {
-    setEditing(false);
+    setEditingSkillId(null);
     setEditError(null);
   };
 
@@ -171,7 +190,7 @@ export function SkillsCatalogPane({
     setSaving(true);
     try {
       const ok = await onDeleteSkill(skill.id);
-      if (ok) setEditing(false);
+      if (ok) setEditingSkillId(null);
     } finally {
       setSaving(false);
     }
@@ -189,8 +208,8 @@ export function SkillsCatalogPane({
   const files = detailState.kind === "ready" ? detailState.detail.files : ["SKILL.md"];
   const activeDir = activeSkill === null ? "" : activeSkill.path.replace(/[/\\][^/\\]+$/, "");
   const activeStat =
-    activeSkill !== null && invocations !== null
-      ? (invocations.skills.find((entry) => entry.skillId === activeSkill.id) ?? null)
+    activeSkill !== null && usage !== null
+      ? (usage.skills.find((entry) => entry.skillId === activeSkill.id) ?? null)
       : null;
 
   return (
@@ -199,6 +218,7 @@ export function SkillsCatalogPane({
         query={query}
         onQueryChange={setQuery}
         visible={visible}
+        emptyMessage={emptyListMessage(skills.length, builtInSkillsOff)}
         activeSkillId={activeSkill?.id ?? null}
         harnesses={harnesses}
         editedSet={editedSet}
@@ -208,7 +228,11 @@ export function SkillsCatalogPane({
       <aside className="flex w-[min(28.5rem,44%)] shrink-0 flex-col p-2 pl-0">
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-canvas bg-panel p-5">
           {activeSkill === null ? (
-            <p className="text-label text-fg-muted">Select a skill to inspect its instructions.</p>
+            skills.length > 0 && (
+              <p className="text-label text-fg-muted">
+                Select a skill to inspect its instructions.
+              </p>
+            )
           ) : (
             <>
               <div className="flex shrink-0 items-start justify-between gap-2">
@@ -334,7 +358,7 @@ export function SkillsCatalogPane({
                 )}
                 {activeStat !== null && (
                   <div className="flex items-center justify-between gap-3">
-                    <dt className="text-fg-muted">Last {invocations?.windowDays ?? 30} days</dt>
+                    <dt className="text-fg-muted">Last {usage?.windowDays ?? 30} days</dt>
                     <dd className="flex items-center gap-2 text-fg-secondary">
                       <SkillSparkline uses={activeStat.dailyCounts} />
                       <span className="tabular-nums">{activeStat.count} uses</span>
@@ -360,7 +384,7 @@ export function SkillsCatalogPane({
                     key={file}
                     type="button"
                     tabIndex={0}
-                    onClick={() => setActiveFile(file)}
+                    onClick={() => setOpenFile({ skillId: activeSkill.id, file })}
                     className={cn(
                       "cursor-pointer font-mono text-meta transition-colors",
                       file === activeFile

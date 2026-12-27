@@ -173,8 +173,7 @@ function Thread({ setup, answer }: { readonly setup: Setup; readonly answer: Def
       <form>
         <BotLiveTail
           crewRow={null}
-          crewRowLive={false}
-          handingOver={false}
+          crewStopped={false}
           crew={crew}
           returnFocusId={COMPOSER_ID}
           onOpenWorker={() => {}}

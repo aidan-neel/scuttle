@@ -1,13 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { EnvironmentId, type FleetEnvironment, type LinkedEnvironment } from "@scuttle/contracts";
 import { AgentMemoryId, TurnId } from "@scuttle/shared/ids";
-import { fleetAgentDirectory } from "../../src/lib/fleetSelectors.ts";
 import {
-  agentChoices,
   buildEnvironmentHostCounts,
   buildUnifiedAgents,
   makeCloudHostResolver,
   resolveAgentTarget,
+  withLinkedOrchestrators,
   type UnifiedAgentInput,
   type UnifiedThreadInput,
 } from "../../src/lib/useFleetThreads.ts";
@@ -62,9 +61,9 @@ const machines = [linked(environment, "online"), linked(offline, "offline")];
 const resolveCloudHost = makeCloudHostResolver(machines, String(self.id));
 
 describe("buildUnifiedAgents", () => {
-  test("keeps both histories and memories addressable after selecting one default by id", () => {
-    const here = makeAgent("z", "primary-z", { isDefault: true });
-    const there = makeAgent("a", "primary-a", { isDefault: true });
+  test("lists every orchestrator and keeps each history and memory addressable", () => {
+    const here = makeAgent("z", "primary-z", { kind: "orchestrator" });
+    const there = makeAgent("a", "primary-a", { kind: "orchestrator" });
     const local = localController();
     const remote = remoteController(environment);
     for (const [controller, agent] of [
@@ -103,13 +102,9 @@ describe("buildUnifiedAgents", () => {
       cloud: [{ ...cloudAgent, id: there.id }],
       resolveCloudHost,
     };
-    const { rows, defaults, master } = fleetAgentDirectory(input);
-    expect(rows.map((row) => row.agent.id)).toEqual([there.id]);
-    expect(agentChoices([here], master?.agent)).toEqual([there]);
-    expect(agentChoices([here, there])).toEqual([there]);
-    expect(agentChoices([there, here], here)).toEqual([here]);
-    expect(defaults.map((row) => row.agent.id)).toEqual([there.id, here.id]);
-    for (const { agent } of defaults) {
+    const rows = buildUnifiedAgents(input);
+    expect(rows.map((row) => row.agent.id)).toEqual([here.id, there.id]);
+    for (const { agent } of rows) {
       const resolved = resolveAgentTarget(input, agent.id, false);
       if (resolved.kind !== "live" || !resolved.controller) throw new Error("Missing history");
       const state = resolved.controller.store.getState();
@@ -118,63 +113,20 @@ describe("buildUnifiedAgents", () => {
     }
   });
 
-  test("an offline default yields to a live host until the next session", () => {
-    const here = { ...localAgent, isDefault: true };
-    const there = { ...remoteAgent, isDefault: true, createdAt: "2024-01-01T00:00:00.000Z" };
-    const input = {
-      local: { controller: localController(), agents: [here] },
-      remotes: [],
-      cloud: [{ ...cloudAgent, id: there.id, isDefault: true, createdAt: there.createdAt }],
-      resolveCloudHost,
-    };
-    const fallback = fleetAgentDirectory(input, there.id);
-    expect(fallback.rows).toHaveLength(1);
-    expect(fallback.master?.location).toBe("local");
-    const connected = {
-      ...input,
-      remotes: [{ environment, controller: remoteController(environment), agents: [there] }],
-    };
-    expect(fleetAgentDirectory(connected, fallback.master?.agent.id).master?.agent).toBe(here);
-    expect(fleetAgentDirectory(connected).master?.hostName).toBe(environment.name);
-  });
-
-  test("recognizes the original offline scratch profile without matching by name", () => {
-    const legacy = {
-      ...cloudAgent,
-      projectName: "No project",
-      instructionsMd:
-        "# Ada\n\nYou are **Ada**, the default master Scuttle orchestrator across all registered projects, persistent agents, and linked machines.",
-    };
+  test("adds only the linked orchestrators this machine doesn't already list", () => {
+    const here = makeAgent("here", "here-thread", { kind: "orchestrator" });
+    const there = makeAgent("there", "there-thread", { kind: "orchestrator" });
     const rows = buildUnifiedAgents({
-      local: { controller: localController(), agents: [{ ...localAgent, isDefault: true }] },
-      remotes: [],
-      cloud: [legacy, { ...legacy, id: "custom", isDefault: false }],
+      local: { controller: localController(), agents: [here, localAgent] },
+      remotes: [
+        { environment, controller: remoteController(environment), agents: [there, remoteAgent] },
+      ],
+      cloud: [{ ...cloudAgent, isDefault: true }],
       resolveCloudHost,
     });
-    expect(rows.map((row) => row.agent.id)).toEqual([localAgent.id, "custom"]);
-  });
 
-  test("linked machines agree on the oldest live default, even if renamed", () => {
-    const older = {
-      ...remoteAgent,
-      name: "Atlas",
-      isDefault: true,
-      createdAt: "2025-01-01T00:00:00.000Z",
-    };
-    const newer = { ...localAgent, name: "Scuttle", isDefault: true };
-    const userAgent = makeAgent("custom", "custom-thread", { name: "Scuttle" });
-    for (const [here, there] of [
-      [newer, older],
-      [older, newer],
-    ] as const) {
-      const rows = buildUnifiedAgents({
-        local: { controller: localController(), agents: [here, userAgent] },
-        remotes: [{ environment, controller: remoteController(environment), agents: [there] }],
-        cloud: [],
-        resolveCloudHost,
-      });
-      expect(rows.map((row) => row.agent.id).sort()).toEqual([userAgent.id, older.id]);
-    }
+    expect(withLinkedOrchestrators([here, localAgent], rows)).toEqual([here, localAgent, there]);
+    expect(withLinkedOrchestrators([], [])).toEqual([]);
   });
 
   test("combines local, remote, and offline cloud agents while live rows win by id", () => {

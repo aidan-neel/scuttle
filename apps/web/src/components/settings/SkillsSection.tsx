@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Skeleton } from "skullet/react";
 import { FeedbackLine } from "@/components/git/fields.tsx";
 import { moveRovingFocus } from "@/lib/rovingFocus.ts";
+import { listedSkills } from "@/lib/skillListing.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SETTINGS_STACK, SearchField, SettingsGroup, SwitchRow } from "./primitives.tsx";
@@ -37,6 +38,17 @@ export function SkillsToggleGroup({
   );
 }
 
+const emptyListMessage = (
+  skillCount: number,
+  settings: SkillSettings | null,
+  query: string,
+): string => {
+  if (skillCount > 0) return `No skills match “${query.trim()}”.`;
+  return settings?.enabled === false
+    ? "No personal skills yet. Scuttle's own skills are off."
+    : "No skills yet.";
+};
+
 export function SkillsSection({
   selectedSkillId,
   onSelectSkill,
@@ -45,11 +57,12 @@ export function SkillsSection({
   readonly onSelectSkill: (skill: ScuttleSkill) => void;
 }) {
   const loading = useWorkspaceSelector((s) => s.loading);
-  const skills = useWorkspaceSelector((s) => s.skills);
+  const catalog = useWorkspaceSelector((s) => s.skills);
   const skillSettings = useWorkspaceSelector((s) => s.skillSettings);
+  const skills = listedSkills(catalog, skillSettings);
   const { updateSkillSettings } = useWorkspaceActions();
   const [toggleError, setToggleError] = useState<string | null>(null);
-  const isInitialLoading = loading && skills.length === 0;
+  const isInitialLoading = loading && (catalog.length === 0 || skillSettings === null);
   const [query, setQuery] = useState("");
   const [lastFocusedId, setLastFocusedId] = useState<string | null>(null);
   const normalized = query
@@ -87,7 +100,13 @@ export function SkillsSection({
         onEnabledChange={setEnabled}
       />
       <SkillSourcesGroup />
-      <SettingsGroup title={isInitialLoading ? "Skills" : `${skills.length} skills`}>
+      <SettingsGroup
+        title={
+          isInitialLoading
+            ? "Skills"
+            : `${skills.length} ${skills.length === 1 ? "skill" : "skills"}`
+        }
+      >
         <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
           <SearchField
             value={query}
@@ -158,7 +177,7 @@ export function SkillsSection({
             })}
             {visible.length === 0 && (
               <div className="px-4 py-5 text-label text-fg-muted">
-                No skills match “{query.trim()}”.
+                {emptyListMessage(skills.length, skillSettings, query)}
               </div>
             )}
           </div>

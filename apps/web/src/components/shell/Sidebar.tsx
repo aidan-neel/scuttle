@@ -14,6 +14,7 @@ import { motion, type MotionValue, useTransform } from "motion/react";
 import { memo, type RefObject, useEffect, useRef, useState } from "react";
 import { SkeletonSuspense } from "skullet/react";
 import { SidebarAccount } from "@/components/account/SidebarAccount.tsx";
+import { ReviewsNavLink } from "@/components/reviews/ReviewsNavLink.tsx";
 import type { SectionId } from "@/components/settings/sections.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -27,7 +28,7 @@ import { SIDEBAR_CONTENT_FADE_START, sidebarContentOpacity } from "@/lib/sidebar
 import { cn } from "@/lib/utils.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { masterHomeLocation } from "@/lib/workspaceScope.ts";
+import { rootLocation } from "@/lib/workspaceScope.ts";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { useFleet } from "@/lib/fleet.tsx";
 import { AgentList } from "./AgentList.tsx";
@@ -80,6 +81,7 @@ const SidebarBody = memo(function SidebarBody({
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const isIssues = pathname === "/issues";
   const isPulls = pathname === "/pulls";
+  const isReviews = pathname === "/reviews";
   const isAutomations = pathname === "/automations";
   const isSkills = pathname === "/skills";
   const { settleThread } = useWorkspaceActions();
@@ -201,6 +203,7 @@ const SidebarBody = memo(function SidebarBody({
             />
             <span className="min-w-0 flex-1 truncate">Pull requests</span>
           </Link>
+          <ReviewsNavLink active={isReviews} />
           <Link
             to="/automations"
             aria-label="Automations"
@@ -327,7 +330,7 @@ export function Sidebar({
           >
             {showLogo && (
               <Link
-                {...masterHomeLocation()}
+                {...rootLocation()}
                 tabIndex={0}
                 data-sidebar-logo=""
                 className="flex items-center rounded-control outline-none focus-visible:shadow-focus"

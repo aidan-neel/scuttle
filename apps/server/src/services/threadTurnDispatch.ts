@@ -161,7 +161,7 @@ const stageThreadTurn = (input: {
   const externalMcpServers = listEnabledExternalMcpServers(db, thread.projectId);
   const claims = omitUndefined({
     agentId: wrapped.agentId || undefined,
-    isDefaultAgent: wrapped.isDefaultAgent || undefined,
+    agentKind: wrapped.agentKind,
     delegationId: wrapped.delegationId || undefined,
   });
   const contextBudget = measurePreTurnBudget({
@@ -236,7 +236,7 @@ export const startPreparedTurn = (input: {
     nextSelection.providerId !== sessionSelection.providerId ||
     nextSelection.model !== sessionSelection.model;
   const supersededTurnId = input.runnerDeps.activeRuns.get(existing.id)?.turnId;
-  if (selectionChanged && supersededTurnId !== undefined) {
+  if (supersededTurnId !== undefined) {
     input.runnerDeps.liveTurnBuffer?.flush(supersededTurnId);
     input.runnerDeps.liveActivityBuffer?.flushTurn(supersededTurnId);
   }

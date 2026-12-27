@@ -50,6 +50,7 @@ describe("active workers in a lead's context", () => {
   const addAgent = () => {
     const agent: Agent = {
       id: agentId,
+      kind: "lead",
       projectId,
       projectName: "demo",
       projectPath: "/tmp/demo",

@@ -21,7 +21,6 @@ import type { ThreadTurnBoundary } from "../threadTurnBoundary.ts";
 import { hasPendingEnvironmentMove, readThreadById } from "../threadStore.ts";
 import type { EnvironmentResolver } from "./EnvironmentDirectory.ts";
 import { planEnvironmentMove } from "./environmentMovePlan.ts";
-import { checkWorkers } from "./remote/threadHost.ts";
 import { isLocalDirectory } from "./localFolder.ts";
 import {
   type AfterPendingMove,
@@ -32,12 +31,13 @@ import {
   type PendingMoveOutcome,
 } from "./pendingEnvironmentMovePlan.ts";
 import {
-  clearPendingMoveIfCurrent,
+  failPendingMoveIfCurrent,
   listPendingMoveThreads,
   readPendingMoveRequestId,
   writePendingMove,
 } from "./pendingEnvironmentMoveStore.ts";
 import {
+  checkMovable,
   directoryMoveError,
   EnvironmentMoveError,
   expandLocalPath,
@@ -129,13 +129,14 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
   const checkTarget = Effect.fn("ThreadService.checkPendingEnvironmentMove")(function* (
     thread: Thread,
     target: PendingEnvironmentMove["to"],
+    input: QueueEnvironmentMoveInput,
   ) {
     const project = yield* deps.getProject(thread.projectId).pipe(Effect.mapError(invalid));
     const plan = planEnvironmentMove({
       thread,
       project,
       target,
-      requestedCwd: undefined,
+      requestedCwd: input.targetCwd,
       isRunning: false,
       isLocalDirectory,
       expandLocalPath,
@@ -164,6 +165,7 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
     const decision = decidePendingMove({
       thread,
       target,
+      folder: input,
       isRunning: isRunning(thread),
       now: new Date().toISOString(),
     });
@@ -181,13 +183,17 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
         return { kind: "unchanged", thread } satisfies QueueEnvironmentMoveResult;
       case "cancel": {
         const retry = retries.get(threadId);
+        const { pendingEnvironmentMove: dropped, status } = thread;
+        if (status.kind === "error" && status.message === dropped?.failure) {
+          deps.updateThreadStatus(threadId, { kind: "idle" });
+        }
         const cancelled = save(thread, null);
         if (retry?.after === "drain") boundary.requestDrain(threadId);
         return { kind: "cancelled", thread: cancelled } satisfies QueueEnvironmentMoveResult;
       }
       case "queue":
-        yield* checkWorkers(db, threadId);
-        yield* checkTarget(thread, target);
+        yield* checkMovable(db, threadId);
+        yield* checkTarget(thread, target, input);
         return {
           kind: "queued",
           thread: save(thread, decision.pending),
@@ -217,7 +223,7 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
 
   const reject = (threadId: ThreadId, requestId: string | null, message: string) => {
     stopRetrying(threadId);
-    if (!clearPendingMoveIfCurrent(db, threadId, requestId)) return;
+    if (!failPendingMoveIfCurrent(db, threadId, requestId, message)) return;
     if (deps.updateThreadStatus(threadId, { kind: "error", message }) === null) publish(threadId);
   };
 
@@ -244,8 +250,8 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
 
   /**
    * Applies the thread's waiting move, if any. The caller holds the thread's turn boundary. A move
-   * that couldn't reach its machine stays waiting and retries; a definite no clears it and shows
-   * why on the thread. A send during the wait asks for the queue, so a held one starts after all,
+   * that couldn't reach its machine stays waiting and retries; a definite no stops it and shows
+   * why on the thread until it is retried or dropped. A send during the wait asks for the queue, so a held one starts after all,
    * even when the attempt that moves it was queued to hold before the send's own attempt failed.
    */
   const applyPending = async (
@@ -260,8 +266,10 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
     const early = retries.get(threadId)?.kind === "waiting";
     const requestId = readPendingMoveRequestId(db, threadId);
     moving.set(threadId, pending.to);
+    const { to, queuedAt: _queuedAt, ...folder } = pending;
+    const input = { targetEnvironmentId: to?.id ?? null, ...folder };
     const exit = await Effect.runPromiseExit(
-      deps.moveAtTurnEnd(threadId, { targetEnvironmentId: pending.to?.id ?? null }, requestId),
+      deps.moveAtTurnEnd(threadId, input, requestId),
     ).finally(() => moving.delete(threadId));
     if (Exit.isSuccess(exit)) {
       const wanted = mergeAfterPendingMove(after, retries.get(threadId)?.after);

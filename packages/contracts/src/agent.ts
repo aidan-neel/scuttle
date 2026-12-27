@@ -13,6 +13,7 @@ import {
 } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as SchemaGetter from "effect/SchemaGetter";
 import { CustomRoleKey, ModelTierSize, TASK_ROLES } from "./astack.ts";
 import { AgentIssue } from "./agentIssue.ts";
 import { EnvironmentBinding, EnvironmentChoice, EnvironmentHandoff } from "./environment.ts";
@@ -68,8 +69,11 @@ export const AgentModelStack = Schema.Struct({
 });
 export type AgentModelStack = typeof AgentModelStack.Type;
 
-export const Agent = Schema.Struct({
-  isDefault: Schema.optionalKey(Schema.Boolean),
+/** A lead works in one project. An orchestrator works across every project and linked machine. */
+export const AgentKind = Schema.Literals(["lead", "orchestrator"]);
+export type AgentKind = typeof AgentKind.Type;
+
+const agentFields = {
   id: AgentId,
   projectId: ProjectId,
   projectName: Schema.String,
@@ -92,7 +96,25 @@ export const Agent = Schema.Struct({
   environment: Schema.optionalKey(EnvironmentBinding),
   createdAt: Schema.String,
   updatedAt: Schema.String,
-});
+};
+
+/**
+ * Linked machines on older releases send `isDefault` for their built-in agent and no `kind`.
+ * Their agents become a kind here, so nothing past this boundary reads the flag.
+ */
+export const Agent = Schema.Struct({
+  ...agentFields,
+  kind: Schema.optionalKey(AgentKind),
+  isDefault: Schema.optionalKey(Schema.Boolean),
+}).pipe(
+  Schema.decodeTo(Schema.toType(Schema.Struct({ ...agentFields, kind: AgentKind })), {
+    decode: SchemaGetter.transform(({ isDefault, kind, ...agent }) => ({
+      ...agent,
+      kind: kind ?? (isDefault === true ? "orchestrator" : "lead"),
+    })),
+    encode: SchemaGetter.passthroughSubtype(),
+  }),
+);
 export type Agent = typeof Agent.Type;
 
 export const AgentMemoryCategory = Schema.Literals([
@@ -270,6 +292,8 @@ export const AgentDetail = Schema.Struct({
 export type AgentDetail = typeof AgentDetail.Type;
 
 export const CreateAgentInput = Schema.Struct({
+  /** Omitted, it is a lead. An orchestrator takes no project, path, environment or runtime. */
+  kind: Schema.optionalKey(AgentKind),
   projectId: Schema.optionalKey(ProjectId),
   path: Schema.optionalKey(NonEmpty),
   name: NonEmpty,

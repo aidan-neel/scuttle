@@ -41,6 +41,7 @@ const seedAgent = (db: Database, id: string, avatar?: Agent["avatar"]): Agent =>
 
   const agent: Agent = {
     id: AgentId.make(id),
+    kind: "lead",
     projectId: ProjectId.make("proj-1"),
     projectName: "scuttle",
     projectPath: "/tmp/scuttle",

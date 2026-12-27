@@ -334,15 +334,15 @@ const make = Effect.gen(function* () {
   const remove = Effect.fn("ProjectService.remove")(function* (id: ProjectId) {
     const existing = yield* get(id);
     const keep = db
-      .query("SELECT 1 FROM agents WHERE project_id = ? AND is_default = 1 LIMIT 1")
+      .query("SELECT 1 FROM agents WHERE project_id = ? AND kind = 'orchestrator' LIMIT 1")
       .get(id);
     if (keep && !existing.isScratch) {
       return yield* new ProjectServiceError({
-        detail: "Cannot remove a project that owns the default Scuttle agent.",
+        detail: "Remove this project's orchestrator first.",
       });
     }
     const exclude = keep
-      ? " AND id NOT IN (SELECT primary_thread_id FROM agents WHERE is_default = 1)"
+      ? " AND id NOT IN (SELECT primary_thread_id FROM agents WHERE kind = 'orchestrator')"
       : "";
     const threadIds = db
       .query<{ id: string }, [string]>(`SELECT id FROM threads WHERE project_id = ?${exclude}`)

@@ -33,6 +33,7 @@ import type { ProviderAuthService } from "./providers/ProviderAuthService.ts";
 import type * as ProviderService from "./services/ProviderService.ts";
 import type * as GithubIssueSyncService from "./services/GithubIssueSyncService.ts";
 import type * as PrWatchService from "./services/PrWatchService.ts";
+import type { ReviewApiServices } from "./reviewRoutes.ts";
 import type * as ScheduledTaskService from "./services/ScheduledTaskService.ts";
 import type * as SecretRequestService from "./services/secrets/SecretRequestService.ts";
 import type { SecretVaultService } from "./services/secrets/SecretVaultService.ts";
@@ -86,6 +87,7 @@ type ApiServices =
   | PrWatchService.PrWatchService
   | ResponseCache.ResponseCache
   | RepoContextScanService.RepoContextScanService
+  | ReviewApiServices
   | ScheduledTaskService.ScheduledTaskService
   | SecretRequestService.SecretRequestService
   | SecretVaultService
@@ -207,6 +209,10 @@ const handleRemoteInboundApiRequest = lazyRoute(
   () => import("./remoteInboundRoutes.ts"),
   "handleRemoteInboundApiRequest",
 );
+const handleReviewApiRequest = lazyRoute(
+  () => import("./reviewRoutes.ts"),
+  "handleReviewApiRequest",
+);
 const handleScheduleApiRequest = lazyRoute(
   () => import("./scheduleRoutes.ts"),
   "handleScheduleApiRequest",
@@ -277,6 +283,8 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
   ["pr-watches", [handlePrWatchApiRequest]],
   ["pr-links", [handlePrWatchApiRequest]],
   ["pull-requests", [handlePrWatchApiRequest]],
+  ["reviews", [handleReviewApiRequest]],
+  ["review-settings", [handleReviewApiRequest]],
   ["schedules", [handleScheduleApiRequest]],
   ["secrets", [handleSecretApiRequest]],
   ["hooks", [handleScheduleApiRequest]],

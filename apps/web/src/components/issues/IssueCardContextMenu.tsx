@@ -20,7 +20,6 @@ import {
 } from "@/components/ui/Menu.tsx";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { agentChoices } from "@/lib/fleetSelectors.ts";
 import { useIssueCardMenuActions } from "./IssueCardMenuProvider.tsx";
 import {
   ISSUE_PRIORITY_META,
@@ -181,7 +180,7 @@ function PrioritySubmenu({ issue }: { readonly issue: AgentIssue }) {
 }
 
 function AssignSubmenu({ issue }: { readonly issue: AgentIssue }) {
-  const agents = agentChoices(useWorkspaceSelector((s) => s.agents));
+  const agents = useWorkspaceSelector((s) => s.agents);
   const { patch } = useIssueCardMenuActions();
   const { assignee } = issue;
   const current = assignee.kind === "agent" ? assignee.agentId : assignee.kind;

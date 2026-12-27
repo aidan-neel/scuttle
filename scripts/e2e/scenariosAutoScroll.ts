@@ -19,8 +19,8 @@ import {
 } from "./scenariosCrew.ts";
 
 const AT_BOTTOM_PX = 32;
-const MAX_LINE_GAP_PX = 64;
-const MIN_ANCHOR_PX = 400;
+const MAX_TURN_GAP_PX = 64;
+const END_PADDING_PX = 32;
 
 export const SCROLLER = `document.querySelector("article[data-turn-id]").closest(".overflow-y-auto")`;
 
@@ -179,9 +179,6 @@ const steerAutoScroll: Scenario = {
   },
 };
 
-/** The delegating turn's own reserve: a grown turn group, or the reserve box past its end. */
-const ANCHOR_RESERVE = '[data-turn-group][style*="min-height"], [data-anchor-reserve]';
-
 /**
  * The last turn is the captain's wake-up reply and its top has held still across ten frames, so
  * neither the reply's reveal nor the scroller is still moving it.
@@ -205,36 +202,24 @@ const WAKE_SETTLED = `new Promise((done) => {
   requestAnimationFrame(tick);
 })`;
 
-/** The crew row and the wake-up reply, read in one frame so no scroll lands between them. */
-const probeWake = async (ctx: ScenarioContext) => {
-  const probe = asRecord(
+/** The two last messages, read in one frame so no scroll lands between them. */
+const probeWake = async (ctx: ScenarioContext) =>
+  asRecord(
     await ctx.page.eval(`(() => {
-      const line = document.querySelector("article[data-turn-id] + * [data-crew-row]");
-      const content = line.parentElement.previousElementSibling;
-      const last = [...document.querySelectorAll("article[data-turn-id]")].at(-1);
+      const [asked, wake] = [...document.querySelectorAll("article[data-turn-id]")].slice(-2);
       return {
-        finished: {
-          gap: line.getBoundingClientRect().top - content.getBoundingClientRect().bottom,
-          contentText: content.textContent.slice(0, 80),
-          lineBottom: line.getBoundingClientRect().bottom,
-        },
-        wake: {
-          top: last.getBoundingClientRect().top,
-          hasBubble: Boolean(last.querySelector("[data-user-bubble]")),
-          hasLine: Boolean(last.querySelector("[data-crew-row]")),
-          text: last.innerText.slice(0, 80),
-        },
+        gap: wake.getBoundingClientRect().top - asked.getBoundingClientRect().bottom,
+        hasBubble: Boolean(wake.querySelector("[data-user-bubble]")),
+        crewRows: document.querySelectorAll("[data-crew-row]").length,
+        text: wake.innerText.slice(0, 80),
       };
     })()`),
     "wake",
   );
 
-  return { finished: asRecord(probe.finished, "finished"), wake: asRecord(probe.wake, "wake") };
-};
-
 const crewLinePlacement: Scenario = {
   id: 33,
-  name: "The crew row sits right under an anchored turn's message",
+  name: "The crew row sits right under the delegating turn's message",
   run: async (ctx) => {
     const { h, page, check } = ctx;
     const captain = await startCaptain(ctx, "Captain Placement", "Plan the crew");
@@ -250,15 +235,17 @@ const crewLinePlacement: Scenario = {
     );
     await page.waitForSelector(LIVE_CREW_ROW, 10_000);
     await Bun.sleep(300);
-    const minHeight = Number(
-      await page.eval(
-        `parseFloat(document.querySelector(${js(ANCHOR_RESERVE)})?.style.minHeight ?? "0")`,
-      ),
+    const pastRow = Number(
+      await page.eval(`(() => {
+        const box = ${SCROLLER};
+        return box.scrollHeight - box.scrollTop - (document.querySelector(${js(LIVE_CREW_ROW)}).getBoundingClientRect().bottom - box.getBoundingClientRect().top);
+      })()`),
     );
+    const { overflow } = await scrollState(ctx);
     check(
-      "The delegating prompt is anchored with more than 400px reserved",
-      minHeight > MIN_ANCHOR_PX,
-      minHeight,
+      "The transcript ends right below the crew row, with no blank space to scroll into",
+      Number(overflow) === 0 || pastRow <= END_PADDING_PX + 1,
+      { pastRow, overflow },
     );
     check(
       "The live crew row ends the transcript instead of sitting in a turn",
@@ -270,17 +257,13 @@ const crewLinePlacement: Scenario = {
     await settleCrew(ctx, seed);
     const woke = await page.waitFor(WAKE_SETTLED, 10_000).catch(() => false);
     check("The wake-up reply comes to rest before it is measured", woke === true, String(woke));
-    const { finished, wake } = await probeWake(ctx);
+    const wake = await probeWake(ctx);
+    check("The crew row is gone once the worker finishes", wake.crewRows === 0, wake);
+    const gap = Number(wake.gap);
     check(
-      "The crew row keeps its place under the message once the worker finishes",
-      Number(finished.gap) >= 0 && Number(finished.gap) < MAX_LINE_GAP_PX,
-      finished,
-    );
-    const wakeGap = Number(wake.top) - Number(finished.lineBottom);
-    check(
-      "The captain's wake-up reply follows the crew row without a blank gap",
-      wake.hasBubble === false && wake.hasLine === false && wakeGap >= 0 && wakeGap < 64,
-      { wakeGap, wake },
+      "The captain's wake-up reply follows the delegating turn without a blank gap",
+      wake.hasBubble === false && gap >= 0 && gap < MAX_TURN_GAP_PX,
+      wake,
     );
     await reachesBottom(ctx, "The view stays at the bottom after the wake-up reply");
     await ctx.shot("wake-up");

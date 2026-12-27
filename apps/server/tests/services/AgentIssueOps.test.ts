@@ -46,6 +46,7 @@ const makeTestDb = (): { readonly db: Database; readonly agent: Agent } => {
 
   const agent: Agent = {
     id: agentId,
+    kind: "lead",
     projectId,
     projectName: "scuttle",
     projectPath: "/tmp/scuttle",

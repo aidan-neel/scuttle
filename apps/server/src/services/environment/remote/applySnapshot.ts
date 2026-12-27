@@ -15,6 +15,7 @@ import {
   updateThreadQuestionRow,
 } from "../../agent/agentWorkStore.ts";
 import { readThreadById } from "../../threadStore.ts";
+import { readRemoteMirror } from "./remoteMirror.ts";
 
 const mirrorQuestions = (
   db: Database,
@@ -92,6 +93,7 @@ export const applySnapshot = (
       return null;
 
     const now = new Date().toISOString();
+    const approvalsBefore = readRemoteMirror(db, id)?.approvals ?? [];
     const remote = worker?.delegation;
     const status = remote?.status ?? "canceled";
     const terminal = !isActiveDelegationStatus(status);
@@ -145,11 +147,15 @@ export const applySnapshot = (
         id,
       );
     }
+    const seen = new Set(approvalsBefore.map(({ id: approvalId }) => approvalId));
+    const approvals = readRemoteMirror(db, id)?.approvals ?? [];
     const changedQuestions = mirrorQuestions(db, local, worker?.questions ?? [], now);
 
     return {
       becameTerminal: terminal && wasActive,
       changedQuestions,
+      newApprovals: approvals.filter((approval) => !seen.has(approval.id)),
+      approvalsClosed: seen.size > 0 && approvals.length === 0,
       newPendingQuestions: changedQuestions.filter(
         (q) => q.status === "pending" && status === "waiting_parent",
       ),

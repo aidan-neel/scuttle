@@ -284,14 +284,8 @@ const finished = async (ctx: ScenarioContext, lead: Lead, crew: ReadonlyArray<Cr
     for (let attempt = 0; attempt < 3 && !(await succeeds(settleCrew(ctx, seed))); attempt += 1);
   }
   await page.goto(ctx.url(`/bots/${lead.agentId}`));
-  await page.waitForSelector(`${CREW_ROW}[data-crew-row="done"]`, 20_000);
-  const receipt = String(await page.text(CREW_HEADER));
-  check(
-    "Finished, the row freezes into one faceless receipt line with how long the round took",
-    /finished in \d/.test(receipt) && !(await page.exists(`${CREW_ROW} .bot-identicon`)),
-    receipt,
-  );
-  await checkCentred(ctx, CREW_HEADER, "The crew receipt");
+  await page.waitForSelector("article[data-turn-id]", 20_000);
+  check("Finished, the workers leave no row in the chat", !(await page.exists(CREW_ROW)));
 
   const worker = crew[0];
   await h.apiOk("POST", `/api/threads/${lead.primaryThreadId}/turns`, {
