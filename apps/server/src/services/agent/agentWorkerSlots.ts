@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import * as Effect from "effect/Effect";
 import { countActiveDelegations } from "./agentWorkStore.ts";
+import { countHeldWorkers } from "./workerHold.ts";
 import { AgentServiceError } from "./errors.ts";
 
 /** One worker's place under the limit, held until its delegation row counts in its stead. */
@@ -35,10 +36,11 @@ export const makeWorkerSlots = (
 ): WorkerSlots => {
   let reserved = 0;
   let idleSince: number | null = null;
+  const occupied = () => countActiveDelegations(db) - countHeldWorkers(db) + reserved;
   const available = (fromQueue: boolean) => {
     const pressure = workerBlock();
     const cap = limit();
-    const active = countActiveDelegations(db) + reserved;
+    const active = occupied();
     if (!pressure || active > 0) idleSince = null;
     else if (fromQueue) idleSince ??= now();
     if (fromQueue && idleSince !== null && now() - idleSince >= 120_000) {
@@ -96,7 +98,7 @@ export const makeWorkerSlots = (
             reason: "rejected",
             detail:
               block === "cap"
-                ? `Scuttle already runs ${countActiveDelegations(db) + reserved} of at most ${limit()} workers or has workers queued.`
+                ? `Scuttle already runs ${occupied()} of at most ${limit()} workers or has workers queued.`
                 : `Host ${block === "cpu" ? "CPU" : block} pressure is critical.`,
           }),
         );

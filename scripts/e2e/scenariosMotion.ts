@@ -60,14 +60,14 @@ const runFlow = async (ctx: ScenarioContext) => {
   if (allow !== null) await page.click(allow);
   await page.waitForGone(ASK, 15_000);
   await waitForIdle(h, bench.childThreadId);
+  await page.waitForSelector(LIVE_CREW_ROW, 15_000);
+  await page.click(HANDOFF_TOGGLE);
+  await Bun.sleep(700);
+  await page.click(HANDOFF_TOGGLE);
+  await Bun.sleep(700);
   await settleCrew(ctx, sort);
   await page.waitForGone(LIVE_CREW_ROW, 20_000).catch(() => undefined);
   await Bun.sleep(800);
-
-  await page.click(HANDOFF_TOGGLE);
-  await Bun.sleep(700);
-  await page.click(HANDOFF_TOGGLE);
-  await Bun.sleep(700);
   await page.click(SHOW_RAIL);
   await page.waitForSelector("[data-crew-rail]", 5_000);
   await Bun.sleep(900);

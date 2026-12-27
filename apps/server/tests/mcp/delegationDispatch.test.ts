@@ -14,6 +14,7 @@ import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { gitSync, makeTempGitRepo } from "../support/gitRepo.ts";
 import { waitForTaskStatus } from "../support/taskStatus.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 describe("delegating from an agent", () => {
   it("isolates the agent, names the worker branch, and relays questions and cancel reasons", async () => {
@@ -113,7 +114,7 @@ describe("delegating from an agent", () => {
       gate.resolve();
       spy.mockRestore();
       await runtime.dispose();
-      NodeFS.rmSync(root, { recursive: true, force: true });
+      removeDir(root);
     }
   }, 30_000);
 
@@ -151,7 +152,7 @@ describe("delegating from an agent", () => {
         expect(item).toMatchObject({ agent: "local", thread: "local", cwd: item.path });
     } finally {
       await runtime.dispose();
-      NodeFS.rmSync(root, { recursive: true, force: true });
+      removeDir(root);
     }
   }, 30_000);
 });

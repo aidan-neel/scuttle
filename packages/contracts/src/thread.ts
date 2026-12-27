@@ -263,6 +263,7 @@ export const ThreadTurn = Schema.Struct({
   userMessage: Schema.String,
   promptChips: Schema.optionalKey(PromptChips),
   assistantMessage: Schema.String,
+  userNote: Schema.optionalKey(Schema.String),
   thinkingText: Schema.String,
   status: TurnStatus,
   startedAt: Schema.String,

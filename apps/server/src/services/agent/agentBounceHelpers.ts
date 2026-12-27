@@ -1,4 +1,5 @@
 import { omitUndefined } from "@scuttle/shared/object";
+import { splitQuestionReply } from "@scuttle/shared/questionReply";
 import type { Database } from "bun:sqlite";
 import type {
   Agent,
@@ -88,7 +89,7 @@ export const buildParentTurnOutcomePatch = (
       readonly completedAt: string;
     } => {
   const completedAt = turn.completedAt ?? new Date().toISOString();
-  const answer = turn.assistantMessage.trim();
+  const { answer, userNote } = splitQuestionReply(turn.assistantMessage);
   if (turn.status === "completed" && answer.length > 0) {
     return {
       ok: true,
@@ -97,7 +98,9 @@ export const buildParentTurnOutcomePatch = (
   }
   const emptyReason =
     turn.status === "completed"
-      ? "Parent agent returned an empty response."
+      ? userNote === undefined
+        ? "Parent agent returned an empty response."
+        : "Parent agent wrote to the user but gave no answer. Ask again if you still need one."
       : `Parent turn ${turn.status}.`;
   return {
     ok: false,

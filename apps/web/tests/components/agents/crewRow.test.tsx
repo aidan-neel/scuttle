@@ -255,13 +255,16 @@ describe("CrewRow", () => {
       },
     });
 
-    expect(host.querySelector("[data-crew-row]")?.getAttribute("data-crew-row")).toBe("done");
-    expect(host.querySelector("[data-crew-receipt]")?.textContent).toBe("1 worker needs you");
+    expect(host.querySelector("[data-crew-row]")?.getAttribute("data-crew-row")).toBe("waiting");
+    expect(host.querySelector("[data-crew-waiting]")?.textContent).toBe("1 worker needs you");
   });
 
-  test("keeps its words while it leaves", async () => {
+  test("keeps its words while it leaves, though its workers' threads are already idle", async () => {
     const workers = crew(2);
-    syncThreads(workers);
+    state = {
+      ...state,
+      threads: workers.map((delegation) => makeThread(delegation.childThreadId)),
+    };
     const host = document.createElement("div");
     document.body.append(host);
     const leaving = { id: "leaving", isPresent: false, register: () => () => undefined };
@@ -276,18 +279,6 @@ describe("CrewRow", () => {
 
     expect(host.querySelector("[data-crew-row]")?.getAttribute("data-crew-row")).toBe("leaving");
     expect(header(host)?.textContent).toBe("2 workers on it for 1m 15s");
-  });
-
-  test("freezes into a receipt once every worker settles", async () => {
-    const done = (key: string) =>
-      worker(key, { status: "completed", createdAt: ago(300_000), completedAt: ago(48_000) });
-    const host = await mount([done("SCUT-9"), done("SCUT-10")]);
-
-    expect(host.querySelector("[data-crew-row]")?.getAttribute("data-crew-row")).toBe("done");
-    expect(host.querySelector("[data-crew-receipt]")?.textContent).toBe(
-      "2 workers finished in 4m 12s",
-    );
-    expect(host.querySelector("[data-crew-clock]")).toBeNull();
   });
 
   test("points its chevron right while closed and down once opened", async () => {

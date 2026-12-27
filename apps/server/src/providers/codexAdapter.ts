@@ -25,6 +25,7 @@ import {
 } from "./codexHelpers.ts";
 import { answerCodexServerRequest, codexThreadPolicy } from "./codexApprovals.ts";
 import { asString, isObject } from "./guards.ts";
+import { codexTurnError } from "./quotaError.ts";
 import { StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
 import type { ApprovalDecision, HarnessTurnInput, HarnessTurnResult } from "./types.ts";
 import {
@@ -302,8 +303,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
           resolveDone();
           return;
         }
-        const error = isObject(turn?.error) ? turn.error : undefined;
-        rejectDone(new Error(asString(error?.message) ?? "Codex turn failed."));
+        rejectDone(codexTurnError(turn?.error));
       }
     }
   };
@@ -314,6 +314,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
     cwd: input.cwd,
     env: { ...runtime.env, ...input.extraEnv },
     replaceEnv: true,
+    onStarted: input.onProviderStarted,
     onNotification: ({ method, params }) => {
       if (isObject(params)) onNotification(method, params);
     },
@@ -332,7 +333,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
         .request("turn/interrupt", { threadId: providerThreadId, turnId: activeTurnId }, 3_000)
         .catch(() => {});
     }
-    rpc.kill();
+    rpc.abort();
     resolveDone();
   };
   if (input.signal.aborted) onAbort();
@@ -364,7 +365,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
     ]);
   } finally {
     input.signal.removeEventListener("abort", onAbort);
-    rpc.kill();
+    await rpc.finish();
   }
 
   // A turn that ends without a final answer still has to say something.

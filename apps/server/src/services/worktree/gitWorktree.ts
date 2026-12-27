@@ -7,6 +7,7 @@ import * as FiberMap from "effect/FiberMap";
 import * as Semaphore from "effect/Semaphore";
 import type * as Types from "effect/Types";
 import { commandFailure, runCommand } from "../gitForge/processRunner.ts";
+import { findPosixShell, MISSING_SHELL_MESSAGE } from "./posixShell.ts";
 
 const LONG_TIMEOUT_MS = 600_000;
 const SETUP_TIMEOUT_MS = 120_000;
@@ -31,6 +32,10 @@ export const isInsideDir = (child: string, parent: string): boolean => {
   return rel.length > 0 && !rel.startsWith("..") && !NodePath.isAbsolute(rel);
 };
 
+/** Git prints `C:/repo` on Windows, while the rest of Scuttle stores and shows `C:\\repo`. */
+export const fromGitPath = (path: string): string =>
+  process.platform === "win32" ? path.replaceAll("/", NodePath.sep) : path;
+
 type ParsedWorktree = Omit<WorktreeInfo, "isMain" | "isDirty">;
 
 const parseWorktreePorcelain = (stdout: string): ReadonlyArray<ParsedWorktree> => {
@@ -50,7 +55,7 @@ const parseWorktreePorcelain = (stdout: string): ReadonlyArray<ParsedWorktree> =
     const value = space < 0 ? "" : line.slice(space + 1);
     if (key === "worktree") {
       flush();
-      current = { path: value, head: null, branch: null, isBare: false };
+      current = { path: fromGitPath(value), head: null, branch: null, isBare: false };
     } else if (current !== null) {
       if (key === "HEAD") current.head = value;
       else if (key === "branch") current.branch = value.replace(/^refs\/heads\//, "");
@@ -340,8 +345,19 @@ export const runSetupScript = Effect.fn("gitWorktree.runSetupScript")(function* 
   readonly script: string;
 }) {
   const { script } = input;
+  const shell = yield* findPosixShell();
+  if (shell === null) {
+    return {
+      script,
+      exitCode: null,
+      timedOut: false,
+      durationMs: 0,
+      output: MISSING_SHELL_MESSAGE,
+    };
+  }
+
   const startedAt = Date.now();
-  const res = yield* runCommand(["sh", "-lc", `exec 2>&1\n${script}`], {
+  const res = yield* runCommand([shell, "-lc", `exec 2>&1\n${script}`], {
     cwd: input.worktreePath,
     timeoutMs: SETUP_TIMEOUT_MS,
     env: {

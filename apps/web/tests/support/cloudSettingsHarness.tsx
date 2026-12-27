@@ -88,11 +88,16 @@ let motion: MotionModule;
 let root: Root | null = null;
 let routes: Record<string, Reply> = {};
 
+/** Replies by URL, or by method and URL ("POST /api/x") when one address answers both. */
 export const setRoutes = (next: Record<string, Reply>) => {
   routes = next;
 };
 
-export let requests: Array<{ readonly url: string; readonly body: unknown }> = [];
+export let requests: Array<{
+  readonly url: string;
+  readonly method: string;
+  readonly body: unknown;
+}> = [];
 const realFetch = globalThis.fetch;
 
 /** Each test file calls this once, so every file gets its own DOM, fetch stub, and cleanup. */
@@ -105,8 +110,10 @@ export const useCloudSettingsHarness = () => {
     globalThis.fetch = Object.assign(
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const sent: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
-        requests.push({ url: String(input), body: sent });
-        const reply = routes[String(input)] ?? { status: 404 };
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        requests.push({ url, method, body: sent });
+        const reply = routes[`${method} ${url}`] ?? routes[url] ?? { status: 404 };
         const body = reply.body === undefined ? "" : JSON.stringify(reply.body);
         return new Response(body, { status: reply.status });
       },

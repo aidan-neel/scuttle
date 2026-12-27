@@ -13,6 +13,7 @@ import {
   writeModelStackEnabled,
   writeModelTierScope,
 } from "../../src/services/ModelTierService.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const NANO = {
   providerId: ProviderId.make("claude"),
@@ -29,7 +30,7 @@ describe("model stack setting", () => {
     dbPath = NodePath.join(root, "scuttle.db");
   });
 
-  afterEach(() => NodeFS.rmSync(root, { recursive: true, force: true }));
+  afterEach(() => removeDir(root));
 
   const open = () => {
     const db = new Database(dbPath);

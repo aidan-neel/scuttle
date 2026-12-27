@@ -7,6 +7,7 @@ import { isScuttleBridgeCurl } from "../../src/providers/claudePermissions.ts";
 import { writeClaudeMcpConfigFile } from "../../src/providers/claudeMcpAndSteer.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
 import { makeClaudeConfig, writeFakeScript } from "../support/fakeProvider.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 describe("isScuttleBridgeCurl", () => {
   const apiUrl = "http://127.0.0.1:4310";
@@ -49,7 +50,7 @@ describe("claudeAdapter stdio permission control protocol", () => {
   afterEach(() => {
     while (tempDirs.length > 0) {
       const dir = tempDirs.pop()!;
-      NodeFS.rmSync(dir, { recursive: true, force: true });
+      removeDir(dir);
     }
   });
 

@@ -43,7 +43,8 @@ export async function compileIsolatedBinary(): Promise<IsolatedBinary> {
   writeTree(skillsDir, SKILL_FILES);
   chmodSync(join(skillsDir, "demo/scripts/run.sh"), 0o755);
 
-  await compileCli({ outfile: join(root, "build", "scuttle"), webDist, skillsDir });
+  const executable = process.platform === "win32" ? "scuttle.exe" : "scuttle";
+  await compileCli({ outfile: join(root, "build", executable), webDist, skillsDir });
 
   const cwd = join(root, "run");
   const home = join(root, "home");
@@ -51,9 +52,9 @@ export async function compileIsolatedBinary(): Promise<IsolatedBinary> {
 
   for (const dir of [cwd, home, emptyPath]) mkdirSync(dir);
 
-  const bin = join(cwd, "scuttle");
+  const bin = join(cwd, executable);
 
-  copyFileSync(join(root, "build", "scuttle"), bin);
+  copyFileSync(join(root, "build", executable), bin);
   rmSync(join(root, "build"), { recursive: true });
   rmSync(webDist, { recursive: true });
   rmSync(skillsDir, { recursive: true });
@@ -62,7 +63,14 @@ export async function compileIsolatedBinary(): Promise<IsolatedBinary> {
     bin,
     cwd,
     home,
-    env: { HOME: home, PATH: emptyPath, DO_NOT_TRACK: "1", SCUTTLE_GITHUB_ISSUE_SYNC: "off" },
+    env: {
+      HOME: home,
+      // Windows takes the home folder from here, and from the real profile when it is missing.
+      USERPROFILE: home,
+      PATH: emptyPath,
+      DO_NOT_TRACK: "1",
+      SCUTTLE_GITHUB_ISSUE_SYNC: "off",
+    },
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   };
 }

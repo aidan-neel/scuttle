@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import type { AgentDelegation } from "@scuttle/contracts";
-import * as Effect from "effect/Effect";
 import { STOP_ALL_REASON, stopAllNote } from "../../src/services/agent/agentCrewControl.ts";
 import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
@@ -67,11 +66,6 @@ describe("resuming a canceled worker", () => {
     crew = await makeCrewHarness();
     const worker = await crew.delegate("Resumable");
     await running(worker);
-    const busy = await crew.run(
-      Effect.flip(crew.agents.messageDelegation(worker.id, "Too early.")),
-    );
-    expect(busy.detail).toContain("still running");
-
     await crew.run(crew.agents.stopWorkers(crew.agent.primaryThreadId));
     expect(rowOf(worker)?.status).toBe("canceled");
     await idle(worker);
@@ -87,7 +81,7 @@ describe("resuming a canceled worker", () => {
       ["user", "interrupted"],
       ["agent", "completed"],
     ]);
-    expect(turns[1]?.id).toBe(resumed.turnId);
+    expect(resumed).toMatchObject({ delivery: "started", turnId: turns[1]?.id });
     expect(crew.workers().map((row) => row.id)).toEqual([worker.id]);
   });
 });

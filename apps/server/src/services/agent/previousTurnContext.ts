@@ -65,6 +65,23 @@ const finishedSteps = (db: Database, turnId: string) =>
     .all(turnId, MAX_STEPS)
     .map((row) => `- ${inertTags(truncate(row.label, 160))}`);
 
+const formatUnsentNotes = (db: Database, turnId: string): ReadonlyArray<string> => {
+  const notes = db
+    .query<{ readonly detail: string }, [string]>(
+      `SELECT detail FROM activities
+       WHERE turn_id = ? AND kind = 'thinking' AND detail IS NOT NULL ORDER BY seq ASC`,
+    )
+    .all(turnId)
+    .map((row) => row.detail.trim())
+    .filter((note) => note.length > 0)
+    .join("\n\n");
+  if (notes.length === 0) return [];
+  return [
+    "Your private notes from it, which the user never saw:",
+    inertTags(notes.length <= EXCERPT_CHARS ? notes : `...${notes.slice(-EXCERPT_CHARS)}`),
+  ];
+};
+
 // Steps only help a bot finish its report; a plain thread's excerpt already says where it stopped.
 const formatDoneWork = (db: Database, threadId: string, turn: PreviousTurnRow) => {
   const workers = startedWorkers(db, threadId, turn);
@@ -93,6 +110,7 @@ export const formatPreviousTurnInterruption = (
     "<scuttle_previous_turn_interrupted>",
     describeEnding(previous),
     ...formatExcerpt(previous.assistant_message),
+    ...formatUnsentNotes(db, previous.id),
     ...formatDoneWork(db, threadId, previous),
     'A "No response requested." reply in your history was added by the interruption. You did not choose to skip answering, so do not apologize for it. Pick up from where the reply stopped if the user still needs it.',
     "</scuttle_previous_turn_interrupted>",

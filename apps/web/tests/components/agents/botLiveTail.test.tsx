@@ -15,6 +15,7 @@ let client: ClientModule;
 let motion: MotionModule;
 let tail: TailModule;
 let presenceLine: PresenceLineModule;
+let measured: typeof import("../../../src/lib/useMeasuredHeight.ts");
 let root: Root | null = null;
 
 beforeAll(async () => {
@@ -24,6 +25,7 @@ beforeAll(async () => {
   motion = await import("motion/react");
   motion.MotionGlobalConfig.skipAnimations = true;
   tail = await import("../../../src/components/agents/BotLiveTail.tsx");
+  measured = await import("../../../src/lib/useMeasuredHeight.ts");
   presenceLine = await import("../../../src/components/thread/crew/PresenceLine.tsx");
 });
 
@@ -51,8 +53,7 @@ const thinking: Presence = {
 
 const tailProps = (): TailProps => ({
   crewRow: null,
-  crewRowLive: false,
-  handingOver: false,
+  crewStopped: false,
   crew: {
     scope: "live",
     members: [],
@@ -85,24 +86,52 @@ describe("BotLiveTail", () => {
   test("ends the conversation with the live crew row it is given", async () => {
     const next = await mount();
     await act(async () =>
-      next.render(
-        <tail.BotLiveTail {...tailProps()} crewRow={<div data-crew-row="live" />} crewRowLive />,
-      ),
+      next.render(<tail.BotLiveTail {...tailProps()} crewRow={<div data-crew-row="live" />} />),
     );
 
     expect(document.querySelector("[data-bot-tail] [data-crew-row='live']")).not.toBeNull();
     expect(document.querySelector(`[${QUIET_END}]`)).toBeNull();
   });
 
-  test("stays quiet while it only holds a settled round's receipt", async () => {
+  test("lets the crew row leave whole and goes quiet once no worker is active", async () => {
     const next = await mount();
-    await act(async () =>
-      next.render(<tail.BotLiveTail {...tailProps()} crewRow={<div data-crew-row="done" />} />),
-    );
+    const row = <div data-crew-row="live" />;
+    await act(async () => next.render(<tail.BotLiveTail {...tailProps()} crewRow={row} />));
+    await act(async () => next.render(<tail.BotLiveTail {...tailProps()} />));
 
-    expect(document.querySelector("[data-crew-row='done']")).not.toBeNull();
+    expect(document.querySelector("[data-crew-row]")).toBeNull();
     expect(document.querySelector("[data-bot-tail]")).toBeNull();
     expect(document.querySelector(`[${QUIET_END}]`)).not.toBeNull();
+  });
+});
+
+describe("BotLiveTail end room", () => {
+  const roomHeldAsRowLeaves = async (crewStopped: boolean) => {
+    let held = 0;
+    const holdEnd = () => {
+      held += 1;
+      return () => undefined;
+    };
+    const next = await mount();
+    const render = (props: Partial<TailProps>) =>
+      act(async () =>
+        next.render(
+          <measured.HoldEndContext value={holdEnd}>
+            <tail.BotLiveTail {...tailProps()} {...props} />
+          </measured.HoldEndContext>,
+        ),
+      );
+    await render({ crewRow: <div data-crew-row="live" /> });
+    await render({ crewStopped });
+    return held;
+  };
+
+  test("keeps the row's room for the wake-up turn when its last worker finishes", async () => {
+    expect(await roomHeldAsRowLeaves(false)).toBe(1);
+  });
+
+  test("keeps no room when its last worker was stopped, as no turn follows", async () => {
+    expect(await roomHeldAsRowLeaves(true)).toBe(0);
   });
 });
 

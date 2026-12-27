@@ -12,6 +12,7 @@ import type { McpSessionContext } from "../../../src/mcp/McpSessionRegistry.ts";
 import * as Sqlite from "../../../src/persistence/Sqlite.ts";
 import * as DesignCanvasService from "../../../src/services/DesignCanvasService.ts";
 import * as EventBus from "../../../src/services/EventBus.ts";
+import { removeDir } from "../../support/removeDir.ts";
 
 export const run = Effect.runPromise;
 const tempDirs: string[] = [];
@@ -21,7 +22,7 @@ const makeTempDir = () => {
   return dir;
 };
 afterEach(() => {
-  while (tempDirs.length > 0) NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+  while (tempDirs.length > 0) removeDir(tempDirs.pop()!);
 });
 
 export type DesignSvc = DesignCanvasService.DesignCanvasService["Service"];

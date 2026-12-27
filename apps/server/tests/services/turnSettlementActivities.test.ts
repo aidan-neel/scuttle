@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ThreadStatus } from "@scuttle/contracts";
@@ -16,6 +16,7 @@ import {
   threadId,
   turnId,
 } from "../support/turnCostHarness.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const toolTurnLines = [
   {
@@ -104,7 +105,7 @@ describe("turn settlement", () => {
       expect(turn?.assistant_message).toBe("All checks passed.");
     } finally {
       db.close();
-      rmSync(dir, { recursive: true, force: true });
+      removeDir(dir);
     }
   });
 });

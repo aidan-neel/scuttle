@@ -12,13 +12,15 @@ import {
   toolPath,
   withToolPath,
 } from "../../src/providers/shellPath.ts";
+import { removeDir } from "../support/removeDir.ts";
+import { IS_WINDOWS } from "../support/platform.ts";
 
 const STRIPPED_PATH = "/usr/bin:/bin";
 const tempDirs: string[] = [];
 
 afterEach(() => {
   while (tempDirs.length > 0) {
-    NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    removeDir(tempDirs.pop()!);
   }
 });
 
@@ -39,7 +41,11 @@ const writeScript = (path: string, body: string, mode = 0o755): string => {
 const findClaude = (root: string, env: Record<string, string> = { PATH: STRIPPED_PATH }) =>
   resolveExecutable("", "claude", { env, userHome: root, systemRoot: root });
 
-describe("resolveExecutable with a stripped GUI PATH", () => {
+// Unix tool folders hold extensionless scripts, login shells are Unix programs, and PATH there is
+// split on ":", which a Windows drive letter contains.
+const describeUnix = describe.skipIf(IS_WINDOWS);
+
+describeUnix("resolveExecutable with a stripped GUI PATH", () => {
   it.each(["opt/homebrew/bin", ".claude/local", ".nvm/versions/node/v22.12.0/bin", "Library/pnpm"])(
     "finds claude in %s",
     (dir) => {
@@ -113,7 +119,8 @@ describe("login-shell PATH probe", () => {
     expect(parseShellPath("motd without markers")).toBe(undefined);
   });
 
-  it("gives up on a hanging shell and falls back to the next one", async () => {
+  // Login shells are Unix programs.
+  it.skipIf(IS_WINDOWS)("gives up on a hanging shell and falls back to the next one", async () => {
     const root = makeRoot();
     const hanging = writeScript(NodePath.join(root, "hanging"), "#!/bin/sh\nsleep 30\n");
     const working = writeScript(
@@ -154,7 +161,7 @@ describe("login-shell PATH probe", () => {
   });
 });
 
-describe("interactive login-shell hydration", () => {
+describeUnix("interactive login-shell hydration", () => {
   const recordingShell = (path: string, log: string, body: string): string =>
     writeScript(path, `#!/bin/sh\necho "$0 $1" >> "${log}"\n${body}\n`);
 
@@ -208,7 +215,7 @@ describe("interactive login-shell hydration", () => {
   });
 });
 
-describe("version-manager and user tool directories", () => {
+describeUnix("version-manager and user tool directories", () => {
   const nvmBin = (root: string, version: string) =>
     NodePath.join(root, ".nvm", "versions", "node", version, "bin");
 
@@ -274,6 +281,9 @@ describe("tool PATH inside WSL", () => {
   });
 });
 
+// Only Windows resolves the .cmd; elsewhere the lookup is checked with the plain name.
+const WINDOWS_CLAUDE = IS_WINDOWS ? "claude.cmd" : "claude";
+
 describe("tool PATH on native Windows", () => {
   it.each([
     ["APPDATA", "npm"],
@@ -286,7 +296,7 @@ describe("tool PATH on native Windows", () => {
     ["USERPROFILE", "scoop/shims"],
   ])("finds claude under %s in %s", (variable, dir) => {
     const root = makeRoot();
-    const claude = writeScript(NodePath.join(root, dir, "claude"), "#!/bin/sh\n");
+    const claude = writeScript(NodePath.join(root, dir, WINDOWS_CLAUDE), "#!/bin/sh\n");
 
     const found = resolveExecutable("", "claude", {
       platform: "win32",
@@ -331,27 +341,34 @@ describe("tool PATH in spawned provider processes", () => {
     expect(path).toBe(`${STRIPPED_PATH}:${localBin}`);
   });
 
-  it("runs an env-shebang CLI whose interpreter is outside the stripped PATH", async () => {
-    const root = makeRoot();
-    const bin = NodePath.join(root, ".nvm", "versions", "node", "v22.12.0", "bin");
-    writeScript(NodePath.join(bin, "scuttle-fake-node"), "#!/bin/sh\necho 2.1.0\n");
-    const claude = writeScript(NodePath.join(bin, "claude"), "#!/usr/bin/env scuttle-fake-node\n");
-    const { env } = buildProviderRuntime(
-      "claude",
-      {
-        id: ProviderId.make("claude"),
-        kind: "claude",
-        name: "Claude Code",
-        enabled: true,
-        binaryPath: "",
-        launchArgs: "",
-        env: { HOME: root, PATH: STRIPPED_PATH },
-      },
-      NodePath.join(root, "data"),
-    );
+  // Windows does not read shebang lines.
+  it.skipIf(IS_WINDOWS)(
+    "runs an env-shebang CLI whose interpreter is outside the stripped PATH",
+    async () => {
+      const root = makeRoot();
+      const bin = NodePath.join(root, ".nvm", "versions", "node", "v22.12.0", "bin");
+      writeScript(NodePath.join(bin, "scuttle-fake-node"), "#!/bin/sh\necho 2.1.0\n");
+      const claude = writeScript(
+        NodePath.join(bin, "claude"),
+        "#!/usr/bin/env scuttle-fake-node\n",
+      );
+      const { env } = buildProviderRuntime(
+        "claude",
+        {
+          id: ProviderId.make("claude"),
+          kind: "claude",
+          name: "Claude Code",
+          enabled: true,
+          binaryPath: "",
+          launchArgs: "",
+          env: { HOME: root, PATH: STRIPPED_PATH },
+        },
+        NodePath.join(root, "data"),
+      );
 
-    const result = await runCliProbe(claude, ["--version"], env);
+      const result = await runCliProbe(claude, ["--version"], env);
 
-    expect(result).toEqual({ ok: true, stdout: "2.1.0", stderr: "" });
-  });
+      expect(result).toEqual({ ok: true, stdout: "2.1.0", stderr: "" });
+    },
+  );
 });

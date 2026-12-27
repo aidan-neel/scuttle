@@ -113,6 +113,7 @@ const initialLocation = (input: {
   readonly title: string;
   readonly branch: string;
   readonly setupWorktree: boolean;
+  readonly requireBase: boolean | undefined;
   readonly headBranch: string | undefined;
   readonly worktreePath: string | undefined;
   readonly startFromOrigin: boolean | undefined;
@@ -130,6 +131,7 @@ const initialLocation = (input: {
     .provision({
       project: input.project,
       baseBranch: input.branch,
+      requireBase: input.requireBase,
       branch: input.headBranch,
       titleHint: input.title,
       threadId: input.threadId,
@@ -158,6 +160,7 @@ export const createThreadWithLocation = (input: {
   readonly interactionMode?: CreateThreadInput["interactionMode"];
   readonly plannedWorktree?: import("./worktree/worktreeInputs.ts").PlannedLocation | undefined;
   readonly setupWorktree?: boolean;
+  readonly requireBase?: boolean | undefined;
   readonly headBranch?: string | undefined;
   readonly worktreePath?: string | undefined;
   readonly startFromOrigin?: boolean | undefined;
@@ -186,6 +189,7 @@ export const createThreadWithLocation = (input: {
             threadId,
             title: input.title,
             branch: input.branch,
+            requireBase: input.requireBase,
             setupWorktree: isWorktree && input.setupWorktree === true,
             headBranch: input.headBranch,
             worktreePath: isWorktree ? input.worktreePath : undefined,

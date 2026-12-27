@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ProviderId } from "@scuttle/shared/ids";
@@ -11,12 +11,13 @@ import {
   runFakeClaudeTurn,
   turnId,
 } from "../support/turnCostHarness.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const PLACEHOLDER = "No response requested.";
 const dirs: string[] = [];
 
 afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) removeDir(dir);
 });
 
 const runTurnPrinting = async (lines: ReadonlyArray<unknown>) => {

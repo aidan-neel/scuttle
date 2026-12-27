@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { HAS_FILE_MODES } from "./fileMode.ts";
 
 import pkg from "../package.json" with { type: "json" };
 import {
@@ -9,6 +10,9 @@ import {
   SKILL_FILES,
   WEB_FILES,
 } from "./compiledBinary.ts";
+
+// On Windows `kill` ends a process at once, so the server never sees a signal to stop on.
+const CAN_SIGNAL = process.platform !== "win32";
 
 let binary: IsolatedBinary;
 
@@ -130,7 +134,9 @@ describe("scuttle serve from the compiled binary, alone in an empty directory", 
       expect(readFileSync(join(skills, "demo/SKILL.md"), "utf8")).toBe(
         SKILL_FILES["demo/SKILL.md"],
       );
-      expect(statSync(join(skills, "demo/scripts/run.sh")).mode & 0o111).not.toBe(0);
+      if (HAS_FILE_MODES) {
+        expect(statSync(join(skills, "demo/scripts/run.sh")).mode & 0o111).not.toBe(0);
+      }
       expect(await (await fetch(`${served.url}/api/skills`)).json()).toContainEqual(
         expect.objectContaining({ id: "demo", description: "A demo skill." }),
       );
@@ -138,7 +144,10 @@ describe("scuttle serve from the compiled binary, alone in an empty directory", 
       served.child.kill("SIGTERM");
     }
 
-    expect(await served.child.exited).toBe(0);
+    const exitCode = await served.child.exited;
+    if (!CAN_SIGNAL) return;
+
+    expect(exitCode).toBe(0);
 
     const { stdout, stderr } = await served.output();
 
@@ -146,14 +155,18 @@ describe("scuttle serve from the compiled binary, alone in an empty directory", 
     expect(stderr).toBe("");
   }, 30_000);
 
-  test("stops cleanly on SIGINT", async () => {
-    const served = await startServe(["--port", "0", "--state-dir", join(binary.home, "sigint")]);
+  test.skipIf(!CAN_SIGNAL)(
+    "stops cleanly on SIGINT",
+    async () => {
+      const served = await startServe(["--port", "0", "--state-dir", join(binary.home, "sigint")]);
 
-    served.child.kill("SIGINT");
+      served.child.kill("SIGINT");
 
-    expect(await served.child.exited).toBe(0);
-    expect((await served.output()).stdout).toEndWith("Stopped.\n");
-  }, 30_000);
+      expect(await served.child.exited).toBe(0);
+      expect((await served.output()).stdout).toEndWith("Stopped.\n");
+    },
+    30_000,
+  );
 
   test("exits 1 with a hint when the port is taken", async () => {
     const taken = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });

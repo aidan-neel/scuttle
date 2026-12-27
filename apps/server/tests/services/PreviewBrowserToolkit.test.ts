@@ -13,6 +13,7 @@ import { CdpBrowserEngine } from "../../src/services/browser/CdpBrowserEngine.ts
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as PreviewService from "../../src/services/PreviewService.ts";
 import { CHROMIUM_TEST_TIMEOUT_MS } from "../support/chromium.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const decodeTab = Schema.decodeUnknownSync(PreviewTab);
 const decodeSnapshot = Schema.decodeUnknownSync(PreviewSnapshot);
@@ -93,7 +94,7 @@ describe("browser MCP toolkit against real Chromium", () => {
   afterAll(async () => {
     server.stop(true);
     await engine.dispose();
-    NodeFS.rmSync(tmpDir, { recursive: true, force: true });
+    removeDir(tmpDir);
   });
 
   it(

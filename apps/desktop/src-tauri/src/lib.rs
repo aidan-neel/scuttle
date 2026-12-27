@@ -5,6 +5,7 @@ mod commands;
 mod file_save;
 mod frame_tracker;
 mod graphics;
+mod health;
 mod ipc_scope;
 mod launcher;
 mod lens;

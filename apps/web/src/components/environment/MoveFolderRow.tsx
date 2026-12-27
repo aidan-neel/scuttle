@@ -7,10 +7,10 @@ import {
 } from "@scuttle/contracts";
 import type { WorkspaceTarget } from "@scuttle/client-runtime";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
+import { DialogSettingRow } from "@/components/ui/DialogShell.tsx";
+import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
 import { findFolders, type FolderOptions, type FolderProject } from "./environmentClient.ts";
-import type { LiveMoveSubject } from "./MoveEnvironmentDialog.tsx";
+import type { LiveMoveSubject } from "./moveSubject.ts";
 
 type Choice = { kind: "project"; project: FolderProject } | { kind: "path"; path: string };
 
@@ -24,7 +24,6 @@ export function useMoveFolder(
   const [result, setResult] = useState<{
     target: typeof target;
     options: FolderOptions;
-    failed: boolean;
   } | null>(null);
   const [choice, setChoice] = useState<Choice | null>(null);
   const sourceId = source.kind === "remote" ? source.environmentId : null;
@@ -45,15 +44,11 @@ export function useMoveFolder(
       canReachDestination,
     ).then(
       (options) => {
-        if (!signal.aborted) setResult({ target, options, failed: false });
+        if (!signal.aborted) setResult({ target, options });
       },
       () => {
         if (!signal.aborted)
-          setResult({
-            target,
-            options: { projects: [], match: null, scratch: false },
-            failed: true,
-          });
+          setResult({ target, options: { projects: [], match: null, scratch: false } });
       },
     );
 
@@ -67,11 +62,10 @@ export function useMoveFolder(
   const invalid = path.trim() !== "" && !isWorkspacePath(path.trim());
   const selected = choice === null ? options?.match : project;
   const cwd = selected?.path ?? path.trim();
-  const valid = !!options && !invalid && (!!cwd || options.scratch);
+  const valid = !!options && !invalid && (!!cwd || (options.scratch && choice === null));
 
   return {
     options,
-    failed: ready?.failed,
     choice,
     setChoice,
     invalid,
@@ -86,111 +80,105 @@ export function useMoveFolder(
   };
 }
 
+const NO_PROJECT = "";
+
+/** Clones of one repo share a name, so those show their folder instead. */
+const projectLabel = (project: FolderProject, projects: ReadonlyArray<FolderProject>) =>
+  projects.some((other) => other.id !== project.id && other.name === project.name)
+    ? project.path
+    : project.name;
+
+const FOLDER_PROBLEM_ID = "move-folder-problem";
+
+function FolderInput({
+  targetName,
+  folder,
+  disabled,
+}: {
+  readonly targetName: string;
+  readonly folder: ReturnType<typeof useMoveFolder>;
+  readonly disabled: boolean;
+}) {
+  return (
+    <input
+      disabled={disabled}
+      aria-label={`Folder on ${targetName}`}
+      aria-invalid={folder.invalid}
+      aria-describedby={folder.invalid ? FOLDER_PROBLEM_ID : undefined}
+      value={folder.path}
+      onChange={(event) => folder.setChoice({ kind: "path", path: event.target.value })}
+      placeholder="/home/you/repo"
+      autoComplete="off"
+      spellCheck={false}
+      className="h-8 w-full min-w-0 rounded-control bg-fg/7 px-2.5 text-body text-fg outline-none placeholder:text-fg-faint focus-visible:shadow-focus"
+    />
+  );
+}
+
 export function MoveFolderRow({
   targetName,
   folder,
   disabled,
-  onChange,
 }: {
-  targetName: string;
-  folder: ReturnType<typeof useMoveFolder>;
-  disabled: boolean;
-  onChange: () => void;
+  readonly targetName: string;
+  readonly folder: ReturnType<typeof useMoveFolder>;
+  readonly disabled: boolean;
 }) {
-  const { options, choice, selected, path, invalid, failed } = folder;
-  if (!options)
+  const { options, choice, selected } = folder;
+  if (!options) {
     return (
-      <p role="status" className="px-3 text-label text-fg-muted">
-        Finding project…
-      </p>
+      <DialogSettingRow label="Folder">
+        <span role="status" className="text-label text-fg-muted">
+          Looking…
+        </span>
+      </DialogSettingRow>
     );
-  const choose = (value: Choice | null) => {
-    folder.setChoice(value);
-    onChange();
-  };
+  }
 
-  if (options.match && !choice)
-    return (
-      <div className="flex items-center gap-2 px-3 py-1">
-        <Icon icon={FolderIcon} className="size-4 shrink-0 text-fg-muted" />
-        <div className="min-w-0 flex-1">
-          <p title={options.match.path} className="truncate font-mono text-label text-fg">
-            {options.match.path}
-          </p>
-          <p className="text-meta text-fg-muted">Matched by Git remote</p>
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={disabled}
-          onClick={() => choose({ kind: "path", path: "" })}
-        >
-          Change
-        </Button>
-      </div>
-    );
+  const { projects, scratch } = options;
+  const choices: ReadonlyArray<PickerOption<string>> = [
+    ...(scratch ? [{ value: NO_PROJECT, label: "No project" }] : []),
+    ...projects.map((project) => ({
+      value: String(project.id),
+      label: projectLabel(project, projects),
+    })),
+  ];
+  const isCustom = choice?.kind === "path" || (!selected && choices.length === 0);
+  const input = <FolderInput targetName={targetName} folder={folder} disabled={disabled} />;
+  const unpicked = scratch ? NO_PROJECT : null;
 
   return (
-    <div className="flex flex-col gap-2 px-1 text-label text-fg-secondary">
-      {failed && (
-        <p role="status" className="text-meta text-fg-muted">
-          Couldn’t load projects. Enter a folder on {targetName}.
-        </p>
-      )}
-      {options.projects.length > 0 && (
-        <label className="flex flex-col gap-1">
-          Destination project
-          <select
+    <>
+      <DialogSettingRow label="Folder">
+        {choices.length > 0 ? (
+          <Picker
+            label={`Folder on ${targetName}`}
+            variant="field"
+            className="max-w-64"
             disabled={disabled}
-            className="h-9 w-full rounded-control bg-panel px-2 text-fg"
-            value={selected?.id ?? ""}
-            onChange={(event) => {
-              const project = options.projects.find((p) => p.id === event.target.value);
-              choose(project ? { kind: "project", project } : { kind: "path", path: "" });
+            value={isCustom ? "custom" : (selected?.id ?? unpicked ?? "unpicked")}
+            placeholder={isCustom ? "Other folder" : "Choose a project"}
+            options={choices}
+            onValueChange={(id) => {
+              const project = projects.find((candidate) => candidate.id === id);
+              folder.setChoice(project ? { kind: "project", project } : null);
             }}
-          >
-            <option value="">{options.scratch ? "No project" : "Choose a project"}</option>
-            {options.projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} · {p.path}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {!selected && (
-        <label className="flex flex-col gap-1">
-          <span className="truncate">Folder on {targetName}</span>
-          <input
-            disabled={disabled}
-            aria-label={`Folder on ${targetName}`}
-            aria-invalid={invalid}
-            value={path}
-            onChange={(event) => choose({ kind: "path", path: event.target.value })}
-            placeholder={options.scratch ? "No project" : "/home/user/repo"}
-            autoComplete="off"
-            spellCheck={false}
-            className="h-8 w-full rounded-control bg-fg/4 px-2.5 font-mono text-label text-fg outline-none focus-visible:shadow-focus"
+            action={{
+              label: "Other folder…",
+              icon: FolderIcon,
+              onSelect: () => folder.setChoice({ kind: "path", path: "" }),
+            }}
           />
-        </label>
-      )}
-      {invalid && (
-        <p role="alert" className="text-meta text-danger">
-          Enter an absolute path, such as /home/you/repo or ~/repo.
+        ) : (
+          <div className="w-64">{input}</div>
+        )}
+      </DialogSettingRow>
+      {isCustom && choices.length > 0 && <div className="pb-3">{input}</div>}
+      {folder.invalid && (
+        <p id={FOLDER_PROBLEM_ID} role="alert" className="pb-3 text-label text-danger">
+          Enter a full path, like /home/you/repo or ~/repo.
         </p>
       )}
-      {options.match && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={disabled}
-          onClick={() => choose(null)}
-        >
-          Reset
-        </Button>
-      )}
-    </div>
+    </>
   );
 }

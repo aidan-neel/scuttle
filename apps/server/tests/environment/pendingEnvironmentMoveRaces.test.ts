@@ -202,7 +202,7 @@ describe("a queued machine move that fails", () => {
     );
   });
 
-  it("never tries the held queue when it moves on a retry after a failed turn", async () => {
+  it("sends the held queue along when it moves on a retry after a failed turn", async () => {
     const turns = holdTurns("failed");
     const lookups = environmentLookups((n) =>
       n === 2 ? json({ error: "unavailable" }, 503) : undefined,
@@ -222,18 +222,14 @@ describe("a queued machine move that fails", () => {
 
           const detail = yield* readDetail(thread.id);
           expect(detail.turns.map((turn) => turn.userMessage)).toEqual([PROMPT]);
-          expect((detail.queuedTurns ?? []).map((queued) => queued.prompt)).toEqual([FOLLOW_UP]);
+          expect(detail.queuedTurns).toEqual([]);
           expect(detail.environmentHandoffs).toHaveLength(1);
-          expect(detail.thread.status).toEqual({
-            kind: "error",
-            message: "The provider is overloaded.",
-          });
         }),
       lookups.handler,
     );
   }, 15_000);
 
-  it("drops the move and says why on the thread when the machine is no longer linked", async () => {
+  it("stops the move, says why, and stays put when the machine is no longer linked", async () => {
     const turns = holdTurns();
     const lookups = environmentLookups((n) => (n === 2 ? json({ environments: [] }) : undefined));
     const path = dirs.make("scuttle-pending-env-repo-");
@@ -247,12 +243,15 @@ describe("a queued machine move that fails", () => {
           yield* awaitThread(events, (next) => next.status.kind === "error");
 
           const detail = yield* readDetail(thread.id);
-          expect(detail.thread.pendingEnvironmentMove).toBeUndefined();
+          const reason = expect.stringContaining("Could not move this thread to workstation");
+          expect(detail.thread.pendingEnvironmentMove?.failure).toEqual(reason);
           expect(detail.thread.environment).toBeUndefined();
-          expect(detail.thread.status).toMatchObject({
-            kind: "error",
-            message: expect.stringContaining("Could not move this thread to workstation"),
-          });
+          expect(detail.thread.status).toMatchObject({ kind: "error", message: reason });
+
+          yield* pickEnvironment(thread.id, null);
+          const dropped = yield* readDetail(thread.id);
+          expect(dropped.thread.pendingEnvironmentMove).toBeUndefined();
+          expect(dropped.thread.status.kind).toBe("idle");
         }),
       lookups.handler,
     );

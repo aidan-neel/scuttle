@@ -5,6 +5,7 @@ import * as NodePath from "node:path";
 import * as Effect from "effect/Effect";
 import { addWorktree } from "../../src/services/worktree/gitWorktree.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 it("adds worktrees one at a time when several are requested at once", async () => {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-wt-serial-"));
@@ -35,6 +36,6 @@ it("adds worktrees one at a time when several are requested at once", async () =
     expect(names.every((n) => NodeFS.existsSync(NodePath.join(root, "worktrees", n)))).toBe(true);
     expect(NodeFS.existsSync(overlaps)).toBe(false);
   } finally {
-    NodeFS.rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   }
 });

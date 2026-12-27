@@ -103,6 +103,8 @@ export interface PickerProps<Value extends string> {
   label: string;
   value: Value;
   options: ReadonlyArray<PickerOption<Value>>;
+  /** The trigger's text while `value` matches no option. */
+  placeholder?: string;
   onValueChange: (value: Value) => void;
   /** Called when a menu option gains pointer hover or keyboard focus, for lazy option work. */
   onOptionIntent?: (value: Value) => void;
@@ -120,6 +122,7 @@ export function Picker<Value extends string>({
   label,
   value,
   options,
+  placeholder,
   onValueChange,
   onOptionIntent,
   icon,
@@ -140,7 +143,7 @@ export function Picker<Value extends string>({
     <Menu.Root modal={false}>
       <Menu.Trigger
         disabled={disabled}
-        aria-label={`${label}: ${current?.label ?? ""}`}
+        aria-label={`${label}: ${current?.label ?? placeholder ?? ""}`}
         title={labelMayHide ? current?.label : undefined}
         className={pillTriggerClass(className, variant)}
       >
@@ -153,6 +156,9 @@ export function Picker<Value extends string>({
           >
             {current.label}
           </span>
+        )}
+        {!current && placeholder !== undefined && (
+          <span className="min-w-0 truncate leading-[1.125rem] text-fg-muted">{placeholder}</span>
         )}
         <PillChevron />
       </Menu.Trigger>

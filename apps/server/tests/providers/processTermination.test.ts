@@ -17,17 +17,21 @@ const waitForReady = async (stdout: ReadableStream<Uint8Array>) => {
 };
 
 describe("terminateProcess", () => {
-  it("escalates to SIGKILL when the process ignores SIGTERM past the grace period", async () => {
-    const child = spawnChild(
-      `process.on("SIGTERM", () => {}); setInterval(() => {}, 1000); console.log("ready");`,
-    );
-    await waitForReady(child.stdout);
+  // Windows has no SIGTERM to ignore: the first kill already ends the process.
+  it.skipIf(process.platform === "win32")(
+    "escalates to SIGKILL when the process ignores SIGTERM past the grace period",
+    async () => {
+      const child = spawnChild(
+        `process.on("SIGTERM", () => {}); setInterval(() => {}, 1000); console.log("ready");`,
+      );
+      await waitForReady(child.stdout);
 
-    terminateProcess(child, 100);
-    await child.exited;
+      terminateProcess(child, 100);
+      await child.exited;
 
-    expect(child.signalCode).toBe("SIGKILL");
-  });
+      expect(child.signalCode).toBe("SIGKILL");
+    },
+  );
 
   it("stops at SIGTERM when the process exits within the grace period", async () => {
     const child = spawnChild(`setInterval(() => {}, 1000); console.log("ready");`);

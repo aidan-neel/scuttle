@@ -1,6 +1,6 @@
 {
   "name": "@scuttle/shared",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -27,6 +27,10 @@
     "./crewSteer": {
       "types": "./src/crewSteer.ts",
       "default": "./src/crewSteer.ts"
+    },
+    "./questionReply": {
+      "types": "./src/questionReply.ts",
+      "default": "./src/questionReply.ts"
     },
     "./identicon": {
       "types": "./src/identicon.ts",
@@ -55,6 +59,10 @@
     "./object": {
       "types": "./src/object.ts",
       "default": "./src/object.ts"
+    },
+    "./partialWakeup": {
+      "types": "./src/partialWakeup.ts",
+      "default": "./src/partialWakeup.ts"
     },
     "./searchText": {
       "types": "./src/searchText.ts",

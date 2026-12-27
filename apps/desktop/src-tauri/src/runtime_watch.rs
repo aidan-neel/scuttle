@@ -3,10 +3,11 @@ use std::sync::Arc;
 use serde_json::json;
 use tokio::time::sleep;
 
+use crate::health::Probe;
 use crate::log::Level;
 use crate::runtime::{BoxFuture, RuntimeController, RuntimeEvent, Target};
 use crate::server::ServerHandle;
-use crate::watchdog::{self, Verdict, Watchdog, restart_delay};
+use crate::watchdog::{self, CheckTimes, Verdict, Watchdog, restart_delay};
 
 impl RuntimeController {
     pub(crate) fn watch(
@@ -33,12 +34,26 @@ impl RuntimeController {
 
                 let started = self.now_ms();
                 let resumed = started.saturating_sub(due) > watchdog::RESUME_GAP_MS;
-                let healthy = server.healthy(&self.http, watchdog::HEALTH_TIMEOUT).await;
+                let probe = tokio::select! {
+                    probe = server.probe(&self.http, watchdog::HEALTH_TIMEOUT) => probe,
+                    detail = server.unexpected_exit() => {
+                        self.recover(&server, target, generation, detail, false).await;
+                        return;
+                    }
+                };
                 if !self.is_current(generation) {
                     return;
                 }
 
-                match dog.observe(due, started, self.now_ms(), healthy) {
+                let check = CheckTimes {
+                    due,
+                    started,
+                    finished: self.now_ms(),
+                };
+                if probe != Probe::Healthy {
+                    self.log_failed_check(check, &probe);
+                }
+                match dog.observe(check, &probe) {
                     Verdict::Healthy { reset_backoff } => {
                         if reset_backoff {
                             self.reset_restart_attempt();
@@ -49,9 +64,13 @@ impl RuntimeController {
                             watchdog::HEALTHY_INTERVAL
                         };
                     }
-                    Verdict::Retry => delay = watchdog::RETRY,
+                    Verdict::Retry { delay: retry } => delay = retry,
                     Verdict::Restart => {
-                        let detail = format!("{} stopped answering health checks.", server.url);
+                        let detail = if probe.is_gone() {
+                            format!("{} no longer accepts connections.", server.url)
+                        } else {
+                            format!("{} stopped answering health checks.", server.url)
+                        };
                         self.recover(&server, target, generation, detail, true)
                             .await;
                         return;
@@ -59,6 +78,19 @@ impl RuntimeController {
                 }
             }
         })
+    }
+
+    fn log_failed_check(&self, check: CheckTimes, probe: &Probe) {
+        self.log(
+            Level::Warn,
+            "backend-check-failed",
+            json!({
+                "saw": probe.describe(),
+                "elapsedMs": check.finished.saturating_sub(check.started),
+                // How late this app's own timer fired. A starved host delays it too.
+                "startedLateMs": check.started.saturating_sub(check.due),
+            }),
+        );
     }
 
     async fn recover(

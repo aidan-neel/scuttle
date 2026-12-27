@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EnvironmentList, PairApproveResponse } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import { type ConnectStub, startConnectStub } from "./connectStub.ts";
+import { expectMode } from "./fileMode.ts";
 import pkg from "../package.json" with { type: "json" };
 import { Creds } from "../src/creds.ts";
 
@@ -34,7 +35,7 @@ afterAll(async () => {
 
 const run = (args: ReadonlyArray<string>) =>
   Bun.spawn([binary, ...args], {
-    env: { PATH: process.env.PATH ?? "", HOME: home, SCUTTLE_HOME: home },
+    env: { PATH: process.env.PATH ?? "", HOME: home, USERPROFILE: home, SCUTTLE_HOME: home },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -80,7 +81,7 @@ test("the compiled binary pairs, reports status, and unpairs against a Connect s
   expect(output).toContain(`✓ Paired "e2e-box" as ${approved.body.environment.id}`);
 
   const credsFile = join(home, "cloud.json");
-  expect(statSync(credsFile).mode & 0o777).toBe(0o600);
+  expectMode(credsFile, 0o600);
   const creds = Schema.decodeUnknownSync(Creds)(JSON.parse(readFileSync(credsFile, "utf8")));
   expect(creds.machineToken.startsWith("scm_")).toBe(true);
   expect(output).not.toContain(creds.machineToken);

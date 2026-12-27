@@ -9,6 +9,7 @@ import {
   readHeadSha,
 } from "../../src/services/contextScan/gitDate.ts";
 import { daysAgoIso, type Fixture, makeFixture, NOW_MS } from "./repoFixture.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const FAR = Number.MAX_SAFE_INTEGER;
 
@@ -191,7 +192,7 @@ describe("readHeadSha", () => {
       expect(NodeFS.statSync(NodePath.join(worktree, ".git")).isFile()).toBe(true);
       expect(await readHeadSha(worktree)).toBe(tip);
     } finally {
-      NodeFS.rmSync(worktree, { recursive: true, force: true });
+      removeDir(worktree);
     }
   });
 

@@ -21,6 +21,7 @@ import {
   searchTokens,
   updateMemoryRow,
 } from "../../src/services/agent/agentMemoryStore.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 describe("agent memory hygiene & FTS5", () => {
   const tempRoots: string[] = [];
@@ -28,7 +29,7 @@ describe("agent memory hygiene & FTS5", () => {
   afterEach(() => {
     while (tempRoots.length > 0) {
       const dir = tempRoots.pop()!;
-      NodeFS.rmSync(dir, { recursive: true, force: true });
+      removeDir(dir);
     }
   });
 

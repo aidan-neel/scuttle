@@ -1,8 +1,8 @@
-import type { SkillsInvocationReport } from "@scuttle/contracts";
+import type { SkillUsage } from "@/lib/skillListing.ts";
 import { SkillSparkline, SkillUsageChart } from "./SkillsUsageChart.tsx";
 
 interface SkillInvocationsPaneProps {
-  readonly report: SkillsInvocationReport;
+  readonly usage: SkillUsage;
   readonly onSelectSkill: (skillId: string) => void;
 }
 
@@ -18,21 +18,21 @@ const formatDuration = (ms: number | null): string => {
   return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
 };
 
-export function SkillInvocationsPane({ report, onSelectSkill }: SkillInvocationsPaneProps) {
-  const rows = [...report.skills].sort((a, b) => b.count - a.count);
+export function SkillInvocationsPane({ usage, onSelectSkill }: SkillInvocationsPaneProps) {
+  const rows = [...usage.skills].sort((a, b) => b.count - a.count);
 
   return (
     <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-8">
       <div className="mx-auto max-w-[60rem] pt-8 pb-16">
         <div className="px-3">
-          <SkillUsageChart uses={report.dailyTotals} windowDays={report.windowDays} />
+          <SkillUsageChart uses={usage.dailyTotals} windowDays={usage.windowDays} />
         </div>
 
         <div aria-label="Uses by skill" className="mt-10" role="table">
           <div className={`${COLUMNS} h-8 text-meta text-fg-muted`} role="row">
             <span role="columnheader">Skill</span>
             <span role="columnheader">Also runs</span>
-            <span role="columnheader">Last {report.windowDays} days</span>
+            <span role="columnheader">Last {usage.windowDays} days</span>
             <span className="text-right" role="columnheader">
               Average
             </span>
@@ -77,6 +77,9 @@ export function SkillInvocationsPane({ report, onSelectSkill }: SkillInvocations
             </div>
           ))}
         </div>
+        {rows.length === 0 && (
+          <p className="px-3 py-4 text-label text-fg-muted">No skills to show.</p>
+        )}
       </div>
     </div>
   );

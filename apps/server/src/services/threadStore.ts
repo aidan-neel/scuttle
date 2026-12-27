@@ -147,7 +147,7 @@ export const threadExists = (db: Database, threadId: string): boolean =>
 export const hasPendingEnvironmentMove = (db: Database, threadId: string): boolean =>
   db
     .query<{ readonly present: number }, [string]>(
-      "SELECT 1 AS present FROM threads WHERE id = ? AND pending_environment_at IS NOT NULL AND pending_environment_at != ''",
+      "SELECT 1 AS present FROM threads WHERE id = ? AND pending_environment_at IS NOT NULL AND pending_environment_failure IS NULL",
     )
     .get(threadId) !== null;
 

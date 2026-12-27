@@ -5,6 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const NOW = "2026-12-16T00:00:00.000Z";
 
@@ -43,6 +44,7 @@ const expectRemoteSchema = (db: Database) => {
       "inbound_parents",
       "inbound_requests",
       "inbound_delegations",
+      "lead_handoffs",
     ]),
   );
   expect(namesOf(db, "trigger")).toContain("agent_delegations_remote_orphan");
@@ -175,10 +177,10 @@ describe("remote orchestration SQLite schema", () => {
       expect(
         reopened.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()
           ?.user_version,
-      ).toBe(15);
+      ).toBe(22);
       reopened.close();
     } finally {
-      NodeFS.rmSync(dir, { recursive: true, force: true });
+      removeDir(dir);
     }
   });
 

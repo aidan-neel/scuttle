@@ -1,14 +1,23 @@
-import { afterEach, beforeAll, describe, expect, it, spyOn } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { getHarnessAdapter } from "../../src/providers/registry.ts";
 import { hydrateShellPath } from "../../src/providers/shellPath.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
 import { DELEGATION_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegationWakeup.ts";
+import * as checkpointStore from "../../src/services/threadCheckpointStore.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 import { sampleTurnClock, TurnTimeoutError } from "../../src/services/turnTimeout.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 import { makeQueueHarness } from "../support/queueHarness.ts";
 
 const LIMIT_MS = 150;
+
+// The turn's clock also covers this Git snapshot, which can outlast the limit on a slow machine and
+// stop the turn before its provider starts.
+let snapshot: { readonly mockRestore: () => void };
+beforeAll(() => {
+  snapshot = spyOn(checkpointStore, "capturePreTurnSnapshot").mockResolvedValue(null);
+});
+afterAll(() => snapshot.mockRestore());
 
 describe("the working time of a turn", () => {
   const clock = { workedMs: 1_000, sampledAt: 10_000 };
@@ -188,6 +197,7 @@ describe("a turn that works past the time limit", () => {
       return { finalText: `Answered ${decision}.` };
     });
     await send("Ask");
+    await until(async () => (await lastTurn())?.approvals?.[0]?.status === "pending");
     await Bun.sleep(LIMIT_MS * 3);
     const [approval] = (await lastTurn())?.approvals ?? [];
     expect(approval?.status).toBe("pending");

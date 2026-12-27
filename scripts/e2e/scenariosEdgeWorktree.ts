@@ -1,5 +1,6 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import { rmWithRetry } from "../compile-desktop-shared.ts";
 import {
   addWorktree,
   createThread,
@@ -279,7 +280,8 @@ const missingWorktree: Scenario = {
       worktreePath: gone,
     });
     await waitForIdle(h, id);
-    NodeFS.rmSync(gone, { recursive: true, force: true });
+    // Scuttle reads Git status after a turn, and on Windows that locks the folder for a moment.
+    await rmWithRetry(gone);
 
     const status = asRecord(await h.apiOk("GET", `/api/threads/${id}/worktree`), "worktree status");
     check(
@@ -343,7 +345,7 @@ const missingWorktree: Scenario = {
     await waitForIdle(h, managedId);
     const managed = threadOf(await getThreadDetail(h, managedId));
     const managedPath = optString(managed, "worktreePath") ?? "";
-    NodeFS.rmSync(managedPath, { recursive: true, force: true });
+    await rmWithRetry(managedPath);
     await openThread(ctx, managedId);
     await page.waitForSelector(missingChip, 8_000);
     await openLocation(page);

@@ -29,6 +29,7 @@ import {
   readTurnChildren,
   readTurnStartedAt,
 } from "../../src/services/turnQueries.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const MODEL_SELECTION: ModelSelection = {
   providerId: ProviderId.make("claude-default"),
@@ -377,7 +378,7 @@ describe("turnStore performance and query invariants", () => {
       expect(rejectedGzipDecimalRes.headers.get("content-encoding")).toBeNull();
     } finally {
       await server.stop();
-      NodeFS.rmSync(tmpDir, { recursive: true, force: true });
+      removeDir(tmpDir);
     }
   });
 });

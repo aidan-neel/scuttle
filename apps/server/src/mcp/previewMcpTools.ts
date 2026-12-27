@@ -41,7 +41,7 @@ export const PREVIEW_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_preview_open",
     title: "Open Browser Preview Tab",
     description:
-      "Open a tab in the built-in browser. Accepts a local dev server (port 5173, or url 'localhost:3000/settings') or a public page ('https://github.com/org/repo', 'docs.example.com'). Returns the tabId the other preview tools take.",
+      "Open a tab in the built-in browser. Accepts a local dev server (port 5173, or url 'localhost:3000/settings') or a public page ('https://github.com/org/repo', 'docs.example.com'). Returns the tabId the other preview tools take. The tab closes when your turn ends, unless the user is looking at it.",
     inputSchema: obj(
       {
         url: {
@@ -60,6 +60,10 @@ export const PREVIEW_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
         width: { type: "number", minimum: 100 },
         height: { type: "number", minimum: 100 },
         reuseExisting: bool,
+        keepOpen: {
+          ...bool,
+          description: "Keep the tab after this turn. It still closes after 15 idle minutes.",
+        },
       },
       [],
     ),
@@ -253,6 +257,7 @@ const OpenArgsSchema = Schema.Struct({
   width: Schema.optionalKey(PosNumber),
   height: Schema.optionalKey(PosNumber),
   reuseExisting: Schema.optionalKey(Schema.Boolean),
+  keepOpen: Schema.optionalKey(Schema.Boolean),
 });
 
 const StatusArgsSchema = Schema.Struct({
@@ -359,12 +364,12 @@ export const dispatchPreviewMcpTool = async (
 ): Promise<unknown> => {
   switch (name) {
     case "scuttle_preview_open": {
-      const parsed = Schema.decodeUnknownSync(OpenArgsSchema)(args);
+      const { keepOpen, ...input } = Schema.decodeUnknownSync(OpenArgsSchema)(args);
       return await Effect.runPromise(
-        service.openTab({
-          ...parsed,
-          threadId: ThreadId.make(session.threadId),
-        }),
+        service.openTab(
+          { ...input, threadId: ThreadId.make(session.threadId) },
+          keepOpen ? "kept" : "turn",
+        ),
       );
     }
     case "scuttle_preview_status": {

@@ -36,6 +36,17 @@ export const ScheduledTaskWebhookCredentials = Schema.Struct({
 });
 export type ScheduledTaskWebhookCredentials = typeof ScheduledTaskWebhookCredentials.Type;
 
+/** A webhook that another machine received and checked for a schedule whose agent is here now. */
+export const ForwardedWebhook = Schema.Struct({
+  /** Becomes the id of the run, so a repeated delivery starts nothing. */
+  runId: ScheduledTaskRunId,
+  contentType: Schema.NullOr(Schema.String),
+  bodyText: Schema.String,
+  /** Machines that already passed it on. */
+  hops: Schema.Int,
+});
+export type ForwardedWebhook = typeof ForwardedWebhook.Type;
+
 export const ScheduledTask = Schema.Struct({
   id: ScheduledTaskId,
   projectId: ProjectId,

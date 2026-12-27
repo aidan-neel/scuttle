@@ -22,6 +22,7 @@ import * as ThreadService from "../../src/services/ThreadService.ts";
 import { insertTurnRow, readThreadById } from "../../src/services/threadStore.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
 import { JPEG_BYTES, PNG_BYTES, WEBP_BYTES } from "../support/imageBytes.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 type AppLayer = ReturnType<typeof makeAppLayer>;
 type AppServices = Layer.Success<AppLayer>;
@@ -132,7 +133,7 @@ describe("scuttle_send_image", () => {
 
   afterAll(async () => {
     await runtime.dispose();
-    NodeFS.rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   });
 
   it("is listed with the other Scuttle tools", () => {
@@ -186,15 +187,20 @@ describe("scuttle_send_image", () => {
     await expect(send({ path })).rejects.toThrow("exceeds the 20 MB image limit");
   });
 
-  it("rejects missing files, directories, FIFOs, and null bytes", async () => {
+  // Windows has no FIFOs on disk.
+  it.skipIf(process.platform === "win32")("rejects a FIFO", async () => {
     startTurn(1);
     const fifo = NodePath.join(shots, "pipe.png");
     expect(Bun.spawnSync(["mkfifo", fifo]).exitCode).toBe(0);
+    await expect(send({ path: fifo })).rejects.toThrow("is not a regular file");
+  });
+
+  it("rejects missing files, directories, and null bytes", async () => {
+    startTurn(1);
     await expect(send({ path: NodePath.join(shots, "gone.png") })).rejects.toThrow(
       "No file exists",
     );
     await expect(send({ path: shots })).rejects.toThrow("is not a regular file");
-    await expect(send({ path: fifo })).rejects.toThrow("is not a regular file");
     await expect(send({ path: "a\0.png" })).rejects.toThrow("null bytes");
   });
 

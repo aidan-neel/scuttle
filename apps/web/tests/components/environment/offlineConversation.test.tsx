@@ -8,6 +8,7 @@ import { cloudAgent, cloudThread, cloudTurn } from "../../support/cloudFleetFixt
 import {
   BUILD_BOX,
   buttonByText,
+  nextTask,
   renderComponent,
   requests,
   setRoutes,
@@ -86,8 +87,10 @@ const click = async (label: string) => {
 };
 
 const enterFolder = async (name: string) => {
-  await waitForText(document.body, `Folder on ${name}`);
-  const folder = document.querySelector<HTMLInputElement>(`input[aria-label="Folder on ${name}"]`);
+  const selector = `input[aria-label="Folder on ${name}"]`;
+  await waitForText(document.body, "Folder");
+  for (let task = 0; task < 50 && !document.querySelector(selector); task++) await nextTask();
+  const folder = document.querySelector<HTMLInputElement>(selector);
   if (!folder) throw new Error("Missing destination folder");
   const submit = document.querySelector<HTMLButtonElement>('button[type="submit"]');
   expect(submit?.disabled).toBe(true);
@@ -102,8 +105,8 @@ test("an offline agent shows its primary history and moves to this machine", asy
   expect(host.textContent).toContain("Review pending");
   expect(host.textContent).toContain("Studio Mac is offline");
   expect(host.textContent).toContain("Diffs and tool output are on Studio Mac.");
-  await click("Move to This machine");
-  await waitForText(document.body, "Continues from the last sync at");
+  await click("Move to this machine");
+  await waitForText(document.body, "This continues from");
   expect(document.querySelectorAll('[role="radio"]')).toHaveLength(2);
   const name = document.querySelector(
     '[role="radio"][aria-checked="true"] .text-body',
@@ -129,7 +132,7 @@ test("synced thread history is read-only and moving opens the online destination
   expect(host.textContent).toContain("Ready for review.");
   expect(host.querySelector("textarea,[contenteditable=true]")).toBeNull();
 
-  await click("Move to This machine");
+  await click("Move to this machine");
   await waitForText(document.body, "build-box");
   const radios = [...document.querySelectorAll<HTMLElement>('[role="radio"]')];
   await act(async () => radios.find((r) => r.textContent?.includes("build-box"))?.click());
@@ -158,7 +161,7 @@ test("synced replies render markdown and use the last turn’s completion time",
   const host = await renderView("thread", "Ready");
   expect(host.querySelector("strong")?.textContent).toBe("Ready");
   expect(host.textContent).toContain(
-    "Synced through " + new Date(completedAt).toLocaleString(undefined, { timeStyle: "short" }),
+    "continue from " + new Date(completedAt).toLocaleString(undefined, { timeStyle: "short" }),
   );
 });
 

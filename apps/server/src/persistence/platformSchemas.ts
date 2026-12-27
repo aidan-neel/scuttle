@@ -16,6 +16,8 @@ export const ensureDelegationColumns = (
   ensureColumn(db, "agent_delegations", "dispatch_json", "TEXT");
   ensureColumn(db, "agent_delegations", "queue_reason", "TEXT");
   ensureColumn(db, "agent_delegations", "worktree_start_json", "TEXT");
+  ensureColumn(db, "agent_delegations", "held_turn_id", "TEXT");
+  ensureColumn(db, "agent_delegations", "model_fallback_json", "TEXT");
   db.run(
     "CREATE INDEX IF NOT EXISTS idx_worker_queue ON agent_delegations(status) WHERE status='queued'",
   );
@@ -43,6 +45,20 @@ export const repairCostSessionBaselines = (db: Database): void => {
   `);
 };
 
+/**
+ * Before v20 one built-in agent carried `is_default`. It keeps everything and becomes an ordinary
+ * orchestrator. The column stays, so an older build can still open the database after a rollback.
+ */
+export const convertDefaultAgent = (db: Database, version: number): void => {
+  const hasFlag = db
+    .query("SELECT 1 FROM pragma_table_info('agents') WHERE name = 'is_default'")
+    .get();
+  if (hasFlag === null) return;
+
+  if (version < 15) db.run("UPDATE agents SET pinned = 1 WHERE is_default = 1");
+  db.run("UPDATE agents SET kind = 'orchestrator' WHERE is_default = 1");
+};
+
 export const ensurePlatformSchemas = (db: Database): void => {
   ensureColumn(db, "provider_configs", "auth_method", "TEXT");
   ensureColumn(db, "projects", "worktree_setup_script", "TEXT");
@@ -56,10 +72,7 @@ export const ensurePlatformSchemas = (db: Database): void => {
   ensureColumn(db, "turns", "final_report", "TEXT");
   ensureColumn(db, "agent_issues", "attachments_json", "TEXT");
   ensureColumn(db, "agent_issues", "is_tracking", "INTEGER NOT NULL DEFAULT 0");
-  ensureColumn(db, "agents", "is_default", "INTEGER NOT NULL DEFAULT 0");
-  db.run(
-    "CREATE UNIQUE INDEX IF NOT EXISTS idx_agents_default ON agents(is_default) WHERE is_default = 1;",
-  );
+  ensureColumn(db, "agents", "kind", "TEXT NOT NULL DEFAULT 'lead'");
   ensureColumn(db, "agents", "use_global_context", "INTEGER NOT NULL DEFAULT 1");
   ensureColumn(db, "turns", "assistant_attachments_json", "TEXT");
   ensureColumn(db, "queued_turns", "origin", "TEXT");
@@ -73,6 +86,12 @@ export const ensurePlatformSchemas = (db: Database): void => {
       path TEXT PRIMARY KEY NOT NULL,
       project_id TEXT NOT NULL,
       created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dev_servers (
+      id TEXT PRIMARY KEY NOT NULL,
+      spec_json TEXT NOT NULL,
+      owners_json TEXT NOT NULL,
+      last_port INTEGER
     );
     CREATE TABLE IF NOT EXISTS crew_findings (
       id INTEGER PRIMARY KEY,
@@ -99,6 +118,14 @@ export const ensurePlatformSchemas = (db: Database): void => {
     );
     CREATE TABLE IF NOT EXISTS owed_restart_resumes (
       thread_id TEXT PRIMARY KEY NOT NULL REFERENCES threads(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS provider_processes (
+      pid INTEGER NOT NULL,
+      started_at INTEGER NOT NULL,
+      thread_id TEXT NOT NULL,
+      server_pid INTEGER NOT NULL,
+      server_started_at INTEGER NOT NULL,
+      PRIMARY KEY (pid, started_at)
     );
     CREATE TABLE IF NOT EXISTS pr_watches (
       id TEXT PRIMARY KEY NOT NULL,

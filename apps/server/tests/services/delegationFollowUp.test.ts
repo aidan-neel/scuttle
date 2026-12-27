@@ -15,6 +15,7 @@ import { readDelegationByDelegationId } from "../../src/services/agent/agentWork
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { makeWaitUntil } from "../support/wait.ts";
 import { createProjectAgent } from "../support/appRun.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const waitUntil = makeWaitUntil(4_000);
 
@@ -24,7 +25,7 @@ const turnWith = (assistantMessage: string): ThreadTurn =>
 describe("delegation follow-ups", () => {
   const roots: string[] = [];
   afterEach(() => {
-    while (roots.length > 0) NodeFS.rmSync(roots.pop()!, { recursive: true, force: true });
+    while (roots.length > 0) removeDir(roots.pop()!);
   });
 
   it("keeps the end of a long worker report instead of its opening narration", () => {

@@ -1,5 +1,4 @@
 import { expect, it } from "bun:test";
-import * as FS from "node:fs";
 import * as Path from "node:path";
 import { SelfDevApplyResult } from "@scuttle/contracts";
 import { ProjectId, ThreadId } from "@scuttle/shared/ids";
@@ -13,6 +12,7 @@ import { wrapPromptForThread } from "../../src/services/agent/agentContext.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 import { fixtureBuilder, openSelfDev, tempRoot } from "../support/selfDevHarness.ts";
 import { gitSync } from "../support/gitRepo.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 it("discovers deferred tools, checks eligibility, and binds apply and revert to the caller", async () => {
   const root = tempRoot();
@@ -72,7 +72,7 @@ it("discovers deferred tools, checks eligibility, and binds apply and revert to 
     expect((await run(service.getStatus())).settings.enabled).toBe(true);
   } finally {
     await app.runtime.dispose();
-    FS.rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   }
 }, 30000);
 
@@ -103,6 +103,6 @@ it("injects live apply instructions on fresh and resumed local turns only when o
     expect(formatSelfDevTurnInstruction(db, thread)).toBeNull();
   } finally {
     await app.runtime.dispose();
-    FS.rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   }
 }, 30000);

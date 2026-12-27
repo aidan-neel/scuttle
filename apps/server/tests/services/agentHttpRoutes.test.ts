@@ -17,6 +17,7 @@ import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { startScuttleServer } from "../../src/server.ts";
 import { until } from "../support/crewHarness.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 describe("Agent HTTP routes", () => {
   let tempDir = "";
@@ -35,7 +36,7 @@ describe("Agent HTTP routes", () => {
   });
 
   afterAll(() => {
-    NodeFS.rmSync(tempDir, { recursive: true, force: true });
+    removeDir(tempDir);
   });
 
   it("serves all Agent HTTP endpoints cleanly", async () => {

@@ -1,4 +1,8 @@
-import { CreateScheduledTaskInput, UpdateScheduledTaskInput } from "@scuttle/contracts";
+import {
+  CreateScheduledTaskInput,
+  ForwardedWebhook,
+  UpdateScheduledTaskInput,
+} from "@scuttle/contracts";
 import { ProjectId, ScheduledTaskId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { jsonError, matchRoute, notFoundByMessage, readAndDecode } from "./httpHelpers.ts";
@@ -28,6 +32,8 @@ const deliveryResponse = (delivery: WebhookDelivery): Response => {
       );
     case "disabled":
       return jsonError("This scheduled task is disabled. Enable it to accept webhooks.", 409);
+    case "unavailable":
+      return jsonError(delivery.detail, 503);
     case "rate-limited":
       return jsonError("Too many webhook deliveries. Retry in a minute.", 429);
   }
@@ -62,6 +68,16 @@ const handleWebhookDelivery = (request: Request, hookId: string) =>
     });
 
     return deliveryResponse(delivery);
+  });
+
+const handleForwardedWebhook = (request: Request, taskId: ScheduledTaskId) =>
+  Effect.gen(function* () {
+    const webhook = yield* readAndDecode(request, ForwardedWebhook).pipe(Effect.result);
+    if (webhook._tag === "Failure") return jsonError(webhook.failure.message, 400);
+    const service = yield* ScheduledTaskService.ScheduledTaskService;
+    const delivery = yield* service.acceptWebhook(taskId, webhook.success);
+
+    return delivery.kind === "accepted" ? Response.json(delivery.run) : deliveryResponse(delivery);
   });
 
 export const handleScheduleApiRequest = (
@@ -110,6 +126,11 @@ export const handleScheduleApiRequest = (
     if (method === "POST" && rotateWebhook !== null) {
       const taskId = ScheduledTaskId.make(rotateWebhook[0]!);
       return yield* respond(service.webhookCredentials(taskId, { rotate: true }));
+    }
+
+    const forwarded = matchRoute(pathname, /^\/api\/schedules\/([^/]+)\/webhook\/deliver$/);
+    if (method === "POST" && forwarded !== null) {
+      return yield* handleForwardedWebhook(request, ScheduledTaskId.make(forwarded[0]!));
     }
 
     const scheduleRuns = matchRoute(pathname, /^\/api\/schedules\/([^/]+)\/runs$/);

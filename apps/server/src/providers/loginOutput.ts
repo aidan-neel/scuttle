@@ -43,8 +43,12 @@ export const stripAnsi = (text: string): string => text.replace(ANSI_PATTERN, ""
 const applyPatterns = (text: string, patterns: ReadonlyArray<RegExp>): string =>
   patterns.reduce((out, pattern) => out.replace(pattern, "[redacted]"), text);
 
+/** Hides credentials with a known shape, and keeps other long words such as branch names. */
+export const redactKnownSecrets = (text: string): string =>
+  applyPatterns(text, EXPLICIT_SECRET_PATTERNS);
+
 export const redactSecrets = (text: string): string => {
-  const afterExplicit = applyPatterns(text, EXPLICIT_SECRET_PATTERNS);
+  const afterExplicit = redactKnownSecrets(text);
   let result = "";
   let lastIndex = 0;
   for (const match of afterExplicit.matchAll(ANY_URL_PATTERN)) {

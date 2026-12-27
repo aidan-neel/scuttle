@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { buildPlan, parseCheckArgs } from "../check.ts";
+import { buildPlan, parseCheckArgs, warningLines } from "../check.ts";
 
 const STATIC = [
   "fmt:check",
@@ -128,5 +128,13 @@ describe("buildPlan", () => {
         seen.add(step.name);
       }
     }
+  });
+});
+
+describe("warningLines", () => {
+  it("keeps only the warnings of a passing step", () => {
+    expect(
+      warningLines("$ bun run x\r\nwarning: a.ts has 490 lines\r\nfile length ok\r\n"),
+    ).toEqual(["warning: a.ts has 490 lines"]);
   });
 });

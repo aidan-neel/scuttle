@@ -18,6 +18,7 @@ import { readThreadById } from "../../src/services/threadStore.ts";
 import { apiRequest } from "./appRun.ts";
 import { makeTempGitRepo } from "./gitRepo.ts";
 import { waitUntil } from "./wait.ts";
+import { removeDir } from "./removeDir.ts";
 
 const CLAUDE = ProviderId.make("claude");
 const prepareLocation = threadLocation.applyPendingThreadLocation;
@@ -40,7 +41,7 @@ export const blockedRun = async () => {
     await runtime.dispose();
     adapter.mockRestore();
     location.mockRestore();
-    NodeFS.rmSync(dir, { recursive: true, force: true });
+    removeDir(dir);
   };
   return runtime.runPromise(
     Effect.gen(function* () {

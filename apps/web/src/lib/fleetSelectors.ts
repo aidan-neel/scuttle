@@ -4,7 +4,6 @@
   type CloudThread,
   type EnvironmentBinding,
   EnvironmentId,
-  SCRATCH_PROJECT_NAME,
   type FleetEnvironment,
   type Thread,
 } from "@scuttle/contracts";
@@ -183,7 +182,7 @@ export const makeCloudHostResolver = (
   };
 };
 
-function agentRows(input: UnifiedAgentInput): readonly UnifiedAgentRow[] {
+export function buildUnifiedAgents(input: UnifiedAgentInput): readonly UnifiedAgentRow[] {
   const rows = new Map<string, UnifiedAgentRow>();
   const cloud = input.cloud.filter((agent) => !agent.deletedAt);
   const cloudById = new Map(cloud.map((agent) => [agent.id, agent]));
@@ -239,40 +238,18 @@ function agentRows(input: UnifiedAgentInput): readonly UnifiedAgentRow[] {
   return [...rows.values()];
 }
 
-const isMaster = (row: UnifiedAgentRow) => {
-  if (row.kind === "live" || row.agent.isDefault !== undefined) return row.agent.isDefault;
-  // Older cloud snapshots omitted isDefault. Only recognize the built-in scratch profile.
-  return (
-    row.agent.projectName === SCRATCH_PROJECT_NAME &&
-    row.agent.instructionsMd.startsWith(
-      `# ${row.agent.name}\n\nYou are **${row.agent.name}**, the default master Scuttle orchestrator across all registered projects, persistent agents, and linked machines.`,
-    )
+/** Orchestrators work across every machine, so those on linked machines join this one's agents. */
+export function withLinkedOrchestrators(
+  agents: readonly Agent[],
+  rows: readonly UnifiedAgentRow[],
+): readonly Agent[] {
+  const known = new Set(agents.map((agent) => agent.id));
+  const linked = rows.flatMap((row) =>
+    row.kind === "live" && row.agent.kind === "orchestrator" && !known.has(row.agent.id)
+      ? [row.agent]
+      : [],
   );
-};
-
-type AgentIdentity = { readonly createdAt: string; readonly id: string };
-
-const byCreation = (a: AgentIdentity, b: AgentIdentity) =>
-  a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
-
-export function agentChoices(agents: readonly Agent[], master?: Agent) {
-  const defaults = agents.filter((agent) => agent.isDefault);
-  const selected = master ?? defaults.sort(byCreation)[0];
-  if (!selected || (defaults.length === 1 && defaults[0]?.id === selected.id)) return agents;
-  return [selected, ...agents.filter((agent) => !agent.isDefault)];
-}
-
-export function fleetAgentDirectory(input: UnifiedAgentInput, selectedId?: string) {
-  const rows = agentRows(input);
-  const defaults = rows.filter(isMaster).sort((a, b) => byCreation(a.agent, b.agent));
-  const live = defaults.filter((row) => row.kind === "live");
-  const master = live.find((row) => row.agent.id === selectedId) ?? live[0];
-  const selected = master ?? defaults[0];
-  return { master, defaults, rows: rows.filter((row) => row === selected || !isMaster(row)) };
-}
-
-export function buildUnifiedAgents(input: UnifiedAgentInput): readonly UnifiedAgentRow[] {
-  return fleetAgentDirectory(input).rows;
+  return linked.length === 0 ? agents : [...agents, ...linked];
 }
 
 const spawnedOf = (state: FleetState) => ({
@@ -403,7 +380,7 @@ const activeCloudThread = (thread: CloudThread) =>
   thread.deletedAt === null && thread.settledAt === null && thread.archivedAt === null;
 
 export const buildEnvironmentHostCounts = (
-  input: UnifiedThreadInput & { readonly hosts?: readonly string[]; readonly selectedId?: string },
+  input: UnifiedThreadInput & { readonly hosts?: readonly string[] },
 ): ReadonlyMap<string | "local", { readonly agents: number; readonly threads: number }> => {
   const counts = new Map<string | "local", { agents: number; threads: number }>();
   const ensure = (key: string | "local") => {
@@ -416,22 +393,19 @@ export const buildEnvironmentHostCounts = (
   ensure("local");
   for (const host of input.hosts ?? []) ensure(host);
 
-  const { rows: agentRows } = fleetAgentDirectory(
-    {
-      local:
-        input.local === null
-          ? null
-          : { controller: input.local.controller, agents: input.local.state.agents },
-      remotes: input.remotes.map((remote) => ({
-        environment: remote.environment,
-        controller: remote.controller,
-        agents: remote.state.agents,
-      })),
-      cloud: input.cloudAgents,
-      resolveCloudHost: input.resolveCloudHost,
-    },
-    input.selectedId,
-  );
+  const agentRows = buildUnifiedAgents({
+    local:
+      input.local === null
+        ? null
+        : { controller: input.local.controller, agents: input.local.state.agents },
+    remotes: input.remotes.map((remote) => ({
+      environment: remote.environment,
+      controller: remote.controller,
+      agents: remote.state.agents,
+    })),
+    cloud: input.cloudAgents,
+    resolveCloudHost: input.resolveCloudHost,
+  });
   for (const row of agentRows) {
     const key =
       row.kind === "live"

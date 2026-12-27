@@ -1,12 +1,57 @@
-import type { PendingApproval, ThreadTurn } from "@scuttle/contracts";
+import type { PendingApproval, ThreadDetail, ThreadTurn } from "@scuttle/contracts";
+import { isPartialWakeup } from "@scuttle/shared/partialWakeup";
+import { extractSentAgentMessages } from "./agentMessageModel.ts";
 import { isQuestionApproval } from "./questionModel.ts";
 
 const isBounce = (turn: Pick<ThreadTurn, "origin">): boolean => turn.origin === "bounce";
 
-/** The turns the user reads. A bounce turn answers a worker, so it stays out of the transcript. */
-export const visibleConversationTurns = <T extends Pick<ThreadTurn, "origin">>(
+type VisibleFields = Pick<ThreadTurn, "origin" | "userNote">;
+
+const noteTurn = <T extends VisibleFields>(turn: T, userNote: string): T => ({
+  ...turn,
+  origin: "system",
+  assistantMessage: userNote,
+  thinkingText: "",
+  activities: [],
+  approvals: [],
+});
+
+/**
+ * The turns the user reads. A bounce turn answers a worker, so it stays out of the transcript,
+ * except for a note it holds for the user, which reads as a turn of its own.
+ */
+export const visibleConversationTurns = <T extends VisibleFields>(
   turns: ReadonlyArray<T>,
-): ReadonlyArray<T> => turns.filter((turn) => !isBounce(turn));
+): ReadonlyArray<T> =>
+  turns.flatMap((turn) => {
+    if (!isBounce(turn)) return [turn];
+    return turn.userNote === undefined ? [] : [noteTurn(turn, turn.userNote)];
+  });
+
+/**
+ * A wake-up while other workers run may end without a word. Until it holds something for the user
+ * it stays out of the chat, where the live crew row already says that work goes on.
+ */
+const isQuietWakeup = (
+  turn: ThreadTurn,
+  { checkpoints, visualizations }: Pick<ThreadDetail, "checkpoints" | "visualizations">,
+): boolean =>
+  isPartialWakeup(turn.origin, turn.userMessage) &&
+  (turn.status === "running" || turn.status === "completed") &&
+  turn.assistantMessage.trim().length === 0 &&
+  (turn.assistantAttachments?.length ?? 0) === 0 &&
+  turn.approvals.length === 0 &&
+  extractSentAgentMessages(turn.activities).length === 0 &&
+  !checkpoints?.some(
+    (checkpoint) => checkpoint.turnId === turn.id && checkpoint.filesChanged > 0,
+  ) &&
+  !visualizations?.some((viz) => viz.turnId === turn.id);
+
+type LeadChat = Pick<ThreadDetail, "turns" | "checkpoints" | "visualizations">;
+
+/** The turns of a lead's chat: only those that hold something for the user. */
+export const leadConversationTurns = (detail: LeadChat): ReadonlyArray<ThreadTurn> =>
+  visibleConversationTurns(detail.turns).filter((turn) => !isQuietWakeup(turn, detail));
 
 export const latestReplyTurn = (turns: ReadonlyArray<ThreadTurn>) =>
   turns.findLast(

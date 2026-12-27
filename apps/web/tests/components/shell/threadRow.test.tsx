@@ -164,13 +164,13 @@ describe("threadMenuEntries", () => {
       "Archive",
       "Rename thread",
       "Copy title",
-      "Move to environment…",
+      "Move to another machine…",
       "Settle thread",
       "Delete thread",
     ]);
   });
 
-  test("offers Stop instead of Settle while a turn is running or waiting on input", () => {
+  test("offers Stop instead of Settle, and still a move, while a turn is running or waiting on input", () => {
     const running = makeThread("a", {
       status: { kind: "running", startedAt: NOW_ISO, phase: "working" },
     });
@@ -183,7 +183,7 @@ describe("threadMenuEntries", () => {
       const move = entries.find((entry) => entry.id === "move-environment");
       expect(labels(entries)).toContain("Stop turn");
       expect(labels(entries)).not.toContain("Settle thread");
-      expect(move?.kind === "item" && move.disabled === true).toBe(true);
+      expect(move?.kind === "item" && move.disabled === true).toBe(false);
     }
   });
 
@@ -222,7 +222,7 @@ describe("threadMenuEntries", () => {
       "Archive",
       "Rename thread",
       "Copy title",
-      "Move to environment…",
+      "Move to another machine…",
       "Settle thread",
       "Delete thread",
     ]);
@@ -236,12 +236,12 @@ describe("Promote to agent menu entry", () => {
       (entry) => entry.id === "promote-to-bot",
     );
 
-  test("sits after Move to environment for a plain thread", () => {
+  test("sits after Move to another machine for a plain thread", () => {
     const entries = threadMenuEntries(makeThread("a"), makeActions(), 0, true);
 
     expect(labels(entries)).toContain("Promote to agent…");
     expect(labels(entries).indexOf("Promote to agent…")).toBe(
-      labels(entries).indexOf("Move to environment…") + 1,
+      labels(entries).indexOf("Move to another machine…") + 1,
     );
   });
 

@@ -16,7 +16,8 @@ const LONG_PURPOSE =
 
 /** Long enough past the turn landing for the exit to finish on a loaded machine. */
 const SAMPLE_MS = 1_000;
-/** The page's height engines paint at most this much in a frame, and layout rounds by a pixel. */
+const FRAME_MS = 1_000 / 60;
+/** The page's height engines paint at most this much in a 60Hz frame, and layout rounds by a pixel. */
 const MAX_STEP_PX = 33;
 const ROUNDING_PX = 1;
 const INTRODUCE = `[...document.querySelectorAll("[data-reading-column] > header button:not([aria-label])")].find((b) => b.textContent.includes("Introduce"))`;
@@ -74,6 +75,7 @@ interface Box {
 }
 
 interface Frame {
+  readonly t: number;
   readonly top: number;
   readonly name: number;
   readonly avatar: number;
@@ -101,6 +103,7 @@ const readFrames = async (page: Page): Promise<ReadonlyArray<Frame>> => {
   return (Array.isArray(raw) ? raw : []).map((value) => {
     const frame = asRecord(value, "intro frame");
     return {
+      t: Number(frame.t),
       top: Number(frame.top),
       name: Number(frame.name),
       avatar: Number(frame.avatar),
@@ -114,6 +117,13 @@ const readFrames = async (page: Page): Promise<ReadonlyArray<Frame>> => {
 
 const steps = (values: ReadonlyArray<number>) =>
   values.slice(1).map((value, index) => value - (values[index] ?? value));
+/** Steps normalized to 60Hz, so a frame a loaded machine drew late doesn't read as a jump. */
+const pacedSteps = (samples: ReadonlyArray<{ readonly t: number; readonly v: number }>) =>
+  samples.slice(1).map((sample, index) => {
+    const previous = samples[index] ?? sample;
+    const dt = Math.max(FRAME_MS, sample.t - previous.t);
+    return ((sample.v - previous.v) * FRAME_MS) / dt;
+  });
 const spread = (values: ReadonlyArray<number>) =>
   values.length === 0 ? 0 : Math.max(...values) - Math.min(...values);
 const present = <T>(values: ReadonlyArray<T | null>) =>
@@ -125,7 +135,8 @@ const measureExit = (frames: ReadonlyArray<Frame>) => {
     present(frames.map((f) => f.purpose)),
     present(frames.map((f) => f.introduce)),
   ].filter((list) => list.length > 0);
-  const turnAt = present(frames.map((f) => f.bubble));
+  const turnSamples = frames.flatMap((f) => (f.bubble === null ? [] : [{ t: f.t, v: f.bubble }]));
+  const turnAt = turnSamples.map((s) => s.v);
   const litBoxes = boxes.flatMap((list) => {
     const last = list.at(-1);
     return last === undefined ? [] : [last.lit];
@@ -147,8 +158,11 @@ const measureExit = (frames: ReadonlyArray<Frame>) => {
       ]),
     ),
     litWhenRemoved: Math.max(...litBoxes),
-    headerStepPx: Math.max(...steps(frames.map((f) => f.headerH)).map(Math.abs)),
-    turnStepPx: Math.max(0, ...steps(turnAt).map(Math.abs)),
+    headerStepPx: Math.max(
+      0,
+      ...pacedSteps(frames.map((f) => ({ t: f.t, v: f.headerH }))).map(Math.abs),
+    ),
+    turnStepPx: Math.max(0, ...pacedSteps(turnSamples).map(Math.abs)),
     turnDownPx: Math.max(0, ...steps(turnAt)),
     gone: frames.at(-1)?.introduce === null && frames.at(-1)?.purpose === null,
     turnLanded: turnAt.length > 0,
@@ -257,7 +271,7 @@ const checkReduced = async (ctx: ScenarioContext) => {
 };
 
 const botIntro: Scenario = {
-  id: 98,
+  id: 107,
   name: "A bot's introduction leaves quietly on its first turn",
   run: async (ctx) => {
     const { page } = ctx;

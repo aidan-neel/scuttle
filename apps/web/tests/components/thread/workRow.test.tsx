@@ -109,7 +109,7 @@ describe("WorkProgress row", () => {
   });
 
   test.each(["question", "permission", "secret"] as const)(
-    "pauses for a %s and resumes with the trace still open",
+    "pauses for a %s and resumes",
     async (kind) => {
       const turn = makeTurn({
         activities: [step("completed")],
@@ -135,8 +135,6 @@ describe("WorkProgress row", () => {
 
       expect(button?.textContent).toBe("Waiting for an answer");
       expect(button?.closest("[aria-hidden=true]")).toBeNull();
-      await act(async () => button?.click());
-      expect(button?.getAttribute("aria-expanded")).toBe("true");
 
       const resumed = await render(
         { ...turn, approvals: approvals.map((a) => ({ ...a, status: "resolved" })) },
@@ -144,7 +142,6 @@ describe("WorkProgress row", () => {
       );
       expect(resumed?.textContent).toContain("Working for");
       expect(resumed?.closest("[aria-hidden=true]")).toBeNull();
-      expect(resumed?.getAttribute("aria-expanded")).toBe("true");
     },
   );
 
@@ -190,44 +187,36 @@ describe("WorkProgress row", () => {
     expect(document.querySelector("[data-work-live]")).not.toBeNull();
   });
 
-  test("a completed bot reply opens its trace from a quiet Activity toggle, never its name", async () => {
-    const turn = makeTurn({ status: "completed", activities: [step("completed")] });
-    const button = await render(turn, "Pip");
+  test("a lead's chat never opens the trace, running or stopped", async () => {
+    const activities = [step("completed"), { ...step("failed", "broken"), kind: "error" } as const];
+    const thinkingText = "Weighing the cache key.";
+    for (const status of ["running", "interrupted"] as const) {
+      const button = await render(makeTurn({ status, activities, thinkingText }), "Pip");
 
-    expect(button?.textContent).toBe("Activity");
-    expect(button?.className).toContain("text-fg-faint");
-    await act(async () => {
-      button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    expect(document.querySelector('[data-work-steps="trace"]')?.textContent).toContain(
-      "Read src/webhooks/stripe.ts",
-    );
+      expect(button?.disabled).toBe(true);
+      expect(button?.hasAttribute("aria-expanded")).toBe(false);
+      expect(button?.querySelector("svg")).toBeNull();
+      await act(async () => button?.click());
+      expect(document.querySelector("[data-work-steps]")).toBeNull();
+      expect(document.body.textContent).not.toContain("cache key");
+    }
   });
 
-  test("keeps a bot reply's failed count out of its label and shows it in the trace", async () => {
-    const failed = { ...step("failed", "broken"), kind: "error" } as const;
-    const button = await render(
-      makeTurn({ status: "completed", activities: [step("completed"), failed] }),
-      "Pip",
-    );
-
-    expect(button?.textContent).toBe("Activity");
-    await act(async () => {
-      button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    expect(document.querySelector("[data-work-failed]")?.textContent).toBe("1 step failed");
-  });
-
-  test("shows nothing under a completed bot reply that left no trace", async () => {
+  test("shows nothing beside a completed bot reply, whatever work it took", async () => {
     await render(
-      makeTurn({ status: "completed", assistantMessage: "Hi", durationMs: 2_000 }),
+      makeTurn({
+        status: "completed",
+        assistantMessage: "Hi",
+        activities: [step("completed")],
+        durationMs: 2_000,
+      }),
       "Pip",
     );
 
     expect(document.body.firstElementChild?.childElementCount).toBe(0);
   });
 
-  test("preserves the live bot row height without a label when it finishes without a trace", async () => {
+  test("preserves the live bot row height without a label when it finishes", async () => {
     const turn = makeTurn({ assistantMessage: "Hi" });
     const button = await render(turn, "Pip");
     expect(button?.closest(".h-6")).not.toBeNull();
@@ -294,13 +283,11 @@ describe("WorkProgress row", () => {
     expect(row?.className).not.toContain("ml-");
   });
 
-  test("insets a bot's whole row, steps included, to the reply bubble's text", async () => {
+  test("insets a bot's whole row to the reply bubble's text", async () => {
     const button = await render(makeTurn({ activities: [step("running")] }), "Pip");
-    await act(async () => (button as HTMLButtonElement).click());
     const row = document.querySelector("[data-work-row]");
 
     expect(row?.className).toContain("ml-11");
-    expect(row?.querySelector("[data-work-steps='live']")).not.toBeNull();
     expect(button?.parentElement?.parentElement?.className).not.toContain("ml-11");
   });
 

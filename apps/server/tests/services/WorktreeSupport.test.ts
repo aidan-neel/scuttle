@@ -17,6 +17,7 @@ import * as ThreadWorktreeService from "../../src/services/ThreadWorktreeService
 import * as WorktreeService from "../../src/services/WorktreeService.ts";
 import { trimSetupOutput } from "../../src/services/worktree/gitWorktree.ts";
 import { gitSync, makeRepoWithLocalOrigin, makeTempGitRepo } from "../support/gitRepo.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const MODEL = {
   providerId: ProviderId.make("claude"),
@@ -78,7 +79,7 @@ describe("worktree support", () => {
 
   afterAll(async () => {
     await runtime.dispose();
-    NodeFS.rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   });
 
   it("defaults settings to the configured root, the scuttle/ prefix, and start-from-origin", async () => {

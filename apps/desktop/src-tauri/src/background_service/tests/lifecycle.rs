@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::*;
+use crate::health::{self, Probe};
 use crate::runtime::{RuntimeController, RuntimeEvent};
 use crate::runtime_pref::ModeInputs;
 
@@ -28,7 +29,9 @@ async fn rejects_reused_ports_and_detaches_without_stopping_a_live_service()
 -> Result<(), Box<dyn std::error::Error>> {
     let url = listener("current").await?;
     let client = http_client();
-    assert!(!endpoint::healthy(&client, &url, "previous", Duration::from_secs(1)).await);
+    let limit = Duration::from_secs(1);
+    let previous = health::probe(&client, &url, Some("previous"), limit).await;
+    assert_eq!(previous, Probe::Replaced);
 
     let endpoint = serde_json::from_value(
         serde_json::json!({"url":url,"pid":13,"dbPath":"test","instance":"current"}),
@@ -36,7 +39,7 @@ async fn rejects_reused_ports_and_detaches_without_stopping_a_live_service()
     let server = ServerHandle::attached(endpoint);
     server.stop(false).await;
     server.stop(true).await;
-    assert!(server.healthy(&client, Duration::from_secs(1)).await);
+    assert_eq!(server.probe(&client, limit).await, Probe::Healthy);
     Ok(())
 }
 

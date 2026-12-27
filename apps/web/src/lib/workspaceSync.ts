@@ -8,6 +8,8 @@ const WORKSPACE_MAX_BUFFERED_EVENTS = 500;
 interface WorkspaceSyncOptions {
   readonly fetchWorkspace: (options?: { readonly allowPrefetch?: boolean }) => Promise<boolean>;
   readonly onDispatchBatch: (events: ReadonlyArray<ServerPushEvent>) => void;
+  /** Events were lost, and from now on none are, so whatever they changed must be fetched again. */
+  readonly onEventsMissed?: () => void;
   readonly startImmediately?: boolean;
   readonly fallbackDelayMs?: number;
   readonly retryBaseMs?: number;
@@ -41,9 +43,10 @@ export const createWorkspaceSync = (options: WorkspaceSyncOptions): WorkspaceSyn
   let retryAttempt = 0;
   let bufferedEvents: Array<ServerPushEvent> = [];
   let bufferOverflowedDuringFetch = false;
+  let missedEvents = false;
   let waiters: Array<() => void> = [];
 
-  const needsRetry = () => !hasLoadedOnce || (wsOpened && !loadedAfterWsOpen);
+  const needsRetry = () => !hasLoadedOnce || missedEvents || (wsOpened && !loadedAfterWsOpen);
 
   const clearFallbackTimer = () => {
     if (fallbackTimer !== null) {
@@ -101,6 +104,10 @@ export const createWorkspaceSync = (options: WorkspaceSyncOptions): WorkspaceSyn
     fetchInFlight = true;
     bufferedEvents = [];
     bufferOverflowedDuringFetch = false;
+    if (missedEvents) {
+      missedEvents = false;
+      options.onEventsMissed?.();
+    }
 
     let needsOverflowRefresh = false;
     try {
@@ -125,6 +132,7 @@ export const createWorkspaceSync = (options: WorkspaceSyncOptions): WorkspaceSyn
         if (hasLoadedOnce && !bufferOverflowedDuringFetch) {
           drainBuffered();
         } else {
+          missedEvents ||= bufferedEvents.length > 0;
           bufferedEvents = [];
         }
         bufferOverflowedDuringFetch = false;
@@ -175,6 +183,7 @@ export const createWorkspaceSync = (options: WorkspaceSyncOptions): WorkspaceSyn
         if (bufferedEvents.length + events.length > maxBufferedEvents) {
           bufferedEvents = [];
           bufferOverflowedDuringFetch = true;
+          missedEvents = true;
           return;
         }
         bufferedEvents.push(...events);
@@ -182,6 +191,8 @@ export const createWorkspaceSync = (options: WorkspaceSyncOptions): WorkspaceSyn
       }
       if (hasLoadedOnce) {
         options.onDispatchBatch(events);
+      } else {
+        missedEvents = true;
       }
     },
     refresh: () => {

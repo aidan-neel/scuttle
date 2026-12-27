@@ -9,6 +9,7 @@ import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import { STALE_UPLOAD_AGE_MS, sweepStaleAttachments } from "../../src/services/attachmentSweep.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const NOW = new Date("2026-12-04T12:00:00.000Z");
 const HOUR_MS = 60 * 60 * 1000;
@@ -27,7 +28,7 @@ describe("sweeping stale uploads", () => {
 
   afterEach(() => {
     db.close();
-    NodeFS.rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   });
 
   const imagePath = (id: string) => NodePath.join(root, "attachments", `${id}.png`);

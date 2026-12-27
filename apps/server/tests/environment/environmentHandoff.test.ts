@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import type { Agent, Project, ServerPushEvent, Thread, ThreadDetail } from "@scuttle/contracts";
+import {
+  type Agent,
+  EnvironmentId,
+  type LinkedEnvironment,
+  type Project,
+  type ServerPushEvent,
+  type Thread,
+  type ThreadDetail,
+} from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
@@ -12,13 +20,14 @@ import {
   signIn,
   standardHandler,
 } from "../cloud/cloudHarness.ts";
+import { withLinkedPeer } from "../cloud/linkedPeer.ts";
 import { type AppServices, awaitTurn, SONNET_4_5 } from "../support/appRun.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 
 const dirs = useTempDirs();
 
-const WORKSTATION = {
-  id: "env-ws",
+const WORKSTATION: LinkedEnvironment = {
+  id: EnvironmentId.make("env-ws"),
   name: "workstation",
   hostname: "ws.local",
   os: "linux",
@@ -39,7 +48,10 @@ const runLinked = (
   body: (events: ServerPushEvent[]) => Effect.Effect<void, unknown, AppServices>,
 ): Promise<void> =>
   runCloudApp(
-    { dataDir: dirs.make("scuttle-env-"), fake: makeFakeCloud(withEnvironments) },
+    {
+      dataDir: dirs.make("scuttle-env-"),
+      fake: makeFakeCloud(withLinkedPeer(WORKSTATION, withEnvironments)),
+    },
     (events) =>
       Effect.gen(function* () {
         yield* signIn;

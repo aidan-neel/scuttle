@@ -49,7 +49,7 @@ describe("picking a machine while a turn runs", () => {
     );
   });
 
-  it("applies the move before a follow-up queued behind the same turn", async () => {
+  it("sends a follow-up queued behind the same turn along with the move", async () => {
     const turns = holdTurns();
     const path = dirs.make("scuttle-pending-env-repo-");
     await runLinked(dirs.make("scuttle-pending-env-"), (events) =>
@@ -68,9 +68,7 @@ describe("picking a machine while a turn runs", () => {
 
         const detail = yield* readDetail(thread.id);
         expect(detail.turns.map((turn) => turn.userMessage)).toEqual([PROMPT]);
-        expect((detail.queuedTurns ?? []).map((queued) => queued.prompt)).toEqual([
-          "Now add tests",
-        ]);
+        expect(detail.queuedTurns).toEqual([]);
         expect(detail.environmentHandoffs).toHaveLength(1);
       }),
     );

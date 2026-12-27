@@ -6,6 +6,7 @@ import { cleanCommentBody } from "../../src/services/prWatch/prCommentBody.ts";
 import { hasCiConfig } from "../../src/services/prWatch/prWatchCreateInfo.ts";
 import * as Effect from "effect/Effect";
 import { makeGhPr, PR_URL, THREAD_ID, withHarness } from "../support/prWatchHarness.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const reply = (stdout: string) => (argv: ReadonlyArray<string>) => ({
   exitCode: 0,
@@ -55,7 +56,7 @@ describe("adding a PR watch", () => {
       expect(hasCiConfig(root, "github")).toBe(true);
       expect(hasCiConfig(root, "gitlab")).toBe(false);
     } finally {
-      NodeFS.rmSync(root, { recursive: true, force: true });
+      removeDir(root);
     }
   });
 });

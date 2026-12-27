@@ -4,7 +4,7 @@ import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { ApprovalDecision, HarnessTurnInput } from "../../src/providers/types.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
-import { awaitTurn, runApp, startThread } from "../support/appRun.ts";
+import { awaitTurn, findTurn, runApp, startThread } from "../support/appRun.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 
 const APP_FILES = { "app.txt": "v0\n" };
@@ -164,6 +164,39 @@ describe("pending approval cleanup", () => {
         expect(resolvedApprovalEvents(events)).toHaveLength(1);
         expect(decisions).toEqual([{ optionId: "", dismissed: true }]);
 
+        yield* awaitTurn(events, { userMessage: "Second" }, "completed");
+      }),
+    );
+  });
+
+  it("keeps a pending question answerable when the user queues a message behind it", async () => {
+    const { repo } = temp.gitRepo("scuttle-cleanup-queue-", APP_FILES);
+    const answer = Promise.withResolvers<ApprovalDecision>();
+    const requested = Promise.withResolvers<void>();
+    spyOn(claudeAdapter, "runTurn").mockImplementation(async (input: HarnessTurnInput) => {
+      if (!input.prompt.includes("First")) return { finalText: "Second done" };
+      input.emit(ask("question", "Which?", answer.resolve));
+      requested.resolve();
+      return { finalText: `Picked ${(await answer.promise).optionId}` };
+    });
+
+    await runApp((events) =>
+      Effect.gen(function* () {
+        const threads = yield* ThreadService.ThreadService;
+        const { thread } = yield* startThread(repo, "cleanup", "First");
+        yield* Effect.promise(() => requested.promise);
+
+        const outcome = yield* threads.dispatchTurn(thread.id, { prompt: "Second", mode: "queue" });
+        expect(outcome.kind).toBe("queued");
+        const waiting = yield* threads.getDetail(thread.id);
+        const question = waiting.turns[0]?.approvals[0];
+        expect(question?.status).toBe("pending");
+        expect(waiting.thread.status).toEqual({ kind: "needs-input", approvalId: question!.id });
+
+        yield* threads.respondApproval(thread.id, question!.id, { optionId: "allow" });
+        yield* awaitTurn(events, { userMessage: "First" }, "completed");
+        const first = findTurn(events, { userMessage: "First" }, "completed");
+        expect(first?.assistantMessage).toBe("Picked allow");
         yield* awaitTurn(events, { userMessage: "Second" }, "completed");
       }),
     );

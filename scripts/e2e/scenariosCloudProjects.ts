@@ -61,7 +61,7 @@ const shootTheme = async (ctx: ScenarioContext, theme: string) => {
   );
   check(
     `[${theme}] Install suggests a folder beside the existing project`,
-    String(folder).endsWith("/code/daylight"),
+    String(folder).endsWith(NodePath.join("/code", "daylight")),
     folder,
   );
   await ctx.shot(`${theme}-settings-cloud-projects`);

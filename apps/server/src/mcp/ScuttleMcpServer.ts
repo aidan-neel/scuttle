@@ -195,6 +195,11 @@ export interface ScuttleMcpDeps {
     session: McpSessionContext,
     input: AskUserMcpInput,
   ) => MaybePromise<AskUserMcpResult>;
+  readonly startWorkerOnce?: (
+    session: McpSessionContext,
+    args: Record<string, unknown>,
+    start: () => Promise<unknown>,
+  ) => Promise<unknown>;
   readonly routeRemote?: ScuttleMcpDeps["dispatchExtension"];
   readonly dispatchExtension?: (
     name: string,
@@ -255,6 +260,18 @@ export const executeMcpTool = async (
   deps: ScuttleMcpDeps,
 ): Promise<unknown> => {
   deps.checkAutomation?.(session.threadId, name, args);
+  const start = () => runMcpTool(name, args, session, deps);
+  return name === "scuttle_delegate_task" && deps.startWorkerOnce
+    ? await deps.startWorkerOnce(session, args, start)
+    : await start();
+};
+
+const runMcpTool = async (
+  name: string,
+  args: Record<string, unknown>,
+  session: McpSessionContext,
+  deps: ScuttleMcpDeps,
+): Promise<unknown> => {
   if (name.startsWith("scuttle_self_dev_") && args.environmentId != null) {
     throw new Error("Live self-development requires the calling thread's local checkout.");
   }

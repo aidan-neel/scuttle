@@ -1,11 +1,12 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { createAgent, waitForIdle, waitForRunning } from "./fixtures.ts";
+import { createAgent, createThread, waitForIdle, waitForRunning } from "./fixtures.ts";
 import { asRecord, records } from "./json.ts";
 import {
   COMPOSER,
   CREW_ROW_REM,
   js,
+  mcpDirective,
   remToPx,
   type Scenario,
   type ScenarioContext,
@@ -119,14 +120,16 @@ const REPLY_AT_REST = `(() => {
 
 const CREW_ROW_HEIGHT = `document.querySelector('[data-crew-row="live"] > div')?.getBoundingClientRect().height ?? 0`;
 
-const streamUnderTail = async (ctx: ScenarioContext, threadId: string, label: string) => {
+/** Runs a turn whose reply grows above the live crew row and samples the row on every frame. */
+const replyAboveTail = async (
+  ctx: ScenarioContext,
+  threadId: string,
+  label: string,
+  prompt: string,
+) => {
   const { h, page, check } = ctx;
-  const replyPath = NodePath.join(h.tempRoot, `tail-stream-${label}.md`);
-  NodeFS.writeFileSync(replyPath, SENTENCE.repeat(5));
   await page.eval(SAMPLE_TAIL);
-  await h.apiOk("POST", `/api/threads/${threadId}/turns`, {
-    prompt: `Write it up [stream:${replyPath}]`,
-  });
+  await h.apiOk("POST", `/api/threads/${threadId}/turns`, { prompt });
   await waitForRunning(h, threadId);
   await waitForIdle(h, threadId, 60_000);
   await Bun.sleep(1_500);
@@ -140,7 +143,7 @@ const streamUnderTail = async (ctx: ScenarioContext, threadId: string, label: st
   );
   await ctx.shot(label);
   check(
-    `${label}: the crew row was sampled under the streaming reply`,
+    `${label}: the crew row was sampled under the growing reply`,
     Number(result.frames) > 120,
     result.frames,
   );
@@ -169,7 +172,7 @@ const streamUnderTail = async (ctx: ScenarioContext, threadId: string, label: st
 
 const tailFollowsStream: Scenario = {
   id: 74,
-  name: "The live crew row rides under a streaming reply without overlapping or stepping",
+  name: "The live crew row rides under a growing reply without overlapping or stepping",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const lead = await createAgent(h, fx, "Tail Lead");
@@ -180,20 +183,6 @@ const tailFollowsStream: Scenario = {
     await page.goto(ctx.url(`/bots/${lead.agentId}`));
     await page.waitForSelector(COMPOSER, 20_000);
     await Bun.sleep(1_000);
-    const replyPath = NodePath.join(h.tempRoot, "tail-stream-plain.md");
-    NodeFS.writeFileSync(replyPath, SENTENCE.repeat(5));
-    await h.apiOk("POST", `/api/threads/${lead.primaryThreadId}/turns`, {
-      prompt: `${SENTENCE.repeat(2)}[stream:${replyPath}]`,
-    });
-    await waitForRunning(h, lead.primaryThreadId);
-    await waitForIdle(h, lead.primaryThreadId, 60_000);
-    await Bun.sleep(600);
-    check(
-      "A streamed reply has no inline height or clip at rest",
-      (await page.eval(REPLY_AT_REST)) === "|",
-      await page.eval(REPLY_AT_REST),
-    );
-
     await delegateFromCaptain(ctx, lead, "Watch the cache", "Watch it [slow:60]");
     await page.waitForSelector('[data-crew-row="live"]', 15_000);
     await Bun.sleep(800);
@@ -203,7 +192,44 @@ const tailFollowsStream: Scenario = {
       height,
       rowHeight,
     });
-    await streamUnderTail(ctx, lead.primaryThreadId, "showing-tail");
+    const say = mcpDirective("scuttle_send_to_user", { message: SENTENCE.repeat(3) });
+    await replyAboveTail(
+      ctx,
+      lead.primaryThreadId,
+      "lead-messages",
+      `Write it up ${say}${say}[slow:3]`,
+    );
+
+    const thread = await createThread(h, fx, "Say hello");
+    await waitForIdle(h, thread);
+    await page.goto(ctx.url(`/threads/${thread}`));
+    await page.waitForSelector(COMPOSER, 20_000);
+    await Bun.sleep(1_000);
+    const replyPath = NodePath.join(h.tempRoot, "tail-stream.md");
+    NodeFS.writeFileSync(replyPath, SENTENCE.repeat(5));
+    const write = `[stream:${replyPath}]`;
+    await h.apiOk("POST", `/api/threads/${thread}/turns`, {
+      prompt: `${SENTENCE.repeat(2)}${write}`,
+    });
+    await waitForRunning(h, thread);
+    await waitForIdle(h, thread, 60_000);
+    await Bun.sleep(600);
+    check(
+      "A streamed reply has no inline height or clip at rest",
+      (await page.eval(REPLY_AT_REST)) === "|",
+      await page.eval(REPLY_AT_REST),
+    );
+    await h.apiOk("POST", `/api/threads/${thread}/turns`, {
+      prompt: mcpDirective("scuttle_delegate_task", {
+        title: "Watch the logs",
+        brief: "Watch them [slow:60]",
+        role: "small",
+      }),
+    });
+    await page.waitForSelector('[data-crew-row="live"]', 15_000);
+    await waitForIdle(h, thread);
+    await Bun.sleep(800);
+    await replyAboveTail(ctx, thread, "streaming-tail", `Write it up ${write}`);
   },
 };
 

@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TurnUsage } from "@scuttle/contracts";
@@ -21,6 +21,7 @@ import {
   threadId,
   turnId,
 } from "../support/turnCostHarness.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const usage: TurnUsage = { inputTokens: 1_000, outputTokens: 2_000, cacheReadTokens: 100_000 };
 const USAGE_USD = 0.105;
@@ -225,7 +226,7 @@ describe("settling a streamed Claude reply", () => {
         status === "interrupted" ? { ...streamedUsage, startContextTokens: 3_800 } : usage,
       );
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeDir(dir);
     }
   });
 });

@@ -7,6 +7,7 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import { handleApiRequest } from "../../../src/httpRoutes.ts";
 import { makeAppLayer } from "../../../src/server.ts";
 import type { CommandRunner } from "../../../src/services/gitForge/processRunner.ts";
+import { removeDir } from "../../support/removeDir.ts";
 
 const CLI_TOKEN = "gho_clitokenclitokenclitokenclitoken00";
 
@@ -67,7 +68,7 @@ describe("GitHub without a saved sign-in", () => {
 
   afterAll(async () => {
     await runtime.dispose();
-    NodeFS.rmSync(home, { recursive: true, force: true });
+    removeDir(home);
   });
 
   it("lists repositories through the logged-in gh CLI", async () => {

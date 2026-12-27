@@ -32,7 +32,7 @@ const SHOWCASE: ReadonlyArray<ShowcaseBot> = [
     shape: "cloud",
     color: "violet",
     prompt: "Ponder [slow:120]",
-    sidebarMood: "streaming",
+    sidebarMood: "thinking",
   },
   {
     name: "Bolt Builds",
@@ -54,7 +54,7 @@ const SHOWCASE: ReadonlyArray<ShowcaseBot> = [
     shape: "bean",
     color: "teal",
     prompt: "Nap [slow:120]",
-    sidebarMood: "streaming",
+    sidebarMood: "thinking",
   },
 ];
 
@@ -151,8 +151,10 @@ const createBotWithPicker = async (ctx: ScenarioContext) => {
   await openCreateBot(ctx);
   check(
     "Create an agent offers 8 colors, with one picked",
-    (await page.count(`${DIALOG} [role="radio"]`)) === 8 &&
-      (await page.count(`${DIALOG} [role="radio"][aria-checked="true"]`)) === 1,
+    (await page.count(`${DIALOG} [aria-label="Agent color"] [role="radio"]`)) === 8 &&
+      (await page.count(
+        `${DIALOG} [aria-label="Agent color"] [role="radio"][aria-checked="true"]`,
+      )) === 1,
   );
   await ctx.shot("create-bot-obsidian");
 
@@ -225,7 +227,7 @@ const openBotFromSidebar = async (ctx: ScenarioContext, name: string, mood: stri
 
 const captureLiveStates = async (ctx: ScenarioContext) => {
   const { page, h, check } = ctx;
-  await openBotFromSidebar(ctx, "Pip Ponders", "streaming");
+  await openBotFromSidebar(ctx, "Pip Ponders", "thinking");
   await openBotFromSidebar(ctx, "Ivy Idle", "idle");
   const hop = await createAgent(h, ctx.fx, "Hop Hooray", {
     runtime: "local",
@@ -240,10 +242,16 @@ const captureLiveStates = async (ctx: ScenarioContext) => {
   await ctx.shot("live-states");
   const shown = new Set(Array.isArray(sidebarMoods) ? sidebarMoods : []);
   check(
-    "The sidebar shows working, streaming, waiting, happy, error and idle bots",
-    ["working", "streaming", "waiting", "happy", "error", "idle"].every((mood) => shown.has(mood)),
+    "The sidebar shows working, thinking, waiting, happy, error and idle bots",
+    ["working", "thinking", "waiting", "happy", "error", "idle"].every((mood) => shown.has(mood)),
     { sidebarMoods },
   );
+};
+
+/** A run that finishes later moves its row in the sidebar, in the middle of another scenario. */
+const stopShowcaseRuns = async ({ h }: ScenarioContext, threadIds: ReadonlyArray<string>) => {
+  for (const id of threadIds) await h.apiOk("POST", `/api/threads/${id}/interrupt`);
+  for (const id of threadIds) await waitForIdle(h, id);
 };
 
 const botIdenticons: Scenario = {
@@ -259,7 +267,8 @@ const botIdenticons: Scenario = {
     const ask = ids.get("Ask Ada");
     const oops = ids.get("Oops Otto");
     const pip = ids.get("Pip Ponders");
-    if (nap === undefined || ask === undefined || oops === undefined || pip === undefined) {
+    const bolt = ids.get("Bolt Builds");
+    if (!nap || !ask || !oops || !pip || !bolt) {
       throw new Error("Showcase bots were not created");
     }
     await waitForRunning(h, nap.threadId);
@@ -277,7 +286,7 @@ const botIdenticons: Scenario = {
     await captureLiveStates(ctx);
 
     await page.goto(ctx.url(`/bots/${nap.agentId}`));
-    await page.waitFor(`${HEADER_IDENTICON}?.dataset.mood === "streaming"`, 20_000);
+    await page.waitFor(`${HEADER_IDENTICON}?.dataset.mood === "thinking"`, 20_000);
     await h.apiOk("POST", `/api/threads/${nap.threadId}/interrupt`);
     const napMoods = await sampleMoods(page, ROW_IDENTICON("Nap Nori"));
     check("Stopping a run never celebrates", !napMoods.includes("happy"), { moods: napMoods });
@@ -287,8 +296,8 @@ const botIdenticons: Scenario = {
     await waitForIdle(h, nap.threadId);
     await checkStillBots(ctx, "after a bot falls asleep");
 
-    await checkHeaderMood(ctx, pip.agentId, "streaming");
-    await checkStillBots(ctx, "in a streaming bot's header");
+    await checkHeaderMood(ctx, pip.agentId, "thinking");
+    await checkStillBots(ctx, "in a thinking bot's header");
     await checkHeaderMood(ctx, nap.agentId, "sleeping");
     await checkHeaderMood(ctx, oops.agentId, "error");
     await checkHeaderMood(ctx, ask.agentId, "waiting");
@@ -327,6 +336,7 @@ const botIdenticons: Scenario = {
     await pickRadio(ctx, "Agent color", "Stone");
     await ctx.shot("create-bot-daylight");
     await page.press("Escape");
+    await stopShowcaseRuns(ctx, [pip.threadId, bolt.threadId]);
   },
 };
 

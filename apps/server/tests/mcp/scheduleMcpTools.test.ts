@@ -87,6 +87,7 @@ const makeFakeService = () => {
     tick: () => Effect.die("unused"),
     webhookCredentials: () => Effect.die("unused"),
     triggerWebhook: () => Effect.die("unused"),
+    acceptWebhook: () => Effect.die("unused"),
   };
   const guard: AntigravityGuard = {
     assertSelection: () => undefined,

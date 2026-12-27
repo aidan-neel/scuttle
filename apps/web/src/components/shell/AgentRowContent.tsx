@@ -22,7 +22,7 @@ import { formatRelativeAge } from "@/lib/format.ts";
 import { useAgentMood, useCelebratedMood } from "@/lib/useBotMood.ts";
 import type { UnifiedAgentRow } from "@/lib/useFleetThreads.ts";
 import { cn } from "@/lib/utils";
-import { AgentLiveSubtitle } from "./AgentLiveSubtitle.tsx";
+import { AgentLiveSubtitle, ORCHESTRATOR_SCOPE } from "./AgentLiveSubtitle.tsx";
 import { HostLabel } from "./ThreadRow.tsx";
 
 const STATUS_ROW = "flex h-5 shrink-0 items-center gap-1 text-label font-medium";
@@ -115,7 +115,6 @@ interface HostInfo {
 const hostInfoOf = (row: UnifiedAgentRow, showHost: boolean): HostInfo | null => {
   if (!showHost) return null;
   const local = row.kind === "live" ? row.location === "local" : row.environment === null;
-  if (local && row.agent.isDefault) return { name: "This machine", offline: false };
   if (local || row.hostName === null) return null;
 
   return {
@@ -321,7 +320,8 @@ function CloudAgentRowContent({
   readonly row: Extract<UnifiedAgentRow, { readonly kind: "cloud" }>;
   readonly showHost: boolean;
 }) {
-  const subtitle = row.agent.purpose.trim() || row.agent.projectName;
+  const subtitle =
+    row.agent.purpose.trim() || (row.agent.isDefault ? ORCHESTRATOR_SCOPE : row.agent.projectName);
   const status: AgentActivityStatus = { kind: "idle" };
 
   return (

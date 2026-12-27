@@ -3,12 +3,13 @@ import * as FS from "node:fs";
 import * as OS from "node:os";
 import * as Path from "node:path";
 import { lockDesktopDatabase, publishDesktopEndpoint } from "../src/desktopEndpoint.ts";
+import { removeDir } from "./support/removeDir.ts";
 
 const dir = FS.mkdtempSync(Path.join(OS.tmpdir(), "scuttle-endpoint-"));
 const path = Path.join(dir, "endpoint.json");
 const dbPath = Path.join(dir, "state.sqlite");
 
-afterEach(() => FS.rmSync(dir, { recursive: true, force: true }));
+afterEach(() => removeDir(dir));
 
 test("only one desktop process can acquire the database before Connect starts", () => {
   const release = lockDesktopDatabase(dbPath);

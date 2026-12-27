@@ -22,13 +22,14 @@ import {
   TRAY_YIELDS_NEXT,
 } from "./ComposerContextBar.tsx";
 import type { NewThreadCheckoutState } from "./NewThreadCheckout.tsx";
+import type { OrchestratorRow } from "./newThreadTarget.ts";
 
 export interface ComposerProjectControl {
-  readonly masterAgent?:
+  readonly orchestrators?:
     | {
-        readonly agent: Agent;
-        readonly selected: boolean;
-        readonly onSelect: () => void;
+        readonly rows: ReadonlyArray<OrchestratorRow>;
+        readonly selected: Agent | null;
+        readonly onSelect: (agent: Agent) => void;
       }
     | undefined;
   readonly projects: ReadonlyArray<Project>;
@@ -38,8 +39,6 @@ export interface ComposerProjectControl {
   readonly onSelectScratch: () => void;
   readonly onAddProject: () => void;
 }
-
-const MASTER_AGENT_VALUE = "master-agent" as const;
 
 const ROW_CLASS =
   "flex h-8 cursor-pointer items-center rounded-chip px-2 text-label text-fg-secondary outline-none transition-colors duration-100 select-none data-checked:text-fg data-highlighted:bg-(--wash) data-highlighted:text-fg";
@@ -53,34 +52,36 @@ const CHECKOUT_LABELS = { worktree: "New worktree", local: "Current checkout" } 
 
 /** Where a new thread works: a project, and for a Git project whether it gets its own worktree. */
 export function ProjectPicker({ project }: { readonly project: ComposerProjectControl }) {
-  const { masterAgent, projects, activeProject, onSelectProject, onSelectScratch, onAddProject } =
+  const { orchestrators, projects, activeProject, onSelectProject, onSelectScratch, onAddProject } =
     project;
   const popupRef = useRef<HTMLDivElement | null>(null);
   const finalFocus = useComposerReturnFocus(popupRef);
 
   const options = projectPickerOptions(projects, MARK_CLASS);
-  const masterSelected = masterAgent?.selected === true;
-  const value = masterSelected
-    ? MASTER_AGENT_VALUE
-    : activeProject === null || activeProject.isScratch
-      ? NO_PROJECT_VALUE
-      : activeProject.id;
-  const current = masterSelected ? undefined : options.find((option) => option.value === value);
-  const label = masterSelected
-    ? masterAgent.agent.name
-    : (current?.label ?? activeProject?.name ?? "");
-  const triggerIcon = masterSelected ? (
-    <BotIdenticon avatar={botAvatarFor(masterAgent.agent)} size="sm" />
-  ) : (
-    current?.icon
-  );
+  const orchestrator = orchestrators?.selected ?? null;
+  const value =
+    orchestrator !== null
+      ? orchestrator.id
+      : activeProject === null || activeProject.isScratch
+        ? NO_PROJECT_VALUE
+        : activeProject.id;
+  const current =
+    orchestrator !== null ? undefined : options.find((option) => option.value === value);
+  const label = orchestrator?.name ?? current?.label ?? activeProject?.name ?? "";
+  const triggerIcon =
+    orchestrator !== null ? (
+      <BotIdenticon avatar={botAvatarFor(orchestrator)} size="sm" />
+    ) : (
+      current?.icon
+    );
   const checkout =
-    !masterSelected && activeProject?.isGitRepo === true ? project.checkout : undefined;
+    orchestrator === null && activeProject?.isGitRepo === true ? project.checkout : undefined;
   const checkoutNote = checkout?.choice.kind === "local" ? CHECKOUT_LABELS.local : null;
 
   const selectProject = (next: unknown) => {
-    if (next === MASTER_AGENT_VALUE) {
-      masterAgent?.onSelect();
+    const agent = orchestrators?.rows.find((row) => row.agent.id === next)?.agent;
+    if (agent !== undefined) {
+      orchestrators?.onSelect(agent);
       return;
     }
     if (next === NO_PROJECT_VALUE) {
@@ -127,13 +128,17 @@ export function ProjectPicker({ project }: { readonly project: ComposerProjectCo
           onValueChange={selectProject}
           className="min-h-0 overflow-y-auto overscroll-contain px-1.5 pt-1.5"
         >
-          {masterAgent !== undefined && (
+          {orchestrators !== undefined && orchestrators.rows.length > 0 && (
             <>
-              <ProjectRow
-                value={MASTER_AGENT_VALUE}
-                label={masterAgent.agent.name}
-                icon={<BotIdenticon avatar={botAvatarFor(masterAgent.agent)} size="sm" />}
-              />
+              {orchestrators.rows.map(({ agent, hostName }) => (
+                <ProjectRow
+                  key={agent.id}
+                  value={agent.id}
+                  label={agent.name}
+                  detail={hostName}
+                  icon={<BotIdenticon avatar={botAvatarFor(agent)} size="sm" />}
+                />
+              ))}
               <MenuSeparator />
             </>
           )}
@@ -156,16 +161,21 @@ export function ProjectPicker({ project }: { readonly project: ComposerProjectCo
 function ProjectRow({
   value,
   label,
+  detail = null,
   icon,
 }: {
   readonly value: string;
   readonly label: string;
+  readonly detail?: string | null;
   readonly icon: ReactNode;
 }) {
   return (
     <Menu.RadioItem value={value} closeOnClick className={ROW_CLASS}>
       {icon}
       <span className="ml-2.5 min-w-0 truncate">{label}</span>
+      {detail !== null && (
+        <span className="ml-2 max-w-24 shrink-0 truncate text-fg-muted">{detail}</span>
+      )}
       <Menu.RadioItemIndicator className="ml-1.5 shrink-0 text-fg">
         <Icon icon={CheckIcon} className="size-[0.9375rem]" />
       </Menu.RadioItemIndicator>

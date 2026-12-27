@@ -7,6 +7,7 @@ import { Agent, AgentMemory } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import { startScuttleServer } from "../../src/server.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const decodeMemory = Schema.decodeUnknownSync(AgentMemory);
 const decodeMemories = Schema.decodeUnknownSync(Schema.Array(AgentMemory));
@@ -73,7 +74,7 @@ describe("Agent memory HTTP routes", () => {
 
   afterAll(async () => {
     await server.stop();
-    NodeFS.rmSync(tempDir, { recursive: true, force: true });
+    removeDir(tempDir);
   });
 
   it("lists a bot's memories with pinned ones first", async () => {

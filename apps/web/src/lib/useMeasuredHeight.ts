@@ -98,12 +98,15 @@ export const closeHeight = (box: HTMLElement, fromPx: number, transition: Transi
  */
 export const HeightStepContext = createContext<() => void>(ignoreStep);
 
+/** For boxes nothing will replace: a view that follows the end moves up with them as they leave. */
+export const holdNoRoom = () => ignoreStep;
+
 /**
  * Told as a box starts to leave, before it gives any height back, so a scroll view that follows
  * the end can keep that height as blank room and hold the text in view still. The box calls what
  * it returns once it is gone.
  */
-export const HoldEndContext = createContext<() => () => void>(() => ignoreStep);
+export const HoldEndContext = createContext<() => () => void>(holdNoRoom);
 
 /**
  * How far a scroll view that follows the end still has to travel to reach it: zero at rest. A box

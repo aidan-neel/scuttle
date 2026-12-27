@@ -184,8 +184,12 @@ describe("PR reads over GitHub HTTP without gh", () => {
         match: /\/pulls\?head=acme%3Afeat%2Fpr&state=all/,
         reply: () =>
           json([
-            { html_url: "https://github.com/acme/widgets/pull/7", state: "closed" },
-            { html_url: PR_URL, state: "open" },
+            {
+              html_url: "https://github.com/acme/widgets/pull/7",
+              state: "closed",
+              head: { sha: "old" },
+            },
+            { html_url: PR_URL, state: "open", head: { sha: "new" } },
           ]),
       },
     ];

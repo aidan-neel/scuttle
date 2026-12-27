@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { runCli } from "../src/cli.ts";
 import { LAUNCHD_LABEL, launchdPlistPath, renderLaunchdPlist } from "../src/service/launchd.ts";
@@ -24,7 +24,7 @@ describe("service spec", () => {
       argv: ["/bin/scuttle", "service", "run"],
       env: {
         PATH: "/opt/bin:/usr/bin",
-        SCUTTLE_HOME: "/data/scuttle",
+        SCUTTLE_HOME: resolve("/data/scuttle"),
         SCUTTLE_CONNECT_URL: "https://cloud.test",
       },
       workingDirectory: h.home,
@@ -46,7 +46,7 @@ describe("service spec", () => {
     const h = linux({ env: { SCUTTLE_HOME: "state" }, cwd: "/work/project" });
 
     expect(serviceSpec(h.deps, DEFAULT_SERVER).env).toEqual({
-      SCUTTLE_HOME: "/work/project/state",
+      SCUTTLE_HOME: resolve("/work/project/state"),
     });
   });
 });

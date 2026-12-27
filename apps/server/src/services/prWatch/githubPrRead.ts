@@ -13,7 +13,14 @@ import {
 } from "./githubHttp.ts";
 import type { CiLogSource, PrTarget } from "./prPolling.ts";
 import type { PrPollingError } from "./prPollingError.ts";
-import { CheckContext, type GhPr, githubSnapshotFrom, ns, RawNote } from "./prSnapshotModel.ts";
+import {
+  CheckContext,
+  type GhPr,
+  githubSnapshotFrom,
+  ns,
+  RawNote,
+  toState,
+} from "./prSnapshotModel.ts";
 
 const SNAPSHOT_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){number author{login} title url state isDraft headRefOid headRefName baseRefName mergeable reviewDecision updatedAt commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{... on CheckRun{name status conclusion detailsUrl} ... on StatusContext{context state targetUrl}}}}}}} comments(last:100){nodes{id author{login} body createdAt url}} reviews(last:100){nodes{id author{login} body state submittedAt}}}}}`;
 
@@ -49,7 +56,13 @@ const GraphqlPr = Schema.Struct({
   }),
 });
 
-const PullRefs = Schema.Array(Schema.Struct({ html_url: Schema.String, state: Schema.String }));
+const PullRefs = Schema.Array(
+  Schema.Struct({
+    html_url: Schema.String,
+    state: Schema.String,
+    head: Schema.Struct({ sha: Schema.String }),
+  }),
+);
 
 const RunJobs = Schema.Struct({
   jobs: Schema.Array(Schema.Struct({ id: Schema.Number, conclusion: ns })),
@@ -89,11 +102,7 @@ export const fetchGithubSnapshotHttp = (
     return githubSnapshotFrom(target.repo, pr, inline);
   });
 
-export const findGithubPrUrlForBranch = (
-  http: GithubHttp,
-  repo: string,
-  branch: string,
-): Effect.Effect<string | null> => {
+export const listGithubPrsForBranch = (http: GithubHttp, repo: string, branch: string) => {
   const head = encodeURIComponent(`${splitGithubRepo(repo).owner}:${branch}`);
   return githubJson(
     http,
@@ -102,8 +111,13 @@ export const findGithubPrUrlForBranch = (
     PullRefs,
     "Finding the pull request for this branch",
   ).pipe(
-    Effect.map((pulls) => (pulls.find((p) => p.state === "open") ?? pulls[0])?.html_url ?? null),
-    Effect.catch(() => Effect.succeed(null)),
+    Effect.map((pulls) =>
+      pulls.map((pull) => ({
+        url: pull.html_url,
+        state: toState(pull.state),
+        headSha: pull.head.sha,
+      })),
+    ),
   );
 };
 

@@ -34,6 +34,7 @@ import {
   shortId,
   SWE_BENCH_PRO_SLICE,
 } from "../../../../scripts/bench/sweBenchProSlice.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const [FIRST, SECOND, THIRD] = SWE_BENCH_PRO_SLICE;
 
@@ -182,7 +183,7 @@ describe("gold validation", () => {
 
 const tmpRoots: string[] = [];
 afterAll(() => {
-  for (const dir of tmpRoots) NodeFS.rmSync(dir, { recursive: true, force: true });
+  for (const dir of tmpRoots) removeDir(dir);
 });
 
 const git = (cwd: string, ...args: ReadonlyArray<string>) => {
@@ -263,7 +264,7 @@ describe("schedule, prompts and traces", () => {
     const config = parseProArgs({}, "/bench");
     expect(config.tasks).toHaveLength(10);
     expect(config.timeoutMs).toBe(900_000);
-    expect(config.outDir).toBe("/bench/round-1");
+    expect(config.outDir).toBe(NodePath.resolve("/bench/round-1"));
     expect(config.minFreeBytes).toBe(30e9);
     expect(() => parseProArgs({ run: "../x" }, "/bench")).toThrow(/--run/);
     expect(() => parseProArgs({ "timeout-sec": "5" }, "/bench")).toThrow(/--timeout-sec/);

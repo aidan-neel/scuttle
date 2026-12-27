@@ -18,6 +18,7 @@ import {
   listLocalSkillEdits,
   writePersonalSkillFile,
 } from "../../src/services/skills/skillsHubBundle.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const tempDirs: string[] = [];
 
@@ -30,7 +31,7 @@ const makeTempDir = (): string => {
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!;
-    NodeFS.rmSync(dir, { recursive: true, force: true });
+    removeDir(dir);
   }
 });
 

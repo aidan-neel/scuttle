@@ -18,6 +18,9 @@ const allowAll = { assertDelegation: () => undefined };
 const unexpectedSteer = async (): Promise<never> => {
   throw new Error("steer was not expected");
 };
+const unexpectedMessage = async (): Promise<never> => {
+  throw new Error("message was not expected");
+};
 const unexpectedApprove = async (): Promise<never> => {
   throw new Error("approve was not expected");
 };
@@ -35,7 +38,7 @@ describe("delegation MCP tools", () => {
     for (const name of DELEGATION_MCP_TOOL_NAMES) expect(SCUTTLE_MCP_TOOL_NAMES).toContain(name);
   });
 
-  it("sends a follow-up and returns the reopened task status", async () => {
+  it("sends a message and returns the task status with its delivery", async () => {
     const sent: Array<[string, string]> = [];
     const result = await dispatchDelegationMcpTool(
       "scuttle_task_message",
@@ -43,7 +46,10 @@ describe("delegation MCP tools", () => {
       {
         guard: allowAll,
         status: async (id) => statusOf(id, "running"),
-        message: async (id, message) => void sent.push([id, message]),
+        message: async (id, message) => {
+          sent.push([id, message]);
+          return { delivery: "queued" };
+        },
         steer: unexpectedSteer,
         answer: async () => null,
         approve: unexpectedApprove,
@@ -51,7 +57,7 @@ describe("delegation MCP tools", () => {
       },
     );
     expect(sent).toEqual([["a", "Also strip env."]]);
-    expect(result).toEqual(statusOf("a", "running"));
+    expect(result).toEqual({ ...statusOf("a", "running"), delivery: "queued" });
   });
 
   it("delivers an answer and returns the resumed task status", async () => {
@@ -62,7 +68,7 @@ describe("delegation MCP tools", () => {
       {
         guard: allowAll,
         status: async (id) => statusOf(id, "running"),
-        message: async () => null,
+        message: unexpectedMessage,
         steer: unexpectedSteer,
         answer: async (id, answer) => void answers.push([id, answer]),
         approve: unexpectedApprove,
@@ -81,7 +87,7 @@ describe("delegation MCP tools", () => {
       {
         guard: allowAll,
         status: async (id) => statusOf(id, "running"),
-        message: async () => null,
+        message: unexpectedMessage,
         steer: async (id, message) => void steered.push([id, message]),
         answer: async () => null,
         approve: unexpectedApprove,
@@ -101,7 +107,7 @@ describe("delegation MCP tools", () => {
         },
       },
       status: async (id: string) => statusOf(id, "running"),
-      message: async (id: string) => void sent.push(id),
+      message: unexpectedMessage,
       steer: async (id: string) => void sent.push(id),
       answer: async (id: string) => void sent.push(id),
       approve: async (id: string) => void sent.push(id),

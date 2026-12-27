@@ -74,17 +74,19 @@ function PaneBody({
 }
 
 export function PullDetailPage({
+  label = "Pull request details",
   contentKey,
   onClose,
   children,
 }: {
+  readonly label?: string;
   readonly contentKey: string;
   readonly onClose: () => void;
   readonly children: ReactNode;
 }) {
   return (
     <aside
-      aria-label="Pull request details"
+      aria-label={label}
       data-pull-detail=""
       onKeyDown={closeOnEscape(onClose)}
       className="flex min-h-0 min-w-0 flex-1 flex-col"
@@ -127,6 +129,7 @@ function useOpenProgress() {
 }
 
 export function PullDetailPane({
+  label = "Pull request details",
   width,
   bounds,
   contentKey,
@@ -136,6 +139,7 @@ export function PullDetailPane({
   onClose,
   children,
 }: {
+  readonly label?: string;
   readonly width: number;
   readonly bounds: PaneWidthBounds;
   readonly contentKey: string;
@@ -163,7 +167,7 @@ export function PullDetailPane({
 
   return (
     <motion.aside
-      aria-label="Pull request details"
+      aria-label={label}
       data-pull-detail=""
       inert={!isPresent}
       onKeyDown={closeOnEscape(onClose)}
@@ -174,7 +178,7 @@ export function PullDetailPane({
         <SidebarResizeHandle
           width={shown}
           bounds={bounds}
-          label="Resize pull request details"
+          label={`Resize ${label.toLowerCase()}`}
           tone="accent"
           onResize={resize}
           onResizeEnd={onResizeEnd}

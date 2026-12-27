@@ -51,10 +51,11 @@ const StoredPreferences = Schema.Struct({
   newThreadRuntimeMode: Schema.optionalKey(RuntimeMode),
   lensEnabled: Schema.optionalKey(Schema.Boolean),
   lensShortcutChord: Schema.optionalKey(Schema.String),
+  lensShortcutSetSinceMove: Schema.optionalKey(Schema.Boolean),
 });
 
 type StoredPreferences = typeof StoredPreferences.Type;
-type Preferences = Required<StoredPreferences>;
+type Preferences = Required<Omit<StoredPreferences, "lensShortcutSetSinceMove">>;
 
 const DEFAULTS: Preferences = {
   enterBehavior: "enter",
@@ -75,13 +76,25 @@ const DEFAULTS: Preferences = {
   lensShortcutChord: DEFAULT_LENS_SHORTCUT,
 };
 
+const PREVIOUS_DEFAULT_LENS_SHORTCUT = "mod+space";
+
+// Reset saves the default as a value, so a saved Ctrl+Space may never have been picked on purpose.
+// One saved before the default moved is dropped; one saved since carries the marker and stays.
+const movePreviousLensDefault = (stored: StoredPreferences): StoredPreferences => {
+  const { lensShortcutChord, ...rest } = stored;
+  const isPreviousDefault =
+    lensShortcutChord === PREVIOUS_DEFAULT_LENS_SHORTCUT &&
+    stored.lensShortcutSetSinceMove !== true;
+  return isPreviousDefault ? rest : stored;
+};
+
 const decodeStored = Schema.decodeUnknownOption(StoredPreferences);
 
 const parseStored = (raw: string | null): StoredPreferences => {
   if (raw === null) return {};
   try {
     const stored = decodeStored(JSON.parse(raw));
-    return Option.isSome(stored) ? stored.value : {};
+    return Option.isSome(stored) ? movePreviousLensDefault(stored.value) : {};
   } catch {
     return {};
   }
@@ -118,7 +131,11 @@ export const writePreferences = (patch: Partial<Preferences>): void => {
   const changed = Object.keys(patch);
   if (changed.length === 0) return;
 
-  const stored: StoredPreferences = { ...readCache().stored, ...patch };
+  const stored: StoredPreferences = {
+    ...readCache().stored,
+    ...patch,
+    ...(patch.lensShortcutChord === undefined ? {} : { lensShortcutSetSinceMove: true }),
+  };
   const next = { ...DEFAULTS, ...stored };
   if (changed.includes("theme")) {
     applyTheme(next.theme);

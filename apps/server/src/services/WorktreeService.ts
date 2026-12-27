@@ -24,6 +24,7 @@ import {
   carryChangesInto,
   describeHead,
   dropUntouchedBranch,
+  fromGitPath,
   isDirty,
   isValidBranchName,
   listChangedFiles,
@@ -38,7 +39,11 @@ import {
   type WorktreeCheckout,
 } from "./worktree/gitWorktree.ts";
 import { findRestoreBlocker } from "./worktree/restoreBlocker.ts";
-import { resolveStartPoint, type StartPoint } from "./worktree/startPoint.ts";
+import {
+  resolveRequestedStart,
+  resolveStartPoint,
+  type StartPoint,
+} from "./worktree/startPoint.ts";
 import {
   describeBranchConflict,
   findBranchConflict,
@@ -116,7 +121,7 @@ const make = Effect.gen(function* () {
   ) {
     const topLevel = yield* runGit(project.path, ["rev-parse", "--show-toplevel"]);
     if (topLevel.exitCode !== 0) return yield* invalid(`${project.path} is not a Git repository.`);
-    return topLevel.stdout.trim() || project.path;
+    return fromGitPath(topLevel.stdout.trim()) || project.path;
   });
 
   const registeredWorktrees = (root: string) => listWorktrees(root).pipe(Effect.mapError(invalid));
@@ -211,6 +216,13 @@ const make = Effect.gen(function* () {
     startFromOriginDefault: boolean,
   ) {
     if (input.carryChanges) return { ref: "HEAD", fromOrigin: false };
+    if (input.baseRef === undefined && input.requireBase) {
+      return yield* resolveRequestedStart({
+        repoRoot: root,
+        branch: input.baseBranch,
+        startFromOrigin: input.startFromOrigin ?? startFromOriginDefault,
+      }).pipe(Effect.mapError((error) => invalid(error.message)));
+    }
     if (input.baseRef === undefined) {
       return yield* resolveStartPoint({
         repoRoot: root,
@@ -224,6 +236,18 @@ const make = Effect.gen(function* () {
       );
     }
     return { ref: input.baseRef, fromOrigin: false };
+  });
+
+  const checkBase = Effect.fn("WorktreeService.checkBase")(function* (
+    project: Project,
+    branch: string,
+  ) {
+    const repoRoot = yield* requireRepoRoot(project);
+    if (yield* refExists(repoRoot, `refs/heads/${branch}`)) return;
+    const { startFromOrigin } = readWorktreeSettings(db, config.worktreeRoot);
+    yield* resolveRequestedStart({ repoRoot, branch, startFromOrigin }).pipe(
+      Effect.mapError((error) => invalid(error.message)),
+    );
   });
 
   const plan = Effect.fn("WorktreeService.plan")(function* (
@@ -283,7 +307,7 @@ const make = Effect.gen(function* () {
     if (head.timedOut || head.exitCode === 127)
       return yield* invalid("Could not check the worker repository.");
     if (head.exitCode !== 0) return null;
-    const root = head.stdout.trim().split(/\r?\n/)[0] || input.project.path;
+    const root = fromGitPath(head.stdout.trim().split(/\r?\n/)[0] ?? "") || input.project.path;
     return yield* plan(input, root, branches);
   });
 
@@ -316,7 +340,7 @@ const make = Effect.gen(function* () {
   ) {
     const topLevel = yield* runGit(project.path, ["rev-parse", "--show-toplevel"]);
     if (topLevel.exitCode !== 0) return false;
-    const root = topLevel.stdout.trim() || project.path;
+    const root = fromGitPath(topLevel.stdout.trim()) || project.path;
     return (yield* restoreBlocker(root, { worktreePath, branch })) === null;
   });
 
@@ -454,6 +478,7 @@ const make = Effect.gen(function* () {
     getSettings,
     updateSettings,
     planWorker,
+    checkBase,
     provision,
     restore,
     restorable,

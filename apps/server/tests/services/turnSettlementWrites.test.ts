@@ -16,6 +16,7 @@ import { readTurnById } from "../../src/services/turnQueries.ts";
 import { makeTurnRecorder } from "../../src/services/turnRecorder.ts";
 import type { ActiveRun } from "../../src/services/turnRunner.ts";
 import { persistSettledTurn } from "../../src/services/turnRunnerHelpers.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const NOW = "2026-12-13T00:00:00.000Z";
 const COMPLETED_AT = "2026-12-13T00:01:00.000Z";
@@ -259,7 +260,7 @@ describe("turn settlement writes", () => {
       expect(walGrowth).toBeLessThan(96 * 1024);
     } finally {
       cleanup();
-      NodeFS.rmSync(NodePath.dirname(path), { recursive: true, force: true });
+      removeDir(NodePath.dirname(path));
     }
   });
 
