@@ -382,6 +382,7 @@ describe("autonomous handoff preservation", () => {
     });
     insertAgent(db, {
       id: agentId,
+      kind: "lead",
       projectId: thread.projectId,
       projectName: thread.projectName,
       projectPath: thread.cwd,

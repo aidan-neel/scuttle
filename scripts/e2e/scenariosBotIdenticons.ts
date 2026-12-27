@@ -151,8 +151,10 @@ const createBotWithPicker = async (ctx: ScenarioContext) => {
   await openCreateBot(ctx);
   check(
     "Create an agent offers 8 colors, with one picked",
-    (await page.count(`${DIALOG} [role="radio"]`)) === 8 &&
-      (await page.count(`${DIALOG} [role="radio"][aria-checked="true"]`)) === 1,
+    (await page.count(`${DIALOG} [aria-label="Agent color"] [role="radio"]`)) === 8 &&
+      (await page.count(
+        `${DIALOG} [aria-label="Agent color"] [role="radio"][aria-checked="true"]`,
+      )) === 1,
   );
   await ctx.shot("create-bot-obsidian");
 
@@ -246,6 +248,12 @@ const captureLiveStates = async (ctx: ScenarioContext) => {
   );
 };
 
+/** A run that finishes later moves its row in the sidebar, in the middle of another scenario. */
+const stopShowcaseRuns = async ({ h }: ScenarioContext, threadIds: ReadonlyArray<string>) => {
+  for (const id of threadIds) await h.apiOk("POST", `/api/threads/${id}/interrupt`);
+  for (const id of threadIds) await waitForIdle(h, id);
+};
+
 const botIdenticons: Scenario = {
   id: 58,
   name: "Bot identicons follow live bot state and the Create an agent picker saves a color",
@@ -259,7 +267,8 @@ const botIdenticons: Scenario = {
     const ask = ids.get("Ask Ada");
     const oops = ids.get("Oops Otto");
     const pip = ids.get("Pip Ponders");
-    if (nap === undefined || ask === undefined || oops === undefined || pip === undefined) {
+    const bolt = ids.get("Bolt Builds");
+    if (!nap || !ask || !oops || !pip || !bolt) {
       throw new Error("Showcase bots were not created");
     }
     await waitForRunning(h, nap.threadId);
@@ -327,6 +336,7 @@ const botIdenticons: Scenario = {
     await pickRadio(ctx, "Agent color", "Stone");
     await ctx.shot("create-bot-daylight");
     await page.press("Escape");
+    await stopShowcaseRuns(ctx, [pip.threadId, bolt.threadId]);
   },
 };
 

@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { unusedThreadHost } from "./unusedThreadHost.ts";
 import { ForgeAccounts } from "../../src/services/gitForge/forgeAccounts.ts";
 import type {
   ModelSelection,
@@ -79,6 +80,8 @@ const mockThreadLayer = (
     visualizations: [],
   };
   return Layer.succeed(ThreadService.ThreadService, {
+    localThreadHost: unusedThreadHost,
+    settleHandoffs: () => Effect.die("unused"),
     list: () => Effect.succeed([thread]),
     listPage: () => Effect.succeed([thread]),
     readTurnWindow: () =>
@@ -93,6 +96,7 @@ const mockThreadLayer = (
       id === thread.id
         ? Effect.succeed(detail)
         : Effect.fail(new ThreadServiceError({ detail: "missing" })),
+    turnState: () => "free",
     dispatchTurn: (threadId, input) => {
       const failure = dispatchFailure?.();
       if (failure !== undefined) return Effect.fail(new ThreadServiceError({ detail: failure }));
@@ -124,6 +128,7 @@ const mockThreadLayer = (
     clear: unused,
     compact: unused,
     moveEnvironment: () => Effect.die("unused"),
+    previewEnvironmentMove: () => Effect.die("unused"),
     queueEnvironmentMove: () => Effect.die("unused"),
     rewindThread: unused,
     rewindPreflight: unused,

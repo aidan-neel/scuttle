@@ -91,6 +91,7 @@ export const runUntilStopped = (input: HarnessTurnInput) =>
 export const makeBotThread = (env: QueueHarness) =>
   insertAgent(env.db, {
     id: AgentId.make("agent-1"),
+    kind: "lead",
     projectId: env.thread.projectId,
     projectName: "queue",
     projectPath: env.thread.cwd,

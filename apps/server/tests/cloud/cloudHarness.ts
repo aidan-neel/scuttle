@@ -191,7 +191,6 @@ export const runCloudApp = (
       undefined,
       {
         cloudFetch: options.fake.fetch,
-        enableRemoteHandoffs: false,
         ...(options.cloudNow === undefined ? {} : { cloudNow: options.cloudNow }),
         enableTelemetry: options.enableTelemetry ?? false,
         pushNotifierOptions: { enabled: options.enablePush ?? false },

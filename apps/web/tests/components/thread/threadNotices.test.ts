@@ -15,7 +15,7 @@ const notices = (
 ) =>
   threadNotices({
     submitError,
-    status,
+    thread: { status },
     turns: lastTurn === null ? [] : [{ status: lastTurn }],
   });
 
@@ -36,7 +36,9 @@ describe("threadNotices", () => {
 
   it("shows the error when the failed last turn is hidden from the transcript", () => {
     const turns = [{ status: "failed" }, { status: "failed", origin: "bounce" }] as const;
-    expect(threadNotices({ submitError: null, status: ERROR, turns })).toEqual([DISABLED]);
+    expect(threadNotices({ submitError: null, thread: { status: ERROR }, turns })).toEqual([
+      DISABLED,
+    ]);
   });
 
   it("clears when the thread leaves the error state", () => {
@@ -52,6 +54,16 @@ describe("threadNotices", () => {
     expect(notices({ kind: "idle" }, "completed", "Failed to send message.")).toEqual([
       "Failed to send message.",
     ]);
+  });
+
+  it("leaves the error to the failed move that shows it with a way to retry", () => {
+    const failed = {
+      to: null,
+      queuedAt: "2026-12-07T00:00:00Z",
+      failure: DISABLED,
+    };
+    const thread = { status: ERROR, pendingEnvironmentMove: failed };
+    expect(threadNotices({ submitError: null, thread, turns: [] })).toEqual([]);
   });
 
   it("shows nothing for a blank error message", () => {

@@ -2,6 +2,7 @@ import { makeWorkerStartup, type StartupDeps } from "./workerStartup.ts";
 import type { Database } from "bun:sqlite";
 import {
   type Agent,
+  type AgentDelegation,
   type AgentIssue,
   type AssignAgentIssueInput,
   type AssignAgentIssueResult,
@@ -23,6 +24,7 @@ import type * as ProjectService from "../ProjectService.ts";
 import type * as ProviderService from "../ProviderService.ts";
 import type * as ThreadService from "../ThreadService.ts";
 import { defaultIssueBrief, promptIssueTitle } from "./agentIssuePromptText.ts";
+import { isInboundParentThread } from "../environment/remote/inboundParents.ts";
 import { takeQuotaFailure } from "../quotaFailures.ts";
 import { hasQueuedTurns } from "../threadQueueStore.ts";
 import { readThreadById, readTurnsForThread } from "../threadStore.ts";
@@ -54,7 +56,7 @@ import {
 } from "./agentWorkStore.ts";
 import { makeWorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError, notFound } from "./errors.ts";
-import { startIssueWorkerOnce } from "./issueWorkerGuard.ts";
+import { inIssueOrder, refuseSecondWorker } from "./issueWorkerGuard.ts";
 import { continuesWithQueue, makeWorkerDelivery } from "./workerDelivery.ts";
 import { makeWorkerQuotaFallback } from "./workerQuotaFallback.ts";
 
@@ -269,7 +271,7 @@ export const makeAgentDelegationOps = (
     requireAgent,
   });
 
-  const delegateOne = Effect.fn("AgentService.delegateOne")(function* (request: DelegationRequest) {
+  const startWorker = Effect.fn("AgentService.startWorker")(function* (request: DelegationRequest) {
     if (
       isMultiSeatRole(request.role) &&
       !request.modelSelection &&
@@ -281,7 +283,8 @@ export const makeAgentDelegationOps = (
         detail: `Role "${request.role}" starts one worker per seat, which only the scuttle_delegate_task MCP tool does. Use that tool, or name a model to start a single worker.`,
       });
     const issue = request.issueId && request.agent ? readIssueByIdOnly(db, request.issueId) : null;
-    return yield* startIssueWorkerOnce(db, issue, request, core.delegate(request));
+    yield* refuseSecondWorker(db, issue, request);
+    return yield* core.delegate(request);
   });
 
   const delegateTask = Effect.fn("AgentService.delegateTask")(function* (
@@ -289,7 +292,8 @@ export const makeAgentDelegationOps = (
     input: DelegateAgentTaskInput,
     caller?: DelegationCaller,
   ) {
-    return yield* delegateOne(yield* agentRequest(agentId, input, caller));
+    const start = agentRequest(agentId, input, caller).pipe(Effect.flatMap(startWorker));
+    return yield* inIssueOrder(db, input, start);
   });
 
   const delegateFromThread = Effect.fn("AgentService.delegateFromThread")(function* (
@@ -297,7 +301,8 @@ export const makeAgentDelegationOps = (
     input: CreateThreadDelegationInput,
     caller?: DelegationCaller,
   ) {
-    return yield* delegateOne(yield* threadRequest(parentThreadId, input, caller));
+    const start = threadRequest(parentThreadId, input, caller).pipe(Effect.flatMap(startWorker));
+    return yield* inIssueOrder(db, input, start);
   });
 
   const delegateSeats = Effect.fn("AgentService.delegateSeats")(function* (
@@ -408,6 +413,17 @@ export const makeAgentDelegationOps = (
     sendAgentTurn,
   });
 
+  const approvalRequested = (delegation: AgentDelegation, approval: PendingApproval) => {
+    if (approval.kind !== "permission") return;
+    const child = readThreadById(db, delegation.childThreadId);
+    const parent = readThreadById(db, delegation.parentThreadId);
+    if (!child || !parent || child.runtimeMode !== "auto") return;
+    if (parent.runtimeMode !== "auto" && parent.runtimeMode !== "full-access") return;
+    // A lead on another machine hears about it there.
+    if (isInboundParentThread(db, parent.id)) return;
+    wakeup.notifyApproval(delegation, approval);
+  };
+
   const handleApprovalUpdated = (approval: PendingApproval) => {
     if (approval.kind !== "permission") return;
     if (approval.status === "resolved") {
@@ -417,12 +433,7 @@ export const makeAgentDelegationOps = (
     }
     if (approval.status !== "pending") return;
     const delegation = readActiveDelegationByChildThread(db, approval.threadId);
-    if (!delegation) return;
-    const child = readThreadById(db, delegation.childThreadId);
-    const parent = readThreadById(db, delegation.parentThreadId);
-    if (!child || !parent || child.runtimeMode !== "auto") return;
-    if (parent.runtimeMode !== "auto" && parent.runtimeMode !== "full-access") return;
-    wakeup.notifyApproval(delegation, approval);
+    if (delegation) approvalRequested(delegation, approval);
   };
 
   return {
@@ -432,6 +443,8 @@ export const makeAgentDelegationOps = (
     handleThreadUpserted,
     handleQueueUpdated,
     handleApprovalUpdated,
+    approvalRequested,
+    approvalsClosed: wakeup.clearApproval,
     reconcileRecoveredDelegations: reconciler.reconcileAtStartup,
     settleRecoveredWorkers: reconciler.settlePendingAfterRestart,
     wakeOwedCoordinators: wakeup.wakeOwedCoordinators,

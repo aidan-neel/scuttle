@@ -1,11 +1,16 @@
 import { describe, expect, mock, test } from "bun:test";
 import type { ActivityItem, ThreadLive } from "@scuttle/contracts";
 import { ActivityId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ComposerContextPopover } from "@/components/home/ComposerContextPopover.tsx";
 import { ThreadRow } from "@/components/shell/ThreadRow.tsx";
 import type { ThreadRowActions } from "@/components/shell/ThreadRowMenu.tsx";
-import { CompactingRow, resolveCompactingNotice } from "@/components/thread/CompactingRow.tsx";
+import {
+  CompactingNoticeContext,
+  CompactingRow,
+  resolveCompactingNotice,
+} from "@/components/thread/CompactingRow.tsx";
 import { WorkProgress } from "@/components/thread/WorkProgress.tsx";
 import { createLiveStore, LiveStoreContext } from "@/lib/liveStore.ts";
 import { makeThread, makeTurn, TEST_TIME } from "../../support/workspaceFixtures.ts";
@@ -61,10 +66,8 @@ describe("resolveCompactingNotice and CompactingRow", () => {
     if (notice === null) throw new Error("Missing compaction notice");
     const html = renderToStaticMarkup(<CompactingRow notice={notice} />);
     expect(html).toContain('data-compacting-banner="rollover"');
-    expect(html).toContain("Compacting session");
-    expect(html).toContain('role="status"');
-    expect(html).toContain('aria-live="polite"');
-    expect(html).toContain("data-live-elapsed");
+    expect(html).toContain("Compacting context");
+    expect(html).toContain(" · ");
     expect(html).not.toContain("Context budget reached");
   });
 
@@ -72,8 +75,8 @@ describe("resolveCompactingNotice and CompactingRow", () => {
     const notice = resolveCompactingNotice({ live: undefined, turns: [], manualCompacting: true });
     if (notice === null) throw new Error("Missing compaction notice");
     const html = renderToStaticMarkup(<CompactingRow notice={notice} />);
-    expect(html).toContain("Compacting session");
-    expect(html).not.toContain("data-live-elapsed");
+    expect(html).toContain("Compacting context");
+    expect(html).not.toContain(" · ");
   });
 
   test("surfaces mid-turn provider compaction activities", () => {
@@ -90,21 +93,56 @@ describe("resolveCompactingNotice and CompactingRow", () => {
     if (notice === null) throw new Error("Missing compaction notice");
     const html = renderToStaticMarkup(<CompactingRow notice={notice} />);
     expect(html).toContain('data-compacting-banner="provider"');
-    expect(html).toContain("Compacting session");
-    expect(html).not.toContain("Compacting context");
+    expect(html).toContain("Compacting context");
   });
 });
 
 describe("WorkProgress compaction presentation", () => {
-  test("shows Compacting context directly on the collapsed running header", () => {
-    const turn = makeTurn("thread-1", "turn-1", {
-      status: "running",
-      activities: [makeCompactionStep("running")],
-    });
-    const html = renderToStaticMarkup(<WorkProgress turn={turn} />);
-    expect(html).toContain("data-work-compacting");
-    expect(html).toContain("Compacting context");
-    expect(html).not.toContain("Working for");
+  const running = makeTurn("thread-1", "turn-1", {
+    status: "running",
+    activities: [makeCompactionStep("running")],
+  });
+  const whileCompacting = (row: ReactNode) =>
+    renderToStaticMarkup(
+      <CompactingNoticeContext
+        value={resolveCompactingNotice({ live: undefined, turns: [running] })}
+      >
+        {row}
+      </CompactingNoticeContext>,
+    );
+
+  test("gives a thread's running row over to the one notice, announced once without its clock", () => {
+    const html = whileCompacting(<WorkProgress turn={running} />);
+
+    expect(html.match(/data-compacting-banner/g)).toHaveLength(1);
+    expect(html.match(/role="status"/g)).toHaveLength(1);
+    expect(html).toMatch(
+      /role="status"[^>]*><span class="sr-only">Compacting context<\/span><span aria-hidden="true"/,
+    );
+    expect(html).toMatch(/data-work-head="" inert="" class="[^"]*opacity-0/);
+  });
+
+  test("leaves the notice to the end of a lead's chat, whose row sits above its messages", () => {
+    const html = whileCompacting(<WorkProgress turn={running} sender="Lead" />);
+
+    expect(html).not.toContain("data-compacting-banner");
+    expect(html).toMatch(/data-work-head="" inert="" class="[^"]*opacity-0/);
+  });
+
+  test("shows the working row again once the compaction ends, however it ends", () => {
+    for (const status of ["completed", "failed"] as const) {
+      const turn = { ...running, activities: [makeCompactionStep(status)] };
+      const notice = resolveCompactingNotice({ live: undefined, turns: [turn] });
+      const html = renderToStaticMarkup(
+        <CompactingNoticeContext value={notice}>
+          <WorkProgress turn={turn} />
+        </CompactingNoticeContext>,
+      );
+
+      expect(html).toContain("Working for");
+      expect(html).not.toContain("data-compacting-banner");
+      expect(html).not.toContain("opacity-0");
+    }
   });
 
   test("marks a completed thread turn that compacted, and leaves a lead chat clean", () => {

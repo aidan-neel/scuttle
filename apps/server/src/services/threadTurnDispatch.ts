@@ -161,7 +161,7 @@ const stageThreadTurn = (input: {
   const externalMcpServers = listEnabledExternalMcpServers(db, thread.projectId);
   const claims = omitUndefined({
     agentId: wrapped.agentId || undefined,
-    isDefaultAgent: wrapped.isDefaultAgent || undefined,
+    agentKind: wrapped.agentKind,
     delegationId: wrapped.delegationId || undefined,
   });
   const contextBudget = measurePreTurnBudget({

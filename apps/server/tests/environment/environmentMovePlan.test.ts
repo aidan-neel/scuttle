@@ -138,7 +138,11 @@ describe("formatEnvironmentHandoffNote", () => {
   it("puts the machine change ahead of the conversation summary", () => {
     const move = plan({ requestedCwd: "/home/ada/repo" });
     if (move.kind !== "move") throw new Error("expected a move");
-    const note = formatEnvironmentHandoffNote(move, "## Goal / Focus\nShip it");
+    const note = formatEnvironmentHandoffNote(move, {
+      summary: "## Goal / Focus\nShip it",
+      workers: [],
+      queuedCount: 0,
+    });
 
     expect(note.split("\n").slice(0, 3)).toEqual([
       "# Environment handoff",

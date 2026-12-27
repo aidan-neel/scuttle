@@ -4,6 +4,7 @@ import {
   TriageRun,
   type CreateScheduledTaskInput,
   ModelSelection,
+  type ProviderSnapshot,
   type ScheduledTask,
   type ScheduledTaskRun,
   ScheduledTaskRunStatus,
@@ -14,6 +15,7 @@ import { parseCronExpression } from "@scuttle/shared/cron";
 import { ProjectId, ScheduledTaskId, ScheduledTaskRunId, ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { automationCron, computeNextCronRun } from "@scuttle/shared/nextCronRun";
+import { isAntigravityInstance } from "../../providers/antigravityPolicy.ts";
 import { toWebhookView } from "./webhook.ts";
 
 export const TASK_SELECT =
@@ -46,6 +48,18 @@ export interface ScheduledTaskRow {
   readonly webhook_created_at: string | null;
   readonly webhook_last_delivery_at: string | null;
 }
+
+/** When a cron schedule runs next, counted from `after`. */
+export const nextCronRun = (
+  row: Pick<ScheduledTaskRow, "id" | "exact_timing" | "timezone">,
+  cronExpression: string,
+  after: Date,
+): string =>
+  computeNextCronRun(cronExpression, after, {
+    exactTiming: row.exact_timing === 1,
+    seedKey: row.id,
+    timezone: row.timezone,
+  }).toISOString();
 
 export interface ScheduledTaskRunRow {
   readonly id: string;
@@ -220,4 +234,30 @@ export const prepareTaskParams = (
     automation ? JSON.stringify(automation) : null,
     nowDate.toISOString(),
   ] as const;
+};
+
+/** The model of a schedule that names none and starts a new thread. */
+export const pickScheduledModel = (
+  snapshots: ReadonlyArray<ProviderSnapshot>,
+): ModelSelection | null => {
+  const candidates = snapshots.filter((snapshot) => !isAntigravityInstance(snapshot));
+  const provider =
+    candidates.find(
+      (snapshot) => snapshot.enabled && snapshot.status === "ready" && snapshot.models.length > 0,
+    ) ?? candidates.find((snapshot) => snapshot.enabled);
+  if (!provider) return null;
+  const model =
+    provider.models.find((entry) => entry.slug === provider.defaultModel) ??
+    provider.models.find((entry) => entry.isDefault) ??
+    provider.models[0];
+  const effort =
+    provider.defaultEffort && model?.efforts.includes(provider.defaultEffort)
+      ? provider.defaultEffort
+      : (model?.defaultEffort ?? model?.efforts[0]);
+  return {
+    providerId: provider.id,
+    providerKind: provider.kind,
+    model: model?.slug ?? provider.defaultModel ?? "default",
+    ...(effort ? { effort } : {}),
+  };
 };

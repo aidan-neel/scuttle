@@ -16,7 +16,10 @@ import {
   type ComposerHandle,
   type ComposerSubmitPayload,
 } from "@/components/home/Composer.tsx";
-import { resolveCompactingNotice } from "@/components/thread/CompactingRow.tsx";
+import {
+  CompactingNoticeContext,
+  resolveCompactingNotice,
+} from "@/components/thread/CompactingRow.tsx";
 import { ContextTailDividers } from "@/components/thread/ContextClearedDivider.tsx";
 import { useClearThread } from "@/components/thread/useClearThread.ts";
 import {
@@ -37,15 +40,15 @@ import { briefTurnId, CrewBriefCard } from "@/components/thread/CrewBriefCard.ts
 import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
 import { BotLiveTail } from "@/components/agents/BotLiveTail.tsx";
-import { groupCrewRounds } from "@/components/agents/crewRounds.ts";
-import { useCrewTail, usePlacedTurns } from "@/components/agents/useCrewTail.tsx";
+import { crewRowFor, lastWorkerStopped } from "@/components/agents/crewRowFor.tsx";
+import { usePlacedTurns } from "@/components/agents/usePlacedTurns.ts";
 import { ComposerDock } from "@/components/thread/ComposerDock.tsx";
 import { useCrew } from "@/components/thread/crew/useCrew.ts";
 import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
 import { threadNotices } from "@/components/thread/threadNotices.ts";
 import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { useTranscriptSelection } from "@/components/thread/useTranscriptSelection.ts";
-import { EnvironmentHandoffList } from "@/components/environment/EnvironmentHandoffCard.tsx";
+import { MovedRows, PendingMoveRow } from "@/components/environment/MoveRow.tsx";
 import { placeHandoffs } from "@/components/environment/handoffPlacement.ts";
 import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
@@ -117,8 +120,12 @@ export function ThreadView({
   const turns = visibleConversationTurns(detail.turns);
   const placedTurns = usePlacedTurns(turns);
   const handoffs = placeHandoffs(detail.environmentHandoffs, placedTurns);
-  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, scrollHold, layoutStepped } =
-    useStickToBottom(scrollRef, contentRef, turns, thread.id);
+  const { isAtBottom, scrollToBottom, unpin, scrollHold, layoutStepped } = useStickToBottom(
+    scrollRef,
+    contentRef,
+    turns,
+    thread.id,
+  );
   const revealTurnId = useTurnJump({
     turnId: jumpTurnId,
     settled: detailSettled,
@@ -136,25 +143,23 @@ export function ThreadView({
   });
   const waiting = useWaitingOn(thread, detail.turns);
   const live = useThreadLive(thread.id);
+  // Once the server reports the compaction, its own events say when it ends.
+  if (manualCompacting && live?.activity.kind === "compacting") {
+    setCompaction({ threadId: scopedThreadId, running: false });
+  }
   const compactingNotice = resolveCompactingNotice({
     live,
     turns: detail.turns,
     manualCompacting,
   });
   const compacting = compactingNotice !== null;
+  // A running turn shows the notice in place of its work row, so nothing below it moves.
+  const tailNotice = turns.some((turn) => turn.status === "running") ? null : compactingNotice;
   const delegations = useWorkspaceSelector(
     (s) => s.threadDelegations[thread.id] ?? EMPTY_DELEGATIONS,
   );
-  const crewRounds = groupCrewRounds(
-    placedTurns,
-    delegations.filter((d) => d.parentThreadId === thread.id),
-  );
   const crew = useCrew(thread.id, live?.roundStartedAt);
-  const { liveTail, turnCrewRow } = useCrewTail({
-    turns,
-    rounds: crewRounds,
-    crew,
-  });
+  const crewRow = crewRowFor({ threadId: thread.id, turns, delegations, crew });
   const rewind = useRewindFlow({ detail, composerRef });
   const agents = useWorkspaceSelector((s) => s.agents);
   const crewParent = crewDelegation ? findParentAgent(agents, crewDelegation) : undefined;
@@ -262,41 +267,46 @@ export function ThreadView({
               {crewDelegation !== undefined && (
                 <CrewBriefCard thread={thread} delegation={crewDelegation} />
               )}
-              <EnvironmentHandoffList handoffs={handoffs.leading} />
-              <ThreadTurnList
+              <MovedRows handoffs={handoffs.leading} />
+              <CompactingNoticeContext value={compactingNotice}>
+                <ThreadTurnList
+                  providers={providers}
+                  turns={turns}
+                  allTurns={detail.turns}
+                  threadId={thread.id}
+                  scrollRef={scrollRef}
+                  scrollHold={scrollHold}
+                  revealTurnId={revealTurnId}
+                  checkpoints={detail.checkpoints}
+                  visualizations={detail.visualizations}
+                  onRewind={rewind.requestRewind}
+                  canRewind={!isRunning}
+                  hidePromptTurnId={briefTurnId(turns, crewDelegation)}
+                  agentPromptAuthor={crewParent?.name}
+                  returnFocusId={threadComposerId(thread.id)}
+                  onRespondApproval={respondApproval}
+                  renderAfterTurn={(turnId) => (
+                    <MovedRows handoffs={handoffs.afterTurn.get(turnId)} />
+                  )}
+                />
+              </CompactingNoticeContext>
+              <ContextTailDividers
+                key={`tail-${thread.id}`}
+                movedSince={handoffs.afterTurn.has(turns.at(-1)?.id ?? "")}
+                turns={detail.turns}
+                thread={thread}
                 providers={providers}
-                turns={turns}
-                allTurns={detail.turns}
-                threadId={thread.id}
-                scrollRef={scrollRef}
-                scrollHold={scrollHold}
-                anchoredTurnId={anchoredTurnId}
-                anchorReserve="overflow"
-                revealTurnId={revealTurnId}
-                checkpoints={detail.checkpoints}
-                visualizations={detail.visualizations}
-                onRewind={rewind.requestRewind}
-                canRewind={!isRunning}
-                hidePromptTurnId={briefTurnId(turns, crewDelegation)}
-                agentPromptAuthor={crewParent?.name}
-                returnFocusId={threadComposerId(thread.id)}
-                onRespondApproval={respondApproval}
-                renderAfterTurn={(turnId) => (
-                  <>
-                    <EnvironmentHandoffList handoffs={handoffs.afterTurn.get(turnId)} />
-                    {turnCrewRow(turnId)}
-                  </>
-                )}
+                notice={tailNotice}
               />
-              <ContextTailDividers turns={detail.turns} thread={thread} providers={providers} />
               <HoldEndContext value={scrollHold.holdEnd}>
                 <BotLiveTail
-                  {...liveTail}
-                  compactingNotice={compactingNotice}
+                  crewRow={crewRow}
+                  crewStopped={lastWorkerStopped(thread.id, delegations)}
                   crew={crew}
                   returnFocusId={threadComposerId(thread.id)}
                   onOpenWorker={onOpenThread}
                 />
+                <PendingMoveRow thread={thread} />
                 <QueuedTurnBubbles key={turns.at(-1)?.id ?? thread.id} {...queue.bubbles} />
               </HoldEndContext>
             </div>
@@ -322,7 +332,7 @@ export function ThreadView({
         <ThreadNotices
           notices={threadNotices({
             submitError,
-            status: thread.status,
+            thread,
             turns: detail.turns,
           })}
         />

@@ -43,6 +43,7 @@ describe("context boundaries", () => {
     sessionEpoch: 1,
   };
   const next = { id: TurnId.make("next"), modelSelection: selection("Next"), sessionEpoch: 2 };
+  const DIVIDER = 'role="status"';
   type Tail = ComponentProps<typeof ContextTailDividers>;
   const renderTail = (thread: Tail["thread"], turns: Tail["turns"] = [first]) =>
     renderToStaticMarkup(<ContextTailDividers turns={turns} thread={thread} providers={[]} />);
@@ -60,13 +61,29 @@ describe("context boundaries", () => {
   test("a swap waits for the next send and settles above it", () => {
     expect(pending("Next")).toContain("Handoff pending: Next");
     expect(renderTurn(next)).toContain("Handed off to Next");
-    expect(renderTail(next, [first, next])).toBe("");
+    expect(renderTail(next, [first, next])).not.toContain(DIVIDER);
     expect(contextTurnBoundary(next, next)).toBeNull();
+  });
+
+  test("a move's own row stands in for the compaction it caused", () => {
+    const moved = { ...first, sessionEpoch: 2, activeSummary: "Moved" };
+    const tail = (movedSince: boolean) =>
+      renderToStaticMarkup(
+        <ContextTailDividers
+          turns={[first]}
+          thread={moved}
+          providers={[]}
+          movedSince={movedSince}
+        />,
+      );
+
+    expect(tail(false)).toContain("Context compacted");
+    expect(tail(true)).not.toContain(DIVIDER);
   });
 
   test("the optimistic send replaces pending without flashing a compaction", () => {
     const optimistic = { id: TurnId.make("optimistic:1"), modelSelection: next.modelSelection };
-    expect(renderTail(next, [first, optimistic])).toBe("");
+    expect(renderTail(next, [first, optimistic])).not.toContain(DIVIDER);
     expect(renderTurn(optimistic)).toContain("Handed off to Next");
   });
 
@@ -76,14 +93,14 @@ describe("context boundaries", () => {
     expect(html.match(/Handoff pending/g)).toHaveLength(1);
     expect(html).toContain("Handoff pending: Third");
     expect(html).not.toContain("Next");
-    expect(pending("Original")).toBe("");
+    expect(pending("Original")).not.toContain(DIVIDER);
   });
 
   test("empty threads and effort changes have no boundary", () => {
-    expect(renderTail(next, [])).toBe("");
+    expect(renderTail(next, [])).not.toContain(DIVIDER);
     expect(
       renderTail({ ...first, modelSelection: { ...first.modelSelection, effort: "high" } }),
-    ).toBe("");
+    ).not.toContain(DIVIDER);
   });
 
   test("switching providers with the same model needs a handoff", () => {
@@ -105,5 +122,16 @@ describe("context boundaries", () => {
     const html = renderTail({ ...first, sessionEpoch: 2 });
     expect(html).toContain("Context cleared");
     expect(html).toContain("data-context-cleared");
+  });
+
+  test("a compaction's notice stands in the place of the divider it ends in", () => {
+    const compacted = { ...first, sessionEpoch: 2, activeSummary: "What happened so far" };
+    const notice = { detail: "Summarizing.", since: null, source: "rollover" } as const;
+    const html = renderToStaticMarkup(
+      <ContextTailDividers turns={[first]} thread={compacted} providers={[]} notice={notice} />,
+    );
+
+    expect(html).toContain("data-compacting-banner");
+    expect(html).not.toContain("Context compacted");
   });
 });

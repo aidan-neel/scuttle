@@ -191,6 +191,12 @@ export const cardMotion = (
     lastHeight: round(lastShown?.frameHeight ?? 0),
     clippedVisible: frames.filter(clipsVisibly).length,
     aboveStep: largestStep(frames, (f) => f.above),
+    aboveUp: round(
+      Math.max(
+        0,
+        ...frames.slice(1).map((frame, index) => (frames[index]?.above ?? 0) - frame.above),
+      ),
+    ),
     followStep: largestStep(frames, (f) => f.listBottom),
     composerStep: largestStep(frames, (f) => f.composerTop),
     removalJump: removal((f) => f.listBottom),

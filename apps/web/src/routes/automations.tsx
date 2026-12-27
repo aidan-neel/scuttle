@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Automations } from "@/components/agents/automations/Automations.tsx";
 import { useThreadFilter } from "@/components/shell/threadFilter.tsx";
-import { agentChoices, useResolvedAgent, useUnifiedAgents } from "@/lib/useFleetThreads.ts";
+import { useResolvedAgent } from "@/lib/useFleetThreads.ts";
 import { useWorkspaceSelector, WorkspaceBoundary } from "@/lib/workspace.tsx";
 import { agentLocation } from "@/lib/workspaceScope.ts";
 
@@ -20,15 +20,7 @@ export const Route = createFileRoute("/automations")({
 
 function AutomationsPage() {
   const { agent } = Route.useSearch();
-  const { master } = useUnifiedAgents();
-  const filter = useThreadFilter();
-  const selected = useWorkspaceSelector((s) => s.selectedProjectId);
-  const scratch = useWorkspaceSelector((s) => s.agents.find((a) => a.isDefault)?.projectId);
-  if (agent) return <AgentWorkspace id={agent} />;
-  if (master && scratch && (filter.projectId ?? selected) === scratch) {
-    return <AgentWorkspace id={master.agent.id} />;
-  }
-  return <ProjectAutomations />;
+  return agent ? <AgentWorkspace id={agent} /> : <ProjectAutomations />;
 }
 
 function AgentWorkspace({ id }: { id: string }) {
@@ -52,7 +44,7 @@ function ProjectAutomations({ ownerId }: { ownerId?: string }) {
   const selected = useWorkspaceSelector((s) => s.selectedProjectId);
   const filter = useThreadFilter();
   const project = all.find((a) => a.id === ownerId)?.projectId ?? filter.projectId ?? selected;
-  const agents = agentChoices(all.filter((a) => a.projectId === project));
+  const agents = all.filter((a) => a.kind === "orchestrator" || a.projectId === project);
   return (
     <Automations
       key={project}

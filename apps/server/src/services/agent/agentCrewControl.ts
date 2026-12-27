@@ -8,7 +8,7 @@ import {
 import { formatParentSteer } from "@scuttle/shared/crewSteer";
 import type { AgentDelegationId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import { readRemoteMirror } from "../environment/remote/remoteDelegationStore.ts";
+import { readRemoteMirror } from "../environment/remote/remoteMirror.ts";
 import type * as EventBus from "../EventBus.ts";
 import type * as ThreadService from "../ThreadService.ts";
 import { checkParentControl } from "../antigravityOrchestration.ts";

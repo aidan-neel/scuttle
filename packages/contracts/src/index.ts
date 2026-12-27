@@ -1,6 +1,7 @@
 export * from "./agent.ts";
 export * from "./agentIssue.ts";
 export * from "./astack.ts";
+export * from "./review.ts";
 export * from "./reviewGroups.ts";
 export * from "./botsMcp.ts";
 export * from "./contextScan.ts";
@@ -12,6 +13,7 @@ export * from "./environmentMove.ts";
 export * from "./environmentProxy.ts";
 export * from "./capabilities.ts";
 export * from "./handoffTransfer.ts";
+export * from "./leadLink.ts";
 export * from "./projectResolve.ts";
 export * from "./remoteOrchestration.ts";
 export * from "./remoteWorker.ts";

@@ -1,42 +1,54 @@
-import { describeApiError } from "@scuttle/client-runtime";
-import { environmentLabel, type Thread } from "@scuttle/contracts";
+import type { Thread } from "@scuttle/contracts";
 import { type ComponentProps, useState } from "react";
 import { LazyMoveEnvironmentDialog } from "@/components/shell/lazyDialogs.ts";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
-import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { useFleet } from "@/lib/fleet.tsx";
-import { getEnvironmentApi, isMovingAfterTurn } from "./environmentClient.ts";
+import { bindingLabel } from "@/lib/localMachine.ts";
+import { useLocalMachine } from "@/lib/useLocalMachine.ts";
+import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { EnvironmentPicker, type EnvironmentPickerNote } from "./EnvironmentPicker.tsx";
 import { LOCAL_TARGET, type TargetKey } from "./EnvironmentTargetList.tsx";
 import type { LinkedEnvironments } from "./linkedEnvironments.ts";
-import type { LiveMoveSubject } from "./MoveEnvironmentDialog.tsx";
+import { inSentence, type LiveMoveSubject } from "./moveSubject.ts";
+import { usePendingMove } from "./usePendingMove.ts";
 
 type PickerLook = Omit<
   ComponentProps<typeof EnvironmentPicker>,
   "value" | "onValueChange" | "linked" | "disabled" | "note"
 >;
 
-const pendingNote = (
-  thread: Thread,
-  binding: Thread["environment"] | null,
-  error: string | null,
-): EnvironmentPickerNote | null => {
-  if (error !== null) return { tone: "error", text: "Couldn’t switch", detail: error };
+function usePendingNote(thread: Thread): EnvironmentPickerNote | null {
+  const machine = useLocalMachine();
+  const { pending, stage, error, cancel } = usePendingMove(thread);
+  if (pending === undefined || stage === null) return null;
 
-  const pending = thread.pendingEnvironmentMove;
-  if (pending === undefined) return null;
+  const to = inSentence(bindingLabel(machine, pending.to));
+  const dismiss = { label: "Cancel move", onSelect: () => void cancel() };
+  if (error !== null) {
+    return { tone: "error", text: "Couldn’t cancel", detail: error, action: dismiss };
+  }
 
-  const to = environmentLabel(pending.to);
-  if (!isMovingAfterTurn(thread))
-    return { tone: "pending", text: "Moving…", detail: `Moving to ${to}.` };
+  switch (stage) {
+    case "queued":
+      return {
+        tone: "pending",
+        text: "after this turn",
+        detail: `Moves to ${to} when this turn ends.`,
+        action: dismiss,
+      };
+    case "moving":
+      return { tone: "pending", text: "Moving…", detail: `Moving to ${to}.`, action: dismiss };
+    case "failed":
+      return {
+        tone: "error",
+        text: "Couldn’t move",
+        detail: pending.failure ?? `Couldn’t move to ${to}.`,
+        action: { ...dismiss, label: "Dismiss" },
+      };
+  }
+}
 
-  return {
-    tone: "pending",
-    text: "after this turn",
-    detail: `Moves to ${to} when this turn ends. Pick ${environmentLabel(binding)} to stay.`,
-  };
-};
-
+/** Shows where a conversation runs, and opens the move dialog when another machine is picked. */
 export function MoveEnvironmentPicker({
   subject,
   linked,
@@ -47,8 +59,8 @@ export function MoveEnvironmentPicker({
 }) {
   const [target, setTarget] = useState<TargetKey | null>(null);
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const { thread } = subject;
+  const note = usePendingNote(thread);
   const workspace = useWorkspaceTarget();
   const { machines, selfId } = useFleet();
   const host =
@@ -57,32 +69,21 @@ export function MoveEnvironmentPicker({
       : undefined;
   const binding = host ?? thread.environment ?? null;
   const pending = thread.pendingEnvironmentMove;
-
-  const cancelMove = async () => {
-    setError(null);
-
-    try {
-      const api = await getEnvironmentApi(workspace);
-      await api.queueThreadMove(thread.id, { targetEnvironmentId: thread.environment?.id ?? null });
-    } catch (cause) {
-      setError(describeApiError(cause, "Couldn’t switch the machine for this conversation."));
-    }
-  };
+  const waitsFor = pending?.failure === undefined ? pending?.to : undefined;
 
   return (
     <>
       <EnvironmentPicker
         {...look}
-        value={pending === undefined ? binding : pending.to?.id === selfId ? null : pending.to}
+        value={waitsFor === undefined ? binding : waitsFor?.id === selfId ? null : waitsFor}
         linked={linked}
-        note={pendingNote(thread, binding, error)}
+        note={note}
         onValueChange={(next) => {
           if (next?.id === binding?.id) {
-            if (pending) void cancelMove();
+            note?.action.onSelect();
             return;
           }
 
-          setError(null);
           setTarget(next === null ? LOCAL_TARGET : next.id);
           setOpen(true);
         }}

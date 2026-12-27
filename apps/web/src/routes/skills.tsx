@@ -10,6 +10,7 @@ import { SkillInvocationsPane } from "@/components/skills/SkillInvocationsPane.t
 import { SkillsCatalogPane } from "@/components/skills/SkillsCatalogPane.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { listedSkills, usageOfSkills } from "@/lib/skillListing.ts";
 import { useSkillsHub } from "@/lib/skillsHub.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -22,9 +23,12 @@ export const Route = createFileRoute("/skills")({
 
 function SkillsWorkspacePage() {
   const navigate = useNavigate();
-  const skills = useWorkspaceSelector((s) => s.skills);
+  const catalog = useWorkspaceSelector((s) => s.skills);
+  const skillSettings = useWorkspaceSelector((s) => s.skillSettings);
+  const skills = listedSkills(catalog, skillSettings);
   const { loadThreadDetail, sendTurn } = useWorkspaceActions();
   const hub = useSkillsHub();
+  const usage = hub.invocations === null ? null : usageOfSkills(hub.invocations, skills);
   const [activeTab, setActiveTab] = useState<SkillsTab>("skills");
   const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -155,10 +159,11 @@ function SkillsWorkspacePage() {
         {activeTab === "skills" ? (
           <SkillsCatalogPane
             skills={skills}
+            builtInSkillsOff={skillSettings?.enabled === false}
             harnesses={status?.harnesses ?? []}
             localEdits={status?.localEdits ?? []}
             revision={status?.revision ?? null}
-            invocations={hub.invocations}
+            usage={usage}
             refreshToken={refreshToken}
             selectedSkillId={selectedSkillId}
             syncBusy={hub.busy}
@@ -177,9 +182,9 @@ function SkillsWorkspacePage() {
             }}
           />
         ) : activeTab === "invocations" ? (
-          hub.invocations !== null ? (
+          usage !== null ? (
             <SkillInvocationsPane
-              report={hub.invocations}
+              usage={usage}
               onSelectSkill={(skillId) => {
                 setSelectedSkillId(skillId);
                 setActiveTab("skills");
@@ -191,6 +196,7 @@ function SkillsWorkspacePage() {
         ) : status !== null ? (
           <FleetSyncPane
             status={status}
+            skillCount={skills.length}
             busy={hub.busy}
             actionError={hub.actionError}
             lastSyncSummary={hub.lastSyncSummary}

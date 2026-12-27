@@ -19,12 +19,11 @@ export const QUIET_END = "data-end-quiet";
  */
 export const FOLLOWED_ROW = "data-end-followed";
 
-type EndMark = "quiet" | "followed" | "reserve";
+type EndMark = "quiet" | "followed";
 
 const marked: Record<EndMark, Set<HTMLElement>> = {
   quiet: new Set(),
   followed: new Set(),
-  reserve: new Set(),
 };
 
 const markRef = (kind: EndMark) => (el: HTMLElement | null) => {
@@ -41,7 +40,6 @@ const markRef = (kind: EndMark) => (el: HTMLElement | null) => {
  */
 export const markQuietEnd = markRef("quiet");
 export const markFollowedRow = markRef("followed");
-export const markAnchorReserve = markRef("reserve");
 
 const markedIn = (kind: EndMark, content: HTMLElement) => {
   const found: HTMLElement[] = [];
@@ -70,8 +68,8 @@ interface EndHold {
  * Blank room under a transcript's content, so a view that follows the end never has its offset
  * clamped when content at the end leaves while the end is still live. While a box leaves, a floor
  * holds the content at the height it had, so no layout pass ever sees it shorter. Once the box is
- * gone, the floor becomes bottom padding, only as much as the view still stands on: a reserve or
- * content that reaches its end already spends it. Content that grows afterwards fills the room
+ * gone, the floor becomes bottom padding, only as much as the view still stands on: content that
+ * reaches its end already spends it. Content that grows afterwards fills the room
  * before the view has to follow it. Once the end has stayed quiet for `QUIET_SETTLE_MS` (at once
  * under reduced motion), the room drains, and a box that leaves a settled end keeps no room at all:
  * the view's end follows its exit down. A shorter quiet is a pause between two live moments, so it
@@ -83,12 +81,12 @@ export interface EndRoom {
   /** Gives back room below the end of the view. True when the room shrank. */
   readonly relax: (content: HTMLElement, viewEndPx: number) => boolean;
   /**
-   * The view resized: the room it stood on resizes with it, like an anchored turn's reserve.
+   * The view resized: the room it stood on resizes with it.
    * With `keepView`, a view that grows gets that room even when it stood on none, so its offset
    * holds. Returns how far the room grew, which is neither content growth nor a move of the view.
    */
   readonly resize: (content: HTMLElement, viewportShrinkPx: number, keepView: boolean) => number;
-  /** Layout changed: content or a reserve that reaches the view's end spends the room. */
+  /** Layout changed: content that grew toward the view's end spends the room. */
   readonly fill: (content: HTMLElement, observedHeightPx?: number) => void;
   readonly clear: (content: HTMLElement | null) => void;
   /** The blank room under the content now, which the view can reach without moving the content. */
@@ -106,16 +104,6 @@ const setFloor = (content: HTMLElement, px: number | null) => {
 
 export const bottomPaddingOf = (el: Element) =>
   Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
-
-/** How far below the content's top an anchored reserve reaches, as content would. */
-const reserveReachPx = (content: HTMLElement) => {
-  const topPx = content.getBoundingClientRect().top;
-  const reaches = markedIn("reserve", content).map(
-    (el) => el.getBoundingClientRect().bottom - bottomPaddingOf(el) - topPx,
-  );
-
-  return Math.max(0, ...reaches);
-};
 
 const isQuiet = (content: HTMLElement) => {
   for (const el of marked.quiet) {
@@ -152,13 +140,6 @@ export const makeEndRoom = (
   };
 
   const flowOf = (content: HTMLElement) => content.getBoundingClientRect().height - roomPx;
-
-  /** Room that keeps the content reaching `endPx`: none once a reserve reaches it instead. */
-  const roomTo = (content: HTMLElement, endPx: number) => {
-    const flowRoomPx = endPx - flowOf(content);
-    if (flowRoomPx <= ROUNDING_PX) return 0;
-    return reserveReachPx(content) >= endPx - ROUNDING_PX ? 0 : flowRoomPx;
-  };
 
   const stopDrain = () => {
     drainRun += 1;
@@ -249,7 +230,7 @@ export const makeEndRoom = (
     const shrankPx = Math.max(0, (followedPx ?? followedNowPx) - followedNowPx);
     followedPx = followedNowPx;
     setFloor(content, null);
-    writeRoom(content, roomTo(content, hold.floorPx));
+    writeRoom(content, hold.floorPx - flowOf(content));
     // That row grows back into the room it left instead of pushing the view further down.
     followedRoomPx = Math.min(roomPx, followedRoomPx + shrankPx);
     flowPx = flowOf(content);
@@ -331,12 +312,7 @@ export const makeEndRoom = (
       let nextFlowPx = beforeFlowPx;
       if (roomPx > 0 && flowPx !== null) {
         const targetEndPx = flowPx + followedGrowthPx + roomPx - spendingPx;
-        const flowRoomPx = targetEndPx - beforeFlowPx;
-        const nextRoomPx =
-          flowRoomPx <= ROUNDING_PX || reserveReachPx(content) >= targetEndPx - ROUNDING_PX
-            ? 0
-            : flowRoomPx;
-        if (writeRoom(content, Math.min(roomPx, nextRoomPx))) {
+        if (writeRoom(content, Math.min(roomPx, targetEndPx - beforeFlowPx))) {
           nextFlowPx = flowOf(content);
         }
       }

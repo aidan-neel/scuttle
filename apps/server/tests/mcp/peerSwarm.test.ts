@@ -335,6 +335,9 @@ describe("a crew of workers on one issue", () => {
       expect(await firstPrompt(second)).toContain(
         "Only if your workflow brief explicitly permits delegation",
       );
+      expect(await firstPrompt(second)).toContain(
+        "`scuttle_delegate_task` (get its schema from `scuttle_tool_search`, then run it with `scuttle_tool_call`)",
+      );
       expect(await firstPrompt(second)).not.toContain(DELEGATION_RULE);
       expect(await firstPrompt(third)).toContain("deepest delegation level");
     });

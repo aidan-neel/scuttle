@@ -1,7 +1,10 @@
 import type { CompactionReason, ThreadLive, ThreadTurn } from "@scuttle/contracts";
-import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
+import { createContext } from "react";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
-
+import { RollingText } from "@/components/ui/RollingText.tsx";
+import { Shimmer } from "@/components/ui/Shimmer.tsx";
+import { useLiveNow } from "@/lib/liveClock.ts";
+import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 
 export interface CompactingNotice {
@@ -9,6 +12,9 @@ export interface CompactingNotice {
   readonly since: string | null;
   readonly source: "rollover" | "provider";
 }
+
+/** What the conversation compacts now, for the running turn's work row, which gives way to it. */
+export const CompactingNoticeContext = createContext<CompactingNotice | null>(null);
 
 const REASON_DETAIL: Record<CompactionReason, string> = {
   budget: "Context budget reached. Rolling over to a fresh session so the next turn stays fast.",
@@ -68,6 +74,17 @@ export const resolveCompactingNotice = (input: {
   return null;
 };
 
+function CompactingClock({ since }: { readonly since: string }) {
+  const now = useLiveNow(true);
+  return (
+    <>
+      {" · "}
+      <RollingText text={formatLiveElapsed(elapsedSince(since, now))} live />
+    </>
+  );
+}
+
+/** The one sign that a conversation compacts. Its clock is hidden from the announcement it makes. */
 export function CompactingRow({ notice }: { readonly notice: CompactingNotice }) {
   return (
     <Tooltip content={notice.detail}>
@@ -76,11 +93,18 @@ export function CompactingRow({ notice }: { readonly notice: CompactingNotice })
         aria-live="polite"
         tabIndex={0}
         data-compacting-banner={notice.source}
-        className="mx-auto flex h-7 w-fit items-center gap-1.5 rounded-chip text-[0.8125rem] leading-[1.125rem] font-normal text-fg-muted outline-none focus-visible:shadow-focus"
+        className="mx-auto flex h-7 w-fit items-center rounded-chip text-[0.8125rem] leading-[1.125rem] font-medium text-fg-secondary outline-none focus-visible:shadow-focus"
       >
-        <DotSpinner variant="working" label="Compacting" className="size-3" />
-        Compacting session
-        {notice.since !== null && <LiveElapsed since={notice.since} />}
+        <span className="sr-only">Compacting context</span>
+        <span aria-hidden className="inline-flex items-center gap-1.5">
+          <DotSpinner variant="working" label="" className="size-3" />
+          <Shimmer active>
+            <span>
+              Compacting context
+              {notice.since !== null && <CompactingClock since={notice.since} />}
+            </span>
+          </Shimmer>
+        </span>
       </div>
     </Tooltip>
   );

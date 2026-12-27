@@ -19,7 +19,7 @@ import { describeModelFallback } from "./modelFallbackStore.ts";
 import { readWorktreeStart } from "./workerWorktreeStore.ts";
 
 const formatSettledDelegation = (db: Database, d: AgentDelegation): string => {
-  const entry = `- [${d.status}] ${formatDelegationMention(d)} (delegation ${d.id})${d.prUrl ? ` PR ${formatPrLink(d.prUrl)}` : ""}${d.resultSummary ? `: ${truncate(d.resultSummary, 240)}` : ""}`;
+  const entry = `- [${d.status}] ${formatDelegationMention(d)} (delegation ${d.id})${d.prUrl ? ` PR ${formatPrLink(d.prUrl)}` : ""}${d.resultSummary ? `: ${truncate(d.resultSummary, 800)}` : ""}`;
   const approvals = formatResolvedApprovals(listResolvedPermissionApprovals(db, d.childThreadId));
 
   const start = readWorktreeStart(db, d.id);

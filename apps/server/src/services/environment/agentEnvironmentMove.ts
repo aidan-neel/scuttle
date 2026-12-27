@@ -23,7 +23,7 @@ export const makeAgentEnvironmentMove = (deps: {
       });
     }
 
-    if (agent.isDefault === true) {
+    if (agent.kind === "orchestrator") {
       return yield* new EnvironmentMoveError({
         reason: "invalid",
         detail: `${agent.name} stays on this machine and orchestrates across all linked environments.`,

@@ -11,9 +11,7 @@ import { useWorkerLink } from "@/components/thread/workerLink.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
-import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { STATUS_TONE, workerMood, workerStatus } from "./crewStatus.ts";
 import { findParentAgent } from "./crewModel.ts";
@@ -119,8 +117,7 @@ function CrewRowWorker({
   readonly crew: CrewAsks;
 }) {
   const agents = useWorkspaceSelector((s) => s.agents);
-  const active = isDelegationActive(delegation);
-  const live = useThreadLive(active ? delegation.childThreadId : undefined);
+  const live = useThreadLive(delegation.childThreadId);
   const link = useWorkerLink({ threadId: delegation.childThreadId, remote: delegation.remote });
 
   const bot = agents.find((agent) => agent.primaryThreadId === delegation.childThreadId);
@@ -144,7 +141,7 @@ function CrewRowWorker({
               href={link.href}
               tabIndex={0}
               onClick={link.open}
-              className="group/worker flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-chip outline-none focus-visible:shadow-focus"
+              className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-chip outline-none focus-visible:shadow-focus"
             >
               <WorkerFace
                 look={workerLook(delegation, bot, findParentAgent(agents, delegation))}
@@ -152,14 +149,7 @@ function CrewRowWorker({
                 mood={workerMood(delegation, needsYou, live)}
               />
               <span className="sr-only">{`${name}: `}</span>
-              <span
-                className={cn(
-                  "min-w-0 flex-1 truncate transition-colors duration-(--dur-hover) group-hover/worker:text-fg",
-                  active ? "text-fg" : "text-fg-muted",
-                )}
-              >
-                {delegation.title}
-              </span>
+              <span className="min-w-0 flex-1 truncate text-fg">{delegation.title}</span>
               {permission === undefined && (
                 <span data-worker-phrase={status.tone} className="grid shrink-0 justify-items-end">
                   <AnimatePresence initial={false}>

@@ -13,6 +13,7 @@ const CONVERSATIONS = ["agent", "thread"] as const;
 
 interface Conversation {
   readonly path: string;
+  readonly detailPath: string;
   readonly threadId: string;
 }
 
@@ -41,8 +42,10 @@ const startConversation = async (
       modelSelection,
       startOnboarding: false,
     });
+    const agentId = readString(agent, "id");
     return {
-      path: `/bots/${readString(agent, "id")}`,
+      path: `/bots/${agentId}`,
+      detailPath: `/api/agents/${agentId}`,
       threadId: readString(agent, "primaryThreadId"),
     };
   }
@@ -57,7 +60,7 @@ const startConversation = async (
   });
   const threadId = readString(Reflect.get(Object(detail), "thread"), "id");
   await waitForIdleThread(request, scuttle.serverUrl, threadId);
-  return { path: `/threads/${threadId}`, threadId };
+  return { path: `/threads/${threadId}`, detailPath: `/api/threads/${threadId}`, threadId };
 };
 
 const sendTurn = (
@@ -67,6 +70,23 @@ const sendTurn = (
   turn: { readonly prompt: string; readonly mode?: "queue" },
 ) => postOk(request, `${scuttle.serverUrl}/api/threads/${threadId}/turns`, turn);
 
+/** Holds the page's first copy of the conversation, read before anything was asked, until released. */
+const holdFirstDetail = async (page: Page, detailPath: string) => {
+  const read = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route(
+    (url) => url.pathname === detailPath,
+    async (route) => {
+      const response = await route.fetch();
+      read.resolve();
+      await release.promise;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  return { read: read.promise, release: release.resolve };
+};
+
 const waitForQuestion = (request: APIRequestContext, scuttle: ScuttleInstance, threadId: string) =>
   expect
     .poll(async () => (await readThread(request, scuttle.serverUrl, threadId)).status, {
@@ -75,6 +95,9 @@ const waitForQuestion = (request: APIRequestContext, scuttle: ScuttleInstance, t
     .toBe("needs-input");
 
 const questionCard = (page: Page) => page.getByRole("region", { name: "Question from the agent" });
+
+const sidebarWaits = (page: Page) =>
+  page.getByText("Waiting for your answer").or(page.getByLabel("Needs input"));
 
 const answerCard = async (
   page: Page,
@@ -104,6 +127,27 @@ for (const kind of CONVERSATIONS) {
       await sendTurn(request, scuttle, threadId, { prompt: ASK_PROMPT });
       await expect(questionCard(page)).toContainText(QUESTION, { timeout: 20_000 });
       await page.reload();
+
+      await answerCard(page, request, scuttle, threadId);
+    });
+
+    test("shows when asked while the conversation is still loading", async ({
+      page,
+      request,
+      scuttle,
+    }) => {
+      const { path, detailPath, threadId } = await startConversation(request, scuttle, kind);
+      const socketOpened = page.waitForEvent("websocket", (socket) =>
+        /\/ws(\?|$)/.test(socket.url()),
+      );
+      const detail = await holdFirstDetail(page, detailPath);
+      await page.goto(path);
+      await Promise.all([socketOpened, detail.read]);
+
+      await sendTurn(request, scuttle, threadId, { prompt: ASK_PROMPT });
+      await waitForQuestion(request, scuttle, threadId);
+      await expect(sidebarWaits(page)).toBeVisible();
+      detail.release();
 
       await answerCard(page, request, scuttle, threadId);
     });

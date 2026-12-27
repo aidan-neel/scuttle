@@ -7,6 +7,7 @@ import {
   ACTIVE_STATUS_SQL,
   insertDelegation,
   nextIssueKey,
+  readDelegationByChildThreadId,
   readDelegationByDelegationId,
 } from "../../agent/agentWorkStore.ts";
 import { insertThreadRow, readThreadById } from "../../threadStore.ts";
@@ -18,6 +19,13 @@ export const readRemoteDelegationById = (db: Database, id: string): RemoteDelega
   const delegation = readDelegationByDelegationId(db, id);
 
   return delegation?.remote ? { ...delegation, remote: delegation.remote } : null;
+};
+
+/** The mirrored delegation of a worker's thread, when that worker runs on another machine. */
+export const readRemoteWorker = (db: Database, childThreadId: string): RemoteDelegation | null => {
+  const delegation = readDelegationByChildThreadId(db, childThreadId);
+
+  return delegation ? readRemoteDelegationById(db, delegation.id) : null;
 };
 
 const listLive = (db: Database, environment?: C.EnvironmentId) =>
@@ -33,25 +41,6 @@ export const listLiveRemoteDelegationsByEnv = (db: Database, id: C.EnvironmentId
   listLive(db, id);
 
 export const listAllLiveRemoteDelegations = (db: Database) => listLive(db);
-
-const decodeMirror = Schema.decodeUnknownSync(
-  Schema.Struct({
-    sync: Schema.fromJsonString(C.RemoteSyncState),
-    approvals: Schema.fromJsonString(Schema.Array(C.PendingApproval)),
-    remoteThread: Schema.NullOr(Schema.fromJsonString(C.Thread)),
-    lastSyncedAt: Schema.NullOr(Schema.String),
-  }),
-);
-
-export const readRemoteMirror = (db: Database, delegationId: string) => {
-  const row = db
-    .query(`SELECT sync_json AS sync, approvals_json AS approvals,
-    thread_json AS remoteThread, last_synced_at AS lastSyncedAt
-    FROM remote_delegation_mirror WHERE delegation_id = ?`)
-    .get(delegationId);
-
-  return row ? decodeMirror(row) : null;
-};
 
 const PendingRequest = Schema.Struct({
   requestId: Schema.String,
@@ -92,7 +81,18 @@ export const saveRemoteRequest = (db: Database, request: PendingRequest) =>
 export const deleteRemoteRequest = (db: Database, requestId: string) =>
   db.query("DELETE FROM remote_requests WHERE kind = 'delegate' AND request_id = ?").run(requestId);
 
-type Batch = Omit<PendingRequest, "origin"> & { workers: C.InboundDelegationResult["workers"] };
+interface WorkerIdentity {
+  readonly id: AgentDelegationId;
+  readonly childThreadId: ThreadId;
+  readonly key: string;
+  readonly issueId?: AgentIssueId | undefined;
+}
+
+type Batch = Omit<PendingRequest, "origin"> & {
+  readonly workers: ReadonlyArray<C.RemoteWorkerSnapshot>;
+  /** Names each mirrored worker. New workers get fresh ids and the next key. */
+  readonly identify?: (worker: C.RemoteWorkerSnapshot) => WorkerIdentity;
+};
 
 export const insertRemoteDelegationBatch = (db: Database, input: Batch) =>
   db.transaction(() => {
@@ -100,10 +100,17 @@ export const insertRemoteDelegationBatch = (db: Database, input: Batch) =>
     if (!parent) throw new Error("The delegating thread was deleted.");
 
     const now = new Date().toISOString();
-    const { environment, agentId, issueId, requestId } = input;
+    const { environment, agentId, requestId } = input;
+    const identify =
+      input.identify ??
+      (() => ({
+        id: AgentDelegationId.make(crypto.randomUUID()),
+        childThreadId: ThreadId.make(crypto.randomUUID()),
+        key: nextIssueKey(db, parent.projectId, parent.projectName),
+        issueId: input.issueId,
+      }));
     const results = input.workers.map((worker, seatIndex) => {
-      const id = AgentDelegationId.make(crypto.randomUUID());
-      const childThreadId = ThreadId.make(crypto.randomUUID());
+      const { id, childThreadId, key, issueId } = identify(worker);
       insertThreadRow(db, {
         ...worker.thread,
         id: childThreadId,
@@ -125,7 +132,7 @@ export const insertRemoteDelegationBatch = (db: Database, input: Batch) =>
           id,
           parentThreadId: parent.id,
           childThreadId,
-          key: nextIssueKey(db, parent.projectId, parent.projectName),
+          key,
           role,
           kind,
           title,

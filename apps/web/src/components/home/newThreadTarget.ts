@@ -1,16 +1,47 @@
-import type { Agent, EnvironmentBinding, Project } from "@scuttle/contracts";
-import type { ProjectId } from "@scuttle/shared/ids";
+import type { EnvironmentBinding, Project } from "@scuttle/contracts";
+import type { AgentId, ProjectId } from "@scuttle/shared/ids";
+import type { UnifiedAgentRow } from "@/lib/fleetSelectors.ts";
 
-export type HomeTargetOverride = "auto" | "master" | "project";
+/** What Home sends to: the picker's choice, or `auto` until the user makes one. */
+export type HomeTargetChoice =
+  | { readonly kind: "auto" }
+  | { readonly kind: "agent"; readonly agentId: AgentId }
+  | { readonly kind: "project" };
 
-export const resolveHomeTargetMode = (
-  defaultAgent: Agent | null,
+export const AUTO_TARGET: HomeTargetChoice = { kind: "auto" };
+
+export type OrchestratorRow = Extract<UnifiedAgentRow, { readonly kind: "live" }>;
+
+/** The first one is Home's pick. This machine's lead, so a slow link can't change it mid-draft. */
+export const orderedOrchestrators = (
+  rows: ReadonlyArray<UnifiedAgentRow>,
+): ReadonlyArray<OrchestratorRow> =>
+  rows
+    .flatMap((row) => (row.kind === "live" && row.agent.kind === "orchestrator" ? [row] : []))
+    .toSorted(
+      (a, b) =>
+        Number(b.location === "local") - Number(a.location === "local") ||
+        Number(b.agent.pinned) - Number(a.agent.pinned) ||
+        a.agent.createdAt.localeCompare(b.agent.createdAt) ||
+        a.agent.id.localeCompare(b.agent.id),
+    );
+
+/** The orchestrator Home messages, or `null` when it starts a new thread instead. */
+export const resolveHomeOrchestrator = (
+  orchestrators: ReadonlyArray<OrchestratorRow>,
   newThread: boolean,
-  override: HomeTargetOverride,
-) =>
-  defaultAgent && (override === "master" || (override === "auto" && !newThread))
-    ? "master-agent"
-    : "new-thread";
+  choice: HomeTargetChoice,
+): OrchestratorRow | null => {
+  const automatic = newThread ? null : (orchestrators[0] ?? null);
+  switch (choice.kind) {
+    case "project":
+      return null;
+    case "agent":
+      return orchestrators.find((row) => row.agent.id === choice.agentId) ?? automatic;
+    case "auto":
+      return automatic;
+  }
+};
 
 export type NewThreadTarget =
   | { readonly kind: "project"; readonly project: Project }

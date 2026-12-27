@@ -31,11 +31,7 @@ import { readScratchpad } from "./agentScratchpadStore.ts";
 import { listMemories, readAgentByPrimaryThreadId } from "./agentStore.ts";
 import { AGENT_ORCHESTRATION_GUIDELINES, MAX_INSTRUCTIONS_CHARS } from "./agentOrchestration.ts";
 import { truncate } from "./agentText.ts";
-import {
-  leadVoiceGuidelines,
-  omitRetiredVoiceSection,
-  THREAD_VOICE_GUIDELINES,
-} from "./agentVoice.ts";
+import { leadVoiceGuidelines, THREAD_VOICE_GUIDELINES } from "./agentVoice.ts";
 import { readActiveDelegationByChildThread, readAgentIdForThread } from "./agentWorkStore.ts";
 import type { PendingContextEffects } from "./turnContextEffects.ts";
 import { formatMemoryLine, matchMemories } from "./memoryMatching.ts";
@@ -47,7 +43,7 @@ import { assembleTurnNotes } from "./turnNotes.ts";
 import { SEND_IMAGE_HINT } from "./workerBrief.ts";
 
 const agentInstructions = (agent: Agent): string =>
-  truncate(omitRetiredVoiceSection(agent.instructionsMd), MAX_INSTRUCTIONS_CHARS);
+  truncate(agent.instructionsMd, MAX_INSTRUCTIONS_CHARS);
 
 const selectPinnedMemories = (db: Database, agentId: string): ReadonlyArray<AgentMemory> =>
   listMemories(db, agentId, 50)
@@ -85,12 +81,12 @@ const buildStableContext = (input: {
   return [
     "<scuttle_agent_context>",
     `Agent: ${agent.name} (${agent.id})`,
-    agent.isDefault
-      ? "Scope: Master orchestrator (all projects, agents, and linked machines)"
+    agent.kind === "orchestrator"
+      ? "Scope: Orchestrator (all projects, agents, and linked machines)"
       : `Project: ${agent.projectName} (${agent.projectPath})`,
     ...(agent.purpose.trim().length > 0 ? [`Purpose: ${truncate(agent.purpose, 400)}`] : []),
     "",
-    "Messaging & Link Rules (always apply unless explicitly changed by the user):",
+    "Messaging & Link Rules (always apply unless explicitly changed by the user; they replace older rules about announcing work or message length):",
     leadVoiceGuidelines(input.speaksThroughTools),
     "",
     "Model Stack Orchestration:",
@@ -156,7 +152,7 @@ const formatChildDelegationContext = (
           `Bounce-back to parent thread (budget ${delegation.maxBounces}): POST $SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/ask (poll GET $SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/questions).`,
         ]
       : []),
-    `Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_team_list, scuttle_peer_message, scuttle_findings, scuttle_issue_update, scuttle_memory_save, ${perfTrackingEnabled ? "scuttle_perf_query, " : ""}scuttle_viz_render, scuttle_send_image.`,
+    `Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_team_list, scuttle_peer_message, scuttle_findings, scuttle_issue_update, scuttle_memory_save, ${perfTrackingEnabled ? "scuttle_perf_query, " : ""}scuttle_viz_render, scuttle_send_image. Get the schema of any you don't see listed from scuttle_tool_search, then run it with scuttle_tool_call.`,
     SEND_IMAGE_HINT,
     "</scuttle_delegation_context>",
   ].join("\n");
@@ -183,7 +179,7 @@ interface WrappedThreadPrompt {
   /** Byte-identical on every turn of a session, so the provider's prefix cache survives. */
   readonly systemPromptAppend?: string;
   readonly agentId?: string;
-  readonly isDefaultAgent?: boolean;
+  readonly agentKind?: Agent["kind"];
   /** The lead was told that only its message tools reach the user. */
   readonly speaksThroughTools?: boolean;
   readonly delegationId?: string;
@@ -342,7 +338,7 @@ export const wrapPromptForThread = (input: {
     includeRestBridge: !useSystemAppend,
     speaksThroughTools,
   });
-  const checkout = agent.isDefault ? "" : formatCheckoutContext(thread);
+  const checkout = agent.kind === "orchestrator" ? "" : formatCheckoutContext(thread);
   const instructionsChars = agentInstructions(agent).length;
   const pinnedChars = formatPinnedInvariants(pinned).length;
   const stablePinnedChars = useSystemAppend ? 0 : pinnedChars;
@@ -397,7 +393,7 @@ export const wrapPromptForThread = (input: {
       isResumedSession,
     ),
     agentId: agent.id,
-    isDefaultAgent: agent.isDefault === true,
+    agentKind: agent.kind,
     speaksThroughTools,
     sectionTokens: addRepoTokens(
       sectionTokensFromChars({

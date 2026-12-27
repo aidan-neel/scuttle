@@ -66,6 +66,10 @@ const PASTE_DIRECTIVE = /\[paste:([^\]]+)\]/;
 const STREAM_DIRECTIVE = /\[stream:([^\]]+)\]/;
 const STREAM_PAUSE = "⏸";
 
+/** The silent turn a bot runs before it compacts, slowed so a scenario can watch the compaction. */
+const MEMORY_FLUSH = "<scuttle_memory_flush>";
+const MEMORY_FLUSH_SECONDS = 3;
+
 const SHELL_DIRECTIVE = /\[shell(note)?:(\d+)\]/;
 
 /** A shell call that prints one line every half second, sent as ACP tool content. */
@@ -212,7 +216,8 @@ const runAgent = () => {
     const streamed = STREAM_DIRECTIVE.exec(text);
     if (streamed?.[1] !== undefined) await streamFile(sessionId, streamed[1], current);
     const slow = /\[slow:(\d+)\]/.exec(text);
-    const seconds = slow?.[1] !== undefined ? Number(slow[1]) : 0;
+    const pausedFor = slow?.[1] !== undefined ? Number(slow[1]) : 0;
+    const seconds = text.includes(MEMORY_FLUSH) ? MEMORY_FLUSH_SECONDS : pausedFor;
     for (let tick = 0; tick < seconds * 4 && !current.cancelled; tick += 1) {
       await Bun.sleep(250);
       if (!current.cancelled && tick % 4 === 3) chunk(sessionId, `tick ${(tick + 1) / 4} `);

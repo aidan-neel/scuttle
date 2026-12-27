@@ -140,6 +140,9 @@ export const SWITCH_FILTERS = `(async () => {
     const leaving = before.filter(({ li }) => Number(getComputedStyle(li).opacity) < 1);
     const steady = leaving.every(({ li, width }) => Math.abs(li.offsetWidth - width) <= 1);
     await new Promise((resolve) => setTimeout(resolve, 500));
+    // The fade ends right around here, and until it does the leaving rows still count.
+    const deadline = performance.now() + 3_000;
+    while (leaving.some(({ li }) => li.isConnected) && performance.now() < deadline) await frames(1);
     return { label, leaving: leaving.length, steady, rows: list.querySelectorAll("li").length };
   };
   const steps = [await visit("Needs me"), await visit("Workers"), await visit("All")];

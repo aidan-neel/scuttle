@@ -1,9 +1,5 @@
 import {
-  type MoveAgentEnvironmentResult,
-  MoveAgentEnvironmentResult as MoveAgentEnvironmentResultSchema,
-  type MoveEnvironmentInput,
-  type MoveThreadEnvironmentResult,
-  MoveThreadEnvironmentResult as MoveThreadEnvironmentResultSchema,
+  EnvironmentMovePreview,
   type QueueEnvironmentMoveInput,
   type QueueEnvironmentMoveResult,
   QueueEnvironmentMoveResult as QueueEnvironmentMoveResultSchema,
@@ -11,52 +7,26 @@ import {
 import * as Effect from "effect/Effect";
 import { lazyDecode, postJson, requestJsonSync } from "./httpHelpers.ts";
 
-const decodeThreadMove = lazyDecode(MoveThreadEnvironmentResultSchema);
-const decodeAgentMove = lazyDecode(MoveAgentEnvironmentResultSchema);
-const decodeQueuedMove = lazyDecode(QueueEnvironmentMoveResultSchema);
+const decodeMove = lazyDecode(QueueEnvironmentMoveResultSchema);
+const decodePreview = lazyDecode(EnvironmentMovePreview);
+
+const movePath = (threadId: string) =>
+  `/api/threads/${encodeURIComponent(threadId)}/environment-move`;
 
 export interface ScuttleEnvironmentApi {
-  readonly moveThread: (
-    threadId: string,
-    input: MoveEnvironmentInput,
-  ) => Promise<MoveThreadEnvironmentResult>;
-  readonly moveAgent: (
-    agentId: string,
-    input: MoveEnvironmentInput,
-  ) => Promise<MoveAgentEnvironmentResult>;
+  readonly previewMove: (threadId: string, signal?: AbortSignal) => Promise<EnvironmentMovePreview>;
   /** Moves an idle thread now, or queues the move until its running turn ends. */
-  readonly queueThreadMove: (
+  readonly moveThread: (
     threadId: string,
     input: QueueEnvironmentMoveInput,
   ) => Promise<QueueEnvironmentMoveResult>;
 }
 
 export const createScuttleEnvironmentApi = (baseUrl?: string): ScuttleEnvironmentApi => ({
+  previewMove: (threadId, signal) =>
+    Effect.runPromise(
+      requestJsonSync(baseUrl, movePath(threadId), signal ? { signal } : undefined, decodePreview),
+    ),
   moveThread: (threadId, input) =>
-    Effect.runPromise(
-      requestJsonSync(
-        baseUrl,
-        `/api/threads/${encodeURIComponent(threadId)}/handoff-environment`,
-        postJson(input),
-        decodeThreadMove,
-      ),
-    ),
-  moveAgent: (agentId, input) =>
-    Effect.runPromise(
-      requestJsonSync(
-        baseUrl,
-        `/api/agents/${encodeURIComponent(agentId)}/handoff-environment`,
-        postJson(input),
-        decodeAgentMove,
-      ),
-    ),
-  queueThreadMove: (threadId, input) =>
-    Effect.runPromise(
-      requestJsonSync(
-        baseUrl,
-        `/api/threads/${encodeURIComponent(threadId)}/environment-move`,
-        postJson(input),
-        decodeQueuedMove,
-      ),
-    ),
+    Effect.runPromise(requestJsonSync(baseUrl, movePath(threadId), postJson(input), decodeMove)),
 });

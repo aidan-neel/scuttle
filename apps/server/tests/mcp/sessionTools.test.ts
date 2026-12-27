@@ -26,6 +26,11 @@ const SearchResult = Schema.Struct({
   ),
 });
 
+const ToolCallResult = Schema.Struct({
+  isError: Schema.optionalKey(Schema.Boolean),
+  structuredContent: Schema.optionalKey(Schema.Unknown),
+});
+
 const FULL_CATALOG_BYTES = JSON.stringify(SCUTTLE_MCP_TOOLS).length;
 
 describe("session-scoped Scuttle MCP tools", () => {
@@ -84,13 +89,7 @@ describe("session-scoped Scuttle MCP tools", () => {
 
       const worker = await list({ agentId: "agent-1", delegationId: "d-1" });
       expect([...worker.names].sort()).toEqual(
-        [
-          "scuttle_ask_parent",
-          "scuttle_delegate_task",
-          "scuttle_task_status",
-          "scuttle_tool_search",
-          "scuttle_tool_call",
-        ].sort(),
+        ["scuttle_ask_parent", "scuttle_tool_search", "scuttle_tool_call"].sort(),
       );
 
       for (const session of [plain, lead, worker]) {
@@ -196,6 +195,46 @@ describe("session-scoped Scuttle MCP tools", () => {
           return [dispatched, dispatched];
         }),
       );
+    }));
+
+  it("lets a worker find and run the delegation tools it does not load up front", () =>
+    withHarness(async ({ handler, registry }) => {
+      const issued = registry.issueToken({
+        threadId: "t-1",
+        projectId: "proj-1",
+        agentId: "agent-1",
+        delegationId: "d-1",
+      });
+      const callAsWorker = async (name: string, args: Record<string, unknown>) => {
+        const res = await handler(
+          new Request("http://scuttle.local/mcp", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: issued.authorizationHeader,
+            },
+            body: JSON.stringify({
+              jsonrpc: "2.0",
+              id: 1,
+              method: "tools/call",
+              params: { name, arguments: args },
+            }),
+          }),
+        );
+        const body: unknown = await res.json();
+        return Schema.decodeUnknownSync(Schema.Struct({ result: ToolCallResult }))(body).result;
+      };
+
+      const search = await callAsWorker("scuttle_tool_search", { query: "delegate task" });
+      const found = Schema.decodeUnknownSync(SearchResult)(search.structuredContent).tools;
+      expect(found.map((tool) => tool.name)).toContain("scuttle_delegate_task");
+      expect(found.map((tool) => tool.name)).toContain("scuttle_task_status");
+
+      const started = await callAsWorker("scuttle_tool_call", {
+        name: "scuttle_delegate_task",
+        arguments: { title: "Scout", brief: "Look around" },
+      });
+      expect(started.isError).not.toBe(true);
     }));
 
   it("defers the secret, MCP server and HTML preview tools but keeps them searchable", () =>

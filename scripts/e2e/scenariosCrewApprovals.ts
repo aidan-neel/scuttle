@@ -29,7 +29,7 @@ const crewApprovals: Scenario = {
       runtimeMode: "approval-required",
     });
     await page.goto(ctx.url(`/bots/${seed.agentId}`));
-    await page.waitForSelector("[data-crew-row]", 20_000);
+    await page.waitForSelector("article[data-turn-id]", 20_000);
     check("No request shows before a worker asks", !(await page.exists(CREW_APPROVALS)));
     await h.apiOk("POST", `/api/delegations/${seed.delegationId}/messages`, {
       message: "Run the tests [permission]",
@@ -43,8 +43,10 @@ const crewApprovals: Scenario = {
     if (!shown) return;
     await Bun.sleep(300);
     check(
-      "The worker waiting for approval is not counted as working",
-      !(await page.exists(LIVE_CREW_ROW)),
+      "The worker waiting for approval keeps its crew row, which says it needs the user",
+      String(await page.text('[data-crew-row="waiting"]').catch(() => "")).includes(
+        "1 worker needs you",
+      ),
     );
     const panel = asRecord(
       await page.eval(`(() => {
@@ -109,7 +111,7 @@ const crewApprovals: Scenario = {
       .waitForGone(LIVE_CREW_ROW, 15_000)
       .then(() => true)
       .catch(() => false);
-    check("Esc in the composer stops the workers and freezes the crew row", stopped);
+    check("Esc in the composer stops the workers and clears the crew row", stopped);
     const slowStatus = await delegationStatus(ctx, slow.delegationId);
     check("Stopping cancels the running worker", slowStatus === "canceled", slowStatus);
   },

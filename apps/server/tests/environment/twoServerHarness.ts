@@ -21,7 +21,7 @@ import {
 import { handleApiRequest } from "../../src/httpRoutes.ts";
 import { handleRpcMessage } from "../../src/rpc.ts";
 import { makeAppLayer, startScuttleServer } from "../../src/server.ts";
-import { recoverHandoffs } from "../../src/services/environment/remote/handoffRecovery.ts";
+import { startLeadLinks } from "../../src/services/environment/remote/leadLinks.ts";
 import { RemoteDelegationSupervisor } from "../../src/services/environment/remote/RemoteDelegationSupervisor.ts";
 import { AgentService } from "../../src/services/AgentService.ts";
 import { EventBus } from "../../src/services/EventBus.ts";
@@ -33,7 +33,7 @@ import { removeDir } from "../support/removeDir.ts";
 
 export const aId = EnvironmentId.make("env_a");
 export const bId = EnvironmentId.make("env_b");
-const machineToken = "test-machine-token";
+export const machineToken = "test-machine-token";
 const decode = Schema.decodeUnknownSync(Schema.fromJsonString(RelayFrame));
 
 export const linkedEnvironment = (id: EnvironmentId): LinkedEnvironment => ({
@@ -68,7 +68,9 @@ export const setSession = (issuer: string, dataDir: string) =>
 
 type SocketData = { kind: "tunnel"; id: EnvironmentId } | { kind: "client"; sid: string };
 
-const fakeRelay = () => {
+type Intercept = (call: string, phase: "request" | "reply") => Response | undefined;
+
+export const fakeRelay = () => {
   const tunnels = new Map<EnvironmentId, ServerWebSocket<SocketData>>();
   const clients = new Map<string, ServerWebSocket<SocketData>>();
   const tickets = new Set<string>();
@@ -76,6 +78,9 @@ const fakeRelay = () => {
   const calls: string[] = [];
   let offline = false;
   let lostLaunch: "once" | "offline" | null = null;
+  let intercept: Intercept = () => undefined;
+  let fleet: (request: Request) => Promise<Response> = async () =>
+    new Response(null, { status: 404 });
   let minted = 0;
   let ready = 0;
   const base = `/v1/environments/${bId}`;
@@ -84,11 +89,14 @@ const fakeRelay = () => {
 
   const proxy = async (request: Request, path: string, peer: EnvironmentId) => {
     if (offline || !tunnels.has(peer)) return new Response(null, { status: 503 });
+    const call = `${request.method} ${path}`;
+    const blocked = intercept(call, "request");
+    if (blocked) return blocked;
     const id = crypto.randomUUID();
     const body = Buffer.from(await request.arrayBuffer());
     const result = Promise.withResolvers<Response>();
     pending.set(id, result.resolve);
-    calls.push(`${request.method} ${path}`);
+    calls.push(call);
     send(
       Schema.decodeUnknownSync(RelayFrame)({
         t: "http.req",
@@ -100,10 +108,12 @@ const fakeRelay = () => {
       }),
       peer,
     );
-    const timer = setTimeout(() => result.resolve(new Response(null, { status: 504 })), 5000);
+    const timer = setTimeout(() => result.resolve(new Response(null, { status: 504 })), 30_000);
 
     try {
       const response = await result.promise;
+      const lost = intercept(call, "reply");
+      if (lost) return lost;
       if (lostLaunch && request.method === "POST" && path === "/api/threads/inbound-delegations") {
         offline = lostLaunch === "offline";
         lostLaunch = null;
@@ -173,7 +183,7 @@ const fakeRelay = () => {
         return Response.json({ ticket, expiresAt: new Date(Date.now() + 30_000).toISOString() });
       }
 
-      return new Response(null, { status: 404 });
+      return fleet(request);
     },
     websocket: {
       open(ws) {
@@ -212,6 +222,14 @@ const fakeRelay = () => {
     dropLaunchReply: (mode: "once" | "offline") => {
       lostLaunch = mode;
     },
+    /** Answers a call in place of the peer, before it arrives there or after it was handled. */
+    intercept: (next: Intercept) => {
+      intercept = next;
+    },
+    /** Answers what Connect itself stores: the synced agents and threads. */
+    serveFleet: (next: typeof fleet) => {
+      fleet = next;
+    },
     setOffline: (value: boolean) => {
       offline = value;
       if (offline) for (const ws of clients.values()) ws.close(1012);
@@ -223,7 +241,7 @@ const fakeRelay = () => {
   };
 };
 
-const config = (dataDir: string, url: string) => ({
+export const serverConfig = (dataDir: string, url: string) => ({
   host: "127.0.0.1",
   port: 0,
   dbPath: join(dataDir, "test.sqlite"),
@@ -235,7 +253,9 @@ const config = (dataDir: string, url: string) => ({
 const startA = async (dataDir: string, url: string) => {
   await Effect.runPromise(setSession(url, dataDir));
   const apiBaseUrlRef = { url: "http://127.0.0.1:0" };
-  const runtime = ManagedRuntime.make(makeAppLayer({ ...config(dataDir, url), apiBaseUrlRef }));
+  const runtime = ManagedRuntime.make(
+    makeAppLayer({ ...serverConfig(dataDir, url), apiBaseUrlRef }),
+  );
   const bus = await runtime.runPromise(EventBus);
   type LocalSocketData =
     | { readonly kind: "rpc" }
@@ -313,10 +333,10 @@ const startA = async (dataDir: string, url: string) => {
   });
   apiBaseUrlRef.url = server.url.origin;
   await runtime.runPromise(Effect.flatMap(AgentService, (agents) => agents.resumeAfterRestart()));
-  await runtime.runPromise(recoverHandoffs());
   await runtime.runPromise(
     Effect.flatMap(RemoteDelegationSupervisor, (supervisor) => supervisor.start()),
   );
+  await runtime.runPromise(startLeadLinks());
   const unsubscribe = bus.subscribe((event) => {
     const encoded = JSON.stringify(event);
     for (const [client, filter] of clients) {
@@ -352,7 +372,7 @@ export const twoServerHarness = async () => {
     const addPeer = async (id: EnvironmentId, name: string) => {
       const dataDir = mkdtempSync(join(root, "peer-"));
       const peer = await startScuttleServer({
-        ...config(dataDir, relay.url),
+        ...serverConfig(dataDir, relay.url),
         version: `0.7.2-test-${name.toLowerCase()}`,
       });
       cleanup.push(peer.stop);

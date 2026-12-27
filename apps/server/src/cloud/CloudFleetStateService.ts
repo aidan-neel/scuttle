@@ -230,13 +230,13 @@ export const layer = (options: CloudFleetStateOptions = {}) =>
 
       const prepare = (auth: CloudAuth) =>
         Effect.gen(function* () {
-          const self = yield* transport.selfId();
+          const binding = yield* transport.self();
+          const self = binding?.id ?? null;
           const all = yield* projects.list();
           const repos = yield* scanLocalGitProjects(all);
           const local = localFleet(db, cache, self, repos);
-          const apply = makeReconciler(db, bus, projects, self, all, repos, (id) =>
-            detail(auth, id),
-          );
+          const load = (id: string) => detail(auth, id);
+          const apply = makeReconciler(db, bus, projects, binding, all, repos, load, cache);
 
           const agents = Effect.gen(function* () {
             let snapshot: CloudAgentsSnapshot | undefined;
@@ -360,7 +360,14 @@ export const layer = (options: CloudFleetStateOptions = {}) =>
         );
 
       const swapAgentEnvironment = Effect.fn("CloudFleetStateService.swapAgentEnvironment")(
-        (id: string, input: SwapCloudEnvironmentRequest) => swap("agents", id, input, CloudAgent),
+        function* (id: string, input: SwapCloudEnvironmentRequest) {
+          const agent = cache.agents.get(id);
+          if (agent?.isDefault) {
+            const detail = `${agent.name} orchestrates every linked machine, so it can't be moved.`;
+            return yield* new CloudRequestError({ status: 409, detail });
+          }
+          return yield* swap("agents", id, input, CloudAgent);
+        },
       );
       const swapThreadEnvironment = Effect.fn("CloudFleetStateService.swapThreadEnvironment")(
         (id: string, input: SwapCloudEnvironmentRequest) => swap("threads", id, input, CloudThread),
@@ -454,12 +461,12 @@ export const layer = (options: CloudFleetStateOptions = {}) =>
       const changes = yield* Queue.sliding<void>(1);
       const subscribe = () =>
         bus.subscribe((event) => {
-          if (!changesFleet(event) || !session.activeSession()) return;
-          if (event.kind.endsWith(".deleted")) {
-            useAccount();
-            cache.recordDeletion(event, now().toISOString());
-          }
-          if (options.autoSync) Queue.offerUnsafe(changes, undefined);
+          if (!changesFleet(event)) return;
+          // While signed out, the cache still belongs to the last account, which hears about the
+          // deletion when it signs in again. Without this, its next sync would bring the record back.
+          const active = useAccount();
+          if (event.kind.endsWith(".deleted")) cache.recordDeletion(event, now().toISOString());
+          if (active && options.autoSync) Queue.offerUnsafe(changes, undefined);
         });
       yield* Effect.acquireRelease(Effect.sync(subscribe), (unsubscribe) =>
         Effect.sync(unsubscribe),

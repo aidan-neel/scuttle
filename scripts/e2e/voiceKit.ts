@@ -3,6 +3,7 @@ import { js } from "./scenarioKit.ts";
 
 export const MIC = '[aria-label="Dictate"]';
 export const FINISH = '[aria-label="Finish dictation"]';
+const LISTENING = `${FINISH}:not([data-disabled])`;
 export const PICKER = '[aria-label^="Microphone:"]';
 export const NOTICE = "[data-voice-notice]";
 export const MENU = '[role="menu"]';
@@ -31,7 +32,8 @@ export const opened = async (page: Page) => String(await page.eval("window.__voi
 
 export const record = async (page: Page) => {
   await page.click(MIC);
-  await page.waitForSelector(FINISH, 8_000);
+  // Done shows, disabled, while the microphone opens. A recording's length counts from after that.
+  await page.waitForSelector(LISTENING, 8_000);
   await Bun.sleep(700);
 };
 

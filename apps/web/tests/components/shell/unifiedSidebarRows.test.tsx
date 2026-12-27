@@ -313,7 +313,7 @@ describe("unified sidebar rows", () => {
     expect(updateCloudThread).toHaveBeenCalledWith("cloud_1", { pinnedAt: expect.any(String) });
   });
 
-  test("opens Move to environment for an offline cloud thread with the cloud-thread subject", async () => {
+  test("opens Move to another machine for an offline cloud thread with the cloud-thread subject", async () => {
     const host = await render(<ThreadsHarness />);
     const options = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Offline work options"]',
@@ -321,7 +321,7 @@ describe("unified sidebar rows", () => {
     await act(async () => options?.click());
     await wait();
     const move = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (item) => item.textContent === "Move to environment…",
+      (item) => item.textContent === "Move to another machine…",
     );
     await act(async () => move?.click());
     await wait();
@@ -330,7 +330,7 @@ describe("unified sidebar rows", () => {
     expect(subject?.dataset.moveSubject).toContain('"id":"cloud_1"');
   });
 
-  test("hides Move to environment on a single-machine account", async () => {
+  test("hides Move to another machine on a single-machine account", async () => {
     fleet = { ...fleet, hasMultipleEnvironments: false };
     const host = await render(<ThreadsHarness />);
     const options = host.querySelector<HTMLButtonElement>(
@@ -339,7 +339,7 @@ describe("unified sidebar rows", () => {
     await act(async () => options?.click());
     await wait();
     const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-    expect(items.some((item) => item.textContent === "Move to environment…")).toBe(false);
+    expect(items.some((item) => item.textContent === "Move to another machine…")).toBe(false);
   });
 
   test("renders cloud agents with host labels and wires cloud agent actions", async () => {
@@ -394,7 +394,7 @@ describe("unified sidebar rows", () => {
     await wait();
     await act(async () =>
       items()
-        .find((item) => item.textContent === "Move to environment…")
+        .find((item) => item.textContent === "Move to another machine…")
         ?.click(),
     );
     await wait();

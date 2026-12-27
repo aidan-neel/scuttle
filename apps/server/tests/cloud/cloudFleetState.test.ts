@@ -47,6 +47,7 @@ const seed = (repo: string) =>
     const { db } = yield* SqliteDatabase;
     const service = yield* AgentService;
     const { agent, project } = yield* createProjectAgent(repo, "Fleet");
+    yield* service.create({ kind: "orchestrator", name: "Scuttle" });
     yield* service.update(agent.id, {
       instructionsMd: "Run tests",
       useGlobalContext: true,
@@ -129,9 +130,7 @@ describe("cloud fleet", () => {
     );
 
     expect(cloud.agents.size).toBe(2);
-    expect([...cloud.agents.values()].filter((entry) => entry.isDefault)).toMatchObject([
-      { pinned: true, isDefault: true },
-    ]);
+    expect([...cloud.agents.values()].filter((entry) => entry.isDefault)).toHaveLength(1);
     const agent = [...cloud.agents.values()].find((entry) => entry.name === "Fleet");
     if (!agent) throw new Error("Agent did not sync");
     expect(agent).toMatchObject({
@@ -331,7 +330,7 @@ describe("cloud fleet", () => {
         yield* seed(host.dataDir);
         const service = yield* AgentService;
         const fleet = yield* CloudFleetStateService;
-        const agent = (yield* service.list()).find((entry) => !entry.isDefault);
+        const agent = (yield* service.list()).find((entry) => entry.kind === "lead");
         if (!agent) throw new Error("Missing seeded agent");
         const [memory] = yield* service.listMemories(agent.id);
         if (!memory) throw new Error("Missing synced memory");
@@ -346,6 +345,61 @@ describe("cloud fleet", () => {
         yield* fleet.sync();
         expect(cloud.agents.get(agent.id)?.deletedAt).toBeString();
         expect(cloud.threads.get(agent.primaryThreadId)?.deletedAt).toBeString();
+      }),
+    );
+  });
+
+  it("keeps a deleted orchestrator deleted after later syncs and restarts", async () => {
+    const cloud = makeFleetCloud();
+    const host = machine("a", cloud.fake);
+    const controller = machine("b", cloud.fake);
+    const orchestrators = Effect.flatMap(AgentService, (agents) => agents.list()).pipe(
+      Effect.map((agents) => agents.filter((agent) => agent.kind === "orchestrator")),
+    );
+    const syncFleet = Effect.flatMap(CloudFleetStateService, (fleet) => fleet.sync());
+    const ids = { first: "", second: "" };
+    await runCloudApp(host, () =>
+      Effect.gen(function* () {
+        yield* signIn;
+        const agents = yield* AgentService;
+        const first = yield* agents.create({ kind: "orchestrator", name: "Scuttle" });
+        const second = yield* agents.create({ kind: "orchestrator", name: "Harbor" });
+        yield* syncFleet;
+        expect(cloud.agents.get(first.id)).toMatchObject({ isDefault: true });
+
+        yield* agents.remove(first.id);
+        yield* syncFleet;
+        ids.first = first.id;
+        ids.second = second.id;
+      }),
+    );
+    expect(cloud.agents.get(ids.first)?.deletedAt).toBeString();
+
+    await runCloudApp(controller, () =>
+      Effect.gen(function* () {
+        yield* signIn;
+        const fleet = yield* CloudFleetStateService;
+        yield* fleet.sync();
+        const move = yield* call("POST", `/api/cloud/agents/${ids.second}/environment`, {
+          targetEnvironmentId: "b",
+        });
+        expect(move.status).toBe(409);
+        expect(cloud.agents.get(ids.second)?.environmentId).toBe("a");
+        yield* fleet.deleteCloudAgent(ids.second);
+        expect(yield* orchestrators).toEqual([]);
+      }),
+    );
+
+    await runCloudApp(host, () =>
+      Effect.gen(function* () {
+        yield* syncFleet;
+        yield* syncFleet;
+        expect(yield* orchestrators).toEqual([]);
+      }),
+    );
+    await runCloudApp(host, () =>
+      Effect.gen(function* () {
+        expect(yield* orchestrators).toEqual([]);
       }),
     );
   });
