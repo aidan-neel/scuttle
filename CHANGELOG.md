@@ -102,6 +102,7 @@
 
 ### Bot conversations
 
+- An agent's description and **Introduce** now fade out together on the first message, and the message glides into place instead of jumping.
 - Leads now send one short message per turn: the outcome and what's next, without a running commentary. They still say what failed, what they didn't verify and what needs your decision. Agents created on older versions get this too. Default instructions stored in their profile update on their own, and anything you wrote or edited stays as it is.
 - **Waiting for an answer** replaces the timer while a turn needs your input. You can still expand the trace.
 - On web and desktop, answers stay where the bot asked the question. The avatar stays beside the last text bubble.
