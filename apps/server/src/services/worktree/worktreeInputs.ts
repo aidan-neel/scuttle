@@ -20,6 +20,8 @@ export interface PlannedLocation {
 export interface ProvisionWorktreeInput {
   readonly project: Project;
   readonly baseBranch: string;
+  /** Someone asked for `baseBranch` by name, so no other branch may stand in for it. */
+  readonly requireBase?: boolean | undefined;
   readonly titleHint: string;
   readonly threadId: string;
   readonly branch?: string | undefined;
@@ -61,6 +63,11 @@ export interface WorktreeServiceShape {
   readonly planWorker: (
     input: ProvisionWorktreeInput,
   ) => Effect.Effect<WorktreePlan | null, WorktreeServiceError>;
+  /** Fails when a branch someone asked for by name exists neither locally nor on its remote. */
+  readonly checkBase: (
+    project: Project,
+    branch: string,
+  ) => Effect.Effect<void, WorktreeServiceError>;
   readonly getSettings: () => Effect.Effect<WorktreeSettings>;
   readonly updateSettings: (
     input: UpdateWorktreeSettingsInput,

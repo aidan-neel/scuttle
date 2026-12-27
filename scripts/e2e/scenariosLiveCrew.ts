@@ -121,7 +121,7 @@ const escapeOrder = async (ctx: ScenarioContext, lead: Lead, asking: CrewSeed) =
     .catch(() => undefined);
   const folded = await succeeds(page.waitForGone(WORKERS_LINE, 30_000));
   check(
-    "The crew row stops being live once the Lead and its crew stop",
+    "The crew row leaves once the Lead and its crew stop",
     folded,
     asRecord(
       await page.eval(`({ text: document.querySelector(${js(TAIL)})?.innerText ?? null })`),
@@ -158,6 +158,8 @@ const escapeOrder = async (ctx: ScenarioContext, lead: Lead, asking: CrewSeed) =
     )) === false,
   );
   await succeeds(waitForIdle(h, asker));
+  // The page hears that the turn ended after the server does, and until then Escape means Stop.
+  await page.waitForGone(STOP, 30_000);
   await page.focus(COMPOSER);
   await page.press("Escape");
   check("The next Escape closes the rail", await succeeds(page.waitForGone(RAIL, 5_000)));

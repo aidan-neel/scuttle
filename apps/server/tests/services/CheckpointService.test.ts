@@ -10,6 +10,7 @@ import {
   layer,
   sanitizeThreadId,
 } from "../../src/services/CheckpointService.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const tempDirs: string[] = [];
 
@@ -52,7 +53,7 @@ const runWithService = <A, E>(eff: Effect.Effect<A, E, CheckpointService>): Prom
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!;
-    NodeFS.rmSync(dir, { recursive: true, force: true });
+    removeDir(dir);
   }
 });
 

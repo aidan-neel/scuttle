@@ -21,6 +21,7 @@ import { getSpeechModel } from "../../src/speech/model.ts";
 import * as SpeechModelStore from "../../src/speech/SpeechModelStore.ts";
 import * as SpeechService from "../../src/speech/SpeechService.ts";
 import { createVoiceSocketSession } from "../../src/speech/speechStream.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const tempDirs: string[] = [];
 
@@ -32,7 +33,7 @@ const makeTempDir = () => {
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0, tempDirs.length)) {
-    NodeFS.rmSync(dir, { recursive: true, force: true });
+    removeDir(dir);
   }
 });
 

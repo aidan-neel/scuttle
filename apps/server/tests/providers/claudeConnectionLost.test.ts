@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ProviderId } from "@scuttle/shared/ids";
 import { readTurnById } from "../../src/services/threadStore.ts";
+import { removeDir } from "../support/removeDir.ts";
 import {
   insertRunningTurn,
   makeDb,
@@ -16,7 +17,7 @@ const LOST = "API Error: Connection lost mid-response. The response above may be
 const dirs: string[] = [];
 
 afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) removeDir(dir);
 });
 
 const runTurnPrinting = async (

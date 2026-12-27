@@ -5,6 +5,7 @@ import type {
   CreateThreadInput,
   EditQueuedTurnInput,
   EnvironmentBinding,
+  EnvironmentMovePreview,
   MoveEnvironmentInput,
   MoveThreadEnvironmentResult,
   QueueEnvironmentMoveInput,
@@ -94,8 +95,13 @@ export interface ThreadTurnWindowResult {
   readonly nextPosition?: number | null;
 }
 
+/** Whether an automated turn could start now, or why it has to wait. */
+export type TurnState = "free" | "busy" | "moving";
+
 export interface ThreadServiceShape {
-  readonly localThreadHost?: ThreadHost;
+  readonly localThreadHost: ThreadHost;
+  /** Finishes the moves that stopped halfway because the other machine didn't answer. */
+  readonly settleHandoffs: () => Effect.Effect<void>;
   readonly list: () => Effect.Effect<ReadonlyArray<Thread>>;
   readonly listPage: (options: {
     readonly projectId?: string | undefined;
@@ -106,6 +112,7 @@ export interface ThreadServiceShape {
   ) => Effect.Effect<ThreadListPageResult>;
   readonly listLive: () => Effect.Effect<ReadonlyArray<ThreadLive>>;
   readonly hasActiveRuns: () => Effect.Effect<boolean>;
+  readonly turnState: (threadId: ThreadId) => TurnState;
   /** The thread row alone, for callers that need its cwd or project but not its turns. */
   readonly get: (threadId: ThreadId) => Effect.Effect<Thread, ThreadServiceError>;
   readonly getDetail: (threadId: ThreadId) => Effect.Effect<ThreadDetail, ThreadServiceError>;
@@ -131,6 +138,7 @@ export interface ThreadServiceShape {
     readonly interactionMode?: CreateThreadInput["interactionMode"];
     readonly plannedWorktree?: import("./worktree/worktreeInputs.ts").PlannedLocation | undefined;
     readonly setupWorktree?: boolean;
+    readonly requireBase?: boolean | undefined;
     readonly headBranch?: string | undefined;
     readonly worktreePath?: string | undefined;
     readonly environment?: EnvironmentBinding | null;
@@ -162,6 +170,9 @@ export interface ThreadServiceShape {
     threadId: ThreadId,
     input: MoveEnvironmentInput,
   ) => Effect.Effect<MoveThreadEnvironmentResult, EnvironmentMoveError>;
+  readonly previewEnvironmentMove: (
+    threadId: ThreadId,
+  ) => Effect.Effect<EnvironmentMovePreview, EnvironmentMoveError>;
   readonly queueEnvironmentMove: (
     threadId: ThreadId,
     input: QueueEnvironmentMoveInput,
@@ -215,4 +226,6 @@ export interface ThreadServiceShape {
     threadId: ThreadId,
     input: AskUserInput,
   ) => Effect.Effect<AskUserResult, ThreadServiceError>;
+  /** Sends a message from the lead's running turn. False when that turn answers in normal text. */
+  readonly sendToUser: (threadId: ThreadId, message: string) => Effect.Effect<boolean>;
 }

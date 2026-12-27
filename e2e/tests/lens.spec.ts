@@ -52,7 +52,7 @@ test("Ctrl+Z removes an empty box immediately and only undoes note text while ed
   await page.goto("/");
   await expect(page.locator("[data-composer-input]")).toBeVisible({ timeout: 20_000 });
 
-  await page.keyboard.press("Control+Space");
+  await page.keyboard.press("Control+Shift+Space");
   const overlay = page.locator('[data-testid="lens-overlay"]');
   await expect(overlay).toBeVisible();
 
@@ -93,7 +93,7 @@ test("Lens with no open thread adds the annotated PNG and notes to the Home comp
   await page.keyboard.type("Existing home draft");
   await expect(composer).toContainText("Existing home draft");
 
-  await page.keyboard.press("Control+Space");
+  await page.keyboard.press("Control+Shift+Space");
   const overlay = page.locator('[data-testid="lens-overlay"]');
   await expect(overlay).toBeVisible();
 
@@ -148,7 +148,7 @@ test("Settings -> Shortcuts exposes and persists an editable Lens keybind", asyn
   await expect(reloadedRecorder).toContainText("Space");
 });
 
-test("Lens captures via Ctrl+Space, annotates sequential boxes, and sends PNG + notes to the open thread", async ({
+test("Lens captures via Ctrl+Shift+Space, annotates sequential boxes, and sends PNG + notes to the open thread", async ({
   page,
   request,
   scuttle,
@@ -159,7 +159,7 @@ test("Lens captures via Ctrl+Space, annotates sequential boxes, and sends PNG + 
   await expect(page.locator("main")).toContainText(fakeReply(initialPrompt), { timeout: 20_000 });
   await waitForIdleThread(request, scuttle.serverUrl, threadId);
 
-  await page.keyboard.press("Control+Space");
+  await page.keyboard.press("Control+Shift+Space");
 
   const overlay = page.locator('[data-testid="lens-overlay"]');
   const stage = page.locator('[data-testid="lens-stage"]');

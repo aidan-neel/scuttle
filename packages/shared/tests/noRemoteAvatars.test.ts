@@ -3,30 +3,35 @@ import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const RETIRED_PROVIDER = ["dice", "bear"].join("");
+const NO_MATCH = 1;
 
-const trackedFiles = (): ReadonlyArray<string> => {
-  const result = Bun.spawnSync(["git", "ls-files", "--cached", "--others", "--exclude-standard"], {
-    cwd: REPO_ROOT,
-  });
-  if (result.exitCode !== 0) throw new Error(`git ls-files failed: ${result.stderr.toString()}`);
+const gitLines = (...args: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const result = Bun.spawnSync(["git", ...args], { cwd: REPO_ROOT });
+  const foundNothing = args[0] === "grep" && result.exitCode === NO_MATCH;
+  if (result.exitCode !== 0 && !foundNothing) {
+    throw new Error(`git ${args[0]} failed: ${result.stderr.toString()}`);
+  }
 
   return result.stdout
     .toString()
     .split("\n")
-    .filter((path) => path.length > 0);
+    .filter((line) => line.length > 0);
 };
 
 describe("bot avatars", () => {
-  test("never reference the retired remote avatar provider anywhere in the repo", async () => {
-    const offenders: Array<string> = [];
+  test("never reference the retired remote avatar provider anywhere in the repo", () => {
+    const paths = gitLines("ls-files", "--cached", "--others", "--exclude-standard");
+    const named = paths.filter((path) => path.toLowerCase().includes(RETIRED_PROVIDER));
+    const mentioning = gitLines(
+      "grep",
+      "--untracked",
+      "--ignore-case",
+      "--fixed-strings",
+      "--files-with-matches",
+      RETIRED_PROVIDER,
+    );
 
-    for (const path of trackedFiles()) {
-      const file = Bun.file(`${REPO_ROOT}${path}`);
-      if (!(await file.exists()) || file.size > 5_000_000) continue;
-      if (path.toLowerCase().includes(RETIRED_PROVIDER)) offenders.push(path);
-      else if ((await file.text()).toLowerCase().includes(RETIRED_PROVIDER)) offenders.push(path);
-    }
-
-    expect(offenders).toEqual([]);
+    expect(paths.length).toBeGreaterThan(0);
+    expect([...named, ...mentioning]).toEqual([]);
   });
 });

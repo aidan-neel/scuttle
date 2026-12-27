@@ -33,6 +33,8 @@ const serverRow = (server: DevServerSnapshot): DevServerRow => ({
   cwd: server.cwd,
   url: server.status === "running" ? server.url : null,
   port: server.status === "running" || server.status === "starting" ? server.port : null,
+  ...(server.notice === undefined ? {} : { notice: server.notice }),
+  ...(server.status === "crashed" ? { error: server.error } : {}),
 });
 
 const tunnelRow = (tunnel: TunnelSnapshot): TunnelRow => ({

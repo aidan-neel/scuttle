@@ -30,7 +30,7 @@ const BOTS: ReadonlyArray<LiveBot> = [
     shape: "cloud",
     color: "violet",
     prompt: "Draft the notes [slow:120]",
-    mood: "streaming",
+    mood: "thinking",
     status: "busy",
   },
   {

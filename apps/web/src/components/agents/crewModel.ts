@@ -1,10 +1,4 @@
-import type {
-  Agent,
-  AgentDelegation,
-  DelegationLink,
-  ThreadRuntime,
-  ThreadTurn,
-} from "@scuttle/contracts";
+import type { Agent, AgentDelegation, DelegationLink, ThreadRuntime } from "@scuttle/contracts";
 import { memoByRefs } from "@/lib/refMemo.ts";
 import { formatUsd } from "@/components/settings/usage/usageFormat.ts";
 
@@ -69,34 +63,6 @@ export const findDelegationForThread = (
   byThread: Readonly<Record<string, ReadonlyArray<AgentDelegation>>>,
   work: AgentWork,
 ): AgentDelegation | undefined => delegationsByChild(byThread, work).get(threadId);
-
-export const parseMs = (iso: string | undefined): number | null => {
-  if (iso === undefined) return null;
-  const ms = Date.parse(iso);
-  return Number.isFinite(ms) ? ms : null;
-};
-
-export const groupDelegationsByTurn = (
-  turns: ReadonlyArray<Pick<ThreadTurn, "id" | "startedAt">>,
-  delegations: ReadonlyArray<AgentDelegation>,
-): ReadonlyMap<string, ReadonlyArray<AgentDelegation>> => {
-  const out = new Map<string, Array<AgentDelegation>>();
-  if (turns.length === 0) return out;
-  const starts = turns.map((turn) => parseMs(turn.startedAt) ?? Number.NEGATIVE_INFINITY);
-  for (const delegation of delegations) {
-    const created = parseMs(delegation.createdAt) ?? Number.POSITIVE_INFINITY;
-    let index = 0;
-    for (let i = 0; i < starts.length; i += 1) {
-      if ((starts[i] ?? 0) <= created) index = i;
-    }
-    const turnId = turns[index]?.id;
-    if (turnId === undefined) continue;
-    const bucket = out.get(turnId);
-    if (bucket === undefined) out.set(turnId, [delegation]);
-    else bucket.push(delegation);
-  }
-  return out;
-};
 
 export const memberSeparator = (index: number, total: number): string => {
   if (index === 0) return "";

@@ -9,6 +9,7 @@ import { countLiveBackgroundTasks, makeClaudeStdin } from "../../src/providers/c
 import type { HarnessEvent } from "../../src/providers/types.ts";
 import { buildThreadDelegationBrief } from "../../src/services/agent/agentBounceDispatcher.ts";
 import { makeClaudeConfig, writeFakeScript } from "../support/fakeProvider.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const STREAM_CLOSED = "Tool permission request failed: AbortError: Stream closed";
 
@@ -73,7 +74,7 @@ describe("claudeAdapter background tasks", () => {
   const tempDirs: string[] = [];
 
   afterEach(() => {
-    for (const dir of tempDirs.splice(0)) NodeFS.rmSync(dir, { recursive: true, force: true });
+    for (const dir of tempDirs.splice(0)) removeDir(dir);
   });
 
   it("keeps the permission channel open until a woken reply settles", async () => {

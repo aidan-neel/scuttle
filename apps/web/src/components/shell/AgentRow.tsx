@@ -132,7 +132,7 @@ function CloudAgentMenuContent({
           <ContextMenuSeparator />
           <ContextMenuItem onClick={() => actions.moveEnvironment(row)}>
             <Icon icon={ArrowLeftRightIcon} className="text-fg-muted" />
-            Move to environment…
+            Move to another machine…
           </ContextMenuItem>
         </>
       )}
@@ -173,7 +173,11 @@ function AgentRowView({
   const isSelected = isCurrent || isFiltered;
   const menu =
     row.kind === "cloud" ? (
-      <CloudAgentMenuContent row={row} actions={actions} showMove={showHost} />
+      <CloudAgentMenuContent
+        row={row}
+        actions={actions}
+        showMove={showHost && row.agent.isDefault !== true}
+      />
     ) : (
       <AgentContextMenuContent
         agent={row.agent}

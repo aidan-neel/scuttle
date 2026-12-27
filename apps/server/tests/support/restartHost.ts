@@ -9,6 +9,7 @@ import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
 import { type ScuttleServerHandle, startScuttleServer } from "../../src/server.ts";
 import { RESUME_PROMPT } from "../../src/services/agent/agentWorkerResume.ts";
+import { removeDir } from "./removeDir.ts";
 
 const hangUntilAborted = (input: HarnessTurnInput): Promise<HarnessTurnResult> =>
   new Promise((resolve) =>
@@ -121,7 +122,7 @@ export const makeRestartHost = () => {
     dispose: async () => {
       await stop();
       spy.mockRestore();
-      NodeFS.rmSync(root, { recursive: true, force: true });
+      removeDir(root);
     },
   };
 };

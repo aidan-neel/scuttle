@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 import { ThreadId } from "@scuttle/shared/ids";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import { searchThreadsInDb } from "../../src/services/threadSearch.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const THREADS = 40;
 const TURNS_PER_THREAD = 50;
@@ -94,7 +95,7 @@ describe("event-loop budget on a seeded 2,000-turn database", () => {
 
   afterAll(() => {
     db.close();
-    NodeFS.rmSync(dir, { recursive: true, force: true });
+    removeDir(dir);
     process.stdout.write(`event-loop budget (ms): ${JSON.stringify(report)}\n`);
   });
 

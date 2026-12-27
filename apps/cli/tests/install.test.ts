@@ -52,7 +52,8 @@ function runInstaller(assets: string, bin: string, extraEnv: Record<string, stri
   });
 }
 
-describe("scripts/install.sh", () => {
+// install.sh supports macOS, Linux and WSL. Native Windows has its own installer and no sh.
+describe.skipIf(process.platform === "win32")("scripts/install.sh", () => {
   test("is valid POSIX sh and keeps the default URL literal the Connect server rewrites", async () => {
     expect(Bun.spawnSync(["sh", "-n", script]).exitCode).toBe(0);
     expect(await Bun.file(script).text()).toContain(

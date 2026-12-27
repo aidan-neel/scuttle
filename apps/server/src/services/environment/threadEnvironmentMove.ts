@@ -1,8 +1,7 @@
 import type { Database } from "bun:sqlite";
 import * as NodePath from "node:path";
 import {
-  type CompactThreadInput,
-  type CompactThreadResult,
+  type EnvironmentBinding,
   EnvironmentHandoffId,
   type MoveEnvironmentInput,
   type MoveThreadEnvironmentResult,
@@ -12,32 +11,18 @@ import {
 import type { ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { expandHome } from "../../providers/catalog.ts";
-import { hasActiveDelegations } from "../agent/agentWorkStore.ts";
 import { readAgentByPrimaryThreadId } from "../agent/agentStore.ts";
-import { truncate } from "../agent/agentText.ts";
-import { MAX_SUMMARY_CHARS } from "../compactionSummary.ts";
-import type * as EventBus from "../EventBus.ts";
-import { publishQueue } from "../threadQueueDispatch.ts";
 import { readThreadById } from "../threadStore.ts";
 import type { EnvironmentDirectoryError, EnvironmentResolver } from "./EnvironmentDirectory.ts";
-import { insertEnvironmentHandoff, readLastTurnId } from "./environmentHandoffStore.ts";
-import { readPendingMoveRequestId } from "./pendingEnvironmentMoveStore.ts";
+import { planEnvironmentMove, type PlannedMove } from "./environmentMovePlan.ts";
+import { listEnvironmentHandoffs } from "./environmentHandoffStore.ts";
 import { isLocalDirectory } from "./localFolder.ts";
-import {
-  environmentHandoffFocus,
-  formatEnvironmentHandoffNote,
-  planEnvironmentMove,
-} from "./environmentMovePlan.ts";
-import {
-  checkWorkers,
-  EnvironmentMoveError,
-  handoffQueue,
-  isBusy,
-  restoreHandoffQueue,
-} from "./remote/threadHost.ts";
-import { exportRemote, importRemote, prepareTarget } from "./remote/outboundHandoff.ts";
-import { recordImport } from "./remote/handoffRecovery.ts";
-import type { RemoteEnvironmentClient } from "./remote/RemoteEnvironmentClient.ts";
+import { readPendingMoveRequestId } from "./pendingEnvironmentMoveStore.ts";
+import { listHandoffsOf } from "./remote/leadHandoffStore.ts";
+import { bringBack, takeBack } from "./remote/bringLeadBack.ts";
+import type { MoveContext, MoveJob } from "./remote/moveJob.ts";
+import { prepareTarget, sendLead } from "./remote/sendLead.ts";
+import { EnvironmentMoveError, isBusy } from "./remote/threadHost.ts";
 
 export { EnvironmentMoveError, isBusy };
 
@@ -52,37 +37,71 @@ export const expandLocalPath = (path: string): string => NodePath.resolve(expand
 
 export interface EnvironmentMoverDeps {
   readonly db: Database;
-  readonly client?: RemoteEnvironmentClient["Service"] | undefined;
-  readonly eventBus: EventBus.EventBus["Service"];
+  readonly context: MoveContext;
   readonly activeRuns: ReadonlyMap<string, unknown>;
-  readonly compact: (thread: Thread, input: CompactThreadInput) => Promise<CompactThreadResult>;
   readonly getProject: (id: ProjectId) => Effect.Effect<Project, { readonly message: string }>;
   readonly resolveEnvironment: EnvironmentResolver;
 }
 
-export const makeEnvironmentMover = (deps: EnvironmentMoverDeps) =>
-  Effect.fn("ThreadService.moveEnvironment")(function* (
+/** An orchestrator works across every machine from its own, so it never moves. */
+export const checkMovable = (db: Database, threadId: ThreadId) => {
+  const agent = readAgentByPrimaryThreadId(db, threadId);
+  return agent?.kind === "orchestrator"
+    ? Effect.fail(
+        new EnvironmentMoveError({
+          reason: "invalid",
+          detail: `${agent.name} stays on this machine and orchestrates across all linked environments.`,
+        }),
+      )
+    : Effect.void;
+};
+
+const invalid = (error: { readonly message: string }) =>
+  new EnvironmentMoveError({ reason: "invalid", detail: error.message });
+
+export const makeEnvironmentMover = (deps: EnvironmentMoverDeps) => {
+  const { db } = deps;
+
+  const readThread = (threadId: ThreadId) =>
+    Effect.suspend(() => {
+      const thread = readThreadById(db, threadId);
+      return thread
+        ? Effect.succeed(thread)
+        : Effect.fail(
+            new EnvironmentMoveError({
+              reason: "not-found",
+              detail: `Thread "${threadId}" was not found.`,
+            }),
+          );
+    });
+
+  /** Finishes an earlier move first, so the thread never has two in flight. */
+  const settleEarlier = Effect.fn("EnvironmentMover.settleEarlier")(function* (
     threadId: ThreadId,
     input: MoveEnvironmentInput,
-    pendingRequestId: string | null = readPendingMoveRequestId(deps.db, threadId),
   ) {
-    const { db, eventBus, client } = deps;
-    const thread = readThreadById(db, threadId);
-    if (thread === null) {
-      return yield* new EnvironmentMoveError({
-        reason: "not-found",
-        detail: `Thread "${threadId}" was not found.`,
-      });
+    for (const handoff of listHandoffsOf(db, threadId)) {
+      if (handoff.step.phase === "staging") continue;
+      if (input.discardRemoteWork && handoff.step.phase === "completing") continue;
+
+      const outcome = yield* deps.context.handoffs.settle(handoff);
+      const blocks =
+        handoff.step.phase === "releasing" || handoff.environmentId === input.targetEnvironmentId;
+      if (outcome.kind === "waiting" && blocks) {
+        return yield* new EnvironmentMoveError({
+          reason: "unavailable",
+          detail: `The last move still has to finish on ${handoff.environmentName}, which isn't answering.`,
+        });
+      }
     }
+  });
 
-    yield* checkWorkers(db, threadId);
-
-    const invalid = (error: { readonly message: string }) =>
-      new EnvironmentMoveError({ reason: "invalid", detail: error.message });
+  const planMove = Effect.fn("EnvironmentMover.plan")(function* (
+    thread: Thread,
+    target: EnvironmentBinding | null,
+    input: MoveEnvironmentInput,
+  ) {
     const project = yield* deps.getProject(thread.projectId).pipe(Effect.mapError(invalid));
-    const target = yield* deps
-      .resolveEnvironment(input.targetEnvironmentId)
-      .pipe(Effect.mapError(directoryMoveError));
     const plan = planEnvironmentMove({
       thread,
       project,
@@ -97,130 +116,64 @@ export const makeEnvironmentMover = (deps: EnvironmentMoverDeps) =>
       return yield* new EnvironmentMoveError({ reason: plan.reason, detail: plan.detail });
     }
 
-    const exported = yield* exportRemote(client, thread, input);
-    const destination =
-      target && client ? yield* prepareTarget(client, target, project, input, exported) : null;
-    const toCwd = destination?.project.path ?? plan.toCwd;
-    const handoffId = EnvironmentHandoffId.make(crypto.randomUUID());
-    const source = exported?.thread ?? thread;
-    const compactHere = !plan.from || (!client && !thread.remoteThreadId);
-    const compacted = compactHere
-      ? yield* Effect.tryPromise({
-          try: () => deps.compact(thread, { focus: environmentHandoffFocus(plan) }),
-          catch: (error) =>
-            new EnvironmentMoveError({
-              reason: "unavailable",
-              detail: `Could not write the handoff: ${error instanceof Error ? error.message : String(error)}`,
-            }),
-        })
-      : null;
+    return { project, plan };
+  });
 
-    const summary = exported?.summary ?? compacted?.summary ?? thread.activeSummary ?? "";
-    const finishing = plan.to && plan.from?.id === plan.to.id;
-    const note =
-      finishing || (!target && !compacted)
-        ? summary
-        : truncate(formatEnvironmentHandoffNote({ ...plan, toCwd }, summary), MAX_SUMMARY_CHARS);
+  return Effect.fn("ThreadService.moveEnvironment")(function* (
+    threadId: ThreadId,
+    input: MoveEnvironmentInput,
+    pendingRequestId: string | null = readPendingMoveRequestId(db, threadId),
+  ) {
+    yield* readThread(threadId);
+    yield* checkMovable(db, threadId);
+    yield* settleEarlier(threadId, input);
 
-    const messages = () => [...(exported?.queued ?? []), ...handoffQueue(db, threadId)];
-    const imported = destination
-      ? yield* importRemote(db, destination, thread.id, {
-          handoffId,
-          source: plan.from,
-          sourceThreadId: source.id,
-          project: { kind: "id", projectId: destination.project.id },
-          title: source.title,
-          branch: source.branch,
-          modelSelection: source.modelSelection,
-          runtimeMode: source.runtimeMode,
-          interactionMode: source.interactionMode,
-          summary: note,
-          queued: messages(),
-        })
-      : null;
+    const thread = yield* readThread(threadId);
+    const target = yield* deps
+      .resolveEnvironment(input.targetEnvironmentId)
+      .pipe(Effect.mapError(directoryMoveError));
+    const { project, plan } = yield* planMove(thread, target, input);
+    const newJob = (current: Thread, planned: PlannedMove): MoveJob => ({
+      thread: current,
+      project,
+      plan: planned,
+      input,
+      handoffId: EnvironmentHandoffId.make(crypto.randomUUID()),
+      pendingRequestId,
+    });
 
-    const now = new Date().toISOString();
-    const cwd = imported?.thread.cwd ?? toCwd;
-    const bound = db.transaction(() => {
-      const current = readThreadById(db, thread.id);
-      if (
-        !current ||
-        deps.activeRuns.has(thread.id) ||
-        isBusy(current) ||
-        hasActiveDelegations(db, threadId)
-      )
-        return null;
+    const { context } = deps;
+    const destination = target ? yield* prepareTarget(context, target, project, input) : null;
+    const returning = thread.environment !== undefined && thread.remoteThreadId !== undefined;
+    if (returning) {
+      // A move between two other machines passes through here, so only two machines are ever
+      // involved at once.
+      const here = target ? { ...plan, to: null, toCwd: project.path } : plan;
+      const job = newJob(thread, here);
+      yield* input.discardRemoteWork ? takeBack(context, job) : bringBack(context, job);
+    } else if (!target) {
+      yield* takeBack(context, newJob(thread, plan));
+    }
 
-      const update = db
-        .prepare(
-          `UPDATE threads
-         SET environment_id = ?, environment_name = ?, remote_thread_id = ?, cwd = ?, runtime = ?, active_runtime = NULL,
-             active_summary = ?, pending_environment_at = NULL, pending_environment_id = NULL,
-             pending_environment_name = NULL, pending_environment_request_id = NULL, updated_at = ?
-         WHERE id = ? AND pending_environment_request_id IS ? AND environment_id IS ?
-           AND remote_thread_id IS ? AND session_epoch = ? AND cwd = ?`,
-        )
-        .run(
-          plan.to?.id ?? null,
-          plan.to?.name ?? null,
-          imported?.thread.id ?? null,
-          cwd,
-          plan.runtime,
-          note,
-          now,
-          thread.id,
-          pendingRequestId,
-          plan.from?.id ?? null,
-          thread.remoteThreadId ?? null,
-          compacted?.sessionEpoch ?? thread.sessionEpoch ?? 0,
-          thread.cwd,
-        );
-      if (!update.changes) return null;
+    if (destination) {
+      const current = yield* readThread(threadId);
+      const onward = returning ? { ...plan, from: null, fromCwd: current.cwd } : plan;
+      const pending = returning ? readPendingMoveRequestId(db, threadId) : pendingRequestId;
+      yield* sendLead(
+        context,
+        { ...newJob(current, onward), pendingRequestId: pending },
+        destination,
+      );
+    }
 
-      const queued = messages();
-      if (imported) {
-        recordImport(db, handoffId, imported.thread.id, queued);
-        db.query("DELETE FROM queued_turns WHERE thread_id = ? AND status = 'queued'").run(
-          thread.id,
-        );
-      } else if (exported) {
-        restoreHandoffQueue(db, thread.id, exported.queued);
-      }
-
-      const handoff = insertEnvironmentHandoff(db, {
-        id: handoffId,
-        threadId: thread.id,
-        afterTurnId: readLastTurnId(db, thread.id),
-        from: plan.from,
-        to: plan.to,
-        fromCwd: plan.fromCwd,
-        toCwd: cwd,
-        summary: note,
-        createdAt: now,
-      });
-
-      return { handoff, queued };
-    })();
-
-    if (!bound) {
-      if (imported) yield* imported.finish(null);
-      yield* checkWorkers(db, threadId);
-
+    const handoff = listEnvironmentHandoffs(db, threadId).at(-1);
+    if (!handoff) {
       return yield* new EnvironmentMoveError({
         reason: "conflict",
-        detail: "The thread changed while the handoff was being written. Try moving it again.",
+        detail: "The move didn't finish. Try again.",
       });
     }
 
-    const { handoff, queued } = bound;
-    const moved = readThreadById(db, thread.id)!;
-    eventBus.publishSync({ kind: "thread.upserted", thread: moved });
-    eventBus.publishSync({ kind: "thread.environmentHandoff", handoff });
-    if (imported || exported) publishQueue(db, eventBus, threadId);
-    const agent = readAgentByPrimaryThreadId(db, thread.id);
-    if (agent !== null) eventBus.publishSync({ kind: "agent.upserted", agent });
-
-    if (imported) yield* imported.finish(queued);
-
-    return { thread: moved, handoff } satisfies MoveThreadEnvironmentResult;
+    return { thread: yield* readThread(threadId), handoff } satisfies MoveThreadEnvironmentResult;
   });
+};

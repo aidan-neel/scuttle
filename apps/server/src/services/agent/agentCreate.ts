@@ -10,7 +10,7 @@ import type * as ProviderService from "../ProviderService.ts";
 import type * as ThreadService from "../ThreadService.ts";
 import {
   defaultInstructionsMd,
-  defaultMasterInstructionsMd,
+  orchestratorInstructionsMd,
   pickDefaultModelSelection,
 } from "./agentPrompts.ts";
 import { supportedRuntime } from "./agentRuntime.ts";
@@ -19,7 +19,7 @@ import { toRejectedError } from "./errors.ts";
 
 export interface CreateAgentForProjectInput {
   readonly project: Project;
-  readonly isDefault?: boolean;
+  readonly kind?: Agent["kind"];
   readonly name: string;
   readonly avatar?: Agent["avatar"];
   readonly purpose?: string;
@@ -44,6 +44,7 @@ export const makeAgentCreator = (deps: {
   return Effect.fn("AgentService.createAgentForProject")(function* (
     input: CreateAgentForProjectInput,
   ) {
+    const kind = input.kind ?? "lead";
     const snapshots = yield* providers.listSnapshots();
     const modelSelection = input.modelSelection ?? pickDefaultModelSelection(snapshots);
     const environment =
@@ -71,7 +72,7 @@ export const makeAgentCreator = (deps: {
     const id = AgentId.make(crypto.randomUUID());
     const agent: Agent = {
       id,
-      ...(input.isDefault ? { isDefault: true } : {}),
+      kind,
       projectId: input.project.id,
       projectName: input.project.name,
       projectPath: input.project.path,
@@ -85,32 +86,20 @@ export const makeAgentCreator = (deps: {
       instructionsMd:
         input.instructionsMd !== undefined
           ? input.instructionsMd
-          : input.isDefault
-            ? defaultMasterInstructionsMd(input.name)
+          : kind === "orchestrator"
+            ? orchestratorInstructionsMd(input.name)
             : defaultInstructionsMd(input.name, input.project.name, input.project.path),
       useGlobalContext: input.useGlobalContext ?? true,
       ...omitUndefined({
         checkInIntervalMinutes: input.checkInIntervalMinutes,
         environment: environment ?? undefined,
       }),
-      pinned: input.isDefault === true,
+      pinned: false,
       needsAttention: false,
       createdAt: now,
       updatedAt: now,
     };
-    try {
-      insertAgent(db, agent);
-    } catch (error) {
-      if (
-        !input.isDefault ||
-        !(error instanceof Error) ||
-        !("code" in error) ||
-        error.code !== "SQLITE_CONSTRAINT_UNIQUE"
-      )
-        throw error;
-      yield* threads.remove(primaryThread.id).pipe(Effect.mapError(toRejectedError));
-      return yield* toRejectedError(error);
-    }
+    insertAgent(db, agent);
     eventBus.publishSync({ kind: "agent.upserted", agent });
     return agent;
   });

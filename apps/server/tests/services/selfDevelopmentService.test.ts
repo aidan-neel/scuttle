@@ -20,6 +20,7 @@ import {
   fixtureBuilder,
   writeFile,
 } from "../support/selfDevHarness.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 let root: string;
 let app: Awaited<ReturnType<typeof openSelfDev>>;
@@ -29,7 +30,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await app?.runtime.dispose();
-  FS.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+  removeDir(root);
 });
 
 it("trusts only the registered repo and linked worktrees, including paths with spaces", async () => {

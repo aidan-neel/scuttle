@@ -1,12 +1,17 @@
-import { Cog as CogIcon, ListCheck as ListCheckIcon } from "@mynaui/icons-react";
+import {
+  Cog as CogIcon,
+  ListCheck as ListCheckIcon,
+  SearchCheck as SearchCheckIcon,
+} from "@mynaui/icons-react";
 import type { UiIcon } from "@/components/ui/Icon.tsx";
 
 type PageDestination =
   | { readonly to: "/issues" }
+  | { readonly to: "/reviews" }
   | { readonly to: "/settings/$section"; readonly params: { readonly section: "general" } };
 
 export interface SearchPage {
-  readonly id: "issues" | "settings";
+  readonly id: "issues" | "reviews" | "settings";
   readonly label: string;
   readonly icon: UiIcon;
   readonly terms: ReadonlyArray<string>;
@@ -20,6 +25,13 @@ const SEARCH_PAGES: ReadonlyArray<SearchPage> = [
     icon: ListCheckIcon,
     terms: ["issues"],
     destination: { to: "/issues" },
+  },
+  {
+    id: "reviews",
+    label: "Reviews",
+    icon: SearchCheckIcon,
+    terms: ["reviews", "code review"],
+    destination: { to: "/reviews" },
   },
   {
     id: "settings",

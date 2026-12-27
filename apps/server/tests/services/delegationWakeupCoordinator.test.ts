@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
 import type { ThreadTurn } from "@scuttle/contracts";
-import { ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import { ApprovalId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import {
@@ -9,6 +9,7 @@ import {
   makeDelegationWakeup,
   PARTIAL_WAKEUP_PROMPT,
 } from "../../src/services/agent/agentDelegationWakeup.ts";
+import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
 import { AgentServiceError } from "../../src/services/agent/errors.ts";
 import { listOwedWakeups } from "../../src/services/agent/owedWakeupStore.ts";
 import { until } from "../support/crewHarness.ts";
@@ -122,6 +123,28 @@ describe("delegation wakeup coordinator", () => {
     for (let i = 0; i < 200 && sent.length < 3; i += 1) await Bun.sleep(5);
     await Bun.sleep(40);
     expect(sent).toEqual(["parent", "parent", "parent"]);
+    wakeup.dispose();
+    db.close();
+  });
+
+  it("brings a pending partial wakeup forward for a blocked worker's approval", async () => {
+    const db = makeParentWithResult();
+    addRunningWorker(db);
+    const { wakeup, sent } = makeCoordinator(db, [], 100);
+    wakeup.delegationLeftActive(parent);
+    const worker = readDelegationByDelegationId(db, "running")!;
+    wakeup.notifyApproval(worker, {
+      id: ApprovalId.make("permission"),
+      threadId: worker.childThreadId,
+      turnId: TurnId.make("worker-turn"),
+      kind: "permission",
+      title: "Run tests",
+      options: [],
+      status: "pending",
+      createdAt: worker.createdAt,
+    });
+    await Bun.sleep(400);
+    expect(sent).toEqual(["parent"]);
     wakeup.dispose();
     db.close();
   });

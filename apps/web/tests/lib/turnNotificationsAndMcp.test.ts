@@ -7,6 +7,7 @@ import {
   parseMcpServersJson,
   splitArgs,
 } from "../../src/components/settings/mcpServersModel.ts";
+import { PARTIAL_WAKEUP_PROMPT } from "@scuttle/shared/partialWakeup";
 import { createTurnNotificationTracker } from "../../src/lib/turnNotifications.ts";
 
 const THREAD: Thread = {
@@ -44,6 +45,24 @@ const makeTurn = (status: ThreadTurn["status"], overrides?: Partial<ThreadTurn>)
 });
 
 describe("turnNotificationTracker", () => {
+  it("stays quiet when a lead's wake-up ends without a word and notifies when it says something", () => {
+    const ctx = { activeThreadId: "other", threads: [THREAD], isWindowFocused: () => true };
+    const finish = (assistantMessage: string) => {
+      const tracker = createTurnNotificationTracker();
+      const wake = { origin: "system", userMessage: PARTIAL_WAKEUP_PROMPT } as const;
+      tracker.evaluateEvents(
+        [{ kind: "turn.upserted", turn: makeTurn("running", { ...wake, assistantMessage: "" }) }],
+        ctx,
+      );
+      return tracker.evaluateEvents(
+        [{ kind: "turn.upserted", turn: makeTurn("completed", { ...wake, assistantMessage }) }],
+        ctx,
+      );
+    };
+    expect(finish("")).toHaveLength(0);
+    expect(finish("The cache fix landed.")).toHaveLength(1);
+  });
+
   it("notifies once when a running turn finishes in the background and ignores duplicates or interrupts", () => {
     const tracker = createTurnNotificationTracker();
     const ctx = {

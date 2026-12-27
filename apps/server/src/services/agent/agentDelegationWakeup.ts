@@ -9,6 +9,11 @@ import type {
   TurnOrigin,
 } from "@scuttle/contracts";
 import type { AgentId, ThreadId } from "@scuttle/shared/ids";
+import {
+  isPartialWakeup,
+  LEGACY_REVIEW_LINE,
+  PARTIAL_WAKEUP_PROMPT,
+} from "@scuttle/shared/partialWakeup";
 import * as Effect from "effect/Effect";
 import { isInboundParentThread } from "../environment/remote/inboundParents.ts";
 import { logRuntimeEvent } from "../runtimeLog.ts";
@@ -16,6 +21,7 @@ import { listQueuedTurnsByThread } from "../threadQueueStore.ts";
 import { readThreadById } from "../threadStore.ts";
 import { readLatestTurnPrompt } from "../turnQueries.ts";
 import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
+import { REVIEW_RULE } from "./agentOrchestration.ts";
 import { readAgentByPrimaryThreadId } from "./agentStore.ts";
 import {
   hasActiveDelegations,
@@ -33,11 +39,13 @@ import {
   oweWakeup,
 } from "./owedWakeupStore.ts";
 
+export { PARTIAL_WAKEUP_PROMPT };
+
 const DEFAULT_WAKEUP_DEBOUNCE_MS = 250;
 // While other workers run, a longer wait lets results that land close together share one wakeup.
 const PARTIAL_DEBOUNCE_FACTOR = 12;
 
-const delegationWakeupPrompt = (nextWorkerStep: string): string =>
+const previousWakeupPrompt = (nextWorkerStep: string): string =>
   [
     "Scuttle woke you: every worker you delegated has settled. Review the new results in the Scuttle delta against the user's full request. Call scuttle_thread_read with compact: true only if a summary lacks needed detail.",
     "Verify work marked needs_review before relying on it. Leave canceled work alone unless repeated server restarts interrupted it and it is still needed. In that case, resume it with scuttle_task_message.",
@@ -45,25 +53,24 @@ const delegationWakeupPrompt = (nextWorkerStep: string): string =>
     "Give the user a concise final update only when the entire request is complete or genuinely blocked on a user decision or irreversible action.",
   ].join("\n");
 
-export const DELEGATION_WAKEUP_PROMPT = delegationWakeupPrompt(
+export const DELEGATION_WAKEUP_PROMPT = [
+  "Scuttle woke you: every worker you delegated has settled. Compare the Scuttle delta with the user's full request. Call scuttle_thread_read with compact: true only for missing details.",
+  REVIEW_RULE,
+  "Verify needs_review before relying on it. Leave canceled work alone unless repeated server restarts interrupted needed work. Resume that work with scuttle_task_message.",
+  "If requested work remains, continue right away without asking again. Start a fresh worker only for outstanding tasks or specific gaps. Reuse a settled worker only for uncommitted worktree state or a live process.",
+  "Give a concise final update only when the entire request is complete or genuinely blocked on a user decision or irreversible action.",
+].join("\n");
+
+const PREVIOUS_DELEGATION_WAKEUP_PROMPT = previousWakeupPrompt(
   "Start a fresh worker, sized to the task, for each item left.",
 );
 
 // Wakeup turns persisted before delegation became the default still carry this prompt.
-const INLINE_DEFAULT_WAKEUP_PROMPT = delegationWakeupPrompt(
+const INLINE_DEFAULT_WAKEUP_PROMPT = previousWakeupPrompt(
   "Work inline or, if the workflow calls for it, start a fresh worker.",
 );
 
-export const PARTIAL_WAKEUP_PROMPT = [
-  "Scuttle woke you: a worker you delegated has settled while others still run. Review the new results in the Scuttle delta. Call scuttle_thread_read with compact: true only if a summary lacks needed detail.",
-  "Act on what these results unblock and continue any independent work from the user's request. Share findings with scuttle_findings as needed.",
-  "End your turn only when progress depends on running workers. Scuttle wakes you as they settle. Never wait, poll, repeat their work, or send a premature check-in.",
-].join("\n");
-
 // Turns persisted before an upgrade are identified by their exact prompt.
-const LEGACY_REVIEW_LINE =
-  "Review them now. Call scuttle_thread_read with compact: true only when a summary leaves out something you need.";
-
 const LEGACY_DELEGATION_WAKEUP_PROMPT = [
   "Scuttle woke you: every worker you delegated has settled. The results you have not seen yet are in the Scuttle delta for this turn.",
   LEGACY_REVIEW_LINE,
@@ -73,23 +80,16 @@ const LEGACY_DELEGATION_WAKEUP_PROMPT = [
   "Otherwise give the user a concise final update.",
 ].join("\n");
 
-const LEGACY_PARTIAL_WAKEUP_PROMPT = [
-  "Scuttle woke you: a worker you delegated has settled while others still run. The new results are in the Scuttle delta for this turn.",
-  LEGACY_REVIEW_LINE,
-  "Act only on what these results let you do now: start the worker they unblock, message or cancel a running one, or share a finding with scuttle_findings. Then end your turn. Scuttle wakes you again as the others settle, so never wait for them or repeat their work.",
-  "If nothing can move yet, end your turn with one short line. Keep the final update for when the last worker settles.",
-].join("\n");
-
-const PARTIAL_WAKEUP_PROMPTS = new Set([PARTIAL_WAKEUP_PROMPT, LEGACY_PARTIAL_WAKEUP_PROMPT]);
 const WAKEUP_PROMPTS: ReadonlySet<string> = new Set([
   DELEGATION_WAKEUP_PROMPT,
+  PREVIOUS_DELEGATION_WAKEUP_PROMPT,
   INLINE_DEFAULT_WAKEUP_PROMPT,
   LEGACY_DELEGATION_WAKEUP_PROMPT,
-  ...PARTIAL_WAKEUP_PROMPTS,
 ]);
 
 const isWakeup = (turn: ThreadTurn): boolean =>
-  turn.origin === "system" && WAKEUP_PROMPTS.has(turn.userMessage);
+  isPartialWakeup(turn.origin, turn.userMessage) ||
+  (turn.origin === "system" && WAKEUP_PROMPTS.has(turn.userMessage));
 
 export type SendTurn<Id> = (
   id: Id,
@@ -137,7 +137,7 @@ export const makeDelegationWakeup = (deps: {
       !hasActiveDelegations(db, parentThreadId) &&
       (hasUnnotifiedCancel(db, owner) ||
         // The last worker settled while this wakeup was starting, so its result was already in it.
-        PARTIAL_WAKEUP_PROMPTS.has(readLatestTurnPrompt(db, parentThreadId) ?? ""))
+        isPartialWakeup("system", readLatestTurnPrompt(db, parentThreadId) ?? ""))
     );
   };
 
@@ -169,7 +169,10 @@ export const makeDelegationWakeup = (deps: {
 
   const startTimer = (parentThreadId: ThreadId) => {
     const hasActiveWorkers = hasActiveDelegations(db, parentThreadId);
-    const delayMs = hasActiveWorkers ? debounceMs * PARTIAL_DEBOUNCE_FACTOR : debounceMs;
+    const delayMs =
+      wakeupReason(parentThreadId, hasActiveWorkers) === "worker_settled"
+        ? debounceMs * PARTIAL_DEBOUNCE_FACTOR
+        : debounceMs;
     const dueAt = performance.now() + delayMs;
     const pending = timers.get(parentThreadId);
     if (pending && pending.dueAt <= dueAt) return;

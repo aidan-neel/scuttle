@@ -19,10 +19,8 @@ import {
   listQueuedDelegations,
   readPendingThreadQuestionForDelegation,
 } from "../../src/services/agent/agentWorkStore.ts";
-import {
-  readRemoteDelegationById,
-  readRemoteMirror,
-} from "../../src/services/environment/remote/remoteDelegationStore.ts";
+import { readRemoteDelegationById } from "../../src/services/environment/remote/remoteDelegationStore.ts";
+import { readRemoteMirror } from "../../src/services/environment/remote/remoteMirror.ts";
 import { RemoteEnvironmentClient } from "../../src/services/environment/remote/RemoteEnvironmentClient.ts";
 import {
   writeModelStackEnabled,
@@ -315,6 +313,28 @@ it("mirrors a worker's MCP question and sends the parent answer back to B", asyn
   await waitUntil(() => readRemoteDelegationById(t.db, delegationId)?.status === "completed");
 }, 15000);
 
+it("queues a message for a running remote worker and wakes the parent after it", async () => {
+  await using t = await setup();
+  const { delegationId } = await t.delegate();
+
+  expect(
+    await t.call("scuttle_task_message", { delegationId, message: "Resume inspection of docs" }),
+  ).toMatchObject({ status: "running", delivery: "queued", queuedMessages: 1 });
+  expect(t.workers).toHaveLength(1);
+
+  t.workers[0]!.finish({ finalText: "First part" });
+  await waitUntil(() => t.workers.length === 2);
+  expect(readRemoteDelegationById(t.db, delegationId)?.status).toBe("running");
+  expect(t.wakeups()).toHaveLength(0);
+
+  t.workers[1]!.finish({ finalText: "Both parts" });
+  await waitUntil(() => t.wakeups().length === 1);
+  expect(readRemoteDelegationById(t.db, delegationId)).toMatchObject({
+    status: "completed",
+    resultSummary: "Both parts",
+  });
+}, 15000);
+
 it("delivers a cancellation queued by the parent delete trigger", async () => {
   await using t = await setup();
   const { delegationId } = await t.delegate();
@@ -367,6 +387,19 @@ it("adopts the already running worker after a lost launch reply", async () => {
   await t.call("scuttle_task_cancel", { delegationId });
 }, 15000);
 
+it("returns B's running worker when the same task is delegated again", async () => {
+  await using t = await setup();
+  const { delegationId } = await t.delegate();
+
+  expect(await t.call("scuttle_delegate_task", { ...task, ...SONNET_4_5 })).toMatchObject({
+    delegationId,
+    existing: true,
+    remote: { environment: { id: bId } },
+  });
+  expect(t.workers).toHaveLength(1);
+  await t.call("scuttle_task_cancel", { delegationId });
+}, 15000);
+
 it("recovers an unconfirmed launch from the durable request after restart", async () => {
   await using t = await setup();
   t.harness.relay.dropLaunchReply("offline");
@@ -375,11 +408,11 @@ it("recovers an unconfirmed launch from the durable request after restart", asyn
   t.harness.relay.setOffline(false);
   const a = await t.harness.restartA();
   const { db } = await a.runtime.runPromise(SqliteDatabase);
-  await waitUntil(() => listActiveDelegationLinks(db).length === 1);
-  expect(t.workers).toHaveLength(1);
+  await waitUntil(() => listActiveDelegationLinks(db).length === 1 && t.workers.length === 1);
   expect(db.query("SELECT 1 FROM remote_requests").get()).toBeNull();
   t.workers[0]!.finish({ finalText: "Recovered" });
   await waitUntil(() => t.wakeups().length === 1);
+  expect(t.workers).toHaveLength(1);
 }, 15000);
 
 it("keeps approvals in the mirror, stops remote crew, and reopens only on a message", async () => {

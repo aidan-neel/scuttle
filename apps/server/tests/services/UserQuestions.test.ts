@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { ThreadDetail } from "@scuttle/contracts";
+import * as Schema from "effect/Schema";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { codexAdapter } from "../../src/providers/codexAdapter.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
@@ -237,11 +238,9 @@ rl.on("line", (line) => {
   });
 });
 
-const fakeMcpCallerScript = (argsJson: string, onPayload: string, withSigterm = false) => `
+const fakeMcpCallerScript = (argsJson: string, onPayload: string) => `
 import * as NodeFS from "node:fs";
 
-let pendingFetch = null;
-${withSigterm ? `process.on("SIGTERM", async () => { if (pendingFetch) await pendingFetch.catch(() => {}); process.exit(0); });` : ""}
 const rl = (await import("node:readline")).createInterface({ input: process.stdin });
 rl.on("line", (line) => {
   if (!line.trim()) return;
@@ -249,7 +248,7 @@ rl.on("line", (line) => {
   if (msg.type !== "user") return;
   const mcpIdx = process.argv.indexOf("--mcp-config");
   const scuttle = JSON.parse(NodeFS.readFileSync(process.argv[mcpIdx + 1], "utf8")).mcpServers.scuttle;
-  pendingFetch = fetch(scuttle.url, {
+  void fetch(scuttle.url, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: scuttle.headers.Authorization },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "scuttle_ask_user", arguments: ${argsJson} } }),
@@ -258,6 +257,36 @@ rl.on("line", (line) => {
     ${onPayload}
   });
 });`;
+
+/** Hands its MCP server to the test, which can still read an answer after this process is killed. */
+const fakeMcpHandoverScript = (configPath: string) => `
+import * as NodeFS from "node:fs";
+const rl = (await import("node:readline")).createInterface({ input: process.stdin });
+rl.on("line", (line) => {
+  if (!line.trim() || JSON.parse(line).type !== "user") return;
+  const source = process.argv[process.argv.indexOf("--mcp-config") + 1];
+  NodeFS.copyFileSync(source, ${JSON.stringify(`${configPath}.partial`)});
+  NodeFS.renameSync(${JSON.stringify(`${configPath}.partial`)}, ${JSON.stringify(configPath)});
+});`;
+
+const decodeToolResponse = Schema.decodeUnknownSync(
+  Schema.Struct({ result: Schema.Struct({ structuredContent: Schema.Unknown }) }),
+);
+
+const askThroughMcp = async (configPath: string, args: unknown): Promise<unknown> => {
+  const { scuttle } = JSON.parse(NodeFS.readFileSync(configPath, "utf8")).mcpServers;
+  const response = await fetch(scuttle.url, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: scuttle.headers.Authorization },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "scuttle_ask_user", arguments: args },
+    }),
+  });
+  return decodeToolResponse(await response.json()).result.structuredContent;
+};
 
 describe("MCP scuttle_ask_user over live HTTP", () => {
   const setupLiveServer = async (dir: string, fakeClaudeBody: string) => {
@@ -404,20 +433,15 @@ describe("MCP scuttle_ask_user over live HTTP", () => {
 
   it("unblocks cleanly with dismissed=true when the turn is interrupted", async () => {
     const dir = temp.make("scuttle-mcp-int-");
-    const mcpResultPath = NodePath.join(dir, "mcp-interrupted.json");
-    const env = await setupLiveServer(
-      dir,
-      fakeMcpCallerScript(
-        JSON.stringify({
-          questions: [{ question: "Continue?", options: [{ label: "Yes" }, { label: "No" }] }],
-        }),
-        `NodeFS.writeFileSync(${JSON.stringify(mcpResultPath)}, JSON.stringify(payload.result.structuredContent));`,
-        true,
-      ),
-    );
+    const mcpConfigPath = NodePath.join(dir, "mcp-config.json");
+    const env = await setupLiveServer(dir, fakeMcpHandoverScript(mcpConfigPath));
 
     try {
       const created = await env.startThread("Interrupt while asking");
+      await waitUntil(() => NodeFS.existsSync(mcpConfigPath));
+      const answer = askThroughMcp(mcpConfigPath, {
+        questions: [{ question: "Continue?", options: [{ label: "Yes" }, { label: "No" }] }],
+      });
       await waitUntil(async () => {
         const detail = (await (
           await env.api(`/api/threads/${created.thread.id}`)
@@ -428,8 +452,7 @@ describe("MCP scuttle_ask_user over live HTTP", () => {
       expect((await env.api(`/api/threads/${created.thread.id}/interrupt`, "POST")).status).toBe(
         204,
       );
-      await waitUntil(() => NodeFS.existsSync(mcpResultPath));
-      expect(JSON.parse(NodeFS.readFileSync(mcpResultPath, "utf8"))).toEqual({
+      expect(await answer).toEqual({
         answered: false,
         dismissed: true,
         answers: {},

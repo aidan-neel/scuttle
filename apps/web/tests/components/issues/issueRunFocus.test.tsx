@@ -22,6 +22,7 @@ const COMPOSER_MOUNT_DELAY_MS = 120;
 
 const BOT: Agent = {
   id: AgentId.make("agent-run"),
+  kind: "lead",
   projectId: ProjectId.make("project-run"),
   projectName: "Scuttle",
   projectPath: "/tmp/scuttle",

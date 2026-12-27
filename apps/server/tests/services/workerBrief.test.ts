@@ -19,6 +19,7 @@ const project: Project = {
 
 const agent: Agent = {
   id: AgentId.make("agent-1"),
+  kind: "lead",
   projectId: project.id,
   projectName: project.name,
   projectPath: project.path,
@@ -78,4 +79,25 @@ describe.each([
   it("points the pull request workflow at the same verification guidance", () => {
     expect(brief).toContain('verify them as described in "Before You Reply"');
   });
+});
+
+it("limits both review kinds and review roles to one read-only pass on either parent type", () => {
+  const shared = { ...task, isWorktree: true, sharedBranch: "feature" };
+  for (const review of [
+    { ...shared, kind: "review" },
+    { ...shared, role: "review" },
+  ] as const) {
+    for (const brief of [
+      buildDelegationBrief({ ...review, agent, pinnedMemories: [] }),
+      buildThreadDelegationBrief({ ...review, project }),
+    ]) {
+      expect(brief).toContain("one read-only pass over the diff and directly touched code");
+      expect(brief).toContain("concrete bugs, regressions, spec gaps or security issues");
+      expect(brief).toContain("Do not write scratch fuzzers, oracles or new test harnesses");
+      expect(brief).toContain("## Shared Worktree");
+      expect(brief).not.toContain("Push to this branch");
+      expect(brief).not.toContain("Before You Reply");
+      expect(brief).not.toContain("E2E PR Workflow");
+    }
+  }
 });

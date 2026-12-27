@@ -16,6 +16,7 @@ import * as ThreadService from "../../src/services/ThreadService.ts";
 import { listQueuedTurnsByThread } from "../../src/services/threadQueueStore.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 import { apiRequest } from "./appRun.ts";
+import { removeDir } from "./removeDir.ts";
 
 export const CLAUDE = {
   providerId: ProviderId.make("claude"),
@@ -73,7 +74,7 @@ export const makeQueueHarness = async (limits: Partial<ServerLimits> = {}) => {
     post: (path: string) => run(apiRequest("POST", path)),
     dispose: async () => {
       await runtime.dispose();
-      NodeFS.rmSync(root, { recursive: true, force: true });
+      removeDir(root);
     },
   };
 };
@@ -90,6 +91,7 @@ export const runUntilStopped = (input: HarnessTurnInput) =>
 export const makeBotThread = (env: QueueHarness) =>
   insertAgent(env.db, {
     id: AgentId.make("agent-1"),
+    kind: "lead",
     projectId: env.thread.projectId,
     projectName: "queue",
     projectPath: env.thread.cwd,

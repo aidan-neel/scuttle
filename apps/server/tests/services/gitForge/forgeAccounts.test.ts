@@ -9,6 +9,8 @@ import {
   makeForgeAccountStore,
   type StoredForgeAccount,
 } from "../../../src/services/gitForge/forgeAccounts.ts";
+import { removeDir } from "../../support/removeDir.ts";
+import { expectMode } from "../../support/platform.ts";
 
 const TOKEN = "gho_abcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -34,7 +36,7 @@ const setup = () => {
 };
 
 afterEach(() => {
-  for (const dir of dirs.splice(0)) NodeFS.rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) removeDir(dir);
 });
 
 describe("forge account store", () => {
@@ -44,7 +46,7 @@ describe("forge account store", () => {
 
     store.save(account);
 
-    expect(NodeFS.statSync(file).mode & 0o777).toBe(0o600);
+    expectMode(file, 0o600);
     expect(store.get("github")).toEqual(account);
     expect(NodeFS.readdirSync(dataDir)).toEqual([FORGE_ACCOUNTS_FILE]);
   });
@@ -56,7 +58,7 @@ describe("forge account store", () => {
 
     store.save({ ...account, authSource: "token", token: "ghp_replacementreplacement00" });
 
-    expect(NodeFS.statSync(file).mode & 0o777).toBe(0o600);
+    expectMode(file, 0o600);
     expect(store.list()).toHaveLength(1);
     expect(store.get("github")?.authSource).toBe("token");
   });
@@ -91,7 +93,7 @@ describe("forge account store", () => {
     const store = makeForgeAccountStore({ db, dataDir });
 
     expect(store.get("github")).toMatchObject({ token: TOKEN, username: "octo", scopes: [] });
-    expect(NodeFS.statSync(file).mode & 0o777).toBe(0o600);
+    expectMode(file, 0o600);
     expect(db.query("SELECT COUNT(*) AS n FROM git_forge_accounts").get()).toEqual({ n: 0 });
   });
 

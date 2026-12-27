@@ -4,6 +4,7 @@ import { PreviewTabId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type { McpSessionContext } from "../../src/mcp/McpSessionRegistry.ts";
 import { dispatchPreviewMcpTool, PREVIEW_MCP_TOOLS } from "../../src/mcp/previewMcpTools.ts";
+import type { PreviewLifetime } from "../../src/services/browser/previewTabSession.ts";
 import { PreviewService, PreviewServiceError } from "../../src/services/PreviewService.ts";
 
 const TAB: PreviewTab = {
@@ -33,11 +34,15 @@ const unused = () => Effect.die("not used by this test");
 const makeRecorder = () => {
   const actions: Array<PreviewActionInput> = [];
   const history: Array<PreviewHistoryInput> = [];
+  const lifetimes: Array<PreviewLifetime | undefined> = [];
   const service = PreviewService.of({
     reapIdle: unused,
     listTabs: () => Effect.succeed([]),
     getTab: unused,
-    openTab: unused,
+    openTab: (_input, lifetime) => {
+      lifetimes.push(lifetime);
+      return Effect.succeed(TAB);
+    },
     closeTab: unused,
     navigate: unused,
     history: (tabId, input) => {
@@ -59,7 +64,7 @@ const makeRecorder = () => {
   });
   const call = (name: string, args: Record<string, unknown>) =>
     dispatchPreviewMcpTool(name, args, SESSION, service);
-  return { actions, history, call };
+  return { actions, history, lifetimes, call };
 };
 
 const toolSchema = (name: string) => PREVIEW_MCP_TOOLS.find((tool) => tool.name === name);
@@ -134,5 +139,12 @@ describe("preview MCP interaction tools", () => {
       call("scuttle_preview_history", { tabId: "preview-gone", action: "forward" }),
     ).rejects.toThrow("missing");
     expect(history).toEqual([{ action: "back" }, { action: "reload" }, { action: "forward" }]);
+  });
+
+  it("opens a tab for this turn only, unless keepOpen asks for longer", async () => {
+    const { lifetimes, call } = makeRecorder();
+    await call("scuttle_preview_open", { port: 5173 });
+    await call("scuttle_preview_open", { port: 5173, keepOpen: true });
+    expect(lifetimes).toEqual(["turn", "kept"]);
   });
 });

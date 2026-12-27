@@ -7,13 +7,14 @@ import {
   type ProcessEntry,
   reapOrphanedChromium,
 } from "../../src/services/browser/chromiumProcess.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const UID = 1000;
 const tempDirs: string[] = [];
 
 afterEach(() => {
   while (tempDirs.length > 0) {
-    NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    removeDir(tempDirs.pop()!);
   }
 });
 
@@ -138,7 +139,8 @@ describe("findOrphanedBrowserTrees", () => {
   });
 });
 
-describe("reapOrphanedChromium", () => {
+// The reaper reads /proc and only acts on Linux.
+describe.skipIf(process.platform === "win32")("reapOrphanedChromium", () => {
   test("removes only stale Scuttle profile directories this user owns", async () => {
     const procRoot = makeTempDir("scuttle-fake-proc-");
     const profileRoot = makeTempDir("scuttle-profiles-");

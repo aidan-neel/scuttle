@@ -190,7 +190,8 @@ export const syncLocalHarnesses = (
         const source = NodePath.join(realPersonal, id);
         if (NodeFS.existsSync(dest)) continue;
         try {
-          NodeFS.symlinkSync(source, dest, "dir");
+          // "junction" matters only on Windows, where a plain folder symlink needs admin rights.
+          NodeFS.symlinkSync(source, dest, "junction");
         } catch {
           // Leave existing or unwritable entries intact; inspection will surface them.
         }

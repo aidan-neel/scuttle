@@ -28,6 +28,7 @@ import {
   moveQueuedTurnToFront,
   readQueuedTurnById,
 } from "./threadQueueStore.ts";
+import { dismissPendingApprovalsForThread } from "./threadApprovals.ts";
 import { hasPendingThreadLocation } from "./threadLocationUpdate.ts";
 import { interruptThreadRun } from "./threadRewind.ts";
 import { ThreadServiceError } from "./threadServiceTypes.ts";
@@ -200,6 +201,7 @@ export const dispatchMidRunTurn = (input: {
     return { result: queueTurn({ db, eventBus, threadId: existing.id, turnInput, origin }) };
   }
 
+  dismissPendingApprovalsForThread(db, eventBus, input.pendingApprovals, existing.id);
   const turn = input.startSteeringTurn(turnInput, () =>
     supersedeActiveRun(input.activeRuns, input.pendingApprovals, existing.id),
   );

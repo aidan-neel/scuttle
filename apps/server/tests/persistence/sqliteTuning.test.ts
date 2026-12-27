@@ -8,6 +8,7 @@ import * as Layer from "effect/Layer";
 import * as ServerConfig from "../../src/config.ts";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const indexNames = (db: Database): ReadonlyArray<string> =>
   db
@@ -29,7 +30,7 @@ describe("SQLite tuning", () => {
 
   afterEach(() => {
     while (tempDirs.length > 0) {
-      NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+      removeDir(tempDirs.pop()!);
     }
   });
 

@@ -14,6 +14,7 @@ import {
   SESSION_TOKEN,
   signIn,
 } from "./cloudHarness.ts";
+import { expectMode } from "../support/platform.ts";
 
 const dirs = useTempDirs();
 
@@ -46,7 +47,7 @@ describe("cloud sign-in and state file", () => {
         });
 
         const file = cloudFilePath(dataDir);
-        expect(NodeFS.statSync(file).mode & 0o777).toBe(0o600);
+        expectMode(file, 0o600);
         expect(readCloudFile(dataDir)).toContain(SESSION_TOKEN);
         expect(JSON.stringify(signedIn.body)).not.toContain(SESSION_TOKEN);
 
@@ -56,7 +57,7 @@ describe("cloud sign-in and state file", () => {
         const out = yield* call("POST", "/api/cloud/signout");
         expect(out.status).toBe(204);
         expect(readCloudFile(dataDir)).not.toContain(SESSION_TOKEN);
-        expect(NodeFS.statSync(file).mode & 0o777).toBe(0o600);
+        expectMode(file, 0o600);
         expect(fake.calls.at(-1)).toMatchObject({
           url: `${CLOUD_URL}/v1/auth/logout`,
           authorization: `Bearer ${SESSION_TOKEN}`,

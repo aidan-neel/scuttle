@@ -121,6 +121,12 @@ const presentInterAgentMessage = (
         detail: asString(input?.message),
       };
     }
+    case "scuttle_send_to_user":
+      return {
+        activityKind: "tool",
+        activeLabel: "Messaging the user",
+        label: "Messaged the user",
+      };
     case "scuttle_ask_parent":
       return {
         activityKind: "tool",

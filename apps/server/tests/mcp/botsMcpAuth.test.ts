@@ -14,6 +14,8 @@ import {
 import { botsMcpUrl, startBotsMcp } from "../../src/mcp/botsMcpStartup.ts";
 import type { BotMessaging } from "../../src/services/botMessaging.ts";
 import { decodeRpcBody, decodeToolList, rpcRequest } from "../support/botsMcpClient.ts";
+import { removeDir } from "../support/removeDir.ts";
+import { expectMode } from "../support/platform.ts";
 
 const fakeBots: BotMessaging = {
   listBots: () => Effect.succeed({ bots: [] }),
@@ -23,22 +25,20 @@ const fakeBots: BotMessaging = {
 
 const listRequest = (headers: Record<string, string>) => rpcRequest("tools/list", {}, headers);
 
-const mode = (path: string) => NodeFS.statSync(path).mode & 0o777;
-
 describe("Scuttle MCP token and discovery files", () => {
   let dataDir = "";
   beforeEach(() => {
     dataDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-bots-auth-"));
   });
-  afterEach(() => NodeFS.rmSync(dataDir, { recursive: true, force: true }));
+  afterEach(() => removeDir(dataDir));
 
   it("creates an owner-only token on first start and keeps it on the next", () => {
     const { dir, tokenPath } = botsMcpPaths(dataDir);
     ensureBotsMcpToken(dataDir);
     const first = readBotsMcpToken(tokenPath);
     expect(first).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(mode(tokenPath)).toBe(0o600);
-    expect(mode(dir)).toBe(0o700);
+    expectMode(tokenPath, 0o600);
+    expectMode(dir, 0o700);
 
     ensureBotsMcpToken(dataDir);
     expect(readBotsMcpToken(tokenPath)).toBe(first);
@@ -68,7 +68,7 @@ describe("Scuttle MCP token and discovery files", () => {
 
     const rotated = rotateBotsMcpToken(dataDir);
     expect(rotated).not.toBe(token);
-    expect(mode(tokenPath)).toBe(0o600);
+    expectMode(tokenPath, 0o600);
     expect(verify(`Bearer ${token}`)).toBe(false);
     expect(verify(`Bearer ${rotated}`)).toBe(true);
   });
@@ -83,7 +83,7 @@ describe("Scuttle MCP token and discovery files", () => {
       tokenPath: botsMcpPaths(dataDir).tokenPath,
       pid: 4242,
     });
-    expect(mode(botsMcpPaths(dataDir).discoveryPath)).toBe(0o600);
+    expectMode(botsMcpPaths(dataDir).discoveryPath, 0o600);
     expect(started.connection().url).toBe("http://127.0.0.1:5123/mcp/bots");
 
     startBotsMcp({ dataDir, bots: fakeBots, warn: () => {}, pid: 1 }).withdraw();
@@ -107,7 +107,7 @@ describe("Scuttle MCP endpoint auth", () => {
     handler = startBotsMcp({ dataDir, bots: fakeBots, warn: () => {} }).handler;
     token = readBotsMcpToken(botsMcpPaths(dataDir).tokenPath)!;
   });
-  afterEach(() => NodeFS.rmSync(dataDir, { recursive: true, force: true }));
+  afterEach(() => removeDir(dataDir));
 
   it("rejects a request with no token", async () => {
     const res = await handler(listRequest({}));

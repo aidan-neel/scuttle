@@ -187,10 +187,8 @@ export const threadMenuEntries = (
         {
           kind: "item",
           id: "move-environment",
-          label: "Move to environment…",
+          label: "Move to another machine…",
           icon: ArrowLeftRightIcon,
-          disabled: busy,
-          ...(busy ? { detail: "Running" } : {}),
           onSelect: () => actions.moveEnvironment(thread),
         },
       ]

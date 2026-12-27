@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { unusedThreadHost } from "./unusedThreadHost.ts";
 import { ForgeAccounts } from "../../src/services/gitForge/forgeAccounts.ts";
 import type {
   ModelSelection,
@@ -79,6 +80,8 @@ const mockThreadLayer = (
     visualizations: [],
   };
   return Layer.succeed(ThreadService.ThreadService, {
+    localThreadHost: unusedThreadHost,
+    settleHandoffs: () => Effect.die("unused"),
     list: () => Effect.succeed([thread]),
     listPage: () => Effect.succeed([thread]),
     readTurnWindow: () =>
@@ -93,6 +96,7 @@ const mockThreadLayer = (
       id === thread.id
         ? Effect.succeed(detail)
         : Effect.fail(new ThreadServiceError({ detail: "missing" })),
+    turnState: () => "free",
     dispatchTurn: (threadId, input) => {
       const failure = dispatchFailure?.();
       if (failure !== undefined) return Effect.fail(new ThreadServiceError({ detail: failure }));
@@ -124,6 +128,7 @@ const mockThreadLayer = (
     clear: unused,
     compact: unused,
     moveEnvironment: () => Effect.die("unused"),
+    previewEnvironmentMove: () => Effect.die("unused"),
     queueEnvironmentMove: () => Effect.die("unused"),
     rewindThread: unused,
     rewindPreflight: unused,
@@ -137,6 +142,7 @@ const mockThreadLayer = (
     remove: unused,
     respondApproval: unused,
     askUser: unused,
+    sendToUser: () => Effect.succeed(false),
   });
 };
 
@@ -145,6 +151,7 @@ type CliReply = { readonly exitCode: number; readonly stdout: string; readonly s
 export const withHarness = async (
   handler: (argv: ReadonlyArray<string>) => CliReply,
   fn: (h: {
+    readonly db: Database;
     readonly dispatched: Wake[];
     readonly events: ServerPushEvent[];
     readonly cliCalls: Array<ReadonlyArray<string>>;
@@ -157,7 +164,11 @@ export const withHarness = async (
       never
     >;
   }) => Promise<void>,
-  options?: { readonly dispatchFailure?: () => string | undefined },
+  options?: {
+    readonly dispatchFailure?: () => string | undefined;
+    /** Answers the comparison with the base branch, which is up to date by default. */
+    readonly compare?: () => CliReply;
+  },
 ) => {
   const db = new Database(":memory:");
   db.run("PRAGMA foreign_keys = ON;");
@@ -169,7 +180,9 @@ export const withHarness = async (
   const runner: CommandRunner = (argv) =>
     Effect.sync(() => {
       cliCalls.push(argv);
-      const r = handler(argv);
+      const r = argv.some((arg) => arg.includes("/compare/"))
+        ? (options?.compare?.() ?? { exitCode: 0, stdout: '{"behind_by":0}' })
+        : handler(argv);
       return { exitCode: r.exitCode, stdout: r.stdout, stderr: r.stderr ?? "", timedOut: false };
     });
 
@@ -183,7 +196,11 @@ export const withHarness = async (
       Layer.provide(git),
       Layer.provide(bus),
     );
-    const pr = PrWatchService.layer({ runner, enablePolling: false }).pipe(
+    const pr = PrWatchService.layer({
+      runner,
+      enablePolling: false,
+      mergeabilityRetry: { times: 1, delayMs: 0 },
+    }).pipe(
       Layer.provide(
         Layer.succeed(ForgeAccounts, {
           get: () => null,
@@ -221,6 +238,7 @@ export const withHarness = async (
     );
   try {
     await fn({
+      db,
       dispatched,
       events,
       cliCalls,

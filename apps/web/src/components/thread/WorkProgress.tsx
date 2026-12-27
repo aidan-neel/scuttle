@@ -9,8 +9,8 @@ import {
   Terminal as TerminalIcon,
 } from "@mynaui/icons-react";
 import type { ActivityItem, ThreadTurn } from "@scuttle/contracts";
-import { AnimatePresence } from "motion/react";
-import { useId, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { use, useId, useState } from "react";
 import { CopyCodeButton } from "@/components/account/CopyCodeButton.tsx";
 import { ToolPhrase } from "@/components/ui/CodePill.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
@@ -20,7 +20,9 @@ import { RollingText } from "@/components/ui/RollingText.tsx";
 import { Shimmer } from "@/components/ui/Shimmer.tsx";
 import { useLiveNow } from "@/lib/liveClock.ts";
 import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
+import { crossfade } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
+import { CompactingNoticeContext, CompactingRow } from "./CompactingRow.tsx";
 import { TurnFailureMessage } from "./TurnFailure.tsx";
 import { useWorkReveal, type WorkReveal } from "./workReveal.ts";
 
@@ -52,24 +54,16 @@ const failureError = (turn: ThreadTurn): string =>
 
 const FAILURE_CARD = "w-fit rounded-card border border-edge bg-panel px-3 pt-0.5 pb-2.5";
 
-const headTone = (
-  turn: ThreadTurn,
-  failure: boolean,
-  working: boolean,
-  compacting: boolean,
-): string => {
+const headTone = (turn: ThreadTurn, failure: boolean, working: boolean): string => {
   if (failure) return "font-medium text-fg";
-  if (compacting) return "font-medium text-fg-secondary enabled:hover:text-fg";
   if (turn.status === "failed") return "text-danger/80";
   return working
     ? "text-fg-muted enabled:hover:text-fg-secondary"
     : "text-fg-faint enabled:hover:text-fg-muted";
 };
 
-const headLayout = (failure: boolean, receipt: boolean): string => {
-  if (failure) return "h-7 items-center gap-2";
-  return receipt ? "relative top-0.5 h-6 items-end" : "h-6 items-center";
-};
+const headLayout = (failure: boolean): string =>
+  failure ? "h-7 items-center gap-2" : "h-6 items-center";
 
 const settledMs = (turn: ThreadTurn): number => {
   if (turn.durationMs !== undefined) return turn.durationMs;
@@ -81,11 +75,9 @@ const MIN_RECEIPT_MS = 1000;
 
 const isFailedStep = (step: ActivityItem) => step.status === "failed" || step.kind === "error";
 
-const failedCount = (turn: ThreadTurn) => turn.activities.filter(isFailedStep).length;
-
 const failedNote = (turn: ThreadTurn): string => {
   if (turn.status !== "completed") return "";
-  const failed = failedCount(turn);
+  const failed = turn.activities.filter(isFailedStep).length;
   return failed > 0 ? `, ${failed} failed` : "";
 };
 
@@ -95,12 +87,8 @@ const hasCompletedCompaction = (turn: ThreadTurn): boolean =>
     (activity) => activity.kind === "compaction" && activity.status === "completed",
   );
 
-const runningCompactionOf = (turn: ThreadTurn): ActivityItem | undefined =>
-  turn.status === "running"
-    ? turn.activities.findLast(
-        (activity) => activity.kind === "compaction" && activity.status === "running",
-      )
-    : undefined;
+const isRunningCompaction = (activity: ActivityItem): boolean =>
+  activity.kind === "compaction" && activity.status === "running";
 
 const stepMs = (step: ActivityItem): number | null => {
   if (step.durationMs !== undefined) return step.durationMs;
@@ -109,24 +97,6 @@ const stepMs = (step: ActivityItem): number | null => {
 };
 
 const LIVE_STEP_LIMIT = 6;
-
-function CompactingClock({ step }: { readonly step: ActivityItem }) {
-  const now = useLiveNow(true);
-  const ms = elapsedSince(step.startedAt, now);
-
-  return (
-    <span data-work-compacting="" className="inline-flex items-center gap-1.5">
-      <DotSpinner variant="working" label="Compacting" className="size-3 text-fg-secondary" />
-      <Icon icon={MinimizeIcon} className="size-3.5 text-fg-secondary" />
-      <Shimmer active>
-        <span>
-          {`${step.activeLabel || "Compacting context"} · `}
-          <RollingText text={formatLiveElapsed(ms)} live />
-        </span>
-      </Shimmer>
-    </span>
-  );
-}
 
 function StatusClock({ turn, spinner }: { readonly turn: ThreadTurn; readonly spinner: boolean }) {
   const live = turn.status === "running";
@@ -224,8 +194,15 @@ function TraceStep({ step, live }: { readonly step: ActivityItem; readonly live:
 }
 
 /**
+ * A lead's chat shows only that it works, waits, stopped or failed: what it wants the user to know
+ * it says in its messages. Anywhere else the row opens its trace.
+ *
  * The row starts collapsed. Opened while running, it lists the latest steps under the clock; once
  * the turn settles it shows the full trace. The user's toggle holds for the rest of the turn.
+ *
+ * While the conversation compacts, the row gives way to the compaction notice in its own place and
+ * comes back after, so nothing around it moves. A lead's row sits above its messages, so there the
+ * notice shows at the end of the conversation instead.
  */
 export function WorkProgress({
   turn,
@@ -236,29 +213,30 @@ export function WorkProgress({
   readonly sender?: string | undefined;
   readonly pendingSecret?: boolean;
 }) {
-  const receipt = turn.status === "completed" && sender !== undefined;
+  const inLeadChat = sender !== undefined;
   const [toggled, setToggled] = useState<boolean | null>(null);
   const panelId = useId();
   const working = turn.status === "running";
   const [mountedRunning] = useState(working);
-  const allSteps = turn.activities.filter((activity) => activity.kind !== "thinking");
+  const allSteps = turn.activities.filter(
+    (activity) => activity.kind !== "thinking" && !isRunningCompaction(activity),
+  );
   const open = toggled ?? false;
   const live = working && allSteps.length > 0;
   const thinking = live ? "" : turn.thinkingText.trim();
   const steps = live ? allSteps.slice(-LIVE_STEP_LIMIT) : allSteps;
   const earlier = allSteps.length - steps.length;
-  const hasTrace = allSteps.length > 0 || turn.thinkingText.trim().length > 0;
-  const failed = receipt ? failedCount(turn) : 0;
-  const shown = open && (steps.length > 0 || thinking.length > 0);
+  const hasTrace = !inLeadChat && (allSteps.length > 0 || turn.thinkingText.trim().length > 0);
+  const shown = open && hasTrace && (steps.length > 0 || thinking.length > 0);
   const waiting =
     working && (pendingSecret || turn.approvals.some((item) => item.status === "pending"));
-  const activeCompaction = runningCompactionOf(turn);
-  const compacted = hasCompletedCompaction(turn);
-  const reveal = useWorkReveal(turn, waiting, sender !== undefined);
+  const notice = use(CompactingNoticeContext);
+  const compacting = working ? notice : null;
+  const reveal = useWorkReveal(turn, waiting, inLeadChat);
   const error = failureError(turn);
   const failure = error.length > 0;
 
-  if (receipt && !hasTrace && !failure) {
+  if (inLeadChat && turn.status === "completed") {
     // Keep the live row's space so the reply and closing approval stay anchored.
     return mountedRunning ? <div aria-hidden="true" className="h-6" /> : null;
   }
@@ -276,9 +254,30 @@ export function WorkProgress({
         !failure && sender && "ml-11",
       )}
     >
-      <div className={cn("flex", headLayout(failure, receipt))}>
+      <div className={cn("relative flex", headLayout(failure))}>
+        <AnimatePresence initial={false}>
+          {compacting !== null && !inLeadChat && (
+            <motion.div
+              key="compacting"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={crossfade}
+              className="absolute inset-0 flex items-center"
+            >
+              <CompactingRow notice={compacting} />
+            </motion.div>
+          )}
+        </AnimatePresence>
         {failure && <Icon icon={DangerCircleIcon} className="size-3.5 shrink-0 text-danger" />}
-        <div data-work-head="" className="flex min-w-0 items-center">
+        <div
+          data-work-head=""
+          inert={compacting !== null}
+          className={cn(
+            "flex min-w-0 items-center transition-opacity duration-150 ease-out motion-reduce:transition-none",
+            compacting !== null && "opacity-0",
+          )}
+        >
           <button
             type="button"
             tabIndex={0}
@@ -288,19 +287,11 @@ export function WorkProgress({
             onClick={() => setToggled(!open)}
             className={cn(
               "inline-flex max-w-full items-center gap-1 rounded-[0.25rem] text-[0.8125rem] leading-[1.125rem] font-normal outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
-              headTone(turn, failure, working, activeCompaction !== undefined),
+              headTone(turn, failure, working),
               "enabled:cursor-pointer",
             )}
           >
-            {waiting ? (
-              "Waiting for an answer"
-            ) : activeCompaction !== undefined ? (
-              <CompactingClock step={activeCompaction} />
-            ) : receipt ? (
-              <span className="truncate">{compacted ? "Activity · compacted" : "Activity"}</span>
-            ) : (
-              <StatusClock turn={turn} spinner={sender === undefined} />
-            )}
+            {waiting ? "Waiting for an answer" : <StatusClock turn={turn} spinner={!inLeadChat} />}
             {hasTrace && (
               <Icon
                 icon={ChevronRightIcon}
@@ -340,14 +331,6 @@ export function WorkProgress({
               {thinking.length > 0 && (
                 <p className="border-l border-line/80 pl-3 text-[0.8125rem] leading-[1.6] whitespace-pre-wrap break-words text-fg-muted">
                   {thinking}
-                </p>
-              )}
-              {failed > 0 && (
-                <p
-                  data-work-failed=""
-                  className="pl-6 text-[0.75rem] leading-[1.125rem] text-danger/80 tabular-nums"
-                >
-                  {failed === 1 ? "1 step failed" : `${failed} steps failed`}
                 </p>
               )}
               {earlier > 0 && (

@@ -12,6 +12,7 @@ import {
 import { describeThreadOwner } from "../mcp/delegationRows.ts";
 import type { HarnessTurnInput, ResolvedAttachment } from "../providers/types.ts";
 import { findStoredAttachment, tryReadStoredAttachment } from "./AttachmentService.ts";
+import { trackSessionProcess } from "./sessionProcesses.ts";
 import { readTurnsForThread } from "./threadStore.ts";
 import type { TurnLaunchOptions } from "./turnRunner.ts";
 
@@ -52,6 +53,7 @@ export const buildHarnessTurnInput = (input: {
     externalMcpServers: launchOptions?.externalMcpServers,
     extraEnv: input.extraEnv,
     dataDir: input.dataDir,
+    onProviderStarted: trackSessionProcess(db, thread.id),
   };
 };
 

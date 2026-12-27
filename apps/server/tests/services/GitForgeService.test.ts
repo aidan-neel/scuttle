@@ -19,6 +19,7 @@ import {
 import type { CommandRunner } from "../../src/services/gitForge/processRunner.ts";
 import { redactSecrets, redactUrlCredentials } from "../../src/services/gitForge/redact.ts";
 import { toForgeStatus } from "../../src/services/GitForgeService.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const NO_HOSTS = { github: [], gitlab: [] };
 const GITHUB_TOKEN = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
@@ -262,7 +263,7 @@ describe("git forge HTTP routes", () => {
   });
   afterAll(async () => {
     await runtime.dispose();
-    NodeFS.rmSync(tempDir, { recursive: true, force: true });
+    removeDir(tempDir);
   });
 
   const call = async (method: string, path: string, body?: unknown) => {

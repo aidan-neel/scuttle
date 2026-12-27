@@ -64,6 +64,8 @@ const makeLayer = (calls: Calls, reused: boolean) =>
           calls.logs.push([id, tail]);
           return { id, lines: [], truncated: false };
         }),
+      release: () => Effect.void,
+      restore: () => Effect.void,
     }),
     Layer.succeed(TunnelService, {
       open: () => Effect.succeed({ tunnel: TUNNEL, reused }),

@@ -8,6 +8,7 @@ import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { SONNET_4_5 } from "../support/appRun.ts";
 import { useSharedApp } from "../support/sharedApp.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const app = useSharedApp("scuttle-scratch-");
 
@@ -37,7 +38,7 @@ describe("ProjectService.ensureScratch", () => {
 
   it("recreates the folder when it was deleted from disk", async () => {
     const scratch = await app.run(ensureScratch);
-    NodeFS.rmSync(scratch.path, { recursive: true, force: true });
+    removeDir(scratch.path);
 
     const again = await app.run(ensureScratch);
 
@@ -45,15 +46,13 @@ describe("ProjectService.ensureScratch", () => {
     expect(NodeFS.existsSync(scratch.path)).toBe(true);
   });
 
-  it("seeds only the default agent for the No project folder", async () => {
-    const scratch = await app.run(ensureScratch);
+  it("creates no agent for the No project folder", async () => {
+    await app.run(ensureScratch);
     const agents = await app.run(
       Effect.flatMap(AgentService.AgentService, (service) => service.list()),
     );
 
-    expect(agents.filter((agent) => agent.projectId === scratch.id)).toEqual([
-      expect.objectContaining({ isDefault: true }),
-    ]);
+    expect(agents.filter((agent) => agent.projectName === SCRATCH_PROJECT_NAME)).toEqual([]);
   });
 
   it("refuses to rename the No project group", async () => {
@@ -67,9 +66,13 @@ describe("ProjectService.ensureScratch", () => {
     await expect(renamed).rejects.toThrow("keeps its name");
   });
 
-  it("keeps the scratch project when clearing the default agent’s workspace", async () => {
+  it("keeps the scratch project when clearing an orchestrator’s workspace", async () => {
     const scratch = await app.run(ensureScratch);
-    await app.run(Effect.flatMap(AgentService.AgentService, (agents) => agents.list()));
+    await app.run(
+      Effect.flatMap(AgentService.AgentService, (agents) =>
+        agents.create({ kind: "orchestrator", name: "Scuttle" }),
+      ),
+    );
     await app.run(
       Effect.flatMap(ProjectService.ProjectService, (projects) => projects.remove(scratch.id)),
     );
@@ -84,7 +87,7 @@ describe("ProjectService.ensureScratch", () => {
 describe("threads without a project", () => {
   it("run locally in the scratch folder even when a worktree is requested", async () => {
     const scratch = await app.run(ensureScratch);
-    NodeFS.rmSync(scratch.path, { recursive: true, force: true });
+    removeDir(scratch.path);
 
     const thread = await app.run(
       Effect.flatMap(ThreadService.ThreadService, (threads) =>

@@ -9,6 +9,8 @@ import { makeAppLayer } from "../../../src/server.ts";
 import { FORGE_ACCOUNTS_FILE } from "../../../src/services/gitForge/forgeAccounts.ts";
 import { githubCloneArgv } from "../../../src/services/gitForge/githubClone.ts";
 import { type CommandRunner, runCommand } from "../../../src/services/gitForge/processRunner.ts";
+import { removeDir } from "../../support/removeDir.ts";
+import { expectMode } from "../../support/platform.ts";
 
 const TOKEN = "gho_abcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -143,7 +145,7 @@ describe("GitHub repository routes", () => {
 
   afterAll(async () => {
     await runtime.dispose();
-    NodeFS.rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   });
 
   it("asks the user to sign in when there is no GitHub credential and no gh", async () => {
@@ -173,7 +175,7 @@ describe("GitHub repository routes", () => {
     });
     expect(done.text).not.toContain(TOKEN);
     const file = NodePath.join(dataDir, FORGE_ACCOUNTS_FILE);
-    expect(NodeFS.statSync(file).mode & 0o777).toBe(0o600);
+    expectMode(file, 0o600);
   });
 
   it("lists repositories sorted by push and filters by a search query", async () => {

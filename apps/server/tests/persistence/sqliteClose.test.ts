@@ -4,12 +4,13 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { closeDatabase } from "../../src/persistence/Sqlite.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const tempDirs: string[] = [];
 
 afterEach(() => {
   while (tempDirs.length > 0) {
-    NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    removeDir(tempDirs.pop()!);
   }
 });
 

@@ -11,6 +11,7 @@ import * as AgentService from "../../src/services/AgentService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
 import { waitForTaskStatus } from "../support/taskStatus.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 describe("worker questions while the parent turn is running", () => {
   it("surfaces the question in scuttle_task_status and resumes the worker with the parent's answer", async () => {
@@ -86,7 +87,7 @@ describe("worker questions while the parent turn is running", () => {
       gate.resolve();
       spy.mockRestore();
       await runtime.dispose();
-      NodeFS.rmSync(root, { recursive: true, force: true });
+      removeDir(root);
     }
   }, 20_000);
 });

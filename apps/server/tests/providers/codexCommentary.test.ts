@@ -6,6 +6,7 @@ import { ProviderId } from "@scuttle/shared/ids";
 import { codexAdapter } from "../../src/providers/codexAdapter.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
 import { writeFakeScript } from "../support/fakeProvider.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const message = (id: string, text: string, phase?: string | null) => {
   const item = { id, type: "agentMessage", ...(phase === undefined ? {} : { phase }) };
@@ -27,7 +28,7 @@ const command = (id: string) => [
 describe("codexAdapter commentary", () => {
   const tempDirs: string[] = [];
   afterEach(() => {
-    while (tempDirs.length > 0) NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    while (tempDirs.length > 0) removeDir(tempDirs.pop()!);
   });
 
   const runTurn = async (notifications: ReadonlyArray<unknown>) => {

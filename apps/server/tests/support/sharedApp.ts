@@ -14,6 +14,7 @@ import * as AttachmentService from "../../src/services/AttachmentService.ts";
 import { type AppRuntime, type AppServices, createProjectAgent } from "./appRun.ts";
 import { makeTempGitRepo } from "./gitRepo.ts";
 import { PNG_BYTES } from "./imageBytes.ts";
+import { removeDir } from "./removeDir.ts";
 
 type ClaudeTurn = (input: HarnessTurnInput) => Promise<HarnessTurnResult>;
 
@@ -52,7 +53,7 @@ export const useSharedApp = (
 
   afterAll(async () => {
     await runtime.dispose();
-    NodeFS.rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   });
 
   if (options.claudeTurn) mockClaudeForFile(options.claudeTurn);

@@ -25,6 +25,7 @@ import {
 } from "../../src/services/agent/agentDelegationWakeup.ts";
 import { readIssueById } from "../../src/services/agent/agentIssueStore.ts";
 import { listDelegationsByParentThread } from "../../src/services/agent/agentWorkStore.ts";
+import type { ChecksWait } from "../../src/services/agent/checksHold.ts";
 import type { CompletionProbe } from "../../src/services/agent/completionCheck.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
@@ -35,6 +36,7 @@ import {
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { makeTempGitRepo } from "./gitRepo.ts";
+import { removeDir } from "./removeDir.ts";
 
 const MOCKED: ReadonlyArray<ProviderKind> = ["claude", "codex", "antigravity"];
 
@@ -43,15 +45,18 @@ export const until = async (fn: () => boolean | Promise<boolean>, ms = 5_000) =>
   throw new Error("Timed out waiting for condition.");
 };
 
-/** A captain in a real Git repo. Each worker turn runs until `finish` or `fail` settles its brief. */
+/** A captain with its own project. Each worker turn runs until `finish` or `fail` settles its brief. */
 export const makeCrewHarness = async (
   limits: Partial<ServerLimits> = {},
   options: {
     readonly completionProbe?: CompletionProbe;
+    readonly checksWait?: ChecksWait;
     /** How long a worker takes to exit once its run is stopped, like a provider process does. */
     readonly stopDelayMs?: number;
     /** The wakeup debounce; while other workers run, a partial wakeup waits 12 of these. */
     readonly wakeupDebounceMs?: number;
+    /** A plain folder spares each turn its Git snapshots, which are slow on Windows. */
+    readonly projectKind?: "git-repo" | "plain-folder";
   } = {},
 ) => {
   const root = NodeFS.realpathSync(
@@ -102,6 +107,7 @@ export const makeCrewHarness = async (
         wakeupDebounceMs: options.wakeupDebounceMs ?? 15,
         enableCheckInScheduler: false,
         ...(options.completionProbe ? { completionProbe: options.completionProbe } : {}),
+        ...(options.checksWait ? { checksWait: options.checksWait } : {}),
       },
     ),
   );
@@ -115,7 +121,11 @@ export const makeCrewHarness = async (
       db.exec(
         "UPDATE provider_configs SET enabled = 1 WHERE id IN ('claude', 'codex', 'antigravity')",
       );
-      const created = yield* projects.create({ path: makeTempGitRepo(root, "crew"), name: "crew" });
+      const path =
+        options.projectKind === "plain-folder"
+          ? NodeFS.mkdtempSync(NodePath.join(root, "crew-"))
+          : makeTempGitRepo(root, "crew");
+      const created = yield* projects.create({ path, name: "crew" });
       return {
         agents: agentService,
         worktrees: yield* WorktreeService,
@@ -184,10 +194,18 @@ export const makeCrewHarness = async (
       promise.catch(() => undefined);
       reject(new Error(`${key} crashed`));
     },
+    /** Ends the worker's current turn with `error`, so its next turn runs until settled again. */
+    failWith: (key: string, error: Error) => {
+      const { reject } = gate(key);
+      gates.delete(key);
+      emitters.delete(key);
+      reject(error);
+    },
     useStack: (config: ModelTierConfig) => {
       writeModelStackEnabled(db, true);
       writeModelTierScope(db, { kind: "global" }, config);
     },
+    /** Several workers may share an issue here, so tests can cover how they settle together. */
     delegate: (title: string, issueId?: string) =>
       run(
         agents.delegateTask(agent.id, {
@@ -196,7 +214,7 @@ export const makeCrewHarness = async (
           title,
           brief: title,
           runtime: "local",
-          ...(issueId ? { issueId: AgentIssueId.make(issueId) } : {}),
+          ...(issueId ? { issueId: AgentIssueId.make(issueId), allowSecondWorker: true } : {}),
         }),
       ),
     createIssue: () => run(agents.createIssue(agent.id, { title: "Shared issue" })),
@@ -225,7 +243,7 @@ export const makeCrewHarness = async (
       await runtime.dispose();
       for (const spy of spies) spy.mockRestore();
       await until(() => {
-        NodeFS.rmSync(root, { recursive: true, force: true });
+        removeDir(root);
         return !NodeFS.existsSync(root);
       });
     },

@@ -123,6 +123,8 @@ export const makeRemoteToolRouter = Effect.gen(function* () {
         return handled(yield* tasks.messageRemoteTask(session, task, args));
       case "scuttle_task_steer":
         return handled(yield* tasks.steerRemoteTask(session, task, args));
+      case "scuttle_task_approve":
+        return handled(yield* tasks.approveRemoteTask(session, task, args));
       case "scuttle_task_answer":
         return handled(yield* tasks.answerRemoteTask(session, task, args));
     }

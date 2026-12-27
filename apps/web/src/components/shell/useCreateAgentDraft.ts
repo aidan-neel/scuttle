@@ -1,4 +1,5 @@
 import type {
+  AgentKind,
   BotAvatar,
   EnvironmentBinding,
   ModelSelection,
@@ -19,6 +20,7 @@ import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 type ProjectChoice = ProjectId | typeof NO_PROJECT_VALUE;
 
 interface DraftChoices {
+  readonly kind: AgentKind;
   readonly name: string;
   readonly avatar: BotAvatar;
   readonly project: ProjectChoice | null;
@@ -36,6 +38,7 @@ const suggestAvatar = (): BotAvatar => {
 };
 
 const emptyChoices = (): DraftChoices => ({
+  kind: "lead",
   name: "",
   avatar: suggestAvatar(),
   project: null,
@@ -43,6 +46,8 @@ const emptyChoices = (): DraftChoices => ({
   environment: undefined,
   model: null,
 });
+
+const ORCHESTRATOR_NAME = "Scuttle";
 
 const nameForProject = (project: Project | null): string =>
   project === null ? "Agent" : formatAgentName(project.name, "Agent");
@@ -61,15 +66,18 @@ export function useCreateAgentDraft() {
       choices.project === NO_PROJECT_VALUE ? null : (choices.project ?? selectedProjectId),
     scratchChosen: choices.project === NO_PROJECT_VALUE,
   });
-  const environment =
+  const orchestrator = choices.kind === "orchestrator";
+  const chosenEnvironment =
     choices.environment === undefined ? (target.project?.environment ?? null) : choices.environment;
+  const environment = orchestrator ? null : chosenEnvironment;
   const { providers, defaultModelSelection } = useEnvironmentProviders(environment?.id ?? null);
 
-  const project = target.kind === "project" ? target.project : null;
+  const project = !orchestrator && target.kind === "project" ? target.project : null;
   const canUseWorktree = environment === null && project !== null;
-  const fallbackName = nameForProject(project);
+  const fallbackName = orchestrator ? ORCHESTRATOR_NAME : nameForProject(project);
 
   return {
+    kind: choices.kind,
     projects,
     providers,
     project,
@@ -82,6 +90,7 @@ export function useCreateAgentDraft() {
     runtime: canUseWorktree ? choices.runtime : "local",
     modelSelection: choices.model ?? defaultModelSelection,
 
+    setKind: (kind: AgentKind) => change({ kind }),
     setName: (name: string) => change({ name }),
     setAvatar: (avatar: BotAvatar) => change({ avatar }),
     setProject: (next: ProjectChoice) => change({ project: next, environment: undefined }),

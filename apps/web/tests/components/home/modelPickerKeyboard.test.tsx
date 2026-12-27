@@ -70,6 +70,8 @@ beforeAll(async () => {
   motion.MotionGlobalConfig.skipAnimations = true;
   client = await import("react-dom/client");
   pickers = await import("../../../src/components/home/ModelPicker.tsx");
+  // The picker loads its popup lazily, and a cold load outlasts the wait after opening it.
+  await import("../../../src/components/home/ModelPickerPopup.tsx");
 });
 
 afterEach(async () => {

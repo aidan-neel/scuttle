@@ -25,6 +25,7 @@ import {
 } from "../../src/services/ModelPerformanceService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const CLAUDE = {
   providerId: ProviderId.make("claude"),
@@ -292,7 +293,7 @@ describe("Performance tracking toggle", () => {
       );
     } finally {
       spy.mockRestore();
-      NodeFS.rmSync(dir, { recursive: true, force: true });
+      removeDir(dir);
     }
   });
 });

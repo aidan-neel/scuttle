@@ -43,14 +43,32 @@ const renderComponent = (view: () => ReactNode, text: string) => {
   return render(() => <FleetProvider local={local}>{view()}</FleetProvider>, text);
 };
 
+const resolvedTo = (id: string, path: string) => ({
+  kind: "resolved",
+  matchedBy: "git-remote",
+  project: { id, name: "App", path, cloudProjectId: "git1", isScratch: false },
+  alternatives: [],
+});
+
 const signedIn = () =>
   setRoutes({
+    "/api/projects/resolve": { status: 200, body: resolvedTo("p1", "/repo/app") },
+    "/api/environments/env_1/proxy/api/projects/resolve": {
+      status: 200,
+      body: resolvedTo("p2", "/srv/app"),
+    },
     "/api/cloud/status": { status: 200, body: SIGNED_IN },
     "/api/environments": {
       status: 200,
       body: {
         selfEnvironmentId: "self",
-        environments: [{ environment: BUILD_BOX, isSelf: false, connection: { kind: "idle" } }],
+        environments: [
+          {
+            environment: { ...BUILD_BOX, relayConnected: true },
+            isSelf: false,
+            connection: { kind: "idle" },
+          },
+        ],
       },
     },
     "/api/cloud/environments": { status: 200, body: { environments: [BUILD_BOX] } },
@@ -60,7 +78,9 @@ const RUNNING = { kind: "running", startedAt: "2026-12-07T00:00:00Z", phase: "wo
 const WAITING = { to: BUILD, queuedAt: "2026-12-07T00:00:00Z" };
 
 const moveRequests = () =>
-  requests.filter((request) => request.url.endsWith("/environment-move")).map((r) => r.body);
+  requests
+    .filter(({ method, url }) => method === "POST" && url.endsWith("/environment-move"))
+    .map((r) => r.body);
 
 const pill = () => document.querySelector<HTMLButtonElement>('button[aria-label^="Environment: "]');
 
@@ -144,11 +164,8 @@ describe("ThreadEnvironmentPill", () => {
     await waitForText(document.body, "Move Thread t1");
 
     const checked = document.querySelector('[role="radio"][aria-checked="true"]');
-    const route = document.querySelector('[aria-live="polite"]');
     expect(checked?.textContent).toContain("build-box");
-    expect(route?.textContent).toContain("homeserver");
-    expect(route?.textContent).toContain("build-box");
-    await waitForText(document.body, "Folder on build-box");
+    await waitForText(document.body, "Move to build-box");
   });
 
   test("a running bot queues the chosen machine only after confirmation", async () => {
@@ -167,10 +184,11 @@ describe("ThreadEnvironmentPill", () => {
 
     await waitForText(document.body, "Move after this turn");
     expect(moveRequests()).toEqual([]);
+    await waitForText(document.body, "App");
     await act(async () =>
       document.querySelector<HTMLButtonElement>('button[type="submit"]')?.click(),
     );
-    expect(moveRequests()).toEqual([{ targetEnvironmentId: "env_1" }]);
+    expect(moveRequests()).toEqual([{ targetEnvironmentId: "env_1", targetProjectId: "p2" }]);
     expect(document.body.textContent).not.toContain("Move Thread t1");
   });
 

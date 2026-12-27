@@ -4,11 +4,16 @@ import * as Ids from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { type ModelTierService, readScopedModelTierConfigs } from "../services/ModelTierService.ts";
 import type { UsageLimitService } from "../services/UsageLimitService.ts";
-import { antigravityLast, makeDelegationPolicy } from "../services/agent/agentDelegationPolicy.ts";
+import {
+  antigravityLast,
+  isUsableProvider,
+  makeDelegationPolicy,
+} from "../services/agent/agentDelegationPolicy.ts";
 import { isInboundParentThread } from "../services/environment/remote/inboundParents.ts";
 import { localizeSelection } from "../services/environment/remote/localizeSelection.ts";
 import { readAgentById } from "../services/agent/agentStore.ts";
-import { resolveRoleModel } from "../services/agent/roleModels.ts";
+import { ruleOut } from "../services/agent/modelFallbackStore.ts";
+import { resolveRoleModel, tierSizeOf } from "../services/agent/roleModels.ts";
 import { readAgentIdForThread } from "../services/agent/agentWorkStore.ts";
 import type { DelegationWarning, ModelSource } from "./delegationMcpTypes.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
@@ -95,12 +100,6 @@ const snapSel = (
   ...((eff ?? s.defaultEffort) ? { effort: eff ?? s.defaultEffort } : {}),
 });
 
-const UNUSABLE_STATUSES: ReadonlySet<C.ProviderStatusKind> = new Set([
-  "unauthenticated",
-  "unavailable",
-  "disabled",
-]);
-
 /** A worker model read from a tier size, with what it takes to swap in another size's seat. */
 interface TierSeat {
   readonly size: C.ModelTierSize;
@@ -113,6 +112,7 @@ interface ModelChoice {
   readonly source: ModelSource;
   readonly tierSeat?: TierSeat;
   readonly warning?: DelegationWarning;
+  readonly ruledOut?: C.ModelFallback["ruledOut"];
 }
 
 const canStartSeat = (
@@ -127,7 +127,7 @@ const canStartSeat = (
     agent,
     callerProviderKind: callerProviderKind ?? null,
   });
-  const usable = new Set(enabled.filter((p) => !UNUSABLE_STATUSES.has(p.status)).map((p) => p.id));
+  const usable = new Set(enabled.filter(isUsableProvider).map((p) => p.id));
   return (selection) => usable.has(selection.providerId) && policy.check(selection) === null;
 };
 
@@ -190,9 +190,7 @@ export const pickModel = (
     local?.kind === "localized"
       ? { warning: { code: "provider_localized" as const, message: local.warning } }
       : {};
-  const size = C.MODEL_TIER_SIZES.find(
-    (candidate) => C.slotValue(tiers.sizes[candidate]) === found.model,
-  );
+  const size = tierSizeOf(tiers, found.model);
   if (!size) return { selection, source: "role-tier", ...warning };
   return {
     selection,
@@ -230,6 +228,7 @@ export const fallBackOnQuota = Effect.fn("delegationModels.fallBackOnQuota")(fun
     ...choice,
     selection: effort ? { ...selection, effort } : selection,
     warning: { code: "quota_fallback" as const, message },
+    ruledOut: [ruleOut(skipped, `It has used up its ${pressure.windowLabel} limit${resets}.`)],
   };
 });
 

@@ -10,7 +10,7 @@ import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/ty
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
-import { buildCompactionSummary } from "../../src/services/compactionSummary.ts";
+import { buildCompactionSummary, MAX_SUMMARY_CHARS } from "../../src/services/compactionSummary.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 import {
   apiRequest,
@@ -275,7 +275,7 @@ describe("thread compaction and session rollover", () => {
           thread: { ...currentThread, activeSummary: "PRIOR_HANDOFF " + "p".repeat(2_000) },
           turns: syntheticTurns,
         });
-        expect(largeSummary.length).toBeLessThanOrEqual(8_000);
+        expect(largeSummary.length).toBeLessThanOrEqual(MAX_SUMMARY_CHARS);
         expect(largeSummary).toContain("TURN_USER_14");
         expect(largeSummary).toContain("TURN_ASST_14");
         expect(largeSummary).toContain("Started from: TURN_USER_0");

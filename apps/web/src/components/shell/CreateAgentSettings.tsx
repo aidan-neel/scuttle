@@ -23,23 +23,27 @@ export function CreateAgentSettings({
   onAddFolder,
   onOpenSettings,
 }: CreateAgentSettingsProps) {
-  const [linked] = useLinkedEnvironments(true);
+  const placed = draft.kind === "lead";
+  const [linked] = useLinkedEnvironments(placed);
   const hasEnvironmentChoice =
-    draft.environment !== null || (linked.kind === "ready" && linked.environments.length > 0);
+    placed &&
+    (draft.environment !== null || (linked.kind === "ready" && linked.environments.length > 0));
 
   return (
     <DialogSettings className="pb-1.5">
-      <DialogSettingRow label="Project">
-        <Picker
-          label="Project"
-          value={draft.project?.id ?? NO_PROJECT_VALUE}
-          options={projectPickerOptions(draft.projects, "size-3.5")}
-          onValueChange={draft.setProject}
-          action={{ label: "Add folder…", icon: PlusIcon, onSelect: onAddFolder }}
-          variant="field"
-          className="max-w-64"
-        />
-      </DialogSettingRow>
+      {placed && (
+        <DialogSettingRow label="Project">
+          <Picker
+            label="Project"
+            value={draft.project?.id ?? NO_PROJECT_VALUE}
+            options={projectPickerOptions(draft.projects, "size-3.5")}
+            onValueChange={draft.setProject}
+            action={{ label: "Add folder…", icon: PlusIcon, onSelect: onAddFolder }}
+            variant="field"
+            className="max-w-64"
+          />
+        </DialogSettingRow>
+      )}
       {hasEnvironmentChoice && (
         <DialogSettingRow label="Environment">
           <EnvironmentPicker

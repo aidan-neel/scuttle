@@ -104,6 +104,7 @@ const runTurn: ProbeableAdapter["runTurn"] = async (input) => {
     cwd: input.cwd,
     env: { ...runtime.env, ...input.extraEnv },
     replaceEnv: true,
+    onStarted: input.onProviderStarted,
     onNotification: ({ method, params }) => {
       if (!sessionId || !isObject(params) || params.sessionId !== sessionId) return;
       if (turnId && params.turnId && params.turnId !== turnId) return;
@@ -182,7 +183,8 @@ const runTurn: ProbeableAdapter["runTurn"] = async (input) => {
   } finally {
     input.signal.removeEventListener("abort", onAbort);
     await interrupt;
-    await rpc.close();
+    if (input.signal.aborted) rpc.abort();
+    else await rpc.close();
   }
 };
 

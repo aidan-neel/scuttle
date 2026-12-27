@@ -1,5 +1,7 @@
+import { Plus as PlusIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import {
+  type Agent,
   contextWindowFor,
   type GitBranchInfo,
   type InteractionMode,
@@ -21,10 +23,12 @@ import { useNewThreadCheckout } from "@/components/home/NewThreadCheckout.tsx";
 import {
   type EnvironmentPick,
   FOLLOW_PROJECT,
-  type HomeTargetOverride,
+  AUTO_TARGET,
+  type HomeTargetChoice,
   newThreadEnvironment,
   projectsOn,
-  resolveHomeTargetMode,
+  orderedOrchestrators,
+  resolveHomeOrchestrator,
   resolveNewThreadTarget,
   scratchProjectOn,
 } from "@/components/home/newThreadTarget.ts";
@@ -33,6 +37,7 @@ import { warmHomeListing } from "@/components/home/useFolderListings.ts";
 import { useWarmListings } from "@/components/home/useWarmListings.ts";
 import { readCompactAtOverride, usePreferences } from "@/components/settings/preferences.ts";
 import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
+import { useOpenCreateAgent } from "@/components/shell/openCreateAgent.ts";
 import { LazyAddProjectDialog } from "@/components/shell/lazyDialogs.ts";
 import { markNewThreadArrival, offerComposerHandoff } from "@/components/thread/composerHandoff.ts";
 import {
@@ -42,6 +47,8 @@ import {
   startPendingThread,
 } from "@/components/thread/pendingThread.ts";
 import { COMPOSER_SURFACE } from "@/components/thread/threadArrival.ts";
+import { Button } from "@/components/ui/Button.tsx";
+import { Icon } from "@/components/ui/Icon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { registerHomeComposer } from "@/lens/homeDraftBridge.ts";
 import { easeOut, spring } from "@/lib/motion.ts";
@@ -59,22 +66,21 @@ export function HomePage() {
   const isExplicitNewThread = useRouterState({
     select: (s) => s.location.state.newThread === true,
   });
-  const [override, setOverride] = useState<HomeTargetOverride>("auto");
+  const [choice, setChoice] = useState<HomeTargetChoice>(AUTO_TARGET);
   // Re-selecting Home or New thread can reuse the same history key.
   useEffect(
     () =>
       router.subscribe("onBeforeNavigate", ({ toLocation }) => {
-        if (toLocation.pathname === "/") setOverride("auto");
+        if (toLocation.pathname === "/") setChoice(AUTO_TARGET);
       }),
     [router],
   );
-  const { master: defaultRow } = useUnifiedAgents();
-  const defaultAgent = defaultRow?.agent ?? null;
-  const master =
-    resolveHomeTargetMode(defaultAgent, isExplicitNewThread, override) === "master-agent"
-      ? defaultAgent
-      : null;
-  const remote = master && defaultRow?.location === "remote" ? defaultRow.controller : null;
+  const fleetAgents = useUnifiedAgents();
+  const openCreateAgent = useOpenCreateAgent();
+  const orchestrators = orderedOrchestrators(fleetAgents.rows);
+  const orchestratorRow = resolveHomeOrchestrator(orchestrators, isExplicitNewThread, choice);
+  const orchestrator = orchestratorRow?.agent ?? null;
+  const remote = orchestratorRow?.location === "remote" ? orchestratorRow.controller : null;
   const localWorkspace = useActiveWorkspace();
   const localActions = localWorkspace.actions;
   const { updateAgent, updateThread, sendTurn } = remote?.actions ?? localActions;
@@ -117,10 +123,17 @@ export function HomePage() {
   }, [router]);
 
   const chooseProject = (project: Project) => {
-    setOverride("project");
+    setChoice({ kind: "project" });
     setEnvironmentPick(FOLLOW_PROJECT);
     setScratchChosen(false);
     selectProject(project.id);
+  };
+
+  const selectLead = (agent: Agent) => {
+    setSelectedLeadId(agent.id);
+    setChoice(
+      agent.kind === "orchestrator" ? { kind: "agent", agentId: agent.id } : { kind: "project" },
+    );
   };
 
   const openAddProject = () => {
@@ -128,11 +141,11 @@ export function HomePage() {
     setAddProjectOpen(true);
   };
 
-  const environment = master
+  const environment = orchestrator
     ? null
     : newThreadEnvironment(environmentPick, projects, selectedProjectId);
   const { providers, defaultModelSelection } = useEnvironmentProviders(
-    (master ? defaultRow?.environment : environment)?.id ?? null,
+    (orchestratorRow === null ? environment : orchestratorRow.environment)?.id ?? null,
   );
   const [remoteModelOverride, setRemoteModelOverride] = useState<{
     readonly envId: string;
@@ -148,10 +161,10 @@ export function HomePage() {
     selectedProjectId,
     scratchChosen,
   });
-  const activeProject = !master && target.kind === "project" ? target.project : null;
+  const activeProject = !orchestrator && target.kind === "project" ? target.project : null;
   const checkout = useNewThreadCheckout(activeProject);
 
-  const filesRoot = master?.projectPath ?? target.project?.path;
+  const filesRoot = orchestrator?.projectPath ?? target.project?.path;
 
   useWarmListings(listDirectory, filesRoot);
 
@@ -208,18 +221,18 @@ export function HomePage() {
         ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
         ...(payload.promptChips.length > 0 ? { promptChips: [...payload.promptChips] } : {}),
       };
-      if (master) {
-        const primaryThread = defaultRow?.controller?.store
+      if (orchestrator) {
+        const primaryThread = orchestratorRow?.controller?.store
           .getState()
-          .threads.find((thread) => thread.id === master.primaryThreadId);
+          .threads.find((thread) => thread.id === orchestrator.primaryThreadId);
         if (
           primaryThread?.interactionMode !== interactionMode ||
           primaryThread.runtimeMode !== runtimeMode
         ) {
-          await updateThread(master.primaryThreadId, { interactionMode, runtimeMode });
+          await updateThread(orchestrator.primaryThreadId, { interactionMode, runtimeMode });
         }
-        await sendTurn(master.primaryThreadId, turn);
-        await navigate(agentLocation(master.id));
+        await sendTurn(orchestrator.primaryThreadId, turn);
+        await navigate(agentLocation(orchestrator.id));
         return;
       }
 
@@ -289,7 +302,7 @@ export function HomePage() {
     transition: software ? { duration: 0 } : spring.snappy,
   };
   const leadAgent =
-    master ??
+    orchestrator ??
     (selectedLeadId !== null ? agents.find((a) => a.id === selectedLeadId) : undefined) ??
     agents.find((a) => activeProject !== null && a.projectId === activeProject.id) ??
     agents[0];
@@ -319,11 +332,7 @@ export function HomePage() {
             </div>
           )}
           <motion.div {...leavingFade}>
-            <HomeHero
-              leadAgent={leadAgent}
-              agents={agents}
-              onSelectLead={(agent) => setSelectedLeadId(agent.id)}
-            />
+            <HomeHero leadAgent={leadAgent} agents={agents} onSelectLead={selectLead} />
           </motion.div>
           <WorkspaceBoundary controller={remote ?? localWorkspace}>
             <Composer
@@ -332,11 +341,11 @@ export function HomePage() {
               draftKey="home"
               placeholder={homePlaceholder}
               providers={providers}
-              modelSelection={master?.modelSelection ?? activeModelSelection}
+              modelSelection={orchestrator?.modelSelection ?? activeModelSelection}
               onModelSelectionChange={(selection) => {
-                if (master) {
+                if (orchestrator) {
                   setSubmitError(null);
-                  void updateAgent(master.id, { modelSelection: selection }).catch(
+                  void updateAgent(orchestrator.id, { modelSelection: selection }).catch(
                     (error: unknown) => {
                       setSubmitError(describeApiError(error, "Could not update model."));
                     },
@@ -351,19 +360,17 @@ export function HomePage() {
               interactionMode={interactionMode}
               onInteractionModeChange={setInteractionMode}
               project={{
-                masterAgent: defaultAgent
-                  ? {
-                      agent: defaultAgent,
-                      selected: master !== null,
-                      onSelect: () => setOverride("master"),
-                    }
-                  : undefined,
+                orchestrators: {
+                  rows: orchestrators,
+                  selected: orchestrator,
+                  onSelect: (agent) => setChoice({ kind: "agent", agentId: agent.id }),
+                },
                 projects: environmentProjects,
                 activeProject,
                 checkout,
                 onSelectProject: chooseProject,
                 onSelectScratch: () => {
-                  setOverride("project");
+                  setChoice({ kind: "project" });
                   setEnvironmentPick({ kind: "chosen", binding: environment });
                   const scratch = scratchProjectOn(projects, environment);
                   setScratchChosen(scratch === null);
@@ -372,7 +379,7 @@ export function HomePage() {
                 onAddProject: openAddProject,
               }}
               environment={
-                master ? undefined : (
+                orchestrator ? undefined : (
                   <NewThreadEnvironmentPill
                     value={environment}
                     onValueChange={(binding) => setEnvironmentPick({ kind: "chosen", binding })}
@@ -383,6 +390,14 @@ export function HomePage() {
             />
           </WorkspaceBoundary>
           <motion.div {...leavingFade}>
+            {!fleetAgents.loading && fleetAgents.rows.length === 0 && (
+              <div className="mt-4 flex justify-center">
+                <Button variant="ghost" onClick={openCreateAgent}>
+                  <Icon icon={PlusIcon} />
+                  Create an agent
+                </Button>
+              </div>
+            )}
             <HomeWaitingList leadAgent={leadAgent} />
           </motion.div>
         </motion.div>

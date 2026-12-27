@@ -1,4 +1,5 @@
 import { AFTER_DISPATCH } from "../services/agent/agentAutonomy.ts";
+import type { WorkerDelivery } from "../services/agent/workerDelivery.ts";
 import { environmentId } from "./toolSchema.ts";
 import { AskDelegationParentInput } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
@@ -82,9 +83,9 @@ export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_task_message",
     title: "Send Follow-Up To Delegated Task",
     description:
-      "Resume a settled or canceled worker that holds expensive uncommitted worktree state or a live process; for other fixes and reviews delegate a fresh worker. The delegation reopens as running, the worker continues in the same thread and worktree, and its next result replaces the summary. Returns the task's scuttle_task_status; a linked issue keeps its state. " +
+      "Send a worker you delegated a message. A running worker gets it as its next turn, so it is never interrupted (`delivery: queued`): use this to add a small piece of scope, and scuttle_task_steer when the worker must change course now. Messages keep their order, survive a server restart, and are dropped if you cancel the worker. The worker settles, and you are woken, only after its last queued message. A settled or canceled worker reopens in the same thread and worktree (`delivery: started`), and its next result replaces the summary: do that only when it holds expensive uncommitted worktree state or a live process, and delegate a fresh worker for other fixes and reviews. Returns the task's scuttle_task_status with `delivery`; `queuedMessages` counts messages the worker has not started. If a turn fails, the worker settles as failed and keeps them until you message it again. A linked issue keeps its state. " +
       AFTER_DISPATCH +
-      " Rejected while the worker is still running.",
+      " Rejected for a worker that is itself waiting to start, or blocked on a question (use scuttle_task_answer).",
     inputSchema: {
       type: "object",
       properties: {
@@ -93,7 +94,7 @@ export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
         message: {
           type: "string",
           minLength: 1,
-          description: "Self-contained follow-up: what to change and how to verify it.",
+          description: "Self-contained message: what to add or change and how to verify it.",
         },
       },
       required: ["delegationId", "message"],
@@ -105,7 +106,7 @@ export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     description:
       "Redirect a worker you delegated while it runs, without waiting for it to settle: a changed requirement, a wrong path to stop, a finding it needs now. Scuttle stops the worker's current turn and starts a new one in the same session with your message, shown in the worker's thread as a message from you. Returns the task's scuttle_task_status with `delivery` set to `new_turn`, taken after the stopped turn settles so its spend is counted. " +
       AFTER_DISPATCH +
-      " Rejected for a worker that is not running (use scuttle_task_message), or blocked on a question (use scuttle_task_answer).",
+      " To add scope without stopping its current work, use scuttle_task_message. Rejected for a worker that is not running (use scuttle_task_message), or blocked on a question (use scuttle_task_answer).",
     inputSchema: {
       type: "object",
       properties: {
@@ -127,7 +128,10 @@ export const DELEGATION_MCP_TOOL_NAMES = DELEGATION_MCP_TOOLS.map((tool) => tool
 interface DelegationToolDeps {
   readonly guard: Pick<AntigravityGuard, "assertDelegation">;
   readonly status: (delegationId: string) => Promise<TaskStatusMcpResult>;
-  readonly message: (delegationId: string, message: string) => Promise<unknown>;
+  readonly message: (
+    delegationId: string,
+    message: string,
+  ) => Promise<Pick<WorkerDelivery, "delivery">>;
   readonly steer: (delegationId: string, message: string) => Promise<unknown>;
   readonly answer: (delegationId: string, answer: string) => Promise<unknown>;
   readonly approve: (
@@ -162,8 +166,8 @@ export const dispatchDelegationMcpTool = async (
     case "scuttle_task_message": {
       const input = decodeMessageArgs(args);
       deps.guard.assertDelegation(input.delegationId, "messaging a worker");
-      await deps.message(input.delegationId, input.message);
-      return await deps.status(input.delegationId);
+      const { delivery } = await deps.message(input.delegationId, input.message);
+      return { ...(await deps.status(input.delegationId)), delivery };
     }
     case "scuttle_task_steer": {
       const input = decodeMessageArgs(args);

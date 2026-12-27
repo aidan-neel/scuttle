@@ -14,6 +14,7 @@ import {
   DialogShell,
 } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import { ChoiceList } from "@/components/ui/ChoiceList.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { focusLeft, focusWhenMounted } from "@/lib/editorReturnFocus.ts";
 import { isSelfEnvironment } from "@/lib/localMachine.ts";
@@ -31,6 +32,15 @@ type CreatePhase =
 
 const CREATED_HOLD_MS = 750;
 const MAX_NAME_LENGTH = 24;
+
+const AGENT_TYPES = [
+  { value: "lead", name: "Project agent", description: "Works in one project" },
+  {
+    value: "orchestrator",
+    name: "Orchestrator",
+    description: "Works across projects and machines",
+  },
+] as const;
 
 interface CreateAgentDialogProps {
   readonly open: boolean;
@@ -78,20 +88,24 @@ export function CreateAgentDialog({
     onOpenChange(next);
   };
 
+  const placement = async () => {
+    if (draft.kind === "orchestrator") return {};
+    const environmentId = draft.environment?.id ?? null;
+    const owner = draft.project ?? (await ensureScratchProject(environmentId));
+    return { projectId: owner.id, runtime: draft.runtime, environmentId };
+  };
+
   const create = async () => {
     if (phase.kind !== "idle") return;
     setPhase({ kind: "creating" });
     setError(null);
     try {
-      const environmentId = draft.environment?.id ?? null;
-      const owner = draft.project ?? (await ensureScratchProject(environmentId));
       const agent = await createAgent({
-        projectId: owner.id,
+        ...(await placement()),
+        kind: draft.kind,
         name: draft.name,
         avatar: draft.avatar,
-        runtime: draft.runtime,
         modelSelection: draft.modelSelection,
-        environmentId,
         startOnboarding: true,
       });
       setPhase({ kind: "created", agentId: agent.id });
@@ -143,6 +157,16 @@ export function CreateAgentDialog({
                 className="mt-2.5 justify-between"
               />
             </div>
+          </div>
+
+          <div className="px-2 pb-3">
+            <ChoiceList
+              label="Type"
+              value={draft.kind}
+              options={AGENT_TYPES}
+              onValueChange={draft.setKind}
+              nameClassName="w-24"
+            />
           </div>
 
           <MissingFolderAlert draft={draft} />

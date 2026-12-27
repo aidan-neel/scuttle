@@ -64,7 +64,7 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
               className={MENU_ITEM_CLASS}
             >
               <Icon icon={ArrowLeftRightIcon} className="text-fg-muted" />
-              <span className="flex-1">Move to environment…</span>
+              <span className="flex-1">Move to another machine…</span>
             </Menu.Item>
           )}
           {canPromote && (

@@ -30,7 +30,9 @@ import {
   resolveExecutable,
   tokenizeLaunchArgs,
 } from "./catalog.ts";
+import { SEND_TO_USER_TOOL } from "../mcp/speechMcpTools.ts";
 import { asString, isObject } from "./guards.ts";
+import { acpTurnError } from "./quotaError.ts";
 import { type ApprovalRequestKind, approvalDisposition } from "./runtimePolicy.ts";
 import type { ResolvedProviderRuntime } from "./shadowHomes.ts";
 import { JsonRpcResponseError, StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
@@ -168,6 +170,12 @@ const ACP_REQUEST_KINDS: ReadonlyMap<string, ApprovalRequestKind> = new Map([
   ["execute", "command"],
 ]);
 
+/** OpenCode prefixes an MCP tool with its server's name. */
+const SPEECH_TOOL_NAMES: ReadonlySet<string> = new Set([
+  SEND_TO_USER_TOOL,
+  `scuttle_${SEND_TO_USER_TOOL}`,
+]);
+
 const REFUSAL = /reject|deny|decline|cancel|abort/i;
 
 const acpRequestKind = (kind: string | undefined): ApprovalRequestKind =>
@@ -183,6 +191,7 @@ export const handleAcpPermission = async (
 
   const toolCall = isObject(params.toolCall) ? params.toolCall : {};
   if (
+    SPEECH_TOOL_NAMES.has(asString(toolCall.name) ?? "") ||
     approvalDisposition(
       input.runtimeMode,
       acpRequestKind(asString(toolCall.kind)),
@@ -327,6 +336,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       cwd: input.cwd,
       env: { ...runtime.env, ...input.extraEnv },
       replaceEnv: true,
+      onStarted: input.onProviderStarted,
       onNotification: ({ method, params }) => onNotification(method, params),
       onRequest: ({ id, method, params }) =>
         method === "session/request_permission"
@@ -336,7 +346,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
 
     const onAbort = () => {
       if (activeSessionId) rpc.notify("session/cancel", { sessionId: activeSessionId });
-      rpc.kill();
+      rpc.abort();
     };
     if (input.signal.aborted) onAbort();
     else input.signal.addEventListener("abort", onAbort, { once: true });
@@ -389,11 +399,11 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       ) {
         throw new Error(antigravitySignInMessage, { cause: error });
       }
-      throw error;
+      throw acpTurnError(kind, error);
     } finally {
       input.signal.removeEventListener("abort", onAbort);
       if (kind === "antigravity") await rpc.close();
-      else rpc.kill();
+      else await rpc.finish();
     }
   },
 });

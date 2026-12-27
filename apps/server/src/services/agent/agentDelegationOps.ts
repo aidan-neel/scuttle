@@ -2,6 +2,7 @@ import { makeWorkerStartup, type StartupDeps } from "./workerStartup.ts";
 import type { Database } from "bun:sqlite";
 import {
   type Agent,
+  type AgentDelegation,
   type AgentIssue,
   type AssignAgentIssueInput,
   type AssignAgentIssueResult,
@@ -9,7 +10,8 @@ import {
   type DelegateAgentTaskInput,
   isMultiSeatRole,
   type PendingApproval,
-  type Project,
+  type QueuedTurn,
+  type Thread,
   type ThreadTurn,
   type TurnStatus,
 } from "@scuttle/contracts";
@@ -21,8 +23,10 @@ import type * as GitService from "../GitService.ts";
 import type * as ProjectService from "../ProjectService.ts";
 import type * as ProviderService from "../ProviderService.ts";
 import type * as ThreadService from "../ThreadService.ts";
-import { promptIssueDescription, promptIssueTitle } from "./agentIssuePromptText.ts";
-import { refreshLocalThreadBranch } from "../threadLocationUpdate.ts";
+import { defaultIssueBrief, promptIssueTitle } from "./agentIssuePromptText.ts";
+import { isInboundParentThread } from "../environment/remote/inboundParents.ts";
+import { takeQuotaFailure } from "../quotaFailures.ts";
+import { hasQueuedTurns } from "../threadQueueStore.ts";
 import { readThreadById, readTurnsForThread } from "../threadStore.ts";
 import type { makeAgentBounceOps } from "./agentBounceOps.ts";
 import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
@@ -32,32 +36,29 @@ import { makeCrewControl } from "./agentCrewControl.ts";
 import { makeRestartReconciler } from "./agentRestartReconcile.ts";
 import { makeWorkerResume } from "./agentWorkerResume.ts";
 import { makeWorkerSettle } from "./agentWorkerSettle.ts";
+import type { ChecksWait } from "./checksHold.ts";
 import type { CompletionProbe } from "./completionCheck.ts";
 import { makeDelegationFollowUpOps } from "./agentDelegationFollowUp.ts";
 import { makeDelegationWakeup, type SendTurn } from "./agentDelegationWakeup.ts";
 import { issueTurnAttachments } from "./agentIssueAttachments.ts";
 import { isStartable, saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
+import { makeDelegationRequests } from "./agentDelegationRequests.ts";
 import { makeAgentPeerOps } from "./agentPeerOps.ts";
 import { recordAgentReply } from "./agentReplySummary.ts";
 import { makeSeatFanOut } from "./agentSeatOps.ts";
 import type { DelegateSeatsInput, DelegationCaller, SeatParent } from "./agentServiceTypes.ts";
-import { readAgentByPrimaryThreadId } from "./agentStore.ts";
 import {
   readActiveDelegationByChildThread,
   readDelegationByChildThreadId,
   readDelegationById,
   readIssueById,
+  readIssueByIdOnly,
 } from "./agentWorkStore.ts";
 import { makeWorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError, notFound } from "./errors.ts";
-
-const defaultIssueBrief = (issue: AgentIssue): string =>
-  issue.github === undefined
-    ? issue.description || issue.title
-    : [
-        `Resolve GitHub issue ${issue.key}: ${promptIssueTitle(issue, 200)}`,
-        ...promptIssueDescription(issue),
-      ].join("\n");
+import { inIssueOrder, refuseSecondWorker } from "./issueWorkerGuard.ts";
+import { continuesWithQueue, makeWorkerDelivery } from "./workerDelivery.ts";
+import { makeWorkerQuotaFallback } from "./workerQuotaFallback.ts";
 
 export const makeAgentDelegationOps = (
   deps: StartupDeps & {
@@ -80,6 +81,7 @@ export const makeAgentDelegationOps = (
     readonly workerBlock: () => "cpu" | "memory" | null;
     readonly maxActiveWorkers: () => number | null;
     readonly completionProbe: CompletionProbe;
+    readonly checksWait: ChecksWait;
   },
 ) => {
   const {
@@ -104,7 +106,12 @@ export const makeAgentDelegationOps = (
     settling: ReadonlyArray<TurnStatus> = ["completed"],
   ) => {
     const delegation = readActiveDelegationByChildThread(db, threadId);
-    if (delegation?.status !== "running" || hasRunningTurnOnThread(db, threadId)) return;
+    if (
+      delegation?.status !== "running" ||
+      hasRunningTurnOnThread(db, threadId) ||
+      continuesWithQueue(db, threadId)
+    )
+      return;
     const thread = readThreadById(db, threadId);
     const lastTurn = thread
       ? readTurnsForThread(db, thread).findLast((turn) => turn.origin !== "bounce")
@@ -126,13 +133,8 @@ export const makeAgentDelegationOps = (
     resume.drain();
   };
   const startup = makeWorkerStartup({ ...deps, delegationLeftActive: leftActive });
-  const peers = makeAgentPeerOps({
-    db,
-    eventBus,
-    threads,
-    slots,
-    waitForWorker: startup.waitForWorker,
-  });
+  const deliver = makeWorkerDelivery({ db, eventBus, threads, slots });
+  const peers = makeAgentPeerOps({ db, deliver, waitForWorker: startup.waitForWorker });
   const crew = makeCrewControl({
     cancelStartup: startup.cancel,
     cancelRemoteTask: deps.cancelRemoteTask,
@@ -149,11 +151,22 @@ export const makeAgentDelegationOps = (
     eventBus,
     projects,
     probe: deps.completionProbe,
+    checksWait: deps.checksWait,
+    scope: deps.scope,
     leftActive,
+  });
+  const fallBackOnQuota = makeWorkerQuotaFallback({
+    db,
+    eventBus,
+    providers,
+    threads,
+    scope: deps.scope,
+    settleWorker,
   });
   const reconciler = makeRestartReconciler({
     db,
     eventBus,
+    threads,
     awaitsWorkers: wakeup.awaitsWorkers,
     settleWorker,
   });
@@ -170,8 +183,8 @@ export const makeAgentDelegationOps = (
   const followUp = makeDelegationFollowUpOps({
     db,
     eventBus,
-    threads,
-    slots,
+    deliver,
+    waitForWorker: startup.waitForWorker,
     settleWorker,
   });
   const core = makeAgentDelegationCore({
@@ -192,10 +205,12 @@ export const makeAgentDelegationOps = (
       followUp.reopenForAutomaticTurn(turn);
       return;
     }
+    const outOfQuota = takeQuotaFailure(db, turn.id) && turn.status === "failed";
     wakeup.parentTurnSettled(turn);
     const answersWorker = bounceOps.handlePrimaryOrParentTurnSettled(turn);
     const delegation = readActiveDelegationByChildThread(db, turn.threadId);
     if (answersWorker || turn.origin === "bounce") {
+      if (turn.userNote !== undefined) recordAgentReply(db, eventBus, turn);
       if (delegation)
         bounceOps.cancelForDelegation(
           delegation.id,
@@ -213,15 +228,34 @@ export const makeAgentDelegationOps = (
     }
     const steered = turn.status === "interrupted" && hasRunningTurnOnThread(db, turn.threadId);
     const awaiting = turn.status === "completed" && wakeup.awaitsWorkers(turn.threadId);
+    const continues = continuesWithQueue(db, turn.threadId);
     bounceOps.cancelForDelegation(
       delegation.id,
       steered
         ? "The worker was steered before its parent answered."
         : "Child thread settled before parent answered.",
-      { restoreDelegation: steered || awaiting },
+      { restoreDelegation: steered || awaiting || continues },
     );
-    if (steered || awaiting) return;
-    settleWorker(turn, delegation);
+    if (steered || awaiting || continues) return;
+    if (outOfQuota) fallBackOnQuota(turn, delegation);
+    else settleWorker(turn, delegation);
+  };
+
+  /** A worker that kept running for a queued message settles once nothing will start it. */
+  const settleWithoutQueue = (threadId: ThreadId) => {
+    if (!wakeup.awaitsWorkers(threadId))
+      settleWaitingWorker(threadId, ["completed", "interrupted"]);
+  };
+
+  const handleThreadUpserted = (thread: Thread) => {
+    wakeup.threadStatusChanged(thread);
+    if (thread.status.kind === "error" && hasQueuedTurns(db, thread.id))
+      settleWithoutQueue(thread.id);
+  };
+
+  const handleQueueUpdated = (threadId: ThreadId, queued: ReadonlyArray<QueuedTurn>) => {
+    wakeup.queueChanged(threadId, queued);
+    if (queued.length === 0) settleWithoutQueue(threadId);
   };
 
   const handleThreadDeleted = (threadId: ThreadId, parentThreadId?: ThreadId) => {
@@ -229,74 +263,15 @@ export const makeAgentDelegationOps = (
     if (parentThreadId !== undefined) leftActive(parentThreadId);
   };
 
-  const getProject = (projectId: Project["id"]) =>
-    projects
-      .get(projectId)
-      .pipe(
-        Effect.mapError(
-          (err) => new AgentServiceError({ reason: "not-found", detail: err.message }),
-        ),
-      );
-
-  const workerThreadOf = (agentId: AgentId, threadId: ThreadId | undefined) =>
-    threadId !== undefined && readDelegationByChildThreadId(db, threadId)?.agentId === agentId
-      ? readThreadById(db, threadId)
-      : null;
-
-  const agentRequest = Effect.fn("AgentService.agentDelegationRequest")(function* (
-    agentId: AgentId,
-    input: DelegateAgentTaskInput,
-    caller?: DelegationCaller,
-  ) {
-    const agent = yield* requireAgent(agentId);
-    const project = yield* getProject(input.projectId ?? agent.projectId);
-    const worker = workerThreadOf(agentId, caller?.callerThreadId);
-    if (!worker && project.id === agent.projectId)
-      yield* refreshLocalThreadBranch({ db, eventBus, git, projects }, agent.primaryThreadId).pipe(
-        Effect.mapError(
-          (err) => new AgentServiceError({ reason: "not-found", detail: err.message }),
-        ),
-      );
-
-    return {
-      ...input,
-      ...caller,
-      ...(worker
-        ? {
-            fallbackSelection: worker.modelSelection,
-            ...(worker.projectId === project.id ? { branch: input.branch ?? worker.branch } : {}),
-          }
-        : {}),
-      parentThreadId: worker?.id ?? agent.primaryThreadId,
-      project,
-      agent,
-    } satisfies DelegationRequest & Partial<DelegationCaller>;
+  const { agentRequest, threadRequest } = makeDelegationRequests({
+    db,
+    eventBus,
+    projects,
+    git,
+    requireAgent,
   });
 
-  const threadRequest = Effect.fn("AgentService.threadDelegationRequest")(function* (
-    parentThreadId: ThreadId,
-    input: CreateThreadDelegationInput,
-    caller?: DelegationCaller,
-  ) {
-    const parentThread = readThreadById(db, parentThreadId);
-    if (!parentThread) return yield* notFound("Thread", parentThreadId);
-    const project = yield* getProject(input.projectId ?? parentThread.projectId);
-    return {
-      ...input,
-      ...caller,
-      parentThreadId: parentThread.id,
-      project,
-      agent: readAgentByPrimaryThreadId(db, parentThread.id),
-      fallbackSelection: parentThread.modelSelection,
-      role: input.role ?? "workhorse",
-      kind: input.kind ?? "task",
-      ...(project.id === parentThread.projectId
-        ? { branch: input.branch ?? parentThread.branch }
-        : {}),
-    } satisfies DelegationRequest & Partial<DelegationCaller>;
-  });
-
-  const delegateOne = Effect.fn("AgentService.delegateOne")(function* (request: DelegationRequest) {
+  const startWorker = Effect.fn("AgentService.startWorker")(function* (request: DelegationRequest) {
     if (
       isMultiSeatRole(request.role) &&
       !request.modelSelection &&
@@ -307,6 +282,8 @@ export const makeAgentDelegationOps = (
         reason: "invalid",
         detail: `Role "${request.role}" starts one worker per seat, which only the scuttle_delegate_task MCP tool does. Use that tool, or name a model to start a single worker.`,
       });
+    const issue = request.issueId && request.agent ? readIssueByIdOnly(db, request.issueId) : null;
+    yield* refuseSecondWorker(db, issue, request);
     return yield* core.delegate(request);
   });
 
@@ -315,7 +292,8 @@ export const makeAgentDelegationOps = (
     input: DelegateAgentTaskInput,
     caller?: DelegationCaller,
   ) {
-    return yield* delegateOne(yield* agentRequest(agentId, input, caller));
+    const start = agentRequest(agentId, input, caller).pipe(Effect.flatMap(startWorker));
+    return yield* inIssueOrder(db, input, start);
   });
 
   const delegateFromThread = Effect.fn("AgentService.delegateFromThread")(function* (
@@ -323,7 +301,8 @@ export const makeAgentDelegationOps = (
     input: CreateThreadDelegationInput,
     caller?: DelegationCaller,
   ) {
-    return yield* delegateOne(yield* threadRequest(parentThreadId, input, caller));
+    const start = threadRequest(parentThreadId, input, caller).pipe(Effect.flatMap(startWorker));
+    return yield* inIssueOrder(db, input, start);
   });
 
   const delegateSeats = Effect.fn("AgentService.delegateSeats")(function* (
@@ -402,6 +381,7 @@ export const makeAgentDelegationOps = (
       brief: input?.brief?.trim() || defaultIssueBrief(issue),
       runtime: input?.runtime ?? "worktree",
       issueId: issue.id,
+      ...(input?.allowSecondWorker ? { allowSecondWorker: true } : {}),
       ...(input?.modelSelection ? { modelSelection: input.modelSelection } : {}),
     });
     return {
@@ -433,6 +413,17 @@ export const makeAgentDelegationOps = (
     sendAgentTurn,
   });
 
+  const approvalRequested = (delegation: AgentDelegation, approval: PendingApproval) => {
+    if (approval.kind !== "permission") return;
+    const child = readThreadById(db, delegation.childThreadId);
+    const parent = readThreadById(db, delegation.parentThreadId);
+    if (!child || !parent || child.runtimeMode !== "auto") return;
+    if (parent.runtimeMode !== "auto" && parent.runtimeMode !== "full-access") return;
+    // A lead on another machine hears about it there.
+    if (isInboundParentThread(db, parent.id)) return;
+    wakeup.notifyApproval(delegation, approval);
+  };
+
   const handleApprovalUpdated = (approval: PendingApproval) => {
     if (approval.kind !== "permission") return;
     if (approval.status === "resolved") {
@@ -442,21 +433,18 @@ export const makeAgentDelegationOps = (
     }
     if (approval.status !== "pending") return;
     const delegation = readActiveDelegationByChildThread(db, approval.threadId);
-    if (!delegation) return;
-    const child = readThreadById(db, delegation.childThreadId);
-    const parent = readThreadById(db, delegation.parentThreadId);
-    if (!child || !parent || child.runtimeMode !== "auto") return;
-    if (parent.runtimeMode !== "auto" && parent.runtimeMode !== "full-access") return;
-    wakeup.notifyApproval(delegation, approval);
+    if (delegation) approvalRequested(delegation, approval);
   };
 
   return {
     delegationLeftActive: leftActive,
     handleTurnSettled,
     handleThreadDeleted,
-    handleThreadUpserted: wakeup.threadStatusChanged,
-    handleQueueUpdated: wakeup.queueChanged,
+    handleThreadUpserted,
+    handleQueueUpdated,
     handleApprovalUpdated,
+    approvalRequested,
+    approvalsClosed: wakeup.clearApproval,
     reconcileRecoveredDelegations: reconciler.reconcileAtStartup,
     settleRecoveredWorkers: reconciler.settlePendingAfterRestart,
     wakeOwedCoordinators: wakeup.wakeOwedCoordinators,

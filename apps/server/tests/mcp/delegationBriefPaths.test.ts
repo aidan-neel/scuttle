@@ -5,6 +5,7 @@ import {
   uncommittedWorkWarnings,
   unseenChanges,
 } from "../../src/services/agent/delegationBriefPaths.ts";
+import * as NodePath from "node:path";
 
 describe("delegation brief paths", () => {
   it("extracts relative file paths and skips URLs, absolute and parent paths", () => {
@@ -14,7 +15,9 @@ describe("delegation brief paths", () => {
   });
 
   it("reports only paths that a source checkout has and the worktree lacks", () => {
-    const present = new Set(["/main/src/new.ts", "/main/src/old.ts", "/tree/src/old.ts"]);
+    const present = new Set(
+      ["/main/src/new.ts", "/main/src/old.ts", "/tree/src/old.ts"].map(NodePath.normalize),
+    );
     expect(
       pathsMissingFromWorktree({
         brief: "Test src/new.ts, src/old.ts and create src/planned.ts",

@@ -96,6 +96,10 @@ export type CloudAgentScratchpad = typeof CloudAgentScratchpad.Type;
 export const CLOUD_AGENT_ITEMS_MAX = 500;
 
 export const CloudAgent = Schema.Struct({
+  /**
+   * Marks an orchestrator. Connect rejects unknown keys and stores this one, so it stays the wire
+   * name for `Agent.kind`. Older machines also send it for their built-in agent.
+   */
   isDefault: Schema.optionalKey(Schema.Boolean),
   ...durableFields,
   name: label(200),

@@ -416,7 +416,7 @@ export const makeAgentBounceOps = (deps: {
     const pending = readPendingThreadQuestionForDelegation(db, delegation.id);
     if (!pending) {
       return yield* reject(
-        `${name} has no pending question (status "${delegation.status}"). It may have timed out; use scuttle_task_message once it settles.`,
+        `${name} has no pending question (status "${delegation.status}"). It may have timed out; send your answer with scuttle_task_message.`,
       );
     }
     // The reply of a bounce turn that carries this question must not replace the explicit answer.

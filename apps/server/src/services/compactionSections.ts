@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { isActiveDelegationStatus, type Thread } from "@scuttle/contracts";
+import { type Agent, isActiveDelegationStatus, type Thread } from "@scuttle/contracts";
+import { formatActiveWorkers } from "./agent/activeWorkers.ts";
 import { promptIssueTitle } from "./agent/agentIssuePromptText.ts";
 import { truncate } from "./agent/agentText.ts";
 import { listMemories, readAgentByPrimaryThreadId } from "./agent/agentStore.ts";
@@ -18,6 +19,7 @@ export const HANDOFF_SECTIONS = {
 } as const;
 
 const LIVE_STATE_BUDGET = 1_100;
+const DELEGATIONS_HEADING = "Active & Unnotified Delegations";
 
 export const singleLine = (text: string, maxChars: number): string => {
   const compact = text.trim().replace(/\s+/g, " ");
@@ -77,6 +79,42 @@ export const formatHandoffHeader = (thread: Thread): string => {
   ].join("\n");
 };
 
+/** Active workers are never cut, since a new session would start a missing one again. */
+const delegationsSection = (db: Database, agent: Agent, threadId: string): string => {
+  const active = formatActiveWorkers(db, { parentThreadId: threadId, agentId: agent.id });
+  const unnotified = listDelegations(db, agent.id, 30)
+    .filter((d) => !isActiveDelegationStatus(d.status) && d.parentNotifiedAt === undefined)
+    .slice(0, 10)
+    .map((d) => {
+      const pr = d.prUrl ? ` (${d.prUrl})` : "";
+      const summary = d.resultSummary ? ` — ${singleLine(d.resultSummary, 160)}` : "";
+      return `- [${d.status}] ${formatDelegationMention(d)}${pr}${summary}`;
+    });
+  if (active.length === 0)
+    return formatSectionWithBudget(DELEGATIONS_HEADING, unnotified, LIVE_STATE_BUDGET);
+
+  const activeSection = formatSection(DELEGATIONS_HEADING, active);
+  const kept: string[] = [];
+  let used = activeSection.length;
+  for (const line of unnotified) {
+    used += 1 + line.length;
+    if (used > LIVE_STATE_BUDGET) break;
+    kept.push(line);
+  }
+  return [activeSection, ...kept].join("\n");
+};
+
+/** Replaces a saved handoff's delegation list, stale by the time its session starts. */
+export const withLiveDelegations = (db: Database, thread: Thread, handoff: string): string => {
+  const agent = readAgentByPrimaryThreadId(db, thread.id);
+  if (!agent) return handoff;
+  const saved = handoff
+    .split(/\n(?=## )/)
+    .filter((section) => section.split("\n", 1)[0]?.trim() !== `## ${DELEGATIONS_HEADING}`)
+    .map((section) => section.trimEnd());
+  return [...saved, delegationsSection(db, agent, thread.id)].filter(Boolean).join("\n\n");
+};
+
 /** Pinned memories, live delegations, and open issues, read fresh so a handoff never invents them. */
 export const buildLiveStateSections = (db: Database, thread: Thread): ReadonlyArray<string> => {
   const agent = readAgentByPrimaryThreadId(db, thread.id);
@@ -84,9 +122,6 @@ export const buildLiveStateSections = (db: Database, thread: Thread): ReadonlyAr
   const pinned = listMemories(db, agent.id, 50)
     .filter((m) => m.pinned)
     .slice(0, 6);
-  const delegations = listDelegations(db, agent.id, 30)
-    .filter((d) => isActiveDelegationStatus(d.status) || d.parentNotifiedAt === undefined)
-    .slice(0, 10);
   const issues = listAgentWorkIssues(db, agent.id)
     .filter((i) => i.state !== "done" && i.state !== "canceled")
     .slice(0, 10);
@@ -96,15 +131,7 @@ export const buildLiveStateSections = (db: Database, thread: Thread): ReadonlyAr
       pinned.map((mem) => `- [${mem.category}] ${mem.title}: ${singleLine(mem.content, 200)}`),
       LIVE_STATE_BUDGET,
     ),
-    formatSectionWithBudget(
-      "Active & Unnotified Delegations",
-      delegations.map((d) => {
-        const pr = d.prUrl ? ` (${d.prUrl})` : "";
-        const summary = d.resultSummary ? ` — ${singleLine(d.resultSummary, 160)}` : "";
-        return `- [${d.status}] ${formatDelegationMention(d)}${pr}${summary}`;
-      }),
-      LIVE_STATE_BUDGET,
-    ),
+    delegationsSection(db, agent, thread.id),
     formatSectionWithBudget(
       "Open Issues",
       issues.map((issue) => {

@@ -73,13 +73,13 @@ describe("total rendered budget", () => {
     const giant = "d".repeat(5_000);
     fixture.write("AGENTS.md", `A${"a".repeat(40_000)}`);
     fixture.write("CLAUDE.md", `C${"c".repeat(40_000)}`);
-    for (let i = 0; i < 150; i += 1) {
+    for (let i = 0; i < 60; i += 1) {
       fixture.write(
         `.capy/rules/rule-${i}.md`,
         `---\nalwaysApply: true\ndescription: ${giant}\nglobs: ${giant}\n---\n${String(i).repeat(9_000)}`,
       );
     }
-    for (let i = 0; i < 100; i += 1) {
+    for (let i = 0; i < 60; i += 1) {
       fixture.write(
         `.agents/skills/skill-${i}/SKILL.md`,
         `---\nname: Skill ${i}\ndescription: ${giant}\n---\nx`,

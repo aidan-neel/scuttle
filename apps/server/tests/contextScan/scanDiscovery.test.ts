@@ -6,6 +6,7 @@ import {
   MAX_SCAN_DEPTH,
 } from "../../src/services/contextScan/scanDiscovery.ts";
 import { type Fixture, makeFixture } from "./repoFixture.ts";
+import { CAN_LINK_FILES, linkDir } from "../support/platform.ts";
 
 let fixture: Fixture;
 afterEach(() => fixture.dispose());
@@ -96,14 +97,19 @@ describe("discoverRepoContext", () => {
     expect((await relPaths()).rules).toEqual([`agents_md:${within}/AGENTS.md`]);
   });
 
-  it("ignores symlinked rule files and skill directories", async () => {
+  it.skipIf(!CAN_LINK_FILES)("ignores symlinked rule files", async () => {
     fixture = makeFixture({ git: false });
     fixture.write("real.md", "outside the rule dirs");
     NodeFS.mkdirSync(NodePath.join(fixture.dir, ".claude/rules"), { recursive: true });
     NodeFS.symlinkSync("../../real.md", NodePath.join(fixture.dir, ".claude/rules/link.md"));
+    expect(await relPaths()).toEqual({ rules: [], skills: [] });
+  });
+
+  it("ignores symlinked skill directories", async () => {
+    fixture = makeFixture({ git: false });
     fixture.write("shared/SKILL.md", "x");
     NodeFS.mkdirSync(NodePath.join(fixture.dir, ".agents/skills"), { recursive: true });
-    NodeFS.symlinkSync("../../shared", NodePath.join(fixture.dir, ".agents/skills/linked"));
+    linkDir("../../shared", NodePath.join(fixture.dir, ".agents/skills/linked"));
     expect(await relPaths()).toEqual({ rules: [], skills: [] });
   });
 

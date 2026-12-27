@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
+use crate::health::{self, Probe};
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Endpoint {
@@ -32,22 +34,9 @@ impl Endpoint {
     }
 
     pub async fn healthy(&self, client: &reqwest::Client) -> bool {
-        healthy(client, &self.url, &self.instance, Duration::from_secs(1)).await
+        let limit = Duration::from_secs(1);
+        health::probe(client, &self.url, Some(&self.instance), limit).await == Probe::Healthy
     }
-}
-
-pub async fn healthy(client: &reqwest::Client, url: &str, instance: &str, limit: Duration) -> bool {
-    let response = client
-        .get(format!("{url}/api/health"))
-        .timeout(limit)
-        .send()
-        .await;
-    response.is_ok_and(|r| {
-        r.status().is_success()
-            && r.headers()
-                .get("x-scuttle-instance")
-                .is_some_and(|value| value == instance)
-    })
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@ import type { CommandRunner } from "../gitForge/processRunner.ts";
 import type * as ProjectService from "../ProjectService.ts";
 import type * as ThreadService from "../ThreadService.ts";
 import type { GithubHttp } from "./githubHttp.ts";
-import { findGithubPrUrlForBranch } from "./githubPrRead.ts";
+import { listGithubPrsForBranch } from "./githubPrRead.ts";
 import { parsePrUrl } from "./prPolling.ts";
 import { defaultPrUrl } from "./prWatchRows.ts";
 
@@ -105,7 +105,10 @@ export const makePrTargetResolver = <E>(deps: {
     const github = inferred?.forge === "github" ? deps.githubFor(r?.host ?? null) : undefined;
     const branch = gitStatus?.kind === "repo" ? gitStatus.branch : null;
     if (github && inferred && branch) {
-      const url = yield* findGithubPrUrlForBranch(github, inferred.repo, branch);
+      const prs = yield* listGithubPrsForBranch(github, inferred.repo, branch).pipe(
+        Effect.catch(() => Effect.succeed([])),
+      );
+      const url = (prs.find((pr) => pr.state === "open") ?? prs[0])?.url;
       const detected = url ? parsePrUrl(url) : null;
       if (detected) return ok(detected.forge, detected.repo, detected.number, detected.url);
     } else if (cwd && inferred) {

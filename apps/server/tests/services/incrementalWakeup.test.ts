@@ -23,7 +23,10 @@ const seat = (model: string): ModelSelection => ({
 describe("waking a coordinator as its workers settle", () => {
   let crew: CrewHarness;
   beforeEach(async () => {
-    crew = await makeCrewHarness({}, { wakeupDebounceMs: WAKEUP_DEBOUNCE_MS });
+    crew = await makeCrewHarness(
+      {},
+      { wakeupDebounceMs: WAKEUP_DEBOUNCE_MS, projectKind: "plain-folder" },
+    );
   });
   afterEach(() => crew.dispose());
 

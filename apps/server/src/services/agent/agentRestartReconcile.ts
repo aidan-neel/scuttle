@@ -1,8 +1,11 @@
 import type { Database } from "bun:sqlite";
 import type { AgentDelegationId, ThreadId } from "@scuttle/shared/ids";
 import { isInboundParentThread } from "../environment/remote/inboundParents.ts";
+import * as Effect from "effect/Effect";
 import type * as EventBus from "../EventBus.ts";
 import { logRuntimeEvent } from "../runtimeLog.ts";
+import { listQueuedTurnsByThread } from "../threadQueueStore.ts";
+import type * as ThreadService from "../ThreadService.ts";
 import { readThreadById, readTurnsForThread } from "../threadStore.ts";
 import { extractPrFromText, settleChildDelegationOutcome } from "./agentBounceDispatcher.ts";
 import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
@@ -11,15 +14,17 @@ import type { SettleWorker } from "./agentWorkerSettle.ts";
 import { hasActiveDelegations, readDelegationByDelegationId } from "./agentWorkStore.ts";
 import { expectsVerification } from "./completionCheck.ts";
 import { oweWakeup } from "./owedWakeupStore.ts";
+import { continuesWithQueue } from "./workerDelivery.ts";
 
 export const makeRestartReconciler = (deps: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
+  readonly threads: Pick<ThreadService.ThreadService["Service"], "promoteQueuedTurn">;
   readonly awaitsWorkers: (threadId: ThreadId) => boolean;
   readonly settleWorker: SettleWorker;
 }) => {
-  const { db, eventBus, awaitsWorkers, settleWorker } = deps;
-  const pendingVerification: AgentDelegationId[] = [];
+  const { db, eventBus, threads, awaitsWorkers, settleWorker } = deps;
+  const pendingAfterRestart: AgentDelegationId[] = [];
 
   const readSettledCandidate = (id: AgentDelegationId) => {
     const delegation = readDelegationByDelegationId(db, id);
@@ -40,6 +45,10 @@ export const makeRestartReconciler = (deps: {
       const candidate = readSettledCandidate(id);
       if (!candidate) continue;
       const { delegation, lastTurn, status } = candidate;
+      if (continuesWithQueue(db, delegation.childThreadId)) {
+        pendingAfterRestart.push(id);
+        continue;
+      }
       if (status === "completed" && awaitsWorkers(delegation.childThreadId)) {
         if (
           !hasActiveDelegations(db, delegation.childThreadId) &&
@@ -51,7 +60,7 @@ export const makeRestartReconciler = (deps: {
       }
       const prUrl = extractPrFromText(lastTurn.assistantMessage).url;
       if (status === "completed" && expectsVerification(delegation, prUrl)) {
-        pendingVerification.push(id);
+        pendingAfterRestart.push(id);
         continue;
       }
       settleChildDelegationOutcome(db, eventBus, lastTurn, delegation, (parentThreadId) => {
@@ -66,12 +75,30 @@ export const makeRestartReconciler = (deps: {
     }
   };
 
+  const startQueuedMessage = (threadId: ThreadId) => {
+    const [next] = listQueuedTurnsByThread(db, threadId);
+    if (!next) return;
+    Effect.runFork(
+      threads
+        .promoteQueuedTurn(threadId, next.id)
+        .pipe(
+          Effect.catch((error) =>
+            Effect.logWarning(`Worker thread ${threadId} did not start its queued message.`, error),
+          ),
+        ),
+    );
+  };
+
   const settlePendingAfterRestart = (): void => {
-    const ids = pendingVerification.splice(0);
+    const ids = pendingAfterRestart.splice(0);
     for (const id of ids) {
       const candidate = readSettledCandidate(id);
       if (!candidate) continue;
       const { delegation, lastTurn, status } = candidate;
+      if (continuesWithQueue(db, delegation.childThreadId)) {
+        startQueuedMessage(delegation.childThreadId);
+        continue;
+      }
       if (status === "completed" && awaitsWorkers(delegation.childThreadId)) continue;
       settleWorker(lastTurn, delegation);
       logRuntimeEvent({

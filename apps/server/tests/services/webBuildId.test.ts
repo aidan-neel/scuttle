@@ -4,11 +4,12 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { computeWebBuildId, type CommandRunner } from "../../src/services/updateHelpers.ts";
 import { buildWebUpdateStatus } from "../../src/services/webUpdateHelpers.ts";
+import { removeDir } from "../support/removeDir.ts";
 
 const tmpDirs: string[] = [];
 
 afterEach(() => {
-  for (const dir of tmpDirs.splice(0)) NodeFS.rmSync(dir, { recursive: true, force: true });
+  for (const dir of tmpDirs.splice(0)) removeDir(dir);
 });
 
 const writeWebDist = (html: string): string => {

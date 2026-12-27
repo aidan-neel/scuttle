@@ -8,7 +8,6 @@ export const READING_COLUMN = "[data-reading-column]";
  */
 export const SETTLE_END = "scuttle:settle-end";
 const FRAMES = "[data-transcript-row]";
-const RESERVE = "[data-anchor-reserve]";
 const ROWS =
   "[data-transcript-row] :is(p, li, pre, h1, h2, h3, h4, blockquote, table, hr), [data-user-bubble], [data-crew-row], [data-bot-tail]";
 const AT_END_PX = 1;
@@ -70,21 +69,13 @@ export const rowOffset = (row: {
 
 /**
  * Where the transcript's end sits: its lowest row, or the floor the scroll range stands on below
- * it, the column's end room or an anchored turn's reserve. Rows that grow into that floor leave
- * the scroll range, and so the end, where it was.
+ * it, the column's end room. Rows that grow into that floor leave the scroll range, and so the
+ * end, where it was.
  */
 export const transcriptEnd = (end: { readonly rows: number; readonly floor: number }) =>
   Math.max(end.rows, end.floor);
 
-const paddingBottomOf = (el: Element) => Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
-
-const floorOf = (column: HTMLElement) =>
-  Math.max(
-    column.getBoundingClientRect().bottom,
-    ...[...column.querySelectorAll(RESERVE)].map(
-      (el) => el.getBoundingClientRect().bottom - paddingBottomOf(el),
-    ),
-  );
+const floorOf = (column: HTMLElement) => column.getBoundingClientRect().bottom;
 
 /**
  * The next margin on the way back to zero. Growth comes back a resting step a frame, which the

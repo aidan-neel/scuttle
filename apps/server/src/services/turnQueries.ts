@@ -29,6 +29,7 @@ import {
   TURN_ORIGINS,
 } from "./rowDecoders.ts";
 import type { TitleTurn } from "./threadTitle.ts";
+import { userNoteOf } from "./turnUserNote.ts";
 
 export interface TurnRow {
   readonly id: string;
@@ -194,6 +195,7 @@ export const rowToTurn = (
     userMessage: row.user_message,
     ...(promptChips.length > 0 ? { promptChips } : {}),
     assistantMessage: row.assistant_message,
+    ...userNoteOf({ origin, status, assistantMessage: row.assistant_message }),
     thinkingText: row.thinking_text,
     status,
     startedAt: row.started_at,

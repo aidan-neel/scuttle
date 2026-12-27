@@ -1,27 +1,20 @@
-import { realpath, stat } from "node:fs/promises";
 import type {
   DevServerLogs,
-  DevServerSnapshot,
-  ServerPushEvent,
   StartDevServerRequest,
   StartDevServerResult,
 } from "@scuttle/contracts";
-import { DevServerId, type ProjectId, type ThreadId } from "@scuttle/shared/ids";
+import { DevServerId, type ProjectId } from "@scuttle/shared/ids";
+import { type FinishedThread, releaseOwner } from "./devServerLifetime.ts";
+import { createLogBuffer, tailLogLines } from "./devServerOutput.ts";
+import { sleepMs } from "./devServerProcess.ts";
 import {
-  createLineSplitter,
-  createLogBuffer,
-  parseLocalUrl,
-  pushLogLine,
-  tailLogLines,
-  type LogBuffer,
-} from "./devServerOutput.ts";
-import {
-  sleepMs,
-  spawnShell,
-  terminateProcess,
-  type ExitInfo,
-  type ShellProcess,
-} from "./devServerProcess.ts";
+  DevServerFailure,
+  type DevServerOwners,
+  type DevServerSpec,
+  type ServerRecord,
+  toSnapshot,
+  validateCwd,
+} from "./devServerRecord.ts";
 import {
   deriveName,
   findPortOwner,
@@ -29,140 +22,21 @@ import {
   isHealthy,
   normalizeCommand,
 } from "./devServerRegistry.ts";
-import { probePort } from "./portProbe.ts";
+import { createDevServerSupervisor, type DevServerSupervisorInput } from "./devServerSupervisor.ts";
 
-export type DevServerFailureReason = "invalid" | "not-found" | "limit" | "spawn";
-
-export class DevServerFailure extends Error {
-  constructor(
-    readonly reason: DevServerFailureReason,
-    detail: string,
-  ) {
-    super(detail);
-  }
-}
-
-export interface DevServerRuntimeOptions {
-  readonly maxServers: number;
-  readonly readyTimeoutMs: number;
-  readonly stopGraceMs: number;
-  readonly startWaitMs: number;
-}
-
-export interface DevServerRuntimeInput {
-  readonly options: DevServerRuntimeOptions;
-  readonly baseEnv: Record<string, string | undefined>;
-  readonly publish: (event: ServerPushEvent) => void;
+export interface DevServerRuntimeInput extends DevServerSupervisorInput {
+  readonly options: DevServerSupervisorInput["options"] & {
+    readonly maxServers: number;
+    readonly startWaitMs: number;
+  };
 }
 
 const MAX_FINISHED = 20;
-const POLL_MS = 250;
-
-interface Run {
-  readonly proc: ShellProcess;
-  readonly settled: Promise<void>;
-  stopRequested: boolean;
-  stopping: Promise<void> | null;
-  timer: ReturnType<typeof setInterval> | null;
-}
-
-interface ServerRecord {
-  readonly id: DevServerId;
-  readonly origin: "managed" | "external";
-  readonly projectId: ProjectId | null;
-  readonly threadId: ThreadId | null;
-  readonly name: string;
-  readonly command: string;
-  readonly cwd: string;
-  readonly env: Readonly<Record<string, string>>;
-  readonly requestedPort: number | null;
-  readonly seq: number;
-  startedAt: string;
-  status: DevServerSnapshot["status"];
-  pid: number | null;
-  port: number | null;
-  url: string | null;
-  exitCode: number | null;
-  stoppedAt: string | null;
-  error: string;
-  lastOutputAt: string | null;
-  lastStderr: string | null;
-  buffer: LogBuffer;
-  run: Run | null;
-}
-
-const toSnapshot = (record: ServerRecord): DevServerSnapshot => {
-  const base = {
-    id: record.id,
-    origin: record.origin,
-    projectId: record.projectId,
-    threadId: record.threadId,
-    name: record.name,
-    command: record.command,
-    cwd: record.cwd,
-    startedAt: record.startedAt,
-    lastOutputAt: record.lastOutputAt,
-  };
-  const stoppedAt = record.stoppedAt ?? record.startedAt;
-
-  if (record.status === "stopped") {
-    return { ...base, status: "stopped", exitCode: record.exitCode, stoppedAt };
-  }
-  if (record.status === "crashed") {
-    return {
-      ...base,
-      status: "crashed",
-      exitCode: record.exitCode,
-      stoppedAt,
-      error: record.error,
-    };
-  }
-  if (record.status === "running" && record.port !== null) {
-    return {
-      ...base,
-      status: "running",
-      pid: record.pid,
-      port: record.port,
-      url: record.url ?? `http://127.0.0.1:${record.port}`,
-    };
-  }
-
-  return { ...base, status: "starting", pid: record.pid ?? 0, port: record.port };
-};
-
-const describeExit = (info: ExitInfo, lastStderr: string | null): string => {
-  const head =
-    info.exitCode === null
-      ? `Terminated by ${info.signal ?? "an unknown signal"}`
-      : `Exited with code ${info.exitCode}`;
-
-  return lastStderr === null ? head : `${head}: ${lastStderr}`;
-};
-
-const validateCwd = async (cwd: string): Promise<string> => {
-  const fix = "Pass the absolute path of an existing project directory.";
-  try {
-    const canonical = await realpath(cwd);
-    const info = await stat(canonical);
-    if (info.isDirectory()) return canonical;
-  } catch {
-    throw new DevServerFailure("invalid", `The working directory "${cwd}" does not exist. ${fix}`);
-  }
-
-  throw new DevServerFailure(
-    "invalid",
-    `The working directory "${cwd}" is not a directory. ${fix}`,
-  );
-};
 
 export const createDevServerRuntime = (input: DevServerRuntimeInput) => {
-  const { options, baseEnv, publish } = input;
+  const { options, publish, store, findHost, now } = input;
   const records = new Map<DevServerId, ServerRecord>();
   let seq = 0;
-
-  const announce = (record: ServerRecord) => {
-    publish({ kind: "devServer.updated", server: toSnapshot(record) });
-  };
 
   const healthyRecords = () => [...records.values()].filter((r) => isHealthy(toSnapshot(r)));
 
@@ -177,124 +51,8 @@ export const createDevServerRuntime = (input: DevServerRuntimeInput) => {
     }
   };
 
-  const finish = (record: ServerRecord, status: "stopped" | "crashed", error: string) => {
-    if (!isHealthy(toSnapshot(record))) return;
-    record.status = status;
-    record.error = error;
-    record.stoppedAt = new Date().toISOString();
-    announce(record);
-    pruneFinished();
-  };
-
-  const markRunning = (record: ServerRecord, port: number) => {
-    record.status = "running";
-    record.port = port;
-    record.url ??= `http://127.0.0.1:${port}`;
-    announce(record);
-  };
-
-  const checkReady = async (record: ServerRecord, run: Run) => {
-    const port = record.port;
-    if (record.run !== run || record.status !== "starting" || port === null) return;
-    if (!(await probePort(port))) return;
-    if (record.run !== run || record.status !== "starting" || record.port !== port) return;
-    markRunning(record, port);
-  };
-
-  const onLine = (record: ServerRecord, run: Run, stream: "stdout" | "stderr", text: string) => {
-    const at = new Date().toISOString();
-    pushLogLine(record.buffer, { stream, text, at });
-    record.lastOutputAt = at;
-    if (stream === "stderr") record.lastStderr = text.slice(0, 300);
-    if (record.status !== "starting") return;
-
-    const detected = parseLocalUrl(text);
-    if (detected === null) return;
-    if (detected.port !== record.port) {
-      record.port = detected.port;
-      record.url = detected.url;
-      announce(record);
-    }
-    void checkReady(record, run);
-  };
-
-  const launch = async (record: ServerRecord) => {
-    let current: Run | null = null;
-    const early: Array<readonly ["stdout" | "stderr", string]> = [];
-    const route = (stream: "stdout" | "stderr", line: string) => {
-      if (current === null) early.push([stream, line]);
-      else onLine(record, current, stream, line);
-    };
-    const splitters = {
-      stdout: createLineSplitter((line) => route("stdout", line)),
-      stderr: createLineSplitter((line) => route("stderr", line)),
-    };
-    const env: Record<string, string | undefined> = { ...baseEnv, ...record.env };
-    if (record.requestedPort !== null) env.PORT = String(record.requestedPort);
-
-    let proc: ShellProcess;
-    try {
-      proc = await spawnShell({
-        command: record.command,
-        cwd: record.cwd,
-        env,
-        onData: (stream, text) => splitters[stream].push(text),
-        onClosed: () => {
-          splitters.stdout.flush();
-          splitters.stderr.flush();
-        },
-      });
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      throw new DevServerFailure(
-        "spawn",
-        `Could not start "${record.command}" in ${record.cwd}: ${reason}. Check the command and that its program is installed.`,
-      );
-    }
-
-    const run: Run = {
-      proc,
-      stopRequested: false,
-      stopping: null,
-      timer: null,
-      settled: proc.exited.then((info) => {
-        if (run.timer !== null) clearInterval(run.timer);
-        run.timer = null;
-        if (record.run !== run) return;
-        if (!run.stopRequested) proc.signalGroup("SIGKILL");
-        record.pid = null;
-        record.exitCode = info.exitCode;
-        if (run.stopRequested) finish(record, "stopped", "");
-        else finish(record, "crashed", describeExit(info, record.lastStderr));
-      }),
-    };
-    current = run;
-    record.run = run;
-    record.pid = proc.pid;
-    record.startedAt = new Date().toISOString();
-    record.status = "starting";
-    record.port = record.requestedPort;
-    record.url = null;
-    record.exitCode = null;
-    record.stoppedAt = null;
-    record.error = "";
-    record.lastStderr = null;
-    record.buffer = createLogBuffer();
-    record.lastOutputAt = null;
-
-    const deadline = Date.now() + options.readyTimeoutMs;
-    run.timer = setInterval(() => {
-      if (Date.now() >= deadline && run.timer !== null) {
-        clearInterval(run.timer);
-        run.timer = null;
-        return;
-      }
-      void checkReady(record, run);
-    }, POLL_MS);
-    run.timer.unref?.();
-    announce(record);
-    for (const [stream, line] of early.splice(0)) onLine(record, run, stream, line);
-  };
+  const { announce, finish, launch, relaunch, stopRecord, beginShutdown } =
+    createDevServerSupervisor({ ...input, onFinished: pruneFinished });
 
   const settleStart = async (record: ServerRecord) => {
     const deadline = Date.now() + options.startWaitMs;
@@ -303,15 +61,35 @@ export const createDevServerRuntime = (input: DevServerRuntimeInput) => {
     }
   };
 
-  const newRecord = (fields: Omit<ServerRecord, "seq" | "id" | "buffer" | "run">): ServerRecord => {
+  const addRecord = (
+    spec: DevServerSpec,
+    initial: Pick<ServerRecord, "id" | "origin" | "owners" | "lastPort">,
+  ): ServerRecord => {
     seq += 1;
-    return {
-      ...fields,
-      id: DevServerId.make(`dev-${crypto.randomUUID()}`),
+    const record: ServerRecord = {
+      ...spec,
+      ...initial,
       seq,
+      startedAt: new Date().toISOString(),
+      status: "starting",
+      pid: null,
+      port: spec.requestedPort,
+      url: null,
+      exitCode: null,
+      stoppedAt: null,
+      error: "",
+      notice: null,
+      lastOutputAt: null,
       buffer: createLogBuffer(),
       run: null,
+      attempt: 0,
+      readyAtMs: null,
+      crashRestarts: 0,
+      restartTimer: null,
     };
+    records.set(record.id, record);
+
+    return record;
   };
 
   const candidates = () =>
@@ -336,7 +114,7 @@ export const createDevServerRuntime = (input: DevServerRuntimeInput) => {
 
   const refreshExternal = async (record: ServerRecord) => {
     if (record.origin !== "external" || record.status !== "running" || record.port === null) return;
-    if (await probePort(record.port)) return;
+    if ((await findHost(record.port)) !== null) return;
     finish(record, "stopped", "");
   };
 
@@ -377,14 +155,23 @@ export const createDevServerRuntime = (input: DevServerRuntimeInput) => {
     const spec = { port, name: request.name ?? deriveName(command), command };
     const reuse = request.reuseExisting !== false;
 
+    const share = (record: ServerRecord): StartDevServerResult => {
+      record.owners.set(request.threadId ?? null, new Date(now()).toISOString());
+      if (record.origin === "managed") store.save(record);
+      return { server: toSnapshot(record), reused: true };
+    };
+
     const existing = reuse ? reuseFor(cwd, spec) : null;
-    if (existing !== null) return { server: toSnapshot(existing), reused: true };
+    if (existing !== null) return share(existing);
 
-    const externallyListening = reuse && port !== null && (await probePort(port));
+    const externalHost = reuse && port !== null ? await findHost(port) : null;
     const raced = reuse ? reuseFor(cwd, spec) : null;
-    if (raced !== null) return { server: toSnapshot(raced), reused: true };
+    if (raced !== null) return share(raced);
 
-    const common = {
+    const owners: DevServerOwners = new Map([
+      [request.threadId ?? null, new Date(now()).toISOString()],
+    ]);
+    const details: DevServerSpec = {
       projectId: request.projectId ?? null,
       threadId: request.threadId ?? null,
       name: spec.name,
@@ -392,38 +179,20 @@ export const createDevServerRuntime = (input: DevServerRuntimeInput) => {
       cwd,
       env: request.env ?? {},
       requestedPort: port,
-      startedAt: new Date().toISOString(),
-      exitCode: null,
-      stoppedAt: null,
-      error: "",
-      lastOutputAt: null,
-      lastStderr: null,
     };
+    const id = DevServerId.make(`dev-${crypto.randomUUID()}`);
 
-    if (externallyListening && port !== null) {
-      const record = newRecord({
-        ...common,
-        origin: "external",
-        status: "running",
-        pid: null,
-        port,
-        url: `http://127.0.0.1:${port}`,
-      });
-      records.set(record.id, record);
+    if (externalHost !== null && port !== null) {
+      const record = addRecord(details, { id, origin: "external", owners, lastPort: port });
+      record.status = "running";
+      record.url = `http://${externalHost}:${port}`;
+      record.notice = `Something Scuttle did not start already listens on port ${port}. Scuttle can't stop it or keep it running.`;
       announce(record);
       return { server: toSnapshot(record), reused: true };
     }
 
     assertCapacity();
-    const record = newRecord({
-      ...common,
-      origin: "managed",
-      status: "starting",
-      pid: null,
-      port,
-      url: null,
-    });
-    records.set(record.id, record);
+    const record = addRecord(details, { id, origin: "managed", owners, lastPort: null });
     try {
       await launch(record);
     } catch (error) {
@@ -451,16 +220,6 @@ export const createDevServerRuntime = (input: DevServerRuntimeInput) => {
     return toSnapshot(record);
   };
 
-  const stopRecord = async (record: ServerRecord) => {
-    const run = record.run;
-    if (run === null || !isHealthy(toSnapshot(record))) return;
-
-    run.stopRequested = true;
-    run.stopping ??= terminateProcess(run.proc, options.stopGraceMs);
-    await run.stopping;
-    await run.settled;
-  };
-
   const stop = async (id: DevServerId) => {
     const record = getRecord(id);
     requireManaged(record);
@@ -474,7 +233,12 @@ export const createDevServerRuntime = (input: DevServerRuntimeInput) => {
     requireManaged(record);
     await stopRecord(record);
     assertCapacity(record);
-    await launch(record);
+    if (record.owners.size === 0) record.owners.set(null, new Date(now()).toISOString());
+    record.crashRestarts = 0;
+    record.lastPort = null;
+    record.notice = null;
+    record.buffer = createLogBuffer();
+    await relaunch(record);
     await settleStart(record);
 
     return toSnapshot(record);
@@ -487,9 +251,35 @@ export const createDevServerRuntime = (input: DevServerRuntimeInput) => {
     return { id, lines, truncated };
   };
 
+  const release = async (finished: FinishedThread) => {
+    const released = healthyRecords().filter(
+      (record) => record.origin === "managed" && releaseOwner(record.owners, finished),
+    );
+    await Promise.all(
+      released.map((record) =>
+        record.owners.size === 0 ? stopRecord(record) : store.save(record),
+      ),
+    );
+  };
+
+  /** Starts the servers an earlier Scuttle left running, without waiting for them to be ready. */
+  const restore = (finishedOwners: (owners: DevServerOwners) => ReadonlyArray<FinishedThread>) => {
+    for (const { id, spec, owners, lastPort } of store.list()) {
+      for (const finished of finishedOwners(owners)) releaseOwner(owners, finished);
+      if (owners.size === 0) {
+        store.remove(id);
+        continue;
+      }
+      const record = addRecord(spec, { id, origin: "managed", owners, lastPort });
+      announce(record);
+      void relaunch(record);
+    }
+  };
+
   const stopAll = async () => {
+    beginShutdown();
     await Promise.all(healthyRecords().map((r) => (r.origin === "managed" ? stopRecord(r) : null)));
   };
 
-  return { start, list, get, stop, restart, logs, stopAll };
+  return { start, list, get, stop, restart, logs, release, restore, stopAll };
 };

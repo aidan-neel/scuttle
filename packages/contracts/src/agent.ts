@@ -13,7 +13,8 @@ import {
 } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { CustomRoleKey, TASK_ROLES } from "./astack.ts";
+import * as SchemaGetter from "effect/SchemaGetter";
+import { CustomRoleKey, ModelTierSize, TASK_ROLES } from "./astack.ts";
 import { AgentIssue } from "./agentIssue.ts";
 import { EnvironmentBinding, EnvironmentChoice, EnvironmentHandoff } from "./environment.ts";
 import { EffortLevel, ModelSelection, WorkerRuntimeMode } from "./provider.ts";
@@ -68,8 +69,11 @@ export const AgentModelStack = Schema.Struct({
 });
 export type AgentModelStack = typeof AgentModelStack.Type;
 
-export const Agent = Schema.Struct({
-  isDefault: Schema.optionalKey(Schema.Boolean),
+/** A lead works in one project. An orchestrator works across every project and linked machine. */
+export const AgentKind = Schema.Literals(["lead", "orchestrator"]);
+export type AgentKind = typeof AgentKind.Type;
+
+const agentFields = {
   id: AgentId,
   projectId: ProjectId,
   projectName: Schema.String,
@@ -92,7 +96,25 @@ export const Agent = Schema.Struct({
   environment: Schema.optionalKey(EnvironmentBinding),
   createdAt: Schema.String,
   updatedAt: Schema.String,
-});
+};
+
+/**
+ * Linked machines on older releases send `isDefault` for their built-in agent and no `kind`.
+ * Their agents become a kind here, so nothing past this boundary reads the flag.
+ */
+export const Agent = Schema.Struct({
+  ...agentFields,
+  kind: Schema.optionalKey(AgentKind),
+  isDefault: Schema.optionalKey(Schema.Boolean),
+}).pipe(
+  Schema.decodeTo(Schema.toType(Schema.Struct({ ...agentFields, kind: AgentKind })), {
+    decode: SchemaGetter.transform(({ isDefault, kind, ...agent }) => ({
+      ...agent,
+      kind: kind ?? (isDefault === true ? "orchestrator" : "lead"),
+    })),
+    encode: SchemaGetter.passthroughSubtype(),
+  }),
+);
 export type Agent = typeof Agent.Type;
 
 export const AgentMemoryCategory = Schema.Literals([
@@ -160,6 +182,16 @@ export const QueueReason = Schema.Literals(["cap", "cpu", "memory", "restart"]);
 export type QueueReason = typeof QueueReason.Type;
 export const WorkerQueue = Schema.Struct({ position: Schema.Int, reason: QueueReason });
 export type WorkerQueue = typeof WorkerQueue.Type;
+/** Models a worker could not run on. With a `size` it may still move to another tier's seat. */
+export const ModelFallback = Schema.Struct({
+  size: Schema.optionalKey(ModelTierSize),
+  effort: Schema.optionalKey(EffortLevel),
+  ruledOut: Schema.Array(
+    Schema.Struct({ providerId: ProviderId, model: Schema.String, reason: Schema.String }),
+  ),
+});
+export type ModelFallback = typeof ModelFallback.Type;
+
 export const AgentDelegation = Schema.Struct({
   queue: Schema.optionalKey(WorkerQueue),
   starting: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
@@ -174,6 +206,7 @@ export const AgentDelegation = Schema.Struct({
   title: Schema.String,
   brief: Schema.String,
   modelSelection: ModelSelection,
+  modelFallback: Schema.optionalKey(ModelFallback),
   status: AgentDelegationStatus,
   bounceCount: Schema.Number,
   maxBounces: Schema.Number,
@@ -259,6 +292,8 @@ export const AgentDetail = Schema.Struct({
 export type AgentDetail = typeof AgentDetail.Type;
 
 export const CreateAgentInput = Schema.Struct({
+  /** Omitted, it is a lead. An orchestrator takes no project, path, environment or runtime. */
+  kind: Schema.optionalKey(AgentKind),
   projectId: Schema.optionalKey(ProjectId),
   path: Schema.optionalKey(NonEmpty),
   name: NonEmpty,
@@ -320,6 +355,7 @@ export const DelegateAgentTaskInput = Schema.Struct({
   headBranch: Schema.optionalKey(NonEmpty),
   shareWorktreeWith: Schema.optionalKey(NonEmpty),
   issueId: Schema.optionalKey(AgentIssueId),
+  allowSecondWorker: Schema.optionalKey(Schema.Boolean),
   modelSelection: Schema.optionalKey(ModelSelection),
   effort: Schema.optionalKey(EffortLevel),
   helperModels: ModelSelection.fields.helperModels,
@@ -346,6 +382,7 @@ export const CreateThreadDelegationInput = Schema.Struct({
   headBranch: Schema.optionalKey(NonEmpty),
   shareWorktreeWith: Schema.optionalKey(NonEmpty),
   issueId: Schema.optionalKey(AgentIssueId),
+  allowSecondWorker: Schema.optionalKey(Schema.Boolean),
   maxBounces: Schema.optionalKey(
     Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 10 })),
   ),
@@ -384,6 +421,7 @@ export const AssignAgentIssueInput = Schema.Struct({
   runtime: Schema.optionalKey(ThreadRuntime),
   brief: Schema.optionalKey(Schema.String),
   modelSelection: Schema.optionalKey(ModelSelection),
+  allowSecondWorker: Schema.optionalKey(Schema.Boolean),
 });
 export type AssignAgentIssueInput = typeof AssignAgentIssueInput.Type;
 

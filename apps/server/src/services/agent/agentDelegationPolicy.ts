@@ -1,5 +1,11 @@
 import type { Database } from "bun:sqlite";
-import type { Agent, ModelSelection, ProviderKind, ProviderSnapshot } from "@scuttle/contracts";
+import type {
+  Agent,
+  ModelSelection,
+  ProviderKind,
+  ProviderSnapshot,
+  ProviderStatusKind,
+} from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import {
   checkAntigravityOrchestrationPolicy,
@@ -20,6 +26,15 @@ export const antigravityLast = <T extends Pick<ProviderSnapshot, "kind" | "binar
         ...snapshots.filter((s) => !isAntigravityInstance(s)),
         ...snapshots.filter(isAntigravityInstance),
       ];
+
+const UNUSABLE_STATUSES: ReadonlySet<ProviderStatusKind> = new Set([
+  "unauthenticated",
+  "unavailable",
+  "disabled",
+]);
+
+export const isUsableProvider = (provider: Pick<ProviderSnapshot, "status">): boolean =>
+  !UNUSABLE_STATUSES.has(provider.status);
 
 export const makeDelegationPolicy = (
   db: Database,

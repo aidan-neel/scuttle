@@ -1,4 +1,4 @@
-export const DEFAULT_LENS_SHORTCUT = "mod+space";
+export const DEFAULT_LENS_SHORTCUT = "mod+shift+space";
 
 export const MIN_LENS_BOX_PX = 10;
 

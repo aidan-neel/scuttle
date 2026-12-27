@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 import { commandFailure, type CommandRunner } from "../gitForge/processRunner.ts";
 import type { GithubHttp } from "./githubHttp.ts";
 import { fetchGithubSnapshotHttp, githubCiLogSource, rerunGithubRun } from "./githubPrRead.ts";
+import { mergeRisks } from "./mergeRisks.ts";
 import { fail, type PrPollingError } from "./prPollingError.ts";
 import {
   arr,
@@ -126,6 +127,17 @@ export const parsePrUrl = (rawUrl: string): ParsedPrTarget | null => {
   return gl && Number(gl[2]) > 0 && repo.split("/").filter(Boolean).length >= 2
     ? toTarget("gitlab", repo, Number(gl[2]), `/-/merge_requests/${Number(gl[2])}`)
     : null;
+};
+
+export const isSamePr = (left: string, right: string): boolean => {
+  const [a, b] = [parsePrUrl(left), parsePrUrl(right)];
+  return (
+    a !== null &&
+    b !== null &&
+    a.host === b.host &&
+    a.number === b.number &&
+    a.repo.toLowerCase() === b.repo.toLowerCase()
+  );
 };
 
 export const runCliJson = <A>(
@@ -359,6 +371,7 @@ export const diffPrSnapshots = (
   const newlyFailed = next.checks.filter((c) => c.status === "failed" && !prevFailed.has(c.name));
   if (newlyFailed.length > 0)
     wakeReasons.push(`CI check(s) failed: ${newlyFailed.map((c) => c.name).join(", ")}`);
+  let reportsConflict = false;
   const allPassed = next.checks.length > 0 && next.pendingChecks === 0 && next.failedChecks === 0;
   if (
     allPassed &&
@@ -368,14 +381,19 @@ export const diffPrSnapshots = (
           prev.pendingChecks > 0 ||
           prev.failedChecks > 0 ||
           headChanged)))
-  )
-    wakeReasons.push("All CI checks passed");
+  ) {
+    const risks = mergeRisks(next);
+    wakeReasons.push(
+      risks.length > 0 ? `CI checks are green, but ${risks.join(" and ")}` : "All CI checks passed",
+    );
+    reportsConflict = next.mergeable === "conflicting";
+  }
   const added = prev ? next.comments.filter((c) => !prev.comments.some((p) => p.id === c.id)) : [];
   if (added.length > 0)
     wakeReasons.push(
       `${added.length} new review comment(s) from ${[...new Set(added.map((c) => c.author))].join(", ")}`,
     );
-  if (next.mergeable === "conflicting" && prev?.mergeable !== "conflicting")
+  if (next.mergeable === "conflicting" && prev?.mergeable !== "conflicting" && !reportsConflict)
     wakeReasons.push("PR has merge conflicts");
   return { wakeReasons, shouldSettle: until === "checks" && allPassed };
 };

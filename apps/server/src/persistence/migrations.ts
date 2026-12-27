@@ -8,15 +8,20 @@ import { MEMORY_FTS_SQL } from "./agentMemorySchemas.ts";
 import { finishMigration, schemaIsCurrent } from "./bootSchema.ts";
 import { ensurePerformanceSchema } from "./performanceSchema.ts";
 import {
+  convertDefaultAgent,
   ensureDelegationColumns,
   ensurePlatformSchemas,
   repairCostSessionBaselines,
 } from "./platformSchemas.ts";
-import { ensureRemoteOrchestrationSchemas } from "./remoteOrchestrationSchemas.ts";
+import { ensureReviewSchemas, hasReviewSchema } from "./reviewSchemas.ts";
+import {
+  dropRetiredHandoffDeliveries,
+  ensureRemoteOrchestrationSchemas,
+} from "./remoteOrchestrationSchemas.ts";
 import { ensureThreadFeatureSchemas, ensureThreadTriageSchemas } from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
-const CURRENT_SCHEMA_VERSION = 15;
+const CURRENT_SCHEMA_VERSION = 22;
 
 const removeRegistryProviders = (db: Database) => {
   db.run("DELETE FROM provider_configs WHERE kind = 'acp-registry'");
@@ -383,7 +388,8 @@ export const applyScuttleMigrations = (db: Database): boolean => {
   const version =
     db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
   if (version > CURRENT_SCHEMA_VERSION) return false;
-  if (version === CURRENT_SCHEMA_VERSION && schemaIsCurrent(db)) return false;
+  if (version === CURRENT_SCHEMA_VERSION && schemaIsCurrent(db) && hasReviewSchema(db))
+    return false;
 
   if (version >= 1) {
     db.transaction(() => {
@@ -395,6 +401,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       }
       ensurePerformanceSchema(db);
       ensurePlatformSchemas(db);
+      ensureReviewSchemas(db);
       ensureDelegationColumns(db);
       ensureRemoteOrchestrationSchemas(db);
       ensureThreadTriageSchemas(db);
@@ -402,7 +409,8 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       if (version < 6) ensureAgentPrimaryThreadUnique(db);
       if (version < 7) ensureThreadFeatureSchemas(db);
       if (version < 8) removeRegistryProviders(db);
-      if (version < 15) db.run("UPDATE agents SET pinned = 1 WHERE is_default = 1 AND pinned = 0");
+      if (version < 20) convertDefaultAgent(db, version);
+      if (version < 21) dropRetiredHandoffDeliveries(db);
       ensureTurnCostIndex(db);
       ensureDelegationCorrelationIndexes(db);
     })();
@@ -433,6 +441,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       ensureThreadFeatureSchemas(db);
       ensurePerformanceSchema(db);
       ensurePlatformSchemas(db);
+      ensureReviewSchemas(db);
       if (wasExisting) {
         migrateV0ColumnsAndBackfill(db, migrateDelegations, migrateQuestions);
         removeRegistryProviders(db);

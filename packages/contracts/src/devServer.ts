@@ -18,7 +18,7 @@ export const DevServerName = Bounded(64).check(
 
 const EnvKey = Schema.String.check(Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/));
 
-/** `managed` servers are child processes of this Scuttle server; `external` ones were already listening when a start asked for their port. */
+/** `managed` servers are started, restarted, and stopped by this Scuttle server; `external` ones were already listening when a start asked for their port. */
 export const DevServerOrigin = Schema.Literals(["managed", "external"]);
 export type DevServerOrigin = typeof DevServerOrigin.Type;
 
@@ -35,6 +35,8 @@ const DevServerBase = {
   cwd: Schema.String,
   startedAt: Schema.String,
   lastOutputAt: Schema.NullOr(Schema.String),
+  /** Something to know about a server that is up or coming up, such as a crash Scuttle restarted it from. */
+  notice: Schema.optionalKey(Schema.String),
 };
 
 export const DevServerStarting = Schema.Struct({
