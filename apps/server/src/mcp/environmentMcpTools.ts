@@ -33,8 +33,8 @@ export interface EnvironmentMcpDeps {
     threadId: ThreadId,
     input: QueueEnvironmentMoveInput,
   ) => Promise<QueueEnvironmentMoveResult>;
-  /** Queues a message behind the thread's running turn. */
-  readonly queueMessage: (threadId: ThreadId, message: string) => Promise<unknown>;
+  /** Sets the message a thread's own queued move carries, or drops it. Replaces the earlier one. */
+  readonly setMoveMessage: (threadId: ThreadId, message: string | undefined) => Promise<void>;
 }
 
 export const ENVIRONMENT_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
@@ -49,7 +49,7 @@ export const ENVIRONMENT_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_thread_handoff",
     title: "Hand Off Thread to Environment",
     description:
-      "Move a thread to a linked machine, or back to this one with `targetEnvironmentId: null`. Scuttle writes a handoff summary of the conversation, binds the thread to the target, and its next turn runs there. `targetCwd` names the folder on the target (absolute or ~/ path); omitted, the project's folder is used. Files and uncommitted changes don't move, so push or copy them first. Omit `threadId` to move your own thread when the user asks, for example because they are leaving this machine: it returns `state: queued`, the move happens when your turn ends, and `message` then starts your next turn there. Tell the user the `link` and end your turn. Another thread must not be in a turn. Workers keep running where they are and report to the thread on the target.",
+      "Move a thread to a linked machine, or back to this one with `targetEnvironmentId: null`. Scuttle writes a handoff summary of the conversation, binds the thread to the target, and its next turn runs there. `targetCwd` names the folder on the target (absolute or ~/ path); omitted, the project's folder is used. Files and uncommitted changes don't move, so push or copy them first. Omit `threadId` to move your own thread when the user asks, for example because they are leaving this machine: it returns `state: queued`, the move happens when your turn ends, and `message` then starts your next turn there. Call it again before then to change the move or its `message`; the last call counts. Tell the user the `link` and end your turn. Another thread must not be in a turn. Workers keep running where they are and report to the thread on the target.",
     inputSchema: {
       type: "object",
       properties: {
@@ -137,17 +137,18 @@ const moveOwnThread = async (
   const threadId = ThreadId.make(session.threadId);
   const result = await deps.queueMove(threadId, move);
   if (result.kind === "moved") return { state: result.kind, ...describeMove(result) };
-  const messageQueued = result.kind === "queued" && message !== undefined;
-  if (messageQueued) await deps.queueMessage(threadId, message);
 
   const { thread } = result;
-  const target = thread.pendingEnvironmentMove?.to ?? null;
+  const pending = thread.pendingEnvironmentMove;
+  const nextMessage = pending === undefined ? undefined : message;
+  await deps.setMoveMessage(threadId, nextMessage);
+  const target = pending?.to ?? null;
   return {
     state: result.kind,
     threadId,
     to: environmentLabel(target),
     link: formatThreadLink(thread.title, threadId, target?.id),
-    messageQueued,
+    messageQueued: nextMessage !== undefined,
   };
 };
 

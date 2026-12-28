@@ -60,7 +60,7 @@ const makeDeps = (queued: "queued" | "unchanged" = "queued") => {
       const pendingEnvironmentMove = { to, queuedAt: "2026-12-07T12:00:00.000Z" };
       return { kind: queued, thread: { ...caller, pendingEnvironmentMove } };
     },
-    queueMessage: async (threadId, message) => {
+    setMoveMessage: async (threadId, message) => {
       calls.push(["message", threadId, message]);
     },
   };
@@ -135,12 +135,12 @@ describe("environment MCP tools", () => {
     });
   });
 
-  it("does not repeat the message when the same move is already queued", async () => {
+  it("sets the message again when the same move is already queued", async () => {
     const { deps, calls } = makeDeps("unchanged");
     const result = await moveSelf(deps, { threadId: session.threadId, message: "Finish." });
 
-    expect(calls.map(([kind]) => kind)).toEqual(["move"]);
-    expect(result).toMatchObject({ state: "unchanged", messageQueued: false });
+    expect(calls.map(([kind]) => kind)).toEqual(["move", "message"]);
+    expect(result).toMatchObject({ state: "unchanged", messageQueued: true });
   });
 
   it("keeps a worker on the machine its task runs on", async () => {

@@ -20,6 +20,7 @@ import {
 } from "./delegationRows.ts";
 import { dispatchEnvironmentMcpTool, ENVIRONMENT_MCP_TOOL_NAMES } from "./environmentMcpTools.ts";
 import type { McpExtension } from "./mcpExtensions.ts";
+import { makeOwnMoveMessages } from "./ownMoveMessage.ts";
 import type { ScuttleMcpDeps } from "./ScuttleMcpServer.ts";
 import type { ThreadOrchestrationDeps } from "./threadOrchestrationHandlers.ts";
 import {
@@ -57,6 +58,8 @@ export const buildThreadMcpWiring = Effect.gen(function* () {
     promoteThread: (threadId, input, caller) => run(agents.promoteThread(threadId, input, caller)),
   };
 
+  const setMoveMessage = makeOwnMoveMessages(threadSvc);
+
   const extensions: ReadonlyArray<McpExtension> = [
     [
       THREAD_ORCHESTRATION_MCP_TOOL_NAMES,
@@ -74,8 +77,7 @@ export const buildThreadMcpWiring = Effect.gen(function* () {
           listEnvironments: () => run(directory.list()),
           moveThread: (threadId, input) => run(threadSvc.moveEnvironment(threadId, input)),
           queueMove: (threadId, input) => run(threadSvc.queueEnvironmentMove(threadId, input)),
-          queueMessage: (threadId, prompt) =>
-            run(threadSvc.dispatchTurn(threadId, { prompt, mode: "queue" }, { origin: "agent" })),
+          setMoveMessage: (threadId, message) => run(setMoveMessage(threadId, message)),
         }),
     ],
   ];

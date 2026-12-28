@@ -53,3 +53,23 @@ it("keeps the thread and its message here when the machine is not linked", async
   expect(t.laptop.thread(lead.id)?.pendingEnvironmentMove).toBeUndefined();
   expect(listQueuedTurnsByThread(t.laptop.db, lead.id)).toEqual([]);
 }, 20_000);
+
+it("lets the last call decide the message, and drops it with a canceled move", async () => {
+  await using t = await movedLeadHarness();
+  const { laptop } = t;
+  const { lead, turn } = await runningLead(t);
+  const move = (args: object) =>
+    callTool(turn.input, "scuttle_thread_handoff", { targetEnvironmentId: bId, ...args });
+  const queued = () => listQueuedTurnsByThread(laptop.db, lead.id).map(({ prompt }) => prompt);
+
+  await t.enqueue(laptop, lead.id, "From the user.");
+  await move({});
+  await move({ message: "Write the parser tests." });
+  expect(queued()).toEqual(["From the user.", "Write the parser tests."]);
+  await move({ message: "Write the parser tests.", targetCwd: "/tmp" });
+  expect(queued()).toEqual(["From the user.", "Write the parser tests."]);
+
+  const canceled = await move({ targetEnvironmentId: null, message: "Never mind." });
+  expect(canceled).toMatchObject({ state: "cancelled", messageQueued: false });
+  expect(queued()).toEqual(["From the user."]);
+}, 20_000);
