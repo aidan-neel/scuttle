@@ -12,6 +12,7 @@
 - Stopping, steering or canceling an agent now ends everything it started, and so does Scuttle closing or crashing. Before, an old copy of the agent could keep editing the same folder beside the new one.
 
 - A due schedule now waits while its agent is busy and runs when the turn ends. Before, that run was skipped.
+- An agent can move its own thread to a linked machine. Tell it "I'm about to leave, move this to my workstation", and the thread moves when its turn ends and can carry on there by itself.
 
 ### Reviews
 

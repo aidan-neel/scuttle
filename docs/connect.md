@@ -298,7 +298,11 @@ lets go.
 Both machines need a version of Scuttle that lists `lead-handoff` in `GET /api/capabilities`. A move
 to or from an older one is refused before anything changes.
 
-The `scuttle_thread_handoff` MCP tool moves another thread that isn't in a turn, and returns its link.
+Agents move threads with the `scuttle_thread_handoff` MCP tool. An agent can move its own thread, for
+example when you tell it "I'm about to leave, move this to my workstation". The move is queued and runs
+when the agent's turn ends. The tool's `message` then starts the next turn on the new machine. The last
+call before the turn ends decides the target and the message, and canceling the move drops the message.
+Another thread moves right away and must not be in a turn. A worker can't move its own thread.
 
 | Status | When                                                                      |
 | ------ | ------------------------------------------------------------------------- |

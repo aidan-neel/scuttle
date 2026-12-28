@@ -226,6 +226,8 @@ it("moves from B to C through A and leaves B without an active copy", async () =
     {
       listEnvironments: async () => ({ environments: [] }),
       moveThread: (threadId, input) => t.run(t.threads.moveEnvironment(threadId, input)),
+      queueMove: (threadId, input) => t.run(t.threads.queueEnvironmentMove(threadId, input)),
+      setMoveMessage: () => Promise.reject(new Error("Not expected here.")),
     },
   );
   const pointer = readThreadById(t.db, thread.id)!;
