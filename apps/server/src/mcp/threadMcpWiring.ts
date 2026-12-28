@@ -73,6 +73,9 @@ export const buildThreadMcpWiring = Effect.gen(function* () {
         dispatchEnvironmentMcpTool(name, args, session, {
           listEnvironments: () => run(directory.list()),
           moveThread: (threadId, input) => run(threadSvc.moveEnvironment(threadId, input)),
+          queueMove: (threadId, input) => run(threadSvc.queueEnvironmentMove(threadId, input)),
+          queueMessage: (threadId, prompt) =>
+            run(threadSvc.dispatchTurn(threadId, { prompt, mode: "queue" }, { origin: "agent" })),
         }),
     ],
   ];
