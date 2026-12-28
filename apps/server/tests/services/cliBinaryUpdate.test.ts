@@ -180,6 +180,7 @@ describe("UpdateService CLI binary self-update and auto-update", () => {
 
     return UpdateService.makeLayer(updateOptions).pipe(
       Layer.provide(configLayer),
+      Layer.provide(sqliteLayer),
       Layer.provide(providerLayer),
       Layer.provide(eventBusLayer),
     );

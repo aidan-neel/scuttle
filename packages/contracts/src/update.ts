@@ -108,10 +108,19 @@ export const ProviderUpdateStatus = Schema.Struct({
 });
 export type ProviderUpdateStatus = typeof ProviderUpdateStatus.Type;
 
+/** `blocked` means this server never updates in the background, whatever the user chose. */
+export const ProviderAutoUpdate = Schema.Literals(["on", "off", "blocked"]);
+export type ProviderAutoUpdate = typeof ProviderAutoUpdate.Type;
+
+export const UpdateSettings = Schema.Struct({ autoUpdateProviders: Schema.Boolean });
+export type UpdateSettings = typeof UpdateSettings.Type;
+
 export const UpdateOverview = Schema.Struct({
   web: AppUpdateComponentStatus,
   desktop: AppUpdateComponentStatus,
   providers: Schema.Array(ProviderUpdateStatus),
+  /** Absent on servers that can't update provider CLIs in the background. */
+  providerAutoUpdate: Schema.optionalKey(ProviderAutoUpdate),
   checkedAt: Schema.String,
 });
 export type UpdateOverview = typeof UpdateOverview.Type;

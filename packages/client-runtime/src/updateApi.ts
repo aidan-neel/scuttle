@@ -3,6 +3,7 @@ import {
   FleetUpdateOverview,
   ProviderUpdateStatus,
   UpdateOverview,
+  UpdateSettings,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import { lazyDecode, postJson, requestJsonSync } from "./httpHelpers.ts";
@@ -10,6 +11,7 @@ import { lazyDecode, postJson, requestJsonSync } from "./httpHelpers.ts";
 const decodeUpdateOverview = lazyDecode(UpdateOverview);
 const decodeProviderUpdateStatus = lazyDecode(ProviderUpdateStatus);
 const decodeApplyUpdateResult = lazyDecode(ApplyUpdateResult);
+const decodeUpdateSettings = lazyDecode(UpdateSettings);
 const decodeFleetUpdateOverview = lazyDecode(FleetUpdateOverview);
 
 interface ScuttleUpdateApi {
@@ -21,6 +23,7 @@ interface ScuttleUpdateApi {
   readonly applyWebUpdate: () => Promise<ApplyUpdateResult>;
   readonly checkProvider: (providerId: string) => Promise<ProviderUpdateStatus>;
   readonly applyProviderUpdate: (providerId: string) => Promise<ApplyUpdateResult>;
+  readonly updateSettings: (settings: UpdateSettings) => Promise<UpdateSettings>;
   readonly getFleet: () => Promise<FleetUpdateOverview>;
   readonly updateEverywhere: () => Promise<FleetUpdateOverview>;
   readonly updateEnvironment: (environmentId: string) => Promise<FleetUpdateOverview>;
@@ -59,6 +62,8 @@ export const createScuttleUpdateApi = (baseUrl?: string): ScuttleUpdateApi => {
         postJson(),
         decodeApplyUpdateResult,
       ),
+    updateSettings: (settings) =>
+      json("/api/updates/settings", postJson(settings), decodeUpdateSettings),
     getFleet: () => json("/api/updates/fleet", undefined, decodeFleetUpdateOverview),
     updateEverywhere: () => json("/api/updates/everywhere", postJson(), decodeFleetUpdateOverview),
     updateEnvironment: (environmentId) =>

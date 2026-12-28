@@ -236,6 +236,37 @@ describe("UpdatesSection", () => {
     }
   });
 
+  test("turn automatic provider updates on, and lock the switch when the server blocks them", async () => {
+    const serverFetch = globalThis.fetch;
+    let overview: UpdateOverview = { ...OVERVIEW, providerAutoUpdate: "off" };
+    const saved: unknown[] = [];
+    Reflect.set(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
+      if (!String(url).endsWith("/api/updates/settings")) return Response.json(overview);
+      const body: unknown = JSON.parse(String(init?.body));
+      saved.push(body);
+      return Response.json(body);
+    });
+    const autoSwitch = (container: HTMLElement) =>
+      container.querySelector<HTMLElement>('[aria-label="Update provider CLIs automatically"]');
+    try {
+      const view = await renderSection(false);
+      expect(autoSwitch(view.container)?.getAttribute("aria-checked")).toBe("false");
+      await act(async () => autoSwitch(view.container)?.click());
+      await act(async () => Bun.sleep(0));
+      expect(saved).toEqual([{ autoUpdateProviders: true }]);
+      expect(autoSwitch(view.container)?.getAttribute("aria-checked")).toBe("true");
+      await view.unmount();
+
+      overview = { ...OVERVIEW, providerAutoUpdate: "blocked" };
+      const blocked = await renderSection(false);
+      expect(autoSwitch(blocked.container)?.hasAttribute("data-disabled")).toBe(true);
+      expect(blocked.container.textContent).toContain("SCUTTLE_AUTO_UPDATE");
+      await blocked.unmount();
+    } finally {
+      Reflect.set(globalThis, "fetch", serverFetch);
+    }
+  });
+
   test("show local build status without update controls on Scuttle Dev", async () => {
     hostState = desktopState({
       status: "unsupported",

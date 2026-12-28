@@ -108,7 +108,12 @@ describe("UpdateService", () => {
         }
         return new Response(JSON.stringify({ version: "9.9.9" }), { status: 200 });
       }) as unknown as typeof fetch,
-    }).pipe(Layer.provide(cfgLayer), Layer.provide(providerLayer), Layer.provide(eventBusLayer));
+    }).pipe(
+      Layer.provide(cfgLayer),
+      Layer.provide(sqliteLayer),
+      Layer.provide(providerLayer),
+      Layer.provide(eventBusLayer),
+    );
 
     const layer = Layer.mergeAll(cfgLayer, sqliteLayer, eventBusLayer, providerLayer, updateLayer);
 
@@ -168,7 +173,12 @@ describe("UpdateService", () => {
         writeFakeCli();
         return { ok: true, exitCode: 0, stdout: "Updated claude", stderr: "" };
       },
-    }).pipe(Layer.provide(cfgLayer), Layer.provide(providerLayer), Layer.provide(eventBusLayer));
+    }).pipe(
+      Layer.provide(cfgLayer),
+      Layer.provide(sqliteLayer),
+      Layer.provide(providerLayer),
+      Layer.provide(eventBusLayer),
+    );
 
     const layer = Layer.mergeAll(cfgLayer, sqliteLayer, eventBusLayer, providerLayer, updateLayer);
 

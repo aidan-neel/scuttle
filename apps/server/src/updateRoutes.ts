@@ -1,4 +1,4 @@
-import { CloudStateId, EnvironmentUpdateRequestId } from "@scuttle/contracts";
+import { CloudStateId, EnvironmentUpdateRequestId, UpdateSettings } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -7,6 +7,7 @@ import {
   describeSchemaError,
   matchRoute,
   notFoundByMessage,
+  readAndDecode,
   readOptionalAndDecode,
 } from "./httpHelpers.ts";
 import * as FleetUpdateService from "./services/FleetUpdateService.ts";
@@ -58,6 +59,14 @@ export const handleUpdateApiRequest = (
       const updates = yield* UpdateService.UpdateService;
 
       return Response.json(yield* updates.autoInstallStatus());
+    }
+
+    if (method === "POST" && pathname === "/api/updates/settings") {
+      const updates = yield* UpdateService.UpdateService;
+
+      return yield* badRequest.respond(
+        readAndDecode(request, UpdateSettings).pipe(Effect.flatMap(updates.updateSettings)),
+      );
     }
 
     if (method === "POST" && pathname === "/api/updates/local-apply") {

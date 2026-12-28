@@ -55,6 +55,7 @@ export function UpdatesSection() {
   const [checkingAll, setCheckingAll] = useState(false);
   const [scuttleBusy, setScuttleBusy] = useState(false);
   const [switchingTrack, setSwitchingTrack] = useState(false);
+  const [savingAutoUpdate, setSavingAutoUpdate] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [checkingProviderIds, setCheckingProviderIds] = useState<ReadonlySet<string>>(new Set());
   const [updatingProviderIds, setUpdatingProviderIds] = useState<ReadonlySet<string>>(new Set());
@@ -179,6 +180,24 @@ export function UpdatesSection() {
       ...latest,
       providers: latest.providers.map((item) => (item.providerId === providerId ? status : item)),
     });
+  };
+
+  const changeAutoUpdate = async (enabled: boolean) => {
+    setSavingAutoUpdate(true);
+    setError(null);
+    try {
+      const { autoUpdateProviders } = await updateApi.updateSettings({
+        autoUpdateProviders: enabled,
+      });
+      const latest = getUpdateSnapshot().overview;
+      if (latest !== null) {
+        setUpdateOverview({ ...latest, providerAutoUpdate: autoUpdateProviders ? "on" : "off" });
+      }
+    } catch (err) {
+      setError(describeApiError(err, "Could not save the automatic update setting."));
+    } finally {
+      setSavingAutoUpdate(false);
+    }
   };
 
   const setProviderMessage = (providerId: string, feedback: ProviderUpdateFeedback) =>
@@ -342,6 +361,9 @@ export function UpdatesSection() {
 
       <ProviderUpdatesGroup
         providers={overview?.providers ?? null}
+        autoUpdate={overview?.providerAutoUpdate}
+        savingAutoUpdate={savingAutoUpdate}
+        onAutoUpdateChange={(enabled) => void changeAutoUpdate(enabled)}
         loading={loading || checkingAll}
         checkingIds={checkingProviderIds}
         updatingIds={updatingProviderIds}

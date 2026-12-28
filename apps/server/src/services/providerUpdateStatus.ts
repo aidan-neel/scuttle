@@ -2,6 +2,9 @@ import { omitUndefined } from "@scuttle/shared/object";
 import type { ApplyUpdateResult, ProviderSnapshot, ProviderUpdateStatus } from "@scuttle/contracts";
 import { type BuiltInProviderUpdatePlan, compareSemver } from "./updateHelpers.ts";
 
+export const managedElsewhereMessage = (dir: string): string =>
+  `Managed elsewhere. Scuttle can't write to ${dir}.`;
+
 export const updatingProviderStatus = (
   snap: ProviderSnapshot,
   checkedAt: string,
@@ -45,9 +48,12 @@ export const staticBuiltInProviderStatus = (
       status: "manual",
       canSelfUpdate: false,
       updateMethod: "manual",
-      updateCommand: plan.displayCommand,
+      ...(plan.unwritableDir === undefined ? { updateCommand: plan.displayCommand } : {}),
       ...(plan.releaseUrl ? { releaseUrl: plan.releaseUrl } : {}),
-      message: "Managed externally.",
+      message:
+        plan.unwritableDir === undefined
+          ? "Managed externally."
+          : managedElsewhereMessage(plan.unwritableDir),
       checkedAt,
     };
   }

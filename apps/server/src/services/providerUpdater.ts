@@ -1,8 +1,11 @@
 import type { ProviderSnapshot, ProviderUpdateStatus } from "@scuttle/contracts";
 import type { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { holdCliForUpdate } from "../providers/cliUpdateGate.ts";
+import { unwritableInstallDir } from "./providerInstall.ts";
 import type * as ProviderService from "./ProviderService.ts";
 import {
+  managedElsewhereMessage,
   providerUpdateResult,
   staticBuiltInProviderStatus,
   updatingProviderStatus,
@@ -16,12 +19,28 @@ import {
 } from "./updateHelpers.ts";
 
 export interface ProviderUpdaterDeps<E> {
-  readonly providers: ProviderService.ProviderService["Service"];
+  readonly providers: Pick<
+    ProviderService.ProviderService["Service"],
+    "listSnapshots" | "refreshOne"
+  >;
   readonly fetchFn: typeof fetch;
   readonly runner: CommandRunner;
   readonly cacheTtlMs: number;
   readonly makeError: (detail: string) => E;
 }
+
+const resolveUpdatePlan = ({ kind, resolvedPath }: ProviderSnapshot): BuiltInProviderUpdatePlan => {
+  const plan = detectBuiltInUpdatePlan(kind, resolvedPath);
+  const unwritableDir = plan.canSelfUpdate ? unwritableInstallDir(resolvedPath) : undefined;
+  if (unwritableDir === undefined) return plan;
+
+  return {
+    method: "manual",
+    canSelfUpdate: false,
+    displayCommand: plan.displayCommand,
+    unwritableDir,
+  };
+};
 
 export const makeProviderUpdater = <E>(deps: ProviderUpdaterDeps<E>) => {
   const { providers, fetchFn, runner, cacheTtlMs, makeError } = deps;
@@ -50,7 +69,7 @@ export const makeProviderUpdater = <E>(deps: ProviderUpdaterDeps<E>) => {
     refresh: boolean,
     checkedAt: string,
   ): Promise<ProviderUpdateStatus> => {
-    const plan = detectBuiltInUpdatePlan(snap.kind, snap.resolvedPath);
+    const plan = resolveUpdatePlan(snap);
     const fixed = staticBuiltInProviderStatus(snap, plan, checkedAt);
     if (fixed !== null) return fixed;
 
@@ -96,7 +115,10 @@ export const makeProviderUpdater = <E>(deps: ProviderUpdaterDeps<E>) => {
     plan: BuiltInProviderUpdatePlan,
     snapshots: ReadonlyArray<ProviderSnapshot>,
   ) {
-    const { command } = plan;
+    const { command, unwritableDir } = plan;
+    if (unwritableDir !== undefined) {
+      return yield* Effect.fail(makeError(managedElsewhereMessage(unwritableDir)));
+    }
     if (!plan.canSelfUpdate || !command) {
       return yield* Effect.fail(
         makeError(`${current.name} cannot self-update automatically (${plan.displayCommand}).`),
@@ -139,14 +161,20 @@ export const makeProviderUpdater = <E>(deps: ProviderUpdaterDeps<E>) => {
     const current = snapshots.find((s) => s.id === id);
     if (!current) return yield* Effect.fail(makeError(`Provider "${id}" was not found.`));
 
+    const release = holdCliForUpdate(current.kind);
+    if (release === null) {
+      return yield* Effect.fail(makeError(`Another ${current.kind} update is already running.`));
+    }
     inFlight.add(id);
-    const update = updateBuiltIn(
-      current,
-      detectBuiltInUpdatePlan(current.kind, current.resolvedPath),
-      snapshots,
-    );
 
-    return yield* update.pipe(Effect.ensuring(Effect.sync(() => inFlight.delete(id))));
+    return yield* updateBuiltIn(current, resolveUpdatePlan(current), snapshots).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          inFlight.delete(id);
+          release();
+        }),
+      ),
+    );
   });
 
   return { checkAll, checkProvider, updateProvider };

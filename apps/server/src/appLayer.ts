@@ -367,6 +367,7 @@ export const makeAppLayer = (
   ).pipe(
     Layer.provide(threadLayer),
     Layer.provide(configLayer),
+    Layer.provide(sqliteLayer),
     Layer.provide(providerLayer),
     Layer.provide(eventBusLayer),
   );

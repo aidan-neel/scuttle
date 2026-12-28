@@ -413,6 +413,7 @@ export const SETTINGS_CATALOG: ReadonlyArray<SectionGroup> = [
           "upgrade",
           "version",
           "release",
+          "automatic",
           "desktop",
           "web",
           "providers",

@@ -25,7 +25,8 @@ export interface UpdateRunDeps {
 const nowIso = Clock.currentTimeMillis.pipe(Effect.map((ms) => new Date(ms).toISOString()));
 
 /**
- * One Scuttle update run at a time. Provider CLI updates live in Settings and are never run here.
+ * One Scuttle update run at a time. Provider CLIs are updated from Settings and by
+ * `makeProviderAutoUpdate`, never here.
  */
 export const makeUpdateRunner = (deps: UpdateRunDeps) => {
   const newRequestId = deps.newRequestId ?? (() => crypto.randomUUID());

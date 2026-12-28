@@ -12,7 +12,7 @@ import type { ThreadId, TurnId } from "@scuttle/shared/ids";
 import { omitUndefined } from "@scuttle/shared/object";
 import { retryWhileBusy } from "../persistence/sqliteBusy.ts";
 import { ABORTED_RUN_WAIT_MS } from "../providers/processTermination.ts";
-import { getHarnessAdapter } from "../providers/registry.ts";
+import { getHarnessAdapter, runHarnessTurn } from "../providers/registry.ts";
 import { hydrateShellPath } from "../providers/shellPath.ts";
 import type {
   ApprovalDecision,
@@ -419,7 +419,7 @@ export const launchTurnExecution = (
     await hydrateShellPath();
     if (controller.signal.aborted) return { interrupted: true };
     const activeThread = readThreadById(db, thread.id) ?? thread;
-    return adapter.runTurn({
+    return runHarnessTurn(adapter, {
       ...buildHarnessTurnInput({
         db,
         thread: { ...activeThread, modelSelection: turn.modelSelection },

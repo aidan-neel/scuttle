@@ -1,3 +1,4 @@
+import { runHarnessTurn } from "./registry.ts";
 import { hydrateShellPath } from "./shellPath.ts";
 import type { HarnessAdapter, HarnessEvent, HarnessTurnInput } from "./types.ts";
 
@@ -46,7 +47,7 @@ export const runOneShotTurn = async (input: {
     }, input.timeoutMs);
   });
   const run = hydrateShellPath()
-    .then(() => input.adapter.runTurn({ ...input.turn, signal: controller.signal, emit }))
+    .then(() => runHarnessTurn(input.adapter, { ...input.turn, signal: controller.signal, emit }))
     .then((result): OneShotOutcome => {
       if (controller.signal.aborted || result.interrupted) {
         return { kind: "failed", reason: "stopped before it finished" };

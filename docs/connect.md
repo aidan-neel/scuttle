@@ -202,8 +202,8 @@ While the service runs, it holds port 4310, so `scuttle serve` needs another `--
 
 ### Updating every machine
 
-Each heartbeat carries an `updates` report: the Scuttle and provider CLI updates the machine has
-not installed yet, and the state of its latest update run. **Update everywhere** in Scuttle calls
+Each heartbeat carries an `updates` report: the Scuttle update the machine has not installed
+yet, and the state of its latest update run. **Update everywhere** in Scuttle calls
 `POST /api/updates/everywhere` on the local server. That server starts its own update run, then
 calls `POST /v1/environments/:id/updates` for each other linked machine that reports a pending
 update, runs an older Scuttle, or runs a build too old to send a report. `GET /api/updates/fleet`
@@ -211,8 +211,8 @@ returns the same overview without starting anything.
 
 Connect returns the request as `updateRequest` in that machine's next heartbeat response, and keeps
 returning it until the machine reports a finished run with the same id. The machine runs one update
-at a time and ignores a request id it already started. A run installs every provider CLI update it
-can, then updates Scuttle itself:
+at a time and ignores a request id it already started. A run never touches provider CLIs, which are
+updated from **Settings → Updates**. It updates Scuttle itself:
 
 - **Standalone CLI (`scuttle service run`, `scuttle serve`)**: downloads the platform binary and
   `SHA256SUMS` from GitHub Releases, verifies the SHA-256 checksum, atomically replaces the
@@ -227,6 +227,13 @@ can, then updates Scuttle itself:
 Packaged CLI services and desktop apps also check for new Scuttle releases every 30 minutes and
 auto-update when idle (desktop apps pre-download immediately and restart once idle and unfocused or
 hidden). Set `SCUTTLE_AUTO_UPDATE=off` to disable background auto-updates.
+
+**Settings → Updates → Update provider CLIs automatically** is off by default. Once on, the same
+30-minute check also updates each enabled provider CLI that has a newer version, one at a time and
+only while no turn or approval is active. A turn that starts on a provider during its update waits
+for the update to finish. Scuttle leaves a CLI alone when it can't write to its folder, when it
+belongs to another npm, or when a prerelease is installed. A failed update is tried again after 24
+hours or when a newer version is out.
 
 ### Projects, bots, and threads on a linked machine
 

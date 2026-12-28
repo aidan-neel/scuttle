@@ -4,7 +4,7 @@ import {
   Refresh as RefreshIcon,
   Check as CheckIcon,
 } from "@mynaui/icons-react";
-import type { ProviderUpdateStatus } from "@scuttle/contracts";
+import type { ProviderAutoUpdate, ProviderUpdateStatus } from "@scuttle/contracts";
 import type { ReactNode } from "react";
 import { Skeleton } from "skullet/react";
 import { openExternalUrl } from "@/components/git/gitApi.ts";
@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils";
-import { SettingsGroup } from "./primitives.tsx";
+import { SettingsGroup, SwitchRow } from "./primitives.tsx";
 import { ProviderUpdatesSkeleton } from "./SettingsSkeletons.tsx";
 
 type UpdateBadgeTone = "ok" | "accent" | "warn" | "danger" | "muted";
@@ -199,6 +199,9 @@ function ProviderUpdateAction({
 
 export function ProviderUpdatesGroup({
   providers,
+  autoUpdate,
+  savingAutoUpdate,
+  onAutoUpdateChange,
   loading,
   checkingIds,
   updatingIds,
@@ -207,6 +210,9 @@ export function ProviderUpdatesGroup({
   onUpdateProvider,
 }: {
   readonly providers: ReadonlyArray<ProviderUpdateStatus> | null;
+  readonly autoUpdate: ProviderAutoUpdate | undefined;
+  readonly savingAutoUpdate: boolean;
+  readonly onAutoUpdateChange: (enabled: boolean) => void;
   readonly loading: boolean;
   readonly checkingIds: ReadonlySet<string>;
   readonly updatingIds: ReadonlySet<string>;
@@ -216,6 +222,19 @@ export function ProviderUpdatesGroup({
 }) {
   return (
     <SettingsGroup title="Providers">
+      {autoUpdate !== undefined && (
+        <SwitchRow
+          title="Update provider CLIs automatically"
+          description={
+            autoUpdate === "blocked"
+              ? "Automatic updates are turned off for this Scuttle, by SCUTTLE_AUTO_UPDATE or because it's a development build."
+              : "Checks every 30 minutes, and updates enabled providers when no turn is running."
+          }
+          checked={autoUpdate === "on"}
+          disabled={savingAutoUpdate || autoUpdate === "blocked"}
+          onCheckedChange={onAutoUpdateChange}
+        />
+      )}
       {loading && providers === null ? (
         <Skeleton loading id="settings-provider-updates" label="Checking provider versions">
           <ProviderUpdatesSkeleton />
