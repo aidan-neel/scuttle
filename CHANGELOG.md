@@ -54,6 +54,9 @@
 - Muse Code now uses `muse serve` for model discovery, resumed conversations, tool approvals, and questions. Run `muse login` or set `META_API_KEY` to use Meta models. Muse 1.5.0 requires workspace trust to connect to MCP servers. If you trust every workspace you use with this provider instance, add `--trust-workspace` under **Settings → Providers → Muse Code → Launch arguments**. This also loads workspace skills and rules.
 - Scuttle now supports only built-in providers and their additional accounts. Upgrading removes configurations for agents installed from the registry. Existing conversations stay on your machine. Select a supported provider to continue them.
 
+- Turn on **Update provider CLIs automatically** in **Settings → Updates** and Scuttle keeps Claude Code, Codex, OpenCode, Devin and Mistral Vibe up to date while no turn is running. It's off by default. A CLI in a folder Scuttle can't write to now shows as managed elsewhere, where before it offered an update that failed.
+- A turn that starts while its provider is updating now waits for the update to finish.
+
 ### Connect
 
 - Move a thread or agent to another machine at any time, even with workers running. The workers keep running where they are and still report back, ask questions and wait for approvals from the new machine. During a turn, the move waits for the turn to end, and you can cancel it. Before you move, Scuttle says how many workers and uncommitted files stay behind. If a move fails, the agent keeps working where it was, with the reason and **Try again**. Both machines need this version of Scuttle.

@@ -198,7 +198,7 @@ The **Cut Release** workflow validates versions, drafts the GitHub Release, buil
 | Linux x64           | `Scuttle_<version>_amd64.AppImage` + `.sig`, `Scuttle_<version>_amd64.deb` + `.sig` |
 | CLI                 | `scuttle-*` binaries + `SHA256SUMS`                                                 |
 
-Installed desktop apps and paired CLI services check for updates every 30 minutes and auto-update when idle (`SCUTTLE_AUTO_UPDATE=off` opts out). **Settings → Updates** switches between **Stable** (`releases/latest`) and **Beta** (includes prereleases). Versions with a prerelease suffix (`0.3.0-rc.1`) must be published as prereleases and never replace `releases/latest`.
+Installed desktop apps and paired CLI services check for updates every 30 minutes and auto-update when idle (`SCUTTLE_AUTO_UPDATE=off` opts out). Provider CLIs can update the same way: turn on **Update provider CLIs automatically** under **Settings → Updates**. **Settings → Updates** switches between **Stable** (`releases/latest`) and **Beta** (includes prereleases). Versions with a prerelease suffix (`0.3.0-rc.1`) must be published as prereleases and never replace `releases/latest`.
 
 To rebuild a single platform for an already-published tag, run **Release Windows**, **Release macOS**, or **Release Linux** manually; it replaces that platform’s assets and signature in `latest.json`. Updater signing requires `TAURI_SIGNING_PRIVATE_KEY` (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if encrypted); signed/notarized macOS builds additionally use `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, and `APPLE_TEAM_ID`.
 

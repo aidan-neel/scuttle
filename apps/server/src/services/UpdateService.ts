@@ -3,8 +3,10 @@ import type {
   EnvironmentUpdateReport,
   EnvironmentUpdateRequestId,
   EnvironmentUpdateRun,
+  ProviderAutoUpdate,
   ProviderUpdateStatus,
   UpdateOverview,
+  UpdateSettings,
 } from "@scuttle/contracts";
 import type { ProviderId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
@@ -12,7 +14,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
-import { startCliAutoUpdateLoop } from "./autoUpdateLoop.ts";
+import * as Sqlite from "../persistence/Sqlite.ts";
+import { isAnyCliUpdating } from "../providers/cliUpdateGate.ts";
+import { makeCliAutoUpdate, startAutoUpdateLoop } from "./autoUpdateLoop.ts";
 import {
   type CliReleaseAssets,
   findCliReleaseAssets,
@@ -21,6 +25,7 @@ import {
   isDevVersion,
 } from "./cliBinaryUpdate.ts";
 import * as EventBus from "./EventBus.ts";
+import { makeProviderAutoUpdate } from "./providerAutoUpdate.ts";
 import * as ProviderService from "./ProviderService.ts";
 import { makeProviderUpdater } from "./providerUpdater.ts";
 import {
@@ -32,6 +37,7 @@ import {
   runCommandWithOutput,
 } from "./updateHelpers.ts";
 import { makeUpdateRunner } from "./updateRun.ts";
+import { readUpdateSettings, writeUpdateSettings } from "./updateSettings.ts";
 import {
   buildDesktopReleaseStatus,
   buildWebUpdateStatus,
@@ -93,6 +99,7 @@ export class UpdateService extends Context.Service<
     readonly report: () => Effect.Effect<EnvironmentUpdateReport>;
     readonly installAppPending: () => Effect.Effect<boolean>;
     readonly autoInstallStatus: () => Effect.Effect<AutoInstallStatus>;
+    readonly updateSettings: (settings: UpdateSettings) => Effect.Effect<UpdateSettings>;
   }
 >()("scuttle/server/UpdateService") {}
 
@@ -101,6 +108,7 @@ const make = (options: UpdateServiceOptions = {}) =>
     const config = yield* ServerConfig.ServerConfig;
     const providers = yield* ProviderService.ProviderService;
     const eventBus = yield* EventBus.EventBus;
+    const { db } = yield* Sqlite.SqliteDatabase;
 
     const repo = options.repo ?? process.env.SCUTTLE_UPDATE_REPO?.trim() ?? DEFAULT_UPDATE_REPO;
     const repoRoot = options.repoRoot ?? process.cwd();
@@ -110,7 +118,15 @@ const make = (options: UpdateServiceOptions = {}) =>
     const platform = options.platform ?? process.platform;
     const arch = options.arch ?? process.arch;
     const isBusy = options.isBusy ?? (() => Effect.succeed(false));
-    const autoUpdate = options.autoUpdate ?? false;
+    const autoUpdateAllowed =
+      options.autoUpdate === true &&
+      isAutoUpdateEnabled() &&
+      ServerConfig.desktopBuild?.env !== "dev" &&
+      !isDevVersion(config.version);
+    const providerAutoUpdate = (): ProviderAutoUpdate => {
+      if (!autoUpdateAllowed) return "blocked";
+      return readUpdateSettings(db).autoUpdateProviders ? "on" : "off";
+    };
 
     let activeWebDistDir = config.webDistDir;
     let installedBinaryVersion: string | undefined;
@@ -165,7 +181,13 @@ const make = (options: UpdateServiceOptions = {}) =>
       const desktop = buildDesktopReleaseStatus(config.version, release, checkedAt);
       const providerStatuses = yield* providerUpdater.checkAll(refresh, checkedAt);
 
-      return { web, desktop, providers: providerStatuses, checkedAt };
+      return {
+        web,
+        desktop,
+        providers: providerStatuses,
+        providerAutoUpdate: providerAutoUpdate(),
+        checkedAt,
+      };
     });
 
     const { checkProvider, updateProvider } = providerUpdater;
@@ -342,18 +364,25 @@ const make = (options: UpdateServiceOptions = {}) =>
       applyWebUpdate,
     });
 
-    const autoUpdateAllowed =
-      autoUpdate &&
-      isAutoUpdateEnabled() &&
-      ServerConfig.desktopBuild?.env !== "dev" &&
-      !isDevVersion(config.version);
-
-    if (autoUpdateAllowed && !config.cloud.isDesktop && cliBinaryPath !== undefined) {
-      yield* startCliAutoUpdateLoop({
-        scope,
+    if (autoUpdateAllowed) {
+      const updatesOwnBinary = !config.cloud.isDesktop && cliBinaryPath !== undefined;
+      const cliAutoUpdate = makeCliAutoUpdate({
         currentVersion: config.version,
         platform,
         arch,
+        isBusy,
+        getLatestRelease: () => getRelease(true),
+        applyBinaryUpdate: applyWebUpdate,
+      });
+      const providerUpdates = makeProviderAutoUpdate({
+        providers,
+        updater: providerUpdater,
+        runner,
+        isEnabled: () => providerAutoUpdate() === "on",
+        isBusy,
+      });
+      yield* startAutoUpdateLoop({
+        scope,
         ...(options.autoUpdateInitialDelayMs !== undefined
           ? { initialDelayMs: options.autoUpdateInitialDelayMs }
           : {}),
@@ -362,17 +391,20 @@ const make = (options: UpdateServiceOptions = {}) =>
           : {}),
         isBusy,
         isInstalled: () => installedBinaryVersion !== undefined,
-        getLatestRelease: () => getRelease(true),
-        applyBinaryUpdate: applyWebUpdate,
+        steps: updatesOwnBinary ? [cliAutoUpdate, providerUpdates] : [providerUpdates],
       });
     }
 
     const autoInstallStatus = Effect.fn("UpdateService.autoInstallStatus")(function* () {
       const installRequested = yield* updateRun.installAppPending();
-      const busy = yield* isBusy();
+      const busy = isAnyCliUpdating() || (yield* isBusy());
 
       return { installRequested, busy, autoUpdate: autoUpdateAllowed };
     });
+
+    const updateSettings = Effect.fn("UpdateService.updateSettings")((settings: UpdateSettings) =>
+      Effect.sync(() => writeUpdateSettings(db, settings)),
+    );
 
     return UpdateService.of({
       getOverview,
@@ -383,6 +415,7 @@ const make = (options: UpdateServiceOptions = {}) =>
       report: updateRun.report,
       installAppPending: updateRun.installAppPending,
       autoInstallStatus,
+      updateSettings,
     });
   });
 

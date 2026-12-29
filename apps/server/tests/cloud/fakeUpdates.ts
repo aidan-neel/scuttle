@@ -43,6 +43,7 @@ export const makeFakeUpdates = (report: EnvironmentUpdateReport = REPORT) => {
     installAppPending: () => Effect.succeed(false),
     autoInstallStatus: () =>
       Effect.succeed({ installRequested: false, busy: false, autoUpdate: false }),
+    updateSettings: unused,
   });
 
   return { applyCalls, layer: Layer.succeed(UpdateService.UpdateService, service) };

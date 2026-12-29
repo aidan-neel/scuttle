@@ -173,6 +173,8 @@ export interface BuiltInProviderUpdatePlan {
   readonly command?: readonly [string, ...string[]];
   readonly displayCommand: string;
   readonly releaseUrl?: string;
+  /** Set when the CLI can update itself but Scuttle can't write to its folder. */
+  readonly unwritableDir?: string;
 }
 
 const detectJsPackageManager = (
