@@ -124,6 +124,15 @@ export function ScheduleRunsSkeleton() {
 export function ProviderUpdatesSkeleton() {
   return (
     <div aria-hidden>
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2">
+        <div className="min-w-0 flex-1 basis-56">
+          <div className="text-body text-fg">Update provider CLIs automatically</div>
+          <div className="mt-0.5 text-label text-fg-muted">
+            Checks every 30 minutes, and updates enabled providers when no turn is running.
+          </div>
+        </div>
+        <span skullet-block="" className="h-5 w-9 shrink-0 rounded-full" />
+      </div>
       {SAMPLE_PROVIDERS.map((provider) => (
         <div key={provider.name} className="flex items-center gap-3 px-4 py-3">
           <span skullet-block="" className="size-7 shrink-0 rounded-chip" />

@@ -227,7 +227,7 @@ export function ProviderUpdatesGroup({
           title="Update provider CLIs automatically"
           description={
             autoUpdate === "blocked"
-              ? "Automatic updates are turned off for this Scuttle, by SCUTTLE_AUTO_UPDATE or because it's a development build."
+              ? "Turned off by SCUTTLE_AUTO_UPDATE or because this is a development build."
               : "Checks every 30 minutes, and updates enabled providers when no turn is running."
           }
           checked={autoUpdate === "on"}
