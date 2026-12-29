@@ -69,7 +69,7 @@ const acpToolStatus = (status: string | undefined) =>
       ? "failed"
       : "running";
 
-const makeAcpNotificationHandler = (
+export const makeAcpNotificationHandler = (
   input: HarnessTurnInput,
   onUsage: (usage: TurnUsage) => void,
   onFirstToken: () => void,
@@ -185,12 +185,18 @@ export const handleAcpPermission = async (
   input: HarnessTurnInput,
   id: string | number,
   params: unknown,
+  known: {
+    readonly allow?: boolean;
+    readonly title?: string;
+    readonly description?: string;
+  } = {},
 ): Promise<unknown> => {
   if (!isObject(params)) return {};
   const options = parseAcpPermissionOptions(params.options);
 
   const toolCall = isObject(params.toolCall) ? params.toolCall : {};
   if (
+    known.allow ||
     SPEECH_TOOL_NAMES.has(asString(toolCall.name) ?? "") ||
     approvalDisposition(
       input.runtimeMode,
@@ -205,7 +211,7 @@ export const handleAcpPermission = async (
     if (allow) return selectedOutcome(allow.id);
   }
 
-  const title = asString(toolCall.title) ?? "Approve tool action";
+  const title = known.title ?? asString(toolCall.title) ?? "Approve tool action";
   const promptOptions =
     options.length > 0
       ? options.map((option) => ({ id: option.id, label: option.label }))
@@ -216,6 +222,7 @@ export const handleAcpPermission = async (
       requestId: String(id),
       approvalKind: "permission",
       title,
+      ...omitUndefined({ description: known.description }),
       options: promptOptions,
       resolve,
     });
@@ -230,7 +237,7 @@ const offersValue = (option: Record<string, unknown>, value: string) =>
   !Array.isArray(option.options) ||
   option.options.some((entry) => isObject(entry) && (entry.value ?? entry.id) === value);
 
-const applyAcpModelAndEffort = async (
+export const applyAcpModelAndEffort = async (
   rpc: StdioJsonRpcProcess,
   agentId: string,
   input: HarnessTurnInput,

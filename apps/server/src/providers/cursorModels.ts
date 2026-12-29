@@ -29,11 +29,11 @@ const modelRows = (raw: string) => {
   });
 };
 
-export const cursorModels = (cli: string, api: string) => {
+export const cursorModels = (cli: string) => {
   const defaults = getBuiltInProviderSpec("cursor").fallbackModels;
   const models = new Map<string, ProviderModel>(defaults.map((model) => [model.slug, model]));
 
-  for (const entry of [...modelRows(cli), ...modelRows(api)]) {
+  for (const entry of modelRows(cli)) {
     const row = isObject(entry) ? entry : {};
     const slug = (
       asString(entry) ??
@@ -51,15 +51,13 @@ export const cursorModels = (cli: string, api: string) => {
   return [...models.values()];
 };
 
-export const fetchGrokModels = async (key: string, request: typeof fetch) => {
+export const isXaiKeyRejected = async (key: string, request: typeof fetch) => {
   const { url, headers } = grokModelsRequest(key);
 
   try {
-    const response = await request(url, { headers, signal: AbortSignal.timeout(5000) });
-    if (response.status === 401 || response.status === 403) return { rejected: true, body: "" };
-
-    return { rejected: false, body: response.ok ? await response.text() : "" };
+    const { status } = await request(url, { headers, signal: AbortSignal.timeout(5000) });
+    return status === 401 || status === 403;
   } catch {
-    return { rejected: false, body: "" };
+    return false;
   }
 };

@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as Effect from "effect/Effect";
-import { cursorAdapter, makeCursorAdapter } from "../../src/providers/cursorAdapter.ts";
+import { cursorAdapter } from "../../src/providers/cursorAdapter.ts";
 import { cursorModels } from "../../src/providers/cursorModels.ts";
 import { getHarnessAdapter } from "../../src/providers/registry.ts";
 import { fakeProviderConfig } from "../support/fakeProvider.ts";
@@ -11,21 +11,10 @@ import { useTempDirs } from "../support/tempDirs.ts";
 
 const temp = useTempDirs();
 
-const makeFixture = (
-  body: string,
-  options: {
-    env?: Record<string, string>;
-    version?: string;
-    binaryName?: string;
-    request?: typeof fetch;
-  } = {},
-) => {
+const makeFixture = (body: string) => {
   const dir = temp.make("scuttle-cursor-");
-  const grokHome = path.join(dir, "grok-home");
-  fs.mkdirSync(grokHome, { recursive: true });
   const callsFile = path.join(dir, "calls");
-  const script = path.join(dir, "fake-grok.ts");
-  const versionOutput = options.version ?? "grok 1.4.2";
+  const script = path.join(dir, "fake-cursor.ts");
 
   fs.writeFileSync(
     script,
@@ -33,41 +22,26 @@ const makeFixture = (
       'import { appendFileSync } from "node:fs";',
       "const args = process.argv.slice(2);",
       'appendFileSync(process.env.CALLS!, JSON.stringify(args) + "\\n");',
-      `if (args[0] === "--version") { console.log(${JSON.stringify(versionOutput)}); process.exit(0); }`,
+      'if (args[0] === "--version") { console.log("cursor-agent 0.9.1"); process.exit(0); }',
       body,
     ].join("\n"),
   );
 
-  let binaryPath = process.execPath;
-  let launchArgs = `"${script}"`;
-  if (options.binaryName) {
-    if (process.platform === "win32") {
-      binaryPath = path.join(dir, `${options.binaryName}.cmd`);
-      fs.writeFileSync(binaryPath, `@echo off\r\n"${process.execPath}" "${script}" %*\r\n`);
-    } else {
-      binaryPath = path.join(dir, options.binaryName);
-      fs.writeFileSync(binaryPath, `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`, {
-        mode: 0o755,
-      });
-    }
-    launchArgs = "";
-  }
+  const windows = process.platform === "win32";
+  const binaryPath = path.join(dir, windows ? "cursor-agent.cmd" : "cursor-agent");
+  const launcher = windows
+    ? `@echo off\r\n"${process.execPath}" "${script}" %*\r\n`
+    : `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`;
+  fs.writeFileSync(binaryPath, launcher, { mode: 0o755 });
 
   const config = {
     ...fakeProviderConfig("cursor", "cursor", binaryPath),
-    launchArgs,
-    env: {
-      CALLS: callsFile,
-      GROK_HOME: grokHome,
-      XAI_API_KEY: "",
-      ...options.env,
-    },
+    env: { CALLS: callsFile },
   };
-  const adapter = makeCursorAdapter(options.request ?? (fetch as typeof fetch));
+  const adapter = cursorAdapter;
 
   return {
     dir,
-    grokHome,
     config,
     adapter,
     calls: (): string[][] =>
@@ -81,11 +55,11 @@ const makeFixture = (
         : [],
     probe: () => Effect.runPromise(adapter.probe(config, { dataDir: dir })),
     turn: (mode: Parameters<typeof makeHarnessInput>[0] = "approval-required") =>
-      makeHarnessInput(mode, { config, cwd: dir, dataDir: dir, model: "grok-code-fast-1" }),
+      makeHarnessInput(mode, { config, cwd: dir, dataDir: dir, model: "cursor-small" }),
   };
 };
 
-describe("Grok Build & Cursor CLI", () => {
+describe("Cursor CLI behind the Grok Build provider", () => {
   it("registers the native cursor adapter and handles disabled and missing binaries", async () => {
     expect(getHarnessAdapter("cursor")).toBe(cursorAdapter);
 
@@ -102,73 +76,12 @@ describe("Grok Build & Cursor CLI", () => {
     expect(missing.resolvedPath).toBeUndefined();
   });
 
-  it("reports unauthenticated when neither XAI_API_KEY nor grok auth.json is present", async () => {
-    const h = makeFixture("");
-    const snapshot = await h.probe();
-
-    expect(snapshot.status).toBe("unauthenticated");
-    expect(snapshot.version).toBe("1.4.2");
-    expect(snapshot.message).toContain("grok login");
-    expect(h.calls()).toEqual([["--version"]]);
-  });
-
-  it("accepts a local grok auth.json token and merges CLI models with fallback defaults", async () => {
-    const h = makeFixture(
-      'if (args[0] === "models") console.log("• grok-4-preview\\n• grok-code-fast-1");',
-    );
-    fs.writeFileSync(
-      path.join(h.grokHome, "auth.json"),
-      JSON.stringify({ access_token: "fixture-oauth-token" }),
-    );
-
-    const snapshot = await h.probe();
-
-    expect(snapshot.status).toBe("ready");
-    expect(snapshot.models.map((m) => m.slug)).toContain("grok-code-fast-1");
-    expect(snapshot.models.map((m) => m.slug)).toContain("grok-4-preview");
-    expect(h.calls()).toEqual([["--version"], ["models"]]);
-  });
-
-  it("verifies XAI_API_KEY via the xAI models endpoint and surfaces rejected keys", async () => {
-    const okFetch = (async () =>
-      new Response(
-        JSON.stringify({
-          data: [{ id: "grok-4-0709", display_name: "Grok 4 (0709)" }],
-        }),
-        { status: 200 },
-      )) as unknown as typeof fetch;
-    const okFixture = makeFixture(
-      'if (args[0] === "models") console.log(JSON.stringify({ models: ["grok-3-mini"] }));',
-      { env: { XAI_API_KEY: "xai-fixture-token-0001" }, request: okFetch },
-    );
-
-    const ready = await okFixture.probe();
-    expect(ready.status).toBe("ready");
-    expect(ready.models.map((m) => m.slug)).toContain("grok-3-mini");
-    expect(ready.models).toContainEqual({
-      slug: "grok-4-0709",
-      name: "Grok 4 (0709)",
-      efforts: [],
-    });
-
-    const rejectedFetch = (async () =>
-      new Response("Unauthorized", { status: 401 })) as unknown as typeof fetch;
-    const badFixture = makeFixture('if (args[0] === "models") console.log("[]");', {
-      env: { XAI_API_KEY: "xai-rejected-token-0001" },
-      request: rejectedFetch,
-    });
-    const unauth = await badFixture.probe();
-    expect(unauth.status).toBe("unauthenticated");
-    expect(unauth.message).toContain("xAI rejected the key");
-  });
-
   it("detects legacy cursor-agent binaries and checks auth via `status`", async () => {
     const h = makeFixture(
       [
         'if (args[0] === "status") { console.log("Logged in as user@example.com"); process.exit(0); }',
         'if (args[0] === "models") { console.log("cursor-small"); process.exit(0); }',
       ].join("\n"),
-      { binaryName: "cursor-agent", version: "cursor-agent 0.9.1" },
     );
 
     const snapshot = await h.probe();
@@ -179,21 +92,18 @@ describe("Grok Build & Cursor CLI", () => {
     expect(h.calls()).toEqual([["--version"], ["status"], ["models"]]);
   });
 
-  it("deduplicates CLI and API model lists while ignoring malformed lines", () => {
+  it("deduplicates CLI models while ignoring malformed lines", () => {
     const models = cursorModels(
-      "\x1b[32m* grok-beta\x1b[0m\nnot a model!\n- grok-code-fast-1",
-      JSON.stringify({
-        data: [{ id: "grok-beta" }, { id: "grok-4-fast", displayName: "Grok 4 Fast" }],
-      }),
+      "\x1b[32m* grok-beta\x1b[0m\nnot a model!\n- grok-4.6\n- grok-beta",
     );
     const slugs = models.map((m) => m.slug);
 
     expect(slugs.filter((s) => s === "grok-beta")).toHaveLength(1);
-    expect(slugs.filter((s) => s === "grok-code-fast-1")).toHaveLength(1);
-    expect(models).toContainEqual({ slug: "grok-4-fast", name: "Grok 4 Fast", efforts: [] });
+    expect(slugs.filter((s) => s === "grok-4.6")).toHaveLength(1);
+    expect(models).toContainEqual({ slug: "grok-beta", name: "grok-beta", efforts: [] });
   });
 
-  it("streams reasoning, assistant text, tool activity, session id and usage for Grok Build", async () => {
+  it("streams reasoning, assistant text, tool activity, session id and usage", async () => {
     const h = makeFixture(
       [
         "const send = (frame: unknown) => console.log(JSON.stringify(frame));",
@@ -211,17 +121,18 @@ describe("Grok Build & Cursor CLI", () => {
     const result = await h.adapter.runTurn({ ...input, providerSessionId: "grok-sess-1" });
 
     expect(h.calls()).toEqual([
+      ["--version"],
       [
-        "--no-auto-update",
         "-p",
-        "go",
         "--output-format",
-        "streaming-json",
-        "-m",
-        "grok-code-fast-1",
-        "-r",
+        "stream-json",
+        "--model",
+        "cursor-small",
+        "--resume",
         "grok-sess-1",
-        "--always-approve",
+        "--force",
+        "--",
+        "go",
       ],
     ]);
     expect(events.map((e) => e.kind)).toEqual([
@@ -243,7 +154,7 @@ describe("Grok Build & Cursor CLI", () => {
     });
   });
 
-  it("passes --single= for dash-prefixed prompts, skips --always-approve in plan mode, and preserves plain output", async () => {
+  it("keeps dash-prefixed prompts out of the flags, skips --force in plan mode, and preserves plain output", async () => {
     const h = makeFixture('console.log("plain reply")');
     const { input } = h.turn("full-access");
     const result = await h.adapter.runTurn({
@@ -253,25 +164,18 @@ describe("Grok Build & Cursor CLI", () => {
     });
 
     expect(h.calls()).toEqual([
-      [
-        "--no-auto-update",
-        "--single=--inspect",
-        "--output-format",
-        "streaming-json",
-        "-m",
-        "grok-code-fast-1",
-      ],
+      ["--version"],
+      ["-p", "--output-format", "stream-json", "--model", "cursor-small", "--", "--inspect"],
     ]);
     expect(result.finalText).toBe("plain reply");
   });
 
-  it("uses legacy cursor-agent flags and reports failed tool calls and redacted stream errors", async () => {
+  it("reports failed tool calls and redacted stream errors", async () => {
     const legacy = makeFixture(
       [
         'console.log(JSON.stringify({ type: "tool_call", id: "t1", tool_call: { shellToolCall: { args: { command: "false" }, result: { error: "boom" } } }, status: "failed" }));',
         'console.log(JSON.stringify({ type: "result", result: "done" }));',
       ].join("\n"),
-      { binaryName: "cursor-agent", version: "cursor-agent 0.9.1" },
     );
 
     const { input, events } = legacy.turn("auto");
@@ -284,7 +188,7 @@ describe("Grok Build & Cursor CLI", () => {
         "--output-format",
         "stream-json",
         "--model",
-        "grok-code-fast-1",
+        "cursor-small",
         "--resume",
         "prev",
         "--force",
