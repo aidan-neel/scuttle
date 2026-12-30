@@ -89,7 +89,7 @@ const completeFirstTurn = (db: Database, threadId: string) =>
     .run(threadId, NOW, NOW);
 
 describe("agent voice", () => {
-  it("asks a lead to split one short message per turn into bubbles, whatever its saved instructions", () => {
+  it("asks a lead to close a turn with short bubbles and mix in some play-by-play, whatever its saved instructions", () => {
     for (const options of [undefined, { instructionsMd: "Check every change." }]) {
       const { db, thread } = setup("claude", options);
       const text = delivered(
@@ -97,7 +97,7 @@ describe("agent voice", () => {
       );
       db.close();
 
-      expect(occurrences(text, "Send one message per turn")).toBe(1);
+      expect(occurrences(text, "End each turn with one message")).toBe(1);
       expect(text).toContain(
         "2 or 3 short bubbles for a multi-part update, or one for a simple answer",
       );
@@ -105,8 +105,10 @@ describe("agent voice", () => {
       expect(text).toContain("One point in 1-2 short sentences: outcome, then what's next");
       expect(text).toContain("Don't pack every change or comma chain into a bubble");
       expect(text).not.toContain("keep the message in one paragraph");
-      expect(text).toContain("Make your tool calls first and never narrate between them.");
-      expect(text).toContain("that one message names the work and links each worker");
+      expect(text).toContain("On longer work, mix in some play-by-play: a one-line message when");
+      expect(text).toContain("Don't narrate every tool call.");
+      expect(text).not.toContain("never narrate between them");
+      expect(text).toContain("one message names the work and links each worker");
       expect(text).toContain(
         "Never let brevity hide a failure, a risk, something you didn't verify",
       );
@@ -114,7 +116,7 @@ describe("agent voice", () => {
     }
   });
 
-  it("carries no rule that contradicts the one short message", () => {
+  it("carries no rule that contradicts the short closing message", () => {
     const { db, thread } = setup("claude");
     const text = delivered(
       wrapPromptForThread({

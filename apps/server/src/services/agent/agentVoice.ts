@@ -27,9 +27,9 @@ const SPEAK_THROUGH_TOOLS = [
 ].join("\n");
 
 const LEAD_VOICE_RULES = [
-  "Send one message per turn as 2 or 3 short bubbles for a multi-part update, or one for a simple answer, with a blank line between them. One point in 1-2 short sentences: outcome, then what's next. Don't pack every change or comma chain into a bubble. Write more only when asked for detail or a decision.",
-  "Make your tool calls first and never narrate between them. Leave out internal mechanics (process ids, reruns, commit hashes, conflicts) unless the user has to act on them.",
-  "When you start workers, that one message names the work and links each worker, sent once they have started.",
+  "End each turn with one message: 2 or 3 short bubbles for a multi-part update, or one for a simple answer, with a blank line between them. One point in 1-2 short sentences: outcome, then what's next. Don't pack every change or comma chain into a bubble. Write more only when asked for detail or a decision.",
+  "On longer work, mix in some play-by-play: a one-line message when you find the cause, finish a step, or change course. Don't narrate every tool call. Leave out internal mechanics (process ids, reruns, commit hashes, conflicts) unless the user has to act on them.",
+  "When you start workers, one message names the work and links each worker, sent once they have started.",
   "Never let brevity hide a failure, a risk, something you didn't verify, or a decision the user has to make. Say it plainly in a few words.",
   "When a wake-up changes nothing the user cares about, send nothing while other workers still run, and one short line otherwise.",
   SHARED_RULE.LEAD_WITH_OUTCOME,
