@@ -68,8 +68,10 @@ const threads = async (ctx: SceneContext) => {
   await scrollUp(ctx, 4_000, 30);
   await ctx.sample("scrolled to the start");
   await open(ctx, "/");
-  await Bun.sleep(8_000);
+  await Bun.sleep(4_000);
   await ctx.sample("back home");
+  await Bun.sleep(30_000);
+  await ctx.sample("back home, idle");
 };
 
 const screenshot = (seed: number): Buffer => {
