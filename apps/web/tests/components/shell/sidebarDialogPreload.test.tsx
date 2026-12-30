@@ -120,17 +120,14 @@ const mountAndIdle = async (node: React.ReactNode) => {
 };
 
 function ThreadsHarness() {
-  const scrollRef = useRef<HTMLElement | null>(null);
   const newThreadRef = useRef<HTMLButtonElement | null>(null);
 
   return (
-    <nav ref={scrollRef}>
+    <nav>
       <threadList.ThreadList
         filterProjectId={null}
-        onFilterChange={() => undefined}
         onNewThread={() => undefined}
         onSettled={() => undefined}
-        scrollRef={scrollRef}
         newThreadRef={newThreadRef}
       />
     </nav>
@@ -157,11 +154,7 @@ describe("sidebar dialog chunks", () => {
     const spy = countPreloads(dialogs.LazyAgentWorkersModal);
     try {
       await mountAndIdle(
-        <agentList.AgentList
-          filterProjectId={null}
-          onFilterChange={() => undefined}
-          onCreateAgent={() => undefined}
-        />,
+        <agentList.AgentList filterProjectId={null} onCreateAgent={() => undefined} />,
       );
 
       expect(spy.counts).toEqual([1]);

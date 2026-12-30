@@ -1,10 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import {
-  ChevronsUpDown as ChevronsUpDownIcon,
-  Cog as CogIcon,
-  Login as LoginIcon,
-  Logout as LogoutIcon,
-} from "@mynaui/icons-react";
+import { Cog as CogIcon, Login as LoginIcon, Logout as LogoutIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { CloudUser } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
@@ -14,6 +9,7 @@ import { personDitherUri } from "@/components/ui/ditherPixels.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { MENU_ITEM_CLASS, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
+import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import {
   type CloudAccountLoad,
   signedInUser,
@@ -23,11 +19,13 @@ import {
 import { accountDisplayName, AccountAvatar, accountSubtitle } from "./AccountAvatar.tsx";
 
 const TRIGGER_CLASS =
-  "group/account flex h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-row px-2 text-left outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 focus-visible:shadow-focus data-popup-open:bg-fg/6";
+  "grid size-[1.875rem] shrink-0 cursor-pointer place-items-center rounded-full outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/8 focus-visible:shadow-focus data-popup-open:bg-fg/12";
+
+const AVATAR_SIZE = "size-[1.375rem]";
 
 function PlaceholderAvatar({ loading }: { readonly loading: boolean }) {
   if (loading) {
-    return <span aria-hidden className="size-6 shrink-0 rounded-full bg-fg/8" />;
+    return <span aria-hidden className={`${AVATAR_SIZE} shrink-0 rounded-full bg-fg/8`} />;
   }
 
   return (
@@ -36,7 +34,7 @@ function PlaceholderAvatar({ loading }: { readonly loading: boolean }) {
       alt=""
       aria-hidden
       draggable={false}
-      className="pixelated size-6 shrink-0 rounded-full"
+      className={`pixelated ${AVATAR_SIZE} shrink-0 rounded-full`}
     />
   );
 }
@@ -45,7 +43,7 @@ const identityFor = (load: CloudAccountLoad, user: CloudUser | null) => {
   if (user !== null) {
     const name = accountDisplayName(user);
     return {
-      avatar: <AccountAvatar user={user} size="sm" />,
+      avatar: <AccountAvatar user={user} size="rail" />,
       name,
       label: `Account: ${name}`,
     };
@@ -65,7 +63,7 @@ const identityFor = (load: CloudAccountLoad, user: CloudUser | null) => {
   };
 };
 
-export function SidebarAccount({ actions }: { readonly actions?: ReactNode }) {
+export function SidebarAccount({ actions }: { readonly actions: ReactNode }) {
   const load = useCloudAccount();
   const user = signedInUser(load);
   const navigate = useNavigate();
@@ -94,19 +92,14 @@ export function SidebarAccount({ actions }: { readonly actions?: ReactNode }) {
           {signOutError}
         </p>
       )}
-      <div className="flex items-center gap-1">
+      <div data-sidebar-footer="" className="flex h-9 items-center justify-between px-1">
         <Menu.Root modal={false}>
-          <Menu.Trigger tabIndex={0} aria-label={identity.label} className={TRIGGER_CLASS}>
-            {identity.avatar}
-            <span className="min-w-0 flex-1 truncate text-label text-fg-secondary group-hover/account:text-fg">
-              {identity.name}
-            </span>
-            <Icon
-              icon={ChevronsUpDownIcon}
-              className="size-3.5 shrink-0 text-fg-faint group-hover/account:text-fg-muted"
-            />
-          </Menu.Trigger>
-          <MenuPopup label="Account" side="top" className="w-60">
+          <Tooltip content={identity.name}>
+            <Menu.Trigger tabIndex={0} aria-label={identity.label} className={TRIGGER_CLASS}>
+              {identity.avatar}
+            </Menu.Trigger>
+          </Tooltip>
+          <MenuPopup label="Account" side="top" align="start" className="w-60">
             {user !== null && (
               <>
                 <div className="px-2 pt-1 pb-1.5">
@@ -134,9 +127,7 @@ export function SidebarAccount({ actions }: { readonly actions?: ReactNode }) {
             )}
           </MenuPopup>
         </Menu.Root>
-        {actions !== undefined && actions !== null && (
-          <div className="flex shrink-0 items-center empty:hidden">{actions}</div>
-        )}
+        {actions}
       </div>
       <LazyMount when={signInOpen} onDismiss={() => setSignInOpen(false)}>
         <LazySignInDialog open={signInOpen} onOpenChange={setSignInOpen} />

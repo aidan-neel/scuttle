@@ -22,15 +22,20 @@ const browserHost: ClockHost = {
   },
 };
 
-const floorSecond = (ms: number) => ms - (ms % 1000);
+const SECOND_MS = 1_000;
+const MINUTE_MS = 60_000;
 
 /**
- * One once-a-second clock shared by every visible live timer. It runs only while a timer is
- * mounted and the page is visible, so a settled screen schedules nothing.
+ * One clock, once a second by default, shared by every visible timer on it. It runs only while a
+ * timer is mounted and the page is visible, so a settled screen schedules nothing.
  */
-export const createLiveClock = (host: ClockHost = browserHost): LiveClock => {
+export const createLiveClock = (
+  host: ClockHost = browserHost,
+  periodMs: number = SECOND_MS,
+): LiveClock => {
+  const floorPeriod = (ms: number) => ms - (ms % periodMs);
   const listeners = new Set<() => void>();
-  let current = floorSecond(host.now());
+  let current = floorPeriod(host.now());
   let timer: ReturnType<typeof setTimeout> | null = null;
   let stopWatchingVisibility: (() => void) | null = null;
 
@@ -47,7 +52,7 @@ export const createLiveClock = (host: ClockHost = browserHost): LiveClock => {
   const tick = () => {
     current = host.now();
     notify();
-    timer = setTimeout(tick, 1000 - (current % 1000) + 8);
+    timer = setTimeout(tick, periodMs - (current % periodMs) + 8);
   };
 
   const resume = () => {
@@ -72,13 +77,15 @@ export const createLiveClock = (host: ClockHost = browserHost): LiveClock => {
   };
 
   return {
-    now: () => (timer === null ? floorSecond(host.now()) : current),
+    now: () => (timer === null ? floorPeriod(host.now()) : current),
     subscribe,
     running: () => timer !== null,
   };
 };
 
 export const liveClock = createLiveClock();
+
+const minuteClock = createLiveClock(browserHost, MINUTE_MS);
 
 const noSubscription = () => () => undefined;
 
@@ -88,4 +95,9 @@ export function useLiveNow(active: boolean): number {
     liveClock.now,
     liveClock.now,
   );
+}
+
+/** The time to the minute, for ages such as `4m` that stay on screen. */
+export function useMinuteNow(): number {
+  return useSyncExternalStore(minuteClock.subscribe, minuteClock.now, minuteClock.now);
 }

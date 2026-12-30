@@ -6,7 +6,6 @@ import {
   type CrewMemberStatus,
   crewSummary,
   formatLiveElapsed,
-  formatShortElapsed,
   joinNames,
   QUIET_AFTER_MS,
   quietForMs,
@@ -51,14 +50,6 @@ describe("formatLiveElapsed", () => {
     expect(formatLiveElapsed(68_000)).toBe("1m 08s");
     expect(formatLiveElapsed(3_720_000)).toBe("1h 02m");
     expect(formatLiveElapsed(-5)).toBe("0s");
-  });
-});
-
-describe("formatShortElapsed", () => {
-  test("keeps only the largest unit", () => {
-    expect(formatShortElapsed(9_400)).toBe("9s");
-    expect(formatShortElapsed(68_000)).toBe("1m");
-    expect(formatShortElapsed(3_720_000)).toBe("1h");
   });
 });
 

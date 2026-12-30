@@ -12,6 +12,7 @@ const resolve = (path: string) => Bun.resolveSync(path, import.meta.dir);
 const ROUTER = resolve("@tanstack/react-router");
 const WORKSPACE = resolve("../../../src/lib/workspace.tsx");
 const THREAD_LIST = resolve("../../../src/components/shell/ThreadList.tsx");
+const PROJECT_LIST = resolve("../../../src/components/shell/ProjectList.tsx");
 const AGENT_LIST = resolve("../../../src/components/shell/AgentList.tsx");
 const ACCOUNT = resolve("../../../src/components/account/SidebarAccount.tsx");
 const SETTLED = resolve("../../../src/components/shell/SettledButton.tsx");
@@ -51,6 +52,7 @@ const stubs: Record<string, () => object> = {
       return <div data-thread-list="" />;
     },
   }),
+  [PROJECT_LIST]: () => ({ ProjectList: () => null }),
   [AGENT_LIST]: () => ({
     AgentList: () => {
       counts.agents += 1;

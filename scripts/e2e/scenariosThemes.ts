@@ -116,10 +116,10 @@ const lightNarrowDeepLink: Scenario = {
         Array.isArray(widths) && widths[0] === widths[1],
         widths,
       );
-      const subtitle = await page.eval(
-        `getComputedStyle(document.querySelector('[aria-labelledby="agents-heading"] li button > span:last-child > span:last-child')).fontSize`,
+      const agentRow = await page.eval(
+        `document.querySelector("[data-agent-row]").getBoundingClientRect().height`,
       );
-      check("Sidebar agent subtitle keeps the compact caption size", subtitle === "12px", subtitle);
+      check("A sidebar agent row stays one line tall", agentRow === 30, agentRow);
       const gone = 'aside a[href="/threads/00000000-missing"]';
       const threadCard = await hoverText(ctx, gone);
       check(

@@ -5,7 +5,6 @@ import { useLiveNow } from "@/lib/liveClock.ts";
 import {
   elapsedSince,
   formatLiveElapsed,
-  formatShortElapsed,
   type Presence,
   type PresenceTone,
   quietForMs,
@@ -98,18 +97,15 @@ export function PresenceLine({
 
 export function LiveElapsed({
   since,
-  short = false,
   className,
 }: {
   readonly since: string;
-  readonly short?: boolean;
   readonly className?: string;
 }) {
   const now = useLiveNow(true);
-  const elapsed = elapsedSince(since, now);
   return (
     <span data-live-elapsed="" className={cn("tabular-nums", className)}>
-      {short ? formatShortElapsed(elapsed) : formatLiveElapsed(elapsed)}
+      {formatLiveElapsed(elapsedSince(since, now))}
     </span>
   );
 }

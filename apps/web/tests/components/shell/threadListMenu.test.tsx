@@ -1,5 +1,6 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import type { Project } from "@scuttle/contracts";
 import { ProjectId } from "@scuttle/shared/ids";
 import { MotionGlobalConfig } from "motion/react";
 import { act, useLayoutEffect, useRef } from "react";
@@ -91,16 +92,13 @@ afterAll(async () => {
 });
 
 function Harness({ filterProjectId = null }: { readonly filterProjectId?: ProjectId | null }) {
-  const scrollRef = useRef<HTMLElement | null>(null);
   const newThreadRef = useRef<HTMLButtonElement | null>(null);
 
   return (
     <threadList.ThreadList
       filterProjectId={filterProjectId}
-      onFilterChange={noop}
       onNewThread={noop}
       onSettled={noop}
-      scrollRef={scrollRef}
       newThreadRef={newThreadRef}
     />
   );
@@ -115,82 +113,53 @@ const renderThreads = async (workspace: Partial<WorkspaceState>) => {
   return host;
 };
 
-describe("Threads project groups", () => {
-  test("renders threads inside their project group folder when projects exist", async () => {
-    const host = await renderThreads({
-      projects: [
-        {
-          id: PROJECT,
-          name: "tidewater",
-          path: "/repo/tidewater",
-          defaultBranch: "main",
-          isGitRepo: true,
-          isScratch: false,
-          createdAt: "2026-12-04T10:00:00.000Z",
-          updatedAt: "2026-12-04T10:00:00.000Z",
-        },
-      ],
-      threads: [makeThread("idle", { projectId: PROJECT, title: "Stop double charges" })],
-    });
+const TIDEWATER: Project = {
+  id: PROJECT,
+  name: "tidewater",
+  path: "/repo/tidewater",
+  defaultBranch: "main",
+  isGitRepo: true,
+  isScratch: false,
+  createdAt: "2026-12-04T10:00:00.000Z",
+  updatedAt: "2026-12-04T10:00:00.000Z",
+};
 
-    expect(host.textContent).toContain("tidewater");
-    expect(host.textContent).toContain("Stop double charges");
+const DOUBLE_CHARGES = makeThread("idle", {
+  projectId: PROJECT,
+  projectName: "tidewater",
+  title: "Stop double charges",
+});
+
+const sectionToggle = (host: HTMLElement) => {
+  const toggle = host.querySelector<HTMLButtonElement>("h2 button[aria-expanded]");
+  if (toggle === null) throw new Error("The Threads section has no toggle.");
+  return toggle;
+};
+
+const rowCount = (host: HTMLElement) => host.querySelectorAll("[data-thread-row]").length;
+
+describe("Threads section", () => {
+  test("lists threads flat, with the project's name on the row", async () => {
+    const host = await renderThreads({ projects: [TIDEWATER], threads: [DOUBLE_CHARGES] });
+
+    expect(rowCount(host)).toBe(1);
+    expect(host.querySelector("[data-thread-row]")?.getAttribute("title")).toBe("tidewater");
+    expect(host.querySelectorAll("button[aria-expanded]")).toHaveLength(1);
   });
 
-  test("collapses and expands a project group when clicked", async () => {
-    const host = await renderThreads({
-      projects: [
-        {
-          id: PROJECT,
-          name: "tidewater",
-          path: "/repo/tidewater",
-          defaultBranch: "main",
-          isGitRepo: true,
-          isScratch: false,
-          createdAt: "2026-12-04T10:00:00.000Z",
-          updatedAt: "2026-12-04T10:00:00.000Z",
-        },
-      ],
-      threads: [makeThread("idle", { projectId: PROJECT, title: "Stop double charges" })],
-    });
+  test("collapses and expands, and stays collapsed after a reload", async () => {
+    const host = await renderThreads({ projects: [TIDEWATER], threads: [DOUBLE_CHARGES] });
+    expect(sectionToggle(host).getAttribute("aria-expanded")).toBe("true");
 
-    const toggle = [...host.querySelectorAll("button")].find((button) =>
-      button.textContent?.includes("tidewater"),
-    );
-    expect(toggle).toBeDefined();
-    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
-    expect(host.querySelectorAll("[data-thread-row]")).toHaveLength(1);
+    await act(async () => sectionToggle(host).click());
+    expect(sectionToggle(host).getAttribute("aria-expanded")).toBe("false");
+    expect(rowCount(host)).toBe(0);
 
-    await act(async () => {
-      toggle?.click();
-    });
-    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
-    expect(host.querySelectorAll("[data-thread-row]")).toHaveLength(0);
+    await act(async () => root?.unmount());
+    const reloaded = await renderThreads({ projects: [TIDEWATER], threads: [DOUBLE_CHARGES] });
+    expect(sectionToggle(reloaded).getAttribute("aria-expanded")).toBe("false");
 
-    await act(async () => {
-      toggle?.click();
-    });
-    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
-    expect(host.querySelectorAll("[data-thread-row]")).toHaveLength(1);
-  });
-
-  test("hides empty project folders when a project filter excludes them", async () => {
-    const host = await renderThreads({
-      projects: [
-        {
-          id: PROJECT,
-          name: "tidewater",
-          path: "/repo/tidewater",
-          defaultBranch: "main",
-          isGitRepo: true,
-          isScratch: false,
-          createdAt: "2026-12-04T10:00:00.000Z",
-          updatedAt: "2026-12-04T10:00:00.000Z",
-        },
-      ],
-      threads: [],
-    });
-
-    expect(host.querySelectorAll("[data-thread-row]")).toHaveLength(0);
+    await act(async () => sectionToggle(reloaded).click());
+    expect(rowCount(reloaded)).toBe(1);
   });
 });

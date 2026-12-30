@@ -1,21 +1,16 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import { ChevronRight as ChevronRightIcon, Folder as FolderIcon } from "@mynaui/icons-react";
 import type { Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { ThreadId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
-import { AnimatePresence, motion } from "motion/react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { countWorkersByParent } from "@/components/agents/agentWorkers.ts";
 import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
-import { ProjectMark } from "@/components/ui/ProjectMark.tsx";
 import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { focusEditorElement, focusIsLost } from "@/lib/editorReturnFocus.ts";
-import { heightReveal } from "@/lib/motion.ts";
 import { leavingReturnFocus, useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { focusFirstAvailable, removalNeighbors } from "@/lib/removalFocus.ts";
 import { isScratchProjectId } from "@/lib/scratchProjects.ts";
@@ -28,8 +23,8 @@ import { threadDestination, threadLocation } from "@/lib/workspaceScope.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import type { DeleteThreadOptions } from "./DeleteThreadDialog.tsx";
 import type { RenameThreadTarget } from "./RenameThreadDialog.tsx";
-import { SectionHeader } from "./SectionHeader.tsx";
 import { EmptyThreads } from "./SidebarEmptyState.tsx";
+import { SidebarSection } from "./SidebarSection.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
 import type { SnoozeTarget } from "./SnoozeDialog.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
@@ -44,7 +39,7 @@ import { EMPTY_VIEW_COPY, type TriageView } from "./threadTriageView.ts";
 import {
   arrangeRows,
   cloudPatch,
-  groupRowsByProject,
+  rowProjectMark,
   sortRows,
   viewAfterSubject,
 } from "./threadListModel.ts";
@@ -61,37 +56,10 @@ type LiveRow = Extract<UnifiedThreadRow, { readonly kind: "live" }>;
 
 const decodeThreadId = Schema.decodeUnknownSync(ThreadId);
 
-const GROUP_MARK_CLASS =
-  "size-[0.9375rem] shrink-0 text-fg-muted transition-colors duration-(--dur-hover) group-hover/project:text-fg-secondary";
-
-const COLLAPSED_PROJECTS_KEY = "scuttle.sidebar.collapsedProjects.v1";
-
-const readCollapsedProjects = (): ReadonlySet<string> => {
-  try {
-    const raw = localStorage.getItem(COLLAPSED_PROJECTS_KEY);
-    if (raw === null) return new Set();
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return new Set();
-    return new Set(parsed.filter((entry): entry is string => typeof entry === "string"));
-  } catch {
-    return new Set();
-  }
-};
-
-const writeCollapsedProjects = (ids: ReadonlySet<string>) => {
-  try {
-    localStorage.setItem(COLLAPSED_PROJECTS_KEY, JSON.stringify([...ids]));
-  } catch {
-    // Ignore storage errors in restricted environments.
-  }
-};
-
 interface ThreadListProps {
   readonly filterProjectId: ProjectId | null;
-  readonly onFilterChange: (projectId: ProjectId | null) => void;
   readonly onNewThread: () => void;
   readonly onSettled: (notice: SettledNotice) => void;
-  readonly scrollRef: RefObject<HTMLElement | null>;
   readonly newThreadRef: RefObject<HTMLButtonElement | null>;
 }
 
@@ -135,19 +103,7 @@ export function ThreadList({
   const deletePopupRef = useRef<HTMLDivElement | null>(null);
   const leavingRef = useRef(false);
   const [skeletonHints] = useState(readSidebarSkeletonHints);
-  const [collapsedGroups, setCollapsedGroups] =
-    useState<ReadonlySet<string>>(readCollapsedProjects);
   const listRef = useRef<HTMLDivElement | null>(null);
-
-  const toggleGroupCollapsed = (groupId: string) => {
-    setCollapsedGroups((prev) => {
-      const next = new Set(prev);
-      if (next.has(groupId)) next.delete(groupId);
-      else next.add(groupId);
-      writeCollapsedProjects(next);
-      return next;
-    });
-  };
 
   const loading = unified.loading || workspaceLoading;
   const rows = arrangeRows(
@@ -213,11 +169,6 @@ export function ThreadList({
 
   const showSkeleton = loading && rows.length === 0 && skeletonHints.openThreads > 0;
   const isEmpty = rows.length === 0 && !loading;
-  const groups = groupRowsByProject(
-    rows,
-    filterProjectId === null ? projects : projects.filter((p) => p.id === filterProjectId),
-  );
-
   useEffect(() => {
     if (loading || filterProjectId !== null || view !== "active") return;
     patchSidebarSkeletonHints({ openThreads: rows.length });
@@ -356,7 +307,7 @@ export function ThreadList({
     await finishDelete(row.thread.id);
   };
 
-  const renderRow = (row: UnifiedThreadRow, indented: boolean) => {
+  const renderRow = (row: UnifiedThreadRow) => {
     const thread = row.thread;
     const selected = pathname === `/threads/${thread.id}`;
     const local = row.kind === "live" ? row.location === "local" : row.environment === null;
@@ -375,7 +326,7 @@ export function ThreadList({
           thread={thread}
           selected={selected}
           unread={unread}
-          indented={indented}
+          isScratch={rowProjectMark(projects, row).isScratch}
           workerCount={row.kind === "live" ? (workerCounts.get(thread.id) ?? 0) : 0}
           promotable={promotable}
           hostName={hostName}
@@ -390,81 +341,40 @@ export function ThreadList({
   };
 
   return (
-    <section aria-labelledby="threads-heading">
-      <SectionHeader id="threads-heading" title="Threads" />
-      {showSkeleton ? (
-        <Skeleton loading label="Loading threads">
-          <SidebarThreadListSkeleton count={skeletonHints.openThreads} />
-        </Skeleton>
-      ) : isEmpty && filterProjectId === null && view === "active" ? (
-        <EmptyThreads onNewThread={onNewThread} />
-      ) : (
-        <ContextMenu.Root onOpenChange={rowMenu.onOpenChange}>
-          <ContextMenu.Trigger className="block" {...rowMenu.triggerProps}>
-            <div ref={listRef} className="flex flex-col gap-1.5">
-              {groups.map((group) => {
-                const collapsed = collapsedGroups.has(group.id);
-                return (
-                  <div key={group.id} className="flex flex-col gap-px">
-                    <button
-                      type="button"
-                      tabIndex={0}
-                      aria-expanded={!collapsed}
-                      onClick={() => toggleGroupCollapsed(group.id)}
-                      className="group/project flex h-7 w-full cursor-pointer items-center gap-2 rounded-row px-2 text-left text-label text-fg-muted outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg-secondary focus-visible:shadow-focus"
-                    >
-                      {group.isScratch ? (
-                        <ProjectMark project={group} className={GROUP_MARK_CLASS} />
-                      ) : (
-                        <Icon icon={FolderIcon} className={GROUP_MARK_CLASS} />
-                      )}
-                      <span className="min-w-0 flex-1 truncate">{group.name}</span>
-                      {collapsed && (
-                        <span className="shrink-0 text-meta text-fg-faint tabular-nums">
-                          {group.rows.length}
-                        </span>
-                      )}
-                      <Icon
-                        icon={ChevronRightIcon}
-                        className={`size-[0.8125rem] shrink-0 text-fg-faint transition-[transform,opacity] duration-150 ease-out ${
-                          collapsed
-                            ? "opacity-100"
-                            : "rotate-90 opacity-0 group-hover/project:opacity-100 group-focus-visible/project:opacity-100"
-                        }`}
-                      />
-                    </button>
-                    <AnimatePresence initial={false}>
-                      {!collapsed && (
-                        <motion.div
-                          key={`${group.id}-threads`}
-                          {...heightReveal}
-                          className="overflow-hidden"
-                        >
-                          <ul className="flex flex-col gap-px">
-                            {group.rows.map((row) => renderRow(row, true))}
-                          </ul>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                );
-              })}
-              {isEmpty && filterProjectId !== null && (
-                <p className="px-2 py-2 text-label text-fg-muted">{EMPTY_VIEW_COPY[view]}</p>
-              )}
-            </div>
-          </ContextMenu.Trigger>
-          {menuRow !== null && (
-            <ThreadContextMenuContent
-              thread={menuRow.thread}
-              actions={rowActions}
-              workerCount={menuRow.kind === "live" ? (workerCounts.get(menuRow.thread.id) ?? 0) : 0}
-              promotable={menuRow.kind === "live" && canPromote(menuRow.thread)}
-              showMove={hasMultipleEnvironments}
-            />
-          )}
-        </ContextMenu.Root>
-      )}
+    <>
+      <SidebarSection id="threads" title="Threads">
+        {showSkeleton ? (
+          <Skeleton loading label="Loading threads">
+            <SidebarThreadListSkeleton count={skeletonHints.openThreads} />
+          </Skeleton>
+        ) : isEmpty && filterProjectId === null && view === "active" ? (
+          <EmptyThreads onNewThread={onNewThread} />
+        ) : (
+          <ContextMenu.Root onOpenChange={rowMenu.onOpenChange}>
+            <ContextMenu.Trigger className="block" {...rowMenu.triggerProps}>
+              <div ref={listRef}>
+                <ul>{rows.map(renderRow)}</ul>
+                {isEmpty && filterProjectId !== null && (
+                  <p className="py-1.5 pr-2.5 pl-9 text-label text-fg-muted">
+                    {EMPTY_VIEW_COPY[view]}
+                  </p>
+                )}
+              </div>
+            </ContextMenu.Trigger>
+            {menuRow !== null && (
+              <ThreadContextMenuContent
+                thread={menuRow.thread}
+                actions={rowActions}
+                workerCount={
+                  menuRow.kind === "live" ? (workerCounts.get(menuRow.thread.id) ?? 0) : 0
+                }
+                promotable={menuRow.kind === "live" && canPromote(menuRow.thread)}
+                showMove={hasMultipleEnvironments}
+              />
+            )}
+          </ContextMenu.Root>
+        )}
+      </SidebarSection>
       <ThreadListDialogs
         workersRow={workersRow}
         workersOpen={workersOpen}
@@ -492,6 +402,6 @@ export function ThreadList({
         }
         renameReturnFocus={renameFocus.returnFocus}
       />
-    </section>
+    </>
   );
 }

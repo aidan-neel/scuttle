@@ -227,17 +227,14 @@ afterAll(async () => {
 });
 
 function ThreadsHarness() {
-  const scrollRef = useRef<HTMLElement | null>(null);
   const newThreadRef = useRef<HTMLButtonElement | null>(null);
 
   return (
-    <nav ref={scrollRef}>
+    <nav>
       <threadList.ThreadList
         filterProjectId={null}
-        onFilterChange={() => undefined}
         onNewThread={() => undefined}
         onSettled={onSettled}
-        scrollRef={scrollRef}
         newThreadRef={newThreadRef}
       />
     </nav>
@@ -344,11 +341,7 @@ describe("unified sidebar rows", () => {
 
   test("renders cloud agents with host labels and wires cloud agent actions", async () => {
     const host = await render(
-      <agentList.AgentList
-        filterProjectId={null}
-        onFilterChange={() => undefined}
-        onCreateAgent={() => undefined}
-      />,
+      <agentList.AgentList filterProjectId={null} onCreateAgent={() => undefined} />,
     );
     const remoteRow = host.querySelector<HTMLElement>('[data-agent-row="remote-agent"]');
     const cloudRow = host.querySelector<HTMLElement>('[data-agent-row="agent_1"]');

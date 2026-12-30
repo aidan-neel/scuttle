@@ -227,14 +227,14 @@ const checkGuestCta = async (ctx: ScenarioContext) => {
   const account = await page.eval(`(() => {
     const trigger = document.querySelector(${js(ACCOUNT_TRIGGER)});
     return {
-      text: trigger?.textContent?.trim() ?? null,
+      pictures: trigger?.querySelectorAll("img").length ?? 0,
       status: trigger?.querySelector('[role="status"]') !== null,
     };
   })()`);
   const footer = asRecord(account, "account");
   check(
-    "The account footer is one Guest row with no server status dot",
-    footer.text === "Guest" && footer.status === false,
+    "The account footer is one Guest button with no server status dot",
+    footer.pictures === 1 && footer.status === false,
     footer,
   );
   await ctx.shot("guest-cta");

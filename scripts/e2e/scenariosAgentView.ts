@@ -36,14 +36,13 @@ const pictureChanges = async (ctx: ScenarioContext, selector: string, withinMs: 
 const LAYOUT = `(() => {
   const view = document.querySelector("${VIEW}").getBoundingClientRect();
   const row = document.querySelector("${VIEW}").closest("li");
-  const clock = row.querySelector("[data-live-elapsed]")?.getBoundingClientRect();
   const mark = row.querySelector("[data-row-status]")?.getBoundingClientRect();
-  const words = row.querySelector("[data-live-subtitle]")?.getBoundingClientRect();
+  const words = document.createRange();
+  words.selectNodeContents(row.querySelector("[data-agent-name]"));
   return {
     width: view.width, height: view.height, rowHeight: row.getBoundingClientRect().height,
-    clockGap: clock === undefined ? null : clock.left - view.right,
-    leftOfMark: mark !== undefined && view.right <= mark.left,
-    rightOfWords: words !== undefined && words.right <= view.left,
+    markGap: mark === undefined ? null : mark.left - view.right,
+    rightOfName: words.getBoundingClientRect().right <= view.left,
   };
 })()`;
 
@@ -81,13 +80,12 @@ const watchAgent: Scenario = {
       );
       const layout = asRecord(await page.eval(LAYOUT), "layout");
       check(
-        "The picture sits right beside the clock, in a row of the same height",
-        Number(layout.clockGap) >= 4 &&
-          Number(layout.clockGap) <= 18 &&
-          layout.leftOfMark === true &&
-          layout.rightOfWords === true &&
-          layout.width === 56 &&
-          layout.height === 35 &&
+        "The picture sits between the name and the spinner, in a row of the same height",
+        Number(layout.markGap) >= 4 &&
+          Number(layout.markGap) <= 18 &&
+          layout.rightOfName === true &&
+          layout.width === 36 &&
+          layout.height === 22 &&
           layout.rowHeight === quiet,
         { ...layout, quiet },
       );

@@ -26,7 +26,7 @@ const readView = async (ctx: ScenarioContext) =>
       return {
         turnIds: [...document.querySelectorAll("[data-turn-id]")].map((el) => el.dataset.turnId),
         transcript: column?.innerText ?? "",
-        subtitle: row?.lastElementChild?.lastElementChild?.textContent.trim() ?? "",
+        subtitle: row?.querySelector("[data-agent-subtitle]")?.textContent.trim() ?? "",
       };
     })()`),
     "agentView",

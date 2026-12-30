@@ -6,7 +6,7 @@ import {
   Pin as PinIcon,
   QuestionCircle as QuestionCircleIcon,
 } from "@mynaui/icons-react";
-import type { Agent, Thread } from "@scuttle/contracts";
+import type { Agent, CloudAgent, Thread } from "@scuttle/contracts";
 import { botAvatarFor, resolveBotAvatar } from "@scuttle/shared/botAvatar";
 import type { ReactNode } from "react";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
@@ -22,7 +22,7 @@ import { formatRelativeAge } from "@/lib/format.ts";
 import { useAgentMood, useCelebratedMood } from "@/lib/useBotMood.ts";
 import type { UnifiedAgentRow } from "@/lib/useFleetThreads.ts";
 import { cn } from "@/lib/utils";
-import { AgentLiveSubtitle, AgentRowClock, ORCHESTRATOR_SCOPE } from "./AgentLiveSubtitle.tsx";
+import { AgentLiveSubtitle, ORCHESTRATOR_SCOPE } from "./AgentLiveSubtitle.tsx";
 import { AGENT_VIEW_SLOT } from "./agentViews.ts";
 import { HostLabel } from "./ThreadRow.tsx";
 
@@ -141,7 +141,7 @@ function AgentRowMark({
       return (
         <span
           data-row-status="busy"
-          className="grid size-4 shrink-0 place-items-center text-fg-muted"
+          className="grid size-3.5 shrink-0 place-items-center text-fg-muted"
         >
           <DotSpinner
             variant={mood === "thinking" ? "thinking" : "working"}
@@ -155,7 +155,7 @@ function AgentRowMark({
       return (
         <span
           data-row-status="attention"
-          className="grid size-4 shrink-0 place-items-center"
+          className="grid size-3.5 shrink-0 place-items-center"
           title={formatAgentNeedsYouLabel(needsYouCount(status))}
         >
           <span
@@ -169,7 +169,7 @@ function AgentRowMark({
       return (
         <span
           data-row-status="danger"
-          className="grid size-4 shrink-0 place-items-center"
+          className="grid size-3.5 shrink-0 place-items-center"
           title="Error"
         >
           <span role="img" aria-label="Error" className="size-1.5 rounded-full bg-danger" />
@@ -179,7 +179,7 @@ function AgentRowMark({
       return (
         <span
           data-row-status="done"
-          className="grid size-4 shrink-0 place-items-center"
+          className="grid size-3.5 shrink-0 place-items-center"
           title="Done"
         >
           <span role="img" aria-label="Done" className="size-1.5 rounded-full bg-input" />
@@ -189,7 +189,7 @@ function AgentRowMark({
       return (
         <span
           data-row-status="offline"
-          className="grid size-4 shrink-0 place-items-center text-fg-faint"
+          className="grid size-3.5 shrink-0 place-items-center text-fg-faint"
         >
           <Icon icon={CloudOffIcon} label="Offline" className="size-3.5" />
         </span>
@@ -198,72 +198,6 @@ function AgentRowMark({
     case "sleeping":
       return null;
   }
-}
-
-interface AgentRowLayoutProps {
-  readonly avatar: ReturnType<typeof resolveBotAvatar>;
-  readonly mood: BotMood;
-  readonly name: string;
-  readonly pinned: boolean;
-  readonly status: AgentActivityStatus;
-  readonly subtitle: ReactNode;
-  readonly host: HostInfo | null;
-  /** Set when the row leaves room for a live view, which moves the clock to its own column. */
-  readonly besideView?: { readonly clock: ReactNode } | undefined;
-}
-
-function AgentRowLayout({
-  avatar,
-  mood,
-  name,
-  pinned,
-  status,
-  subtitle,
-  host,
-  besideView,
-}: AgentRowLayoutProps) {
-  const mark = <AgentRowMark mood={mood} status={status} />;
-
-  return (
-    <>
-      <span className="relative inline-flex shrink-0">
-        <BotIdenticon avatar={avatar} size="md" mood={mood} />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex items-center gap-1.5">
-          <span className="flex min-w-0 flex-1 items-center gap-1">
-            <span
-              className={cn(
-                "truncate text-[0.84375rem] leading-snug font-medium",
-                mood === "offline" ? "text-fg-secondary" : "text-fg",
-              )}
-            >
-              {name}
-            </span>
-            {pinned && (
-              <Icon icon={PinIcon} label="Pinned" className="size-3 shrink-0 text-fg-faint" />
-            )}
-          </span>
-          {besideView === undefined && mark}
-        </span>
-        <span className="flex items-center gap-1.5 text-[0.75rem] leading-snug text-fg-muted">
-          {subtitle}
-          {host !== null && (
-            <HostLabel name={host.name} offline={host.offline} maxWidthClass="max-w-[5.5rem]" />
-          )}
-        </span>
-      </span>
-      {besideView !== undefined && (
-        <span className="flex shrink-0 gap-0.5">
-          <span aria-hidden className={AGENT_VIEW_SLOT} />
-          <span className="flex w-6.5 flex-col items-end justify-between whitespace-nowrap">
-            {mark}
-            {besideView.clock}
-          </span>
-        </span>
-      )}
-    </>
-  );
 }
 
 interface AgentRowContentProps {
@@ -283,7 +217,20 @@ export function AgentRowContent({
   showHost,
   hasView,
 }: AgentRowContentProps) {
-  if (row.kind === "cloud") return <CloudAgentRowContent row={row} showHost={showHost} />;
+  const host = hostInfoOf(row, showHost);
+  if (row.kind === "cloud") {
+    return (
+      <AgentRowLayout
+        avatar={resolveBotAvatar(row.agent.identiconStyle, row.agent.id)}
+        mood="offline"
+        name={row.agent.name}
+        pinned={row.agent.pinned}
+        status={{ kind: "idle" }}
+        host={host}
+        subtitle={cloudAgentSubtitle(row.agent)}
+      />
+    );
+  }
 
   return (
     <LiveAgentRowContent
@@ -291,9 +238,54 @@ export function AgentRowContent({
       status={status}
       thread={thread}
       workersNeedingYou={workersNeedingYou}
-      host={hostInfoOf(row, showHost)}
+      host={host}
       hasView={hasView}
     />
+  );
+}
+
+const cloudAgentSubtitle = (agent: CloudAgent) =>
+  agent.purpose.trim() || (agent.isDefault ? ORCHESTRATOR_SCOPE : agent.projectName);
+
+interface AgentRowLayoutProps {
+  readonly avatar: ReturnType<typeof resolveBotAvatar>;
+  readonly mood: BotMood;
+  readonly name: string;
+  readonly pinned: boolean;
+  readonly status: AgentActivityStatus;
+  readonly subtitle: ReactNode;
+  readonly host: HostInfo | null;
+  readonly hasView?: boolean;
+}
+
+function AgentRowLayout({
+  avatar,
+  mood,
+  name,
+  pinned,
+  status,
+  subtitle,
+  host,
+  hasView = false,
+}: AgentRowLayoutProps) {
+  return (
+    <>
+      <BotIdenticon avatar={avatar} size="row" mood={mood} />
+      <span className="flex min-w-0 flex-1 items-center gap-1">
+        <span data-agent-name="" className={cn("truncate", mood === "offline" && "text-fg-muted")}>
+          {name}
+        </span>
+        {pinned && <Icon icon={PinIcon} label="Pinned" className="size-3 shrink-0 text-fg-faint" />}
+      </span>
+      <span data-agent-subtitle="" className="sr-only">
+        {subtitle}
+      </span>
+      {host !== null && (
+        <HostLabel name={host.name} offline={host.offline} maxWidthClass="max-w-[4.5rem]" />
+      )}
+      {hasView && <span aria-hidden className={AGENT_VIEW_SLOT} />}
+      <AgentRowMark mood={mood} status={status} />
+    </>
   );
 }
 
@@ -304,13 +296,9 @@ function LiveAgentRowContent({
   workersNeedingYou,
   host,
   hasView,
-}: {
+}: Omit<AgentRowContentProps, "row" | "showHost"> & {
   readonly agent: Agent;
-  readonly status: AgentActivityStatus;
-  readonly thread: Thread | undefined;
-  readonly workersNeedingYou: ReadonlyArray<string>;
   readonly host: HostInfo | null;
-  readonly hasView: boolean;
 }) {
   const mood = useCelebratedMood(useAgentMood({ agent, status, thread }));
 
@@ -327,38 +315,29 @@ function LiveAgentRowContent({
           agent={agent}
           workersNeedingYou={workersNeedingYou}
           offline={mood === "offline"}
-          clock={!hasView}
+          clock={false}
         />
       }
-      besideView={
-        hasView
-          ? { clock: <AgentRowClock agent={agent} workersNeedingYou={workersNeedingYou} /> }
-          : undefined
-      }
+      hasView={hasView}
     />
   );
 }
 
-function CloudAgentRowContent({
+/** What the one-line row leaves out: the whole name, and what the agent is doing. */
+export function AgentRowSummary({
   row,
-  showHost,
-}: {
-  readonly row: Extract<UnifiedAgentRow, { readonly kind: "cloud" }>;
-  readonly showHost: boolean;
-}) {
-  const subtitle =
-    row.agent.purpose.trim() || (row.agent.isDefault ? ORCHESTRATOR_SCOPE : row.agent.projectName);
-  const status: AgentActivityStatus = { kind: "idle" };
-
+  workersNeedingYou,
+}: Pick<AgentRowContentProps, "row" | "workersNeedingYou">) {
   return (
-    <AgentRowLayout
-      avatar={resolveBotAvatar(row.agent.identiconStyle, row.agent.id)}
-      mood="offline"
-      name={row.agent.name}
-      pinned={row.agent.pinned}
-      status={status}
-      host={hostInfoOf(row, showHost)}
-      subtitle={<span className="min-w-0 flex-1 truncate text-fg-faint">{subtitle}</span>}
-    />
+    <span className="flex flex-col">
+      <span className="font-medium text-fg">{row.agent.name}</span>
+      <span className="flex items-baseline gap-1.5 text-fg-muted [&>:first-child]:line-clamp-3 [&>:first-child]:whitespace-normal">
+        {row.kind === "cloud" ? (
+          <span>{cloudAgentSubtitle(row.agent)}</span>
+        ) : (
+          <AgentLiveSubtitle agent={row.agent} workersNeedingYou={workersNeedingYou} />
+        )}
+      </span>
+    </span>
   );
 }

@@ -1,4 +1,4 @@
-import { PanelLeftSolid as PanelLeftSolidIcon } from "@mynaui/icons-react";
+import { PanelLeft as PanelLeftIcon } from "@mynaui/icons-react";
 import { type MotionValue, motion, motionValue, useTransform } from "motion/react";
 import { createContext, type ReactNode, use, useMemo } from "react";
 import { Button } from "@/components/ui/Button.tsx";
@@ -71,7 +71,7 @@ export function ExpandSidebarButton({
             buttonClassName,
           )}
         >
-          <Icon icon={PanelLeftSolidIcon} />
+          <Icon icon={PanelLeftIcon} />
         </Button>
       </div>
     </motion.div>

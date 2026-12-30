@@ -187,9 +187,7 @@ describe("bot profile focus return", () => {
   });
 
   test("Esc returns focus to the sidebar bot row its context menu opened on", async () => {
-    await renderWithStaleFocus(
-      <agentList.AgentList filterProjectId={null} onFilterChange={noop} onCreateAgent={noop} />,
-    );
+    await renderWithStaleFocus(<agentList.AgentList filterProjectId={null} onCreateAgent={noop} />);
     const row = [...document.querySelectorAll<HTMLElement>("li > button")].find((button) =>
       button.textContent?.startsWith("Sivi"),
     );

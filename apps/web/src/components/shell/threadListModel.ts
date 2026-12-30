@@ -6,6 +6,7 @@ import {
   type UpdateCloudThreadRequest,
 } from "@scuttle/contracts";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
+import { threadProjectMark } from "@/lib/scratchProjects.ts";
 import type { UnifiedThreadRow } from "@/lib/useFleetThreads.ts";
 import { isCloudThread, type ThreadSubject } from "./ThreadRowMenu.tsx";
 import { type TriageView, triageViewOf, viewAfter } from "./threadTriageView.ts";
@@ -70,47 +71,14 @@ const cloudViewAfter = (thread: CloudThread, input: OrganizeThreadInput): Triage
 export const viewAfterSubject = (thread: ThreadSubject, input: OrganizeThreadInput): TriageView =>
   isCloudThread(thread) ? cloudViewAfter(thread, input) : viewAfter(thread, input);
 
-export interface ProjectThreadGroup {
-  readonly id: string;
-  readonly name: string;
-  readonly isScratch: boolean;
-  readonly rows: ReadonlyArray<UnifiedThreadRow>;
-}
-
-/** Threads under the project they belong to, in project order; a project without threads has no group. */
-export function groupRowsByProject(
-  rows: ReadonlyArray<UnifiedThreadRow>,
+/** The mark for a row's project. Another machine's project may be missing from the list here. */
+export const rowProjectMark = (
   projects: ReadonlyArray<Project>,
-): ReadonlyArray<ProjectThreadGroup> {
-  const byProject = new Map<string, UnifiedThreadRow[]>();
-  const ungrouped: UnifiedThreadRow[] = [];
-  const projectById = new Map(projects.map((p) => [p.id, p]));
-
-  for (const row of rows) {
-    const projectId = row.kind === "live" ? row.thread.projectId : null;
-    const project = projectId !== null ? projectById.get(projectId) : undefined;
-    if (project !== undefined && !project.isScratch) {
-      const bucket = byProject.get(project.id);
-      if (bucket) bucket.push(row);
-      else byProject.set(project.id, [row]);
-    } else {
-      ungrouped.push(row);
-    }
-  }
-
-  const groups: ProjectThreadGroup[] = [];
-  for (const project of projects) {
-    const projectRows = byProject.get(project.id);
-    if (projectRows === undefined) continue;
-    groups.push({ id: project.id, name: project.name, isScratch: false, rows: projectRows });
-  }
-  if (ungrouped.length > 0) {
-    groups.push({
-      id: "no-project",
-      name: SCRATCH_PROJECT_NAME,
-      isScratch: true,
-      rows: ungrouped,
-    });
-  }
-  return groups;
-}
+  row: UnifiedThreadRow,
+): Pick<Project, "name" | "isScratch"> =>
+  row.kind === "live" && projects.some((project) => project.id === row.thread.projectId)
+    ? threadProjectMark(projects, row.thread)
+    : {
+        name: row.thread.projectName,
+        isScratch: row.thread.projectName === SCRATCH_PROJECT_NAME,
+      };

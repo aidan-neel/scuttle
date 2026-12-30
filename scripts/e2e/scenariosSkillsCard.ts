@@ -46,8 +46,7 @@ const measure = (ctx: ScenarioContext) =>
       return r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
     };
     const card = document.querySelector(${js(CARD)});
-    const footer = document.querySelector('nav[aria-label="Pages"]')
-      ?? document.querySelector('[aria-label^="Account"]');
+    const footer = document.querySelector("[data-sidebar-footer]");
     return {
       card: box(card),
       cardInRail: card?.closest("[data-sidebar-rail]") != null,

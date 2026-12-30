@@ -85,22 +85,15 @@ afterAll(async () => {
 });
 
 function Lists({ filterProjectId }: { readonly filterProjectId: ProjectId | null }) {
-  const scrollRef = useRef<HTMLElement | null>(null);
   const newThreadRef = useRef<HTMLButtonElement | null>(null);
 
   return (
-    <nav ref={scrollRef}>
-      <agentList.AgentList
-        filterProjectId={filterProjectId}
-        onFilterChange={() => undefined}
-        onCreateAgent={onCreateAgent}
-      />
+    <nav>
+      <agentList.AgentList filterProjectId={filterProjectId} onCreateAgent={onCreateAgent} />
       <threadList.ThreadList
         filterProjectId={filterProjectId}
-        onFilterChange={() => undefined}
         onNewThread={onNewThread}
         onSettled={() => undefined}
-        scrollRef={scrollRef}
         newThreadRef={newThreadRef}
       />
     </nav>
@@ -176,6 +169,27 @@ describe("sidebar empty states", () => {
     const threads = section(host, "threads-heading");
     expect(emptyState(threads)).toBeNull();
     expect(threads.textContent).toContain("No active threads in this project.");
+  });
+
+  test("a project filter hides other projects' agents and keeps orchestrators", async () => {
+    const here = ProjectId.make("proj-1");
+    const elsewhere = ProjectId.make("proj-2");
+    const agents = [
+      makeAgent("sivi", "t-sivi", { name: "Sivi", projectId: here }),
+      makeAgent("moss", "t-moss", { name: "Moss", projectId: elsewhere }),
+      makeAgent("boss", "t-boss", { name: "Boss", projectId: elsewhere, kind: "orchestrator" }),
+    ];
+    const listed = section(await render({ agents }, here), "agents-heading").textContent;
+    expect(listed).toContain("Sivi");
+    expect(listed).toContain("Boss");
+    expect(listed).not.toContain("Moss");
+  });
+
+  test("says so when a project has no agents", async () => {
+    const agents = [makeAgent("sivi", "t-sivi", { projectId: ProjectId.make("proj-1") })];
+    const scope = section(await render({ agents }, ProjectId.make("proj-2")), "agents-heading");
+    expect(emptyState(scope)).toBeNull();
+    expect(scope.textContent).toContain("No agents in this project.");
   });
 
   test("shows no empty state while the workspace is still loading", async () => {

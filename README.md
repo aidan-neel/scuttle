@@ -19,7 +19,7 @@ Scuttle runs coding agents — **Claude Code**, **Codex**, **Antigravity**, **Op
 
 ## Features
 
-- **Agents and coding threads.** Chat with persistent **Agents** (conversational bots with their own instructions, memory, issue backlog, and multi-worker crews) or open focused **Threads** grouped by project. Settled threads tuck neatly at the bottom of the sidebar.
+- **Agents and coding threads.** Chat with persistent **Agents** (conversational bots with their own instructions, memory, issue backlog, and multi-worker crews) or open focused **Threads**. Pick a project in the sidebar to see only its agents and threads. Settled threads tuck neatly at the bottom of the sidebar.
 - **Visible multi-worker crews.** Give an agent a task in plain words. It works inline by default, or delegates to specialized workers when you ask (or invoke a workflow command such as `/go`). Each worker gets a short key (for example `RELA-1`), reports progress inline and in the right-hand **Crew** rail, hands off messages directly in the conversation, and lets you inspect diffs or answer approvals in place.
 - **Issues, Pull requests, and Skills.** Manage agent issues (with optional GitHub issue sync), review diffs and pull requests side by side, and browse, edit, or ask an agent to update shared skills across every installed harness.
 - **Unified model picker & Model stack.** Search across every connected provider, pin favorites, tune reasoning effort per model, or configure task-role routing, multi-model **Review** panels, and **Council** seats in **Settings → Model stack**.

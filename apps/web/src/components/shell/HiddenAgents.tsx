@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { type ReactNode, useState } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { heightReveal } from "@/lib/motion";
+import { NavRowLabel } from "./NavRowLabel.tsx";
 
 interface HiddenAgentsProps {
   readonly count: number;
@@ -15,17 +16,16 @@ export function HiddenAgents({ count, needsYou, children }: HiddenAgentsProps) {
   if (count === 0) return null;
 
   return (
-    <div className="mt-0.5">
+    <div>
       <button
         type="button"
         data-hidden-agents=""
         aria-expanded={expanded}
         tabIndex={0}
         onClick={() => setExpanded((value) => !value)}
-        className="flex h-[1.875rem] w-full items-center gap-2 rounded-row px-2 text-left text-label text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg focus-visible:shadow-focus"
+        className="flex h-[1.875rem] w-full items-center gap-2 rounded-row pr-2.5 pl-2 text-left text-label text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg focus-visible:shadow-focus"
       >
-        <Icon icon={EyeOffIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
-        <span className="min-w-0 flex-1 truncate">Hidden</span>
+        <NavRowLabel icon={EyeOffIcon} label="Hidden" />
         {needsYou && !expanded && (
           <span
             role="img"
@@ -43,7 +43,7 @@ export function HiddenAgents({ count, needsYou, children }: HiddenAgentsProps) {
       <AnimatePresence initial={false}>
         {expanded && (
           <motion.div key="hidden-agents" {...heightReveal} className="overflow-hidden">
-            <ul className="flex flex-col gap-0.5">{children}</ul>
+            <ul>{children}</ul>
           </motion.div>
         )}
       </AnimatePresence>
