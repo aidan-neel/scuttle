@@ -66,9 +66,10 @@ const seed = (repo: string) =>
 
     const now = new Date().toISOString();
     const threadId = ThreadId.make("standalone");
-    const createThread = (id: ThreadId) =>
+    const createThread = (id: ThreadId, spawned = false) =>
       insertThreadRow(db, {
         id,
+        spawned,
         projectId: project.id,
         projectName: project.name,
         title: "Standalone",
@@ -83,6 +84,7 @@ const seed = (repo: string) =>
       });
     createThread(threadId);
     createThread(ThreadId.make("worker"));
+    createThread(ThreadId.make("stand-in"), true);
     db.query(`INSERT INTO agent_delegations
        (id,parent_thread_id,child_thread_id,role,kind,title,brief,model_selection_json,status,created_at)
        VALUES ('job',?,'worker','worker','task','Transient','Work','{}','completed',?)`).run(

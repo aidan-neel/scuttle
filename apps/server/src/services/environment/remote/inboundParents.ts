@@ -101,6 +101,7 @@ export const upsertInboundParent = (
       interactionMode: "default",
       status: { kind: "idle" },
       environment: caller.environment ?? undefined,
+      spawned: true,
       now,
     });
     db.query("UPDATE threads SET remote_thread_id = ? WHERE id = ?").run(caller.threadId, threadId);

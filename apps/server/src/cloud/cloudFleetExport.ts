@@ -157,7 +157,8 @@ export const localFleet = (
       const agentId = primary.get(t.id) ?? null;
       const bindingVersion = bindings.get(t.id) ?? 1;
       const environment = linkedBinding(t.environment);
-      if (t.worker || (environment && bindingVersion > 1)) continue;
+      if (t.worker || (t.spawned && agentId === null)) continue;
+      if (environment && bindingVersion > 1) continue;
 
       const record = threadRecord(db, t, {
         agentId,

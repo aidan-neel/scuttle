@@ -83,6 +83,10 @@ describe("delegation keys", () => {
           }),
         );
         expect(fromThread.key).toBe("SCUT-5");
+        for (const worker of [first, second, fromThread]) {
+          expect(readThreadById(db, worker.childThreadId)?.spawned).toBe(true);
+        }
+        expect(standalone.spawned).toBeUndefined();
         expect(fromThread.link).toBe(`[SCUT-5](scuttle-thread://${fromThread.childThreadId})`);
 
         const issue = decodeIssue(

@@ -142,6 +142,7 @@ export interface ThreadServiceShape {
     readonly headBranch?: string | undefined;
     readonly worktreePath?: string | undefined;
     readonly environment?: EnvironmentBinding | null;
+    readonly spawned?: boolean;
   }) => Effect.Effect<Thread, ThreadServiceError>;
   readonly sendTurn: (
     threadId: ThreadId,

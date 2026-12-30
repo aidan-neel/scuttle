@@ -56,6 +56,7 @@ export const ensureThreadTriageSchemas = (db: Database): void => {
   ensureColumn(db, "threads", "snooze_wake_message", "TEXT");
   ensureColumn(db, "threads", "archived_at", "TEXT");
   ensureColumn(db, "threads", "unread_at", "TEXT");
+  ensureColumn(db, "threads", "spawned", "INTEGER NOT NULL DEFAULT 0");
   db.run(`
     CREATE INDEX IF NOT EXISTS idx_threads_snoozed_until
     ON threads(snoozed_until) WHERE snoozed_until IS NOT NULL;
@@ -78,5 +79,15 @@ export const ensureThreadTriageSchemas = (db: Database): void => {
     );
     CREATE INDEX IF NOT EXISTS idx_turn_output_requests_thread
     ON turn_output_requests(thread_id, created_at ASC);
+  `);
+};
+
+/** Workers, and the stand-ins for parents on other machines. A moved lead's own thread is neither. */
+export const markSpawnedThreads = (db: Database): void => {
+  db.run(`
+    UPDATE threads SET spawned = 1
+    WHERE (id IN (SELECT child_thread_id FROM agent_delegations)
+        OR id IN (SELECT thread_id FROM inbound_parents WHERE handoff_id IS NULL))
+      AND id NOT IN (SELECT primary_thread_id FROM agents)
   `);
 };

@@ -166,6 +166,7 @@ export const createThreadWithLocation = (input: {
   readonly startFromOrigin?: boolean | undefined;
   readonly compactAtTokens?: number | undefined;
   readonly environment: EnvironmentBinding | null;
+  readonly spawned?: boolean | undefined;
   readonly initialStatus: ThreadStatus;
 }): Effect.Effect<Thread, string> =>
   Effect.gen(function* () {
@@ -212,6 +213,7 @@ export const createThreadWithLocation = (input: {
       status: input.initialStatus,
       compactAtTokens: input.compactAtTokens,
       environment: input.environment ?? undefined,
+      spawned: input.spawned,
       now,
     });
     if (!thread) {
