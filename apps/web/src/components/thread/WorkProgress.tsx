@@ -193,12 +193,30 @@ function TraceStep({ step, live }: { readonly step: ActivityItem; readonly live:
   );
 }
 
+/** While the model thinks, the box stays on its latest words. */
+function Thinking({ text, live }: { readonly text: string; readonly live: boolean }) {
+  return (
+    <div
+      data-work-thinking=""
+      className={cn(
+        "flex flex-col-reverse border-l border-line/80 pl-3",
+        live && "max-h-40 overflow-y-auto overscroll-contain",
+      )}
+    >
+      <p className="text-[0.8125rem] leading-[1.6] whitespace-pre-wrap break-words text-fg-muted">
+        {text}
+      </p>
+    </div>
+  );
+}
+
 /**
- * A lead's chat shows only that it works, waits, stopped or failed: what it wants the user to know
- * it says in its messages. Anywhere else the row opens its trace.
+ * The row starts collapsed. Opened while running, it shows the thinking and the latest steps under
+ * the clock; once the turn settles it shows the full trace. The user's toggle holds for the rest
+ * of the turn.
  *
- * The row starts collapsed. Opened while running, it lists the latest steps under the clock; once
- * the turn settles it shows the full trace. The user's toggle holds for the rest of the turn.
+ * A lead says what it wants the user to know in its messages, so its row leaves the chat when it
+ * finishes, unless the user opened it.
  *
  * While the conversation compacts, the row gives way to the compaction notice in its own place and
  * comes back after, so nothing around it moves. A lead's row sits above its messages, so there the
@@ -223,11 +241,11 @@ export function WorkProgress({
   );
   const open = toggled ?? false;
   const live = working && allSteps.length > 0;
-  const thinking = live ? "" : turn.thinkingText.trim();
+  const thinking = turn.thinkingText.trim();
   const steps = live ? allSteps.slice(-LIVE_STEP_LIMIT) : allSteps;
   const earlier = allSteps.length - steps.length;
-  const hasTrace = !inLeadChat && (allSteps.length > 0 || turn.thinkingText.trim().length > 0);
-  const shown = open && hasTrace && (steps.length > 0 || thinking.length > 0);
+  const hasTrace = allSteps.length > 0 || thinking.length > 0;
+  const shown = open && hasTrace;
   const waiting =
     working && (pendingSecret || turn.approvals.some((item) => item.status === "pending"));
   const notice = use(CompactingNoticeContext);
@@ -236,7 +254,7 @@ export function WorkProgress({
   const error = failureError(turn);
   const failure = error.length > 0;
 
-  if (inLeadChat && turn.status === "completed") {
+  if (inLeadChat && turn.status === "completed" && toggled === null) {
     // Keep the live row's space so the reply and closing approval stay anchored.
     return mountedRunning ? <div aria-hidden="true" className="h-6" /> : null;
   }
@@ -251,7 +269,7 @@ export function WorkProgress({
         REVEAL_CLASS[reveal],
         failure && FAILURE_CARD,
         failure && (sender ? "ml-9 max-w-[min(calc(100%-2.25rem),38rem)]" : "max-w-full"),
-        !failure && sender && "ml-11",
+        !failure && sender && "ml-11 max-w-[38rem]",
       )}
     >
       <div className={cn("relative flex", headLayout(failure))}>
@@ -328,11 +346,7 @@ export function WorkProgress({
                 failure && "mt-2.5 border-t border-line pt-2",
               )}
             >
-              {thinking.length > 0 && (
-                <p className="border-l border-line/80 pl-3 text-[0.8125rem] leading-[1.6] whitespace-pre-wrap break-words text-fg-muted">
-                  {thinking}
-                </p>
-              )}
+              {thinking.length > 0 && <Thinking text={thinking} live={working} />}
               {earlier > 0 && (
                 <p className="pl-6 text-[0.75rem] leading-[1.125rem] text-fg-faint tabular-nums">
                   {earlier === 1 ? "1 earlier step" : `${earlier} earlier steps`}

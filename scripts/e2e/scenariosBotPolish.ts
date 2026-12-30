@@ -104,6 +104,21 @@ const checkTimerInset = async (ctx: ScenarioContext, width: number) => {
   );
 };
 
+const openWorkRow = async (ctx: ScenarioContext) => {
+  const { page, check } = ctx;
+  await page.click(WORK_ROW);
+  check(
+    "Clicking the lead's work row opens its live steps",
+    await succeeds(page.waitForSelector("[data-work-steps]", 5000)),
+  );
+  await ctx.shot("working-opened");
+  await page.click(WORK_ROW);
+  check(
+    "Clicking it again closes them",
+    await succeeds(page.waitFor(`document.querySelector("[data-work-steps]") === null`, 5000)),
+  );
+};
+
 const workingBeforeOutput = async (ctx: ScenarioContext, lead: Lead) => {
   const { h, page, check } = ctx;
   await h.apiOk("POST", `/api/threads/${lead.primaryThreadId}/turns`, {
@@ -123,8 +138,8 @@ const workingBeforeOutput = async (ctx: ScenarioContext, lead: Lead) => {
   );
   await checkTimerInset(ctx, 1440);
   check(
-    "The lead's running steps stay private: the row neither opens nor lists one",
-    (await page.eval(`document.querySelector(${js(WORK_ROW)})?.disabled`)) === true &&
+    "The lead's work row starts closed, with its steps out of the chat",
+    (await page.eval(`document.querySelector(${js(WORK_ROW)})?.ariaExpanded`)) === "false" &&
       !(await page.exists("[data-work-steps]")),
   );
   check(
@@ -140,6 +155,9 @@ const workingBeforeOutput = async (ctx: ScenarioContext, lead: Lead) => {
   );
   await ctx.shot("working-pre-output");
   await narrowWorking(ctx);
+  await openWorkRow(ctx);
+  await page.goto(ctx.url(`/bots/${lead.agentId}`));
+  await page.waitForSelector('[data-work-row="working"]', 20_000);
   await waitForIdle(h, lead.primaryThreadId);
   check(
     "The timer leaves with no activity receipt when work finishes",
