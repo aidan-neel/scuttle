@@ -130,11 +130,7 @@ const renderList = async (agents: ReadonlyArray<Agent>) => {
   await act(async () => {
     root?.render(
       <threadFilter.ThreadFilterProvider>
-        <agentList.AgentList
-          filterProjectId={null}
-          onFilterChange={() => {}}
-          onCreateAgent={() => {}}
-        />
+        <agentList.AgentList filterProjectId={null} onCreateAgent={() => {}} />
       </threadFilter.ThreadFilterProvider>,
     );
   });

@@ -54,14 +54,14 @@ describe("ThreadRow", () => {
     expect(open).toContain("focus-visible:shadow-(--shadow-focus)");
   });
 
-  test("renders the title and quick actions on a single clean line without timestamp clutter", () => {
+  test("renders the title, age and quick actions on one line", () => {
     const markup = render(makeThread("a", { title: "Add rate limits", updatedAt: NOW_ISO }));
 
     expect(markup).toContain(">Add rate limits</span>");
-    expect(markup).not.toContain(">now</span>");
+    expect(markup).toContain(">now</span>");
     expect(markup).toContain('aria-label="Settle Add rate limits"');
     expect(markup).toContain('aria-label="Add rate limits options"');
-    expect(markup).not.toContain("Scuttle");
+    expect(markup).toContain('title="Scuttle"');
   });
 
   test("places a labeled cue after the title for running, waiting, failed and finished threads", () => {
@@ -95,26 +95,35 @@ describe("ThreadRow", () => {
       { kind: "needs-input", approvalId: ApprovalId.make("ap-1") },
       { kind: "error", message: "Provider failed" },
     ];
-    const titleOpensRow =
-      /pointer-events-none relative flex [^"]*"><span class="min-w-0 flex-1 truncate [^"]*"$/;
+    const leadings = new Set<string>();
 
     for (const status of statuses) {
       const thread = makeThread("a", { title, status });
 
       for (const flags of [{}, { unread: true }, { selected: true }]) {
         const [leading] = splitAtTitle(render(thread, flags), title);
-        expect(leading).toMatch(titleOpensRow);
+        const mark = leading.slice(leading.indexOf("pointer-events-none relative flex"));
+        leadings.add(mark.replace(/text-fg(-secondary)?"$/, '"'));
       }
     }
+    expect(leadings.size).toBe(1);
   });
 
-  test("shows a single finished dot and stronger title only when unread", () => {
+  test("shows a single finished dot and a brighter title only when unread", () => {
     const thread = makeThread("a");
 
     expect(render(thread, { unread: true })).toContain('aria-label="Finished"');
-    expect(render(thread, { unread: true })).toContain("font-semibold");
+    expect(render(thread, { unread: true })).toContain('text-label text-fg"');
     expect(render(thread)).not.toContain('aria-label="Finished"');
-    expect(render(thread)).not.toContain("font-semibold");
+    expect(render(thread)).toContain('text-label text-fg-secondary"');
+  });
+
+  test("gives the age's place to a cue", () => {
+    const failed = makeThread("a", { status: { kind: "error", message: "Provider failed" } });
+
+    expect(render(makeThread("a"))).toContain("data-thread-age");
+    expect(render(failed)).not.toContain("data-thread-age");
+    expect(render(makeThread("a"), { unread: true })).not.toContain("data-thread-age");
   });
 
   test("marks the selected row as current", () => {

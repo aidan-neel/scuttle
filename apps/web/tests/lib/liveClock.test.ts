@@ -28,6 +28,10 @@ describe("createLiveClock", () => {
     expect(clock.now()).toBe(1_000_000);
   });
 
+  test("counts whole minutes when it ticks once a minute", () => {
+    expect(createLiveClock(fakeHost().host, 60_000).now()).toBe(960_000);
+  });
+
   test("runs while subscribed and stops, unwatching visibility, after the last unsubscribe", () => {
     const fake = fakeHost();
     const clock = createLiveClock(fake.host);

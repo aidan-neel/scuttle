@@ -111,14 +111,14 @@ export function RoutePendingSkeleton() {
 }
 
 const SAMPLE_AGENT_ROWS = [
-  { name: "Architect", age: "2m", summary: "Refining API boundaries and schema contracts" },
-  { name: "Reviewer", age: "18m", summary: "Checking edge cases in streaming state updates" },
-  { name: "Builder", age: "1h", summary: "Implementing workspace sync and optimistic turns" },
-  { name: "Designer", age: "3h", summary: "Auditing typography scale and spacing rhythm" },
-  { name: "Debugger", age: "5h", summary: "Tracing WebSocket reconnect edge cases" },
-  { name: "Planner", age: "1d", summary: "Drafting multi-step migration checklist" },
-  { name: "Tester", age: "2d", summary: "Expanding regression coverage for state reducers" },
-  { name: "Scout", age: "4d", summary: "Indexing workspace routes and module boundaries" },
+  { name: "Architect" },
+  { name: "Reviewer" },
+  { name: "Builder" },
+  { name: "Designer" },
+  { name: "Debugger" },
+  { name: "Planner" },
+  { name: "Tester" },
+  { name: "Scout" },
 ] as const;
 
 export function SidebarAgentListSkeleton({ count = 2 }: { readonly count?: number }) {
@@ -127,19 +127,11 @@ export function SidebarAgentListSkeleton({ count = 2 }: { readonly count?: numbe
   return (
     <div aria-hidden>
       <SkulletSampleMarker />
-      <ul className="mt-0.5 flex flex-col gap-px">
+      <ul>
         {rows.map((item, index) => (
-          <li key={index} className="flex items-center gap-2.5 rounded-row p-2">
-            <span skullet-block="" className="size-8 shrink-0 rounded-row" />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-body font-semibold text-fg">
-                  {item.name}
-                </span>
-                <span className="shrink-0 text-meta text-fg-muted tabular-nums">{item.age}</span>
-              </span>
-              <span className="truncate text-label text-fg-muted">{item.summary}</span>
-            </span>
+          <li key={index} className="flex h-[1.875rem] items-center gap-2 rounded-row pr-2.5 pl-2">
+            <span skullet-block="" className="size-5 shrink-0 rounded-[28%]" />
+            <span className="truncate text-label text-fg-secondary">{item.name}</span>
           </li>
         ))}
       </ul>
@@ -166,16 +158,16 @@ export function SidebarThreadListSkeleton({ count = 4 }: { readonly count?: numb
   return (
     <>
       <SkulletSampleMarker />
-      <ul aria-hidden className="mt-0.5 flex flex-col gap-px">
+      <ul aria-hidden>
         {rows.map((item, index) => (
-          <li key={index} className="flex h-9 items-center gap-2 rounded-row px-2">
+          <li key={index} className="flex h-[1.875rem] items-center gap-2 rounded-row pr-2.5 pl-2">
             <span className="grid size-5 shrink-0 place-items-center">
-              <span skullet-block="" className="size-4 rounded-full" />
+              <span skullet-block="" className="size-4.5 rounded-[0.3125rem]" />
             </span>
-            <span className="min-w-0 flex-1 truncate text-body text-fg-secondary">
+            <span className="min-w-0 flex-1 truncate text-label text-fg-secondary">
               {item.title}
             </span>
-            <span className="shrink-0 text-meta text-fg-muted tabular-nums">{item.age}</span>
+            <span className="shrink-0 text-meta text-fg-faint tabular-nums">{item.age}</span>
           </li>
         ))}
       </ul>

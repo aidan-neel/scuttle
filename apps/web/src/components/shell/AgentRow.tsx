@@ -24,6 +24,7 @@ import { AgentContextMenuContent } from "@/components/agents/AgentActionsMenu.ts
 import { crewKeyLabel } from "@/components/agents/crewModel.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
+import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import {
   type AgentActivityStatus,
   countWorkingWorkers,
@@ -36,7 +37,7 @@ import type { UnifiedAgentRow } from "@/lib/useFleetThreads.ts";
 import { cn } from "@/lib/utils";
 import { LOCAL } from "@/lib/workspaceScope.ts";
 import { useWorkspaceSelector, WorkspaceBoundary, type WorkspaceState } from "@/lib/workspace.tsx";
-import { AgentRowContent } from "./AgentRowContent.tsx";
+import { AgentRowContent, AgentRowSummary } from "./AgentRowContent.tsx";
 import { AgentViewButton } from "./AgentViewButton.tsx";
 import { useAgentViews, watchedThreadsKey } from "./agentViews.ts";
 import { sidebarRowSurface } from "./sidebarRow.ts";
@@ -172,7 +173,6 @@ function AgentRowView({
   workersNeedingYou,
   watchedKey,
   isCurrent,
-  isFiltered,
   showHost,
   actions,
 }: {
@@ -182,7 +182,6 @@ function AgentRowView({
   readonly workersNeedingYou: ReadonlyArray<string>;
   readonly watchedKey: string;
   readonly isCurrent: boolean;
-  readonly isFiltered: boolean;
   readonly showHost: boolean;
   readonly actions: AgentRowActions;
 }) {
@@ -192,7 +191,6 @@ function AgentRowView({
       ? state.tasks.filter((t) => t.automation?.agentId === row.agent.id)
       : [];
   const task = tasks.find((t) => t.enabled) ?? tasks[0];
-  const isSelected = isCurrent || isFiltered;
   const target = (row.kind === "live" ? row.controller?.target : undefined) ?? LOCAL;
   const views = useAgentViews(watchedKey, target);
   const menu =
@@ -224,41 +222,47 @@ function AgentRowView({
   return (
     <li className="relative">
       <ContextMenu.Root>
-        <ContextMenu.Trigger
-          render={
-            <button
-              type="button"
-              tabIndex={0}
-              data-agent-row={row.agent.id}
-              aria-current={isSelected ? "page" : undefined}
-              onClick={() => actions.open(row)}
-              onContextMenu={(event) => actions.markMenuRow(event.currentTarget)}
-              onMouseEnter={() => actions.prefetch(row)}
-              onFocus={() => actions.prefetch(row)}
-              className={cn(
-                "flex w-full items-center gap-2.5 rounded-row p-2 text-left outline-none focus-visible:shadow-(--shadow-focus)",
-                task && "pr-9",
-                isFiltered && !isCurrent ? "bg-fg/7" : sidebarRowSurface(isCurrent),
-              )}
-            />
-          }
+        <Tooltip
+          side="right"
+          content={<AgentRowSummary row={row} workersNeedingYou={workersNeedingYou} />}
         >
-          <AgentRowContent
-            row={row}
-            status={status}
-            thread={thread}
-            workersNeedingYou={workersNeedingYou}
-            showHost={showHost}
-            hasView={views.length > 0}
-          />
-        </ContextMenu.Trigger>
+          <ContextMenu.Trigger
+            render={
+              <button
+                type="button"
+                tabIndex={0}
+                data-agent-row={row.agent.id}
+                aria-current={isCurrent ? "page" : undefined}
+                onClick={() => actions.open(row)}
+                onContextMenu={(event) => actions.markMenuRow(event.currentTarget)}
+                onMouseEnter={() => actions.prefetch(row)}
+                onFocus={() => actions.prefetch(row)}
+                className={cn(
+                  "flex h-[1.875rem] w-full items-center gap-2 rounded-row pl-2 text-left text-label outline-none focus-visible:shadow-(--shadow-focus)",
+                  task ? "pr-8" : "pr-2.5",
+                  isCurrent ? "text-fg" : "text-fg-secondary hover:text-fg",
+                  sidebarRowSurface(isCurrent),
+                )}
+              />
+            }
+          >
+            <AgentRowContent
+              row={row}
+              status={status}
+              thread={thread}
+              workersNeedingYou={workersNeedingYou}
+              showHost={showHost}
+              hasView={views.length > 0}
+            />
+          </ContextMenu.Trigger>
+        </Tooltip>
         {contextMenu}
       </ContextMenu.Root>
       <AgentViewButton
         views={views}
         target={target}
         agentName={row.agent.name}
-        className={task ? "right-16" : "right-9"}
+        className={task ? "right-13.5" : "right-8"}
       />
       {task && (
         <Link
@@ -266,9 +270,9 @@ function AgentRowView({
           tabIndex={0}
           search={{ automation: task.id, agent: row.agent.id }}
           aria-label={"Open automation for " + row.agent.name}
-          className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-control text-fg-muted outline-none hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
+          className="absolute top-1/2 right-1.25 grid size-6 -translate-y-1/2 place-items-center rounded-control text-fg-muted outline-none hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
         >
-          <Icon icon={ClockCircle} className="size-4" />
+          <Icon icon={ClockCircle} className="size-3.5" />
         </Link>
       )}
     </li>
@@ -278,13 +282,11 @@ function AgentRowView({
 export const AgentRow = memo(function AgentRow({
   row,
   isCurrent,
-  isFiltered,
   showHost,
   actions,
 }: {
   readonly row: UnifiedAgentRow;
   readonly isCurrent: boolean;
-  readonly isFiltered: boolean;
   readonly showHost: boolean;
   readonly actions: AgentRowActions;
 }) {
@@ -297,7 +299,6 @@ export const AgentRow = memo(function AgentRow({
         workersNeedingYou={[]}
         watchedKey=""
         isCurrent={isCurrent}
-        isFiltered={isFiltered}
         showHost={showHost}
         actions={actions}
       />
@@ -305,34 +306,20 @@ export const AgentRow = memo(function AgentRow({
   }
 
   return row.location === "remote" ? (
-    <RemoteAgentRow
-      row={row}
-      isCurrent={isCurrent}
-      isFiltered={isFiltered}
-      showHost={showHost}
-      actions={actions}
-    />
+    <RemoteAgentRow row={row} isCurrent={isCurrent} showHost={showHost} actions={actions} />
   ) : (
-    <LocalAgentRow
-      row={row}
-      isCurrent={isCurrent}
-      isFiltered={isFiltered}
-      showHost={showHost}
-      actions={actions}
-    />
+    <LocalAgentRow row={row} isCurrent={isCurrent} showHost={showHost} actions={actions} />
   );
 });
 
 function LocalAgentRow({
   row,
   isCurrent,
-  isFiltered,
   showHost,
   actions,
 }: {
   readonly row: LiveAgentRow;
   readonly isCurrent: boolean;
-  readonly isFiltered: boolean;
   readonly showHost: boolean;
   readonly actions: AgentRowActions;
 }) {
@@ -352,7 +339,6 @@ function LocalAgentRow({
       workersNeedingYou={waitingWorkers}
       watchedKey={watchedKey}
       isCurrent={isCurrent}
-      isFiltered={isFiltered}
       showHost={showHost}
       actions={actions}
     />
@@ -362,13 +348,11 @@ function LocalAgentRow({
 function RemoteAgentRow({
   row,
   isCurrent,
-  isFiltered,
   showHost,
   actions,
 }: {
   readonly row: Extract<LiveAgentRow, { readonly location: "remote" }>;
   readonly isCurrent: boolean;
-  readonly isFiltered: boolean;
   readonly showHost: boolean;
   readonly actions: AgentRowActions;
 }) {
@@ -406,7 +390,6 @@ function RemoteAgentRow({
       workersNeedingYou={waitingWorkers}
       watchedKey={watchedKey}
       isCurrent={isCurrent}
-      isFiltered={isFiltered}
       showHost={showHost}
       actions={actions}
     />

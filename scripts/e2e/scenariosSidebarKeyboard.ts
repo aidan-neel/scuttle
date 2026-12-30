@@ -173,23 +173,23 @@ const filterFromBotMenu = async (ctx: ScenarioContext, agentId: string) => {
   await page.waitForSelector(options, 20_000);
   await page.focus(options);
   await page.press("Enter");
-  await chooseMenuItem(page, "Filter threads");
+  await chooseMenuItem(page, "Show only this project");
   await page.focus(options);
   await page.press("Enter");
-  const cleared = `[...document.querySelectorAll('[role="menuitem"]')].some((el) => el.textContent === "Clear thread filter")`;
+  const cleared = `[...document.querySelectorAll('[role="menuitem"]')].some((el) => el.textContent === "Show all projects")`;
   check(
-    "Filter threads from the bot's options menu turns the thread filter on",
+    "Show only this project from the bot's options menu turns the project filter on",
     await focusSettlesOn(page, cleared),
     await page.eval(
       `[...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent)`,
     ),
   );
-  await chooseMenuItem(page, "Clear thread filter");
+  await chooseMenuItem(page, "Show all projects");
 };
 
 const sidebarKeyboard: Scenario = {
   id: 72,
-  name: "Sidebar keyboard: footer, Settled list, menu Settle, Unsettle focus, ⌘K pages, bot Filter threads",
+  name: "Sidebar keyboard: footer, Settled list, menu Settle, Unsettle focus, ⌘K pages, bot project filter",
   run: async (ctx) => {
     const { h, fx, page } = ctx;
     const ids: Array<string> = [];

@@ -3,10 +3,11 @@ import { externalHref } from "@/components/git/gitApi.ts";
 import { personDitherUri } from "@/components/ui/ditherPixels.ts";
 import { cn } from "@/lib/utils.ts";
 
-type AvatarSize = "sm" | "md" | "lg";
+type AvatarSize = "sm" | "rail" | "md" | "lg";
 
 const SIZES: Record<AvatarSize, string> = {
   sm: "size-6",
+  rail: "size-5.5",
   md: "size-8",
   lg: "size-10",
 };

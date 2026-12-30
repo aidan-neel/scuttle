@@ -1,61 +1,44 @@
 import { describe, expect, test } from "bun:test";
 import type { Project, Thread } from "@scuttle/contracts";
 import { ProjectId } from "@scuttle/shared/ids";
-import { groupRowsByProject } from "../../../src/components/shell/threadListModel.ts";
+import { rowProjectMark } from "../../../src/components/shell/threadListModel.ts";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
 import { makeThread, TEST_TIME } from "../../support/workspaceFixtures.ts";
 import { localThreadRows } from "./fleetMock.ts";
 
-const project = (id: string, overrides: Partial<Project> = {}): Project => ({
+const project = (id: string, isScratch = false): Project => ({
   id: ProjectId.make(id),
   name: id,
   path: `/repo/${id}`,
   defaultBranch: "main",
   isGitRepo: true,
-  isScratch: false,
+  isScratch,
   createdAt: TEST_TIME,
   updatedAt: TEST_TIME,
-  ...overrides,
 });
 
-const threadIn = (projectId: string, id: string) =>
-  makeThread(id, { projectId: ProjectId.make(projectId) });
+const markOf = (thread: Thread, projects: ReadonlyArray<Project>) => {
+  const [row] = localThreadRows({ ...createInitialWorkspaceState(), threads: [thread] });
+  if (row === undefined) throw new Error("The thread has no row.");
+  return rowProjectMark(projects, row);
+};
 
-const groups = (threads: ReadonlyArray<Thread>, projects: ReadonlyArray<Project>) =>
-  groupRowsByProject(
-    localThreadRows({ ...createInitialWorkspaceState(), threads: [...threads] }),
-    projects,
-  ).map(({ name, isScratch, rows }) => ({
-    name,
-    isScratch,
-    threads: rows.map((row) => String(row.thread.id)),
-  }));
-
-describe("groupRowsByProject", () => {
-  test("leaves out a project that has no threads", () => {
-    expect(groups([threadIn("busy", "t1")], [project("empty"), project("busy")])).toEqual([
-      { name: "busy", isScratch: false, threads: ["t1"] },
-    ]);
+describe("rowProjectMark", () => {
+  test("marks a thread with its project", () => {
+    const thread = makeThread("t1", { projectId: ProjectId.make("harbor"), projectName: "harbor" });
+    expect(markOf(thread, [project("harbor")])).toMatchObject({ name: "harbor", isScratch: false });
   });
 
-  test("has no groups at all when there are no threads", () => {
-    expect(groups([], [project("empty"), project("scratch", { isScratch: true })])).toEqual([]);
+  test("marks a thread outside any project as scratch", () => {
+    const thread = makeThread("t1", { projectId: ProjectId.make("scratch") });
+    expect(markOf(thread, [project("scratch", true)]).isScratch).toBe(true);
   });
 
-  test("gathers scratch threads and threads of unknown projects under No project, last", () => {
-    const threads = [
-      threadIn("scratch", "loose"),
-      threadIn("removed", "orphan"),
-      threadIn("busy", "t1"),
-    ];
-    const projects = [
-      project("scratch", { name: "Scratch folder", isScratch: true }),
-      project("busy"),
-    ];
-
-    expect(groups(threads, projects)).toEqual([
-      { name: "busy", isScratch: false, threads: ["t1"] },
-      { name: "No project", isScratch: true, threads: ["loose", "orphan"] },
-    ]);
+  test("uses the thread's own project name when the project is not on this machine", () => {
+    const thread = makeThread("t1", {
+      projectId: ProjectId.make("elsewhere"),
+      projectName: "lighthouse",
+    });
+    expect(markOf(thread, [project("harbor")])).toEqual({ name: "lighthouse", isScratch: false });
   });
 });

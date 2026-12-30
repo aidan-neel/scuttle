@@ -131,9 +131,7 @@ const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role="menui
 
 describe("bot sidebar row menu", () => {
   const renderList = () =>
-    mount(
-      <agentList.AgentList filterProjectId={null} onFilterChange={noop} onCreateAgent={noop} />,
-    );
+    mount(<agentList.AgentList filterProjectId={null} onCreateAgent={noop} />);
 
   test("does not read the model or worker data while the menu is closed", async () => {
     await renderList();

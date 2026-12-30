@@ -51,9 +51,6 @@ export const formatLiveElapsed = (ms: number): string => {
   return `${Math.floor(mins / 60)}h ${pad2(mins % 60)}m`;
 };
 
-/** `9s`, `1m`, `2h`: only the largest unit. */
-export const formatShortElapsed = (ms: number): string => formatLiveElapsed(ms).replace(/ .*/, "");
-
 export const elapsedSince = (since: string, nowMs: number): number =>
   Math.max(0, nowMs - Date.parse(since));
 

@@ -1,4 +1,4 @@
-import { PanelLeftSolid as PanelLeftSolidIcon } from "@mynaui/icons-react";
+import { PanelLeft as PanelLeftIcon } from "@mynaui/icons-react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 
@@ -19,7 +19,7 @@ export function NarrowSidebarButton({
       onClick={onToggle}
       className="desktop-no-drag"
     >
-      <Icon icon={PanelLeftSolidIcon} />
+      <Icon icon={PanelLeftIcon} />
     </Button>
   );
 }

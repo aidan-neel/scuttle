@@ -109,11 +109,12 @@ const filterValue = () =>
   document.querySelector('[aria-label="Thread filter"]')?.textContent ?? null;
 
 describe("bot page options menu", () => {
-  test("Filter threads limits the sidebar threads to the bot's project", async () => {
+  test("Show only this project limits the sidebar threads to the bot's project", async () => {
     await renderBotHeader();
     await openOptions();
-    const filter = menuItem("Filter threads");
-    if (filter === undefined) throw new Error("The bot options menu has no Filter threads.");
+    const filter = menuItem("Show only this project");
+    if (filter === undefined)
+      throw new Error("The bot options menu has no Show only this project.");
 
     await act(async () => filter.click());
     await settle();
@@ -121,14 +122,14 @@ describe("bot page options menu", () => {
     expect(filterValue()).toBe("proj-1");
   });
 
-  test("Clear thread filter shows every thread again", async () => {
+  test("Show all projects shows every thread again", async () => {
     await renderBotHeader();
     await openOptions();
-    await act(async () => menuItem("Filter threads")?.click());
+    await act(async () => menuItem("Show only this project")?.click());
     await settle();
     await openOptions();
-    const clear = menuItem("Clear thread filter");
-    if (clear === undefined) throw new Error("The filtered bot's menu has no Clear thread filter.");
+    const clear = menuItem("Show all projects");
+    if (clear === undefined) throw new Error("The filtered bot's menu has no Show all projects.");
 
     await act(async () => clear.click());
     await settle();

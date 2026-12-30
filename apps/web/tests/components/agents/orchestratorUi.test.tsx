@@ -201,7 +201,7 @@ for (const kind of ["orchestrator", "lead"] as const) {
     );
     expect(labels).toContain("Profile");
     expect(labels).toContain("Remove agent");
-    for (const label of ["Filter threads", "Copy path"])
+    for (const label of ["Show only this project", "Copy path"])
       expect(labels.includes(label)).toBe(ownsProject);
   });
 

@@ -107,18 +107,15 @@ afterAll(async () => {
 });
 
 function Harness() {
-  const scrollRef = useRef<HTMLElement | null>(null);
   const newThreadRef = useRef<HTMLButtonElement | null>(null);
 
   return (
-    <nav ref={scrollRef}>
+    <nav>
       <button ref={newThreadRef} type="button" aria-label="Sidebar new thread" />
       <threadList.ThreadList
         filterProjectId={null}
-        onFilterChange={() => undefined}
         onNewThread={() => undefined}
         onSettled={() => undefined}
-        scrollRef={scrollRef}
         newThreadRef={newThreadRef}
       />
     </nav>

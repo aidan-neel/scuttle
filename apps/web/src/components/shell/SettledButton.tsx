@@ -28,6 +28,7 @@ import { remToPx } from "@/lib/uiScale.ts";
 import { threadProjectMark } from "@/lib/scratchProjects.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { LazyDeleteThreadDialog } from "./lazyDialogs.ts";
+import { NavRowLabel } from "./NavRowLabel.tsx";
 import { useListWindow } from "./useListWindow.ts";
 import { useThreadRowMenu } from "./useThreadRowMenu.ts";
 
@@ -139,10 +140,9 @@ export function SettledSection({ projectId, newThreadRef }: SettledSectionProps)
             aria-expanded={expanded}
             tabIndex={0}
             onClick={() => setExpanded((value) => !value)}
-            className="flex h-[1.875rem] w-full items-center gap-2 rounded-row px-2 text-left text-label text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg focus-visible:shadow-focus"
+            className="flex h-[1.875rem] w-full items-center gap-2 rounded-row pr-2.5 pl-2 text-left text-label text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 hover:text-fg focus-visible:shadow-focus"
           >
-            <Icon icon={CheckCircleIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
-            <span className="min-w-0 flex-1 truncate">Settled</span>
+            <NavRowLabel icon={CheckCircleIcon} label="Settled" />
             <SwapText swapKey={done.length} className="text-meta text-fg-muted tabular-nums">
               {done.length}
             </SwapText>
@@ -178,7 +178,12 @@ export function SettledSection({ projectId, newThreadRef }: SettledSectionProps)
                               onClick={() => openThreadById(thread.id)}
                               className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-row text-left outline-none focus-visible:shadow-focus"
                             >
-                              <ProjectMark project={threadProjectMark(projects, thread)} />
+                              <span className="grid size-5 shrink-0 place-items-center">
+                                <ProjectMark
+                                  project={threadProjectMark(projects, thread)}
+                                  className="size-4.5 rounded-[0.3125rem]"
+                                />
+                              </span>
                               <span className="min-w-0 flex-1 truncate text-label text-fg-secondary">
                                 {thread.title}
                               </span>

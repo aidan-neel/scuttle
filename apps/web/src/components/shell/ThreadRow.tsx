@@ -8,8 +8,11 @@ import { memo } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { ProjectMark } from "@/components/ui/ProjectMark.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { isLiveCompacting } from "@/lib/botMood.ts";
+import { formatRelativeAge } from "@/lib/format.ts";
+import { useMinuteNow } from "@/lib/liveClock.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import {
   type ThreadRowCue,
@@ -32,7 +35,7 @@ function CueSlot({ cue }: { readonly cue: ThreadRowCue | null }) {
   if (cue === null) return null;
 
   return (
-    <span className="grid size-4 shrink-0 place-items-center">
+    <span className="grid size-3.5 shrink-0 place-items-center">
       <CueIcon cue={cue} />
     </span>
   );
@@ -61,6 +64,16 @@ function CueIcon({ cue }: { readonly cue: ThreadRowCue }) {
     case "finished":
       return <span role="img" aria-label="Finished" className="size-1.5 rounded-full bg-input" />;
   }
+}
+
+function ThreadAge({ updatedAt }: { readonly updatedAt: string }) {
+  const now = useMinuteNow();
+
+  return (
+    <span data-thread-age="" className="text-meta text-fg-faint tabular-nums">
+      {formatRelativeAge(updatedAt, now)}
+    </span>
+  );
 }
 
 export function HostLabel({
@@ -101,7 +114,7 @@ export function HostLabel({
 }
 
 const TITLE_TONE: Record<ThreadTitleTone, string> = {
-  unread: "font-semibold text-fg",
+  unread: "text-fg",
   active: "text-fg",
   quiet: "text-fg-secondary",
 };
@@ -120,7 +133,7 @@ interface ThreadRowProps {
   readonly thread: ThreadSubject;
   readonly selected: boolean;
   readonly unread: boolean;
-  readonly indented?: boolean;
+  readonly isScratch?: boolean;
   readonly workerCount: number;
   readonly promotable: boolean;
   readonly hostName?: string | null;
@@ -135,7 +148,7 @@ export const ThreadRow = memo(function ThreadRow({
   thread,
   selected,
   unread,
-  indented = false,
+  isScratch = false,
   workerCount,
   promotable,
   hostName = null,
@@ -154,13 +167,14 @@ export const ThreadRow = memo(function ThreadRow({
 
   return (
     <div
-      className={`group/row relative flex h-[1.875rem] items-center rounded-row ${indented ? "pr-2 pl-7" : "px-2"} [--title-fade:linear-gradient(to_left,transparent_3rem,black_4.5rem)] ${threadRowSurface(selected)}`}
+      className={`group/row relative flex h-[1.875rem] items-center rounded-row pr-2.5 pl-2 [--title-fade:linear-gradient(to_left,transparent_3rem,black_4.5rem)] ${threadRowSurface(selected)}`}
     >
       <button
         type="button"
         tabIndex={0}
         data-thread-row={thread.id}
         aria-label={thread.title}
+        title={thread.projectName}
         aria-current={selected}
         onClick={() => actions.open(thread.id)}
         onMouseEnter={() => onPrefetch?.(thread.id)}
@@ -170,6 +184,12 @@ export const ThreadRow = memo(function ThreadRow({
       <span
         className={`pointer-events-none relative flex min-w-0 flex-1 items-center gap-2 ${FADE_TITLE_WHEN_ENGAGED}`}
       >
+        <span className="grid size-5 shrink-0 place-items-center">
+          <ProjectMark
+            project={{ name: thread.projectName, isScratch }}
+            className="size-4.5 rounded-[0.3125rem]"
+          />
+        </span>
         <span className={`min-w-0 flex-1 truncate text-label ${TITLE_TONE[tone]}`}>
           {thread.title}
         </span>
@@ -188,11 +208,18 @@ export const ThreadRow = memo(function ThreadRow({
           ) : (
             <>
               {cue}
-              {unread && cueKind === null && (
-                <span className="grid size-4 shrink-0 place-items-center">
-                  <span role="img" aria-label="Unread" className="size-1.5 rounded-full bg-input" />
-                </span>
-              )}
+              {cueKind === null &&
+                (unread ? (
+                  <span className="grid size-3.5 shrink-0 place-items-center">
+                    <span
+                      role="img"
+                      aria-label="Unread"
+                      className="size-1.5 rounded-full bg-input"
+                    />
+                  </span>
+                ) : (
+                  <ThreadAge updatedAt={thread.updatedAt} />
+                ))}
             </>
           )}
         </span>

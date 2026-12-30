@@ -75,7 +75,7 @@ function useAgentMenuEntries(
           {
             kind: "item",
             id: "filter",
-            label: isFiltered ? "Clear thread filter" : "Filter threads",
+            label: isFiltered ? "Show all projects" : "Show only this project",
             icon: FilterIcon,
             onSelect: () => threadFilter.setProjectId(isFiltered ? null : agent.projectId),
           },

@@ -7,7 +7,7 @@ const RAISED = ["shadow-", "linear-gradient", "fill-raised", "inset-ring", "bg-s
 describe("flat navigation surfaces", () => {
   test("selected bot and thread rows use a flat fill with no raised shadow, gradient or ring", () => {
     for (const surface of [sidebarRowSurface(true), threadRowSurface(true)]) {
-      expect(surface).toBe("bg-fg/6");
+      expect(surface).toBe("bg-fg/9");
       for (const token of RAISED) expect(surface).not.toContain(token);
     }
   });
