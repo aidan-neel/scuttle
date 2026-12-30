@@ -147,6 +147,60 @@ describe("a crew of workers on one issue", () => {
       await crew.run(crew.threads.remove(ThreadId.make(second.childThreadId)));
       await until(() => !NodeFS.existsSync(path));
     });
+
+    const orchestrator = async () => {
+      const agent = await crew.run(
+        crew.agents.create({ kind: "orchestrator", name: "Scuttle", modelSelection: SONNET }),
+      );
+      const session: McpSessionContext = {
+        ...crew.captain,
+        threadId: agent.primaryThreadId,
+        projectId: agent.projectId,
+        agentId: agent.id,
+      };
+      return { agent, session };
+    };
+
+    it("shares a cross-project worker's worktree and defaults to the owner's project", async () => {
+      const { agent, session } = await orchestrator();
+      const first = await start("api", { projectId: crew.project.id }, session);
+      const second = await start("ui", { shareWorktreeWith: first.key! }, session);
+      expect(second.worktreePath).toBe(first.worktreePath!);
+      expect(second.branch).toBe(first.branch!);
+      const child = readThreadById(crew.db, ThreadId.make(second.childThreadId));
+      expect(child?.projectId).toBe(crew.project.id);
+      expect(child?.projectId).not.toBe(agent.projectId);
+      expect(row(second).parentThreadId).toBe(agent.primaryThreadId);
+    });
+
+    it("refuses an explicit project that differs from the worktree owner's", async () => {
+      const { agent, session } = await orchestrator();
+      const first = await start("api", { projectId: crew.project.id }, session);
+      const before = listDelegationsByParentThread(crew.db, agent.primaryThreadId).length;
+      await expect(
+        start("conflict", { projectId: agent.projectId, shareWorktreeWith: first.key! }, session),
+      ).rejects.toThrow(`belongs to project "${crew.project.name}", not "${agent.projectName}"`);
+      expect(listDelegationsByParentThread(crew.db, agent.primaryThreadId)).toHaveLength(before);
+    });
+
+    it("rejects a worker of an unrelated thread in another project", async () => {
+      const { session } = await orchestrator();
+      const other = await crew.run(
+        crew.agents.create({ kind: "orchestrator", name: "Other", modelSelection: SONNET }),
+      );
+      const stranger = await crew.mcp.delegateTask(
+        {
+          ...crew.captain,
+          threadId: other.primaryThreadId,
+          projectId: other.projectId,
+          agentId: other.id,
+        },
+        { projectId: crew.project.id, title: "stranger", brief: "x", runtime: "local" },
+      );
+      await expect(start("share", { shareWorktreeWith: stranger.key! }, session)).rejects.toThrow(
+        "in your crew",
+      );
+    });
   });
 
   describe("scuttle_team_list", () => {
