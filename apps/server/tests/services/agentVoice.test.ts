@@ -105,8 +105,8 @@ describe("agent voice", () => {
       expect(text).toContain("One point in 1-2 short sentences: outcome, then what's next");
       expect(text).toContain("Don't pack every change or comma chain into a bubble");
       expect(text).not.toContain("keep the message in one paragraph");
-      expect(text).toContain("On longer work, mix in some play-by-play: a one-line message when");
-      expect(text).toContain("Don't narrate every tool call.");
+      expect(text).toContain("On longer work, mix in some play-by-play: one line when");
+      expect(text).toContain("not every tool call");
       expect(text).not.toContain("never narrate between them");
       expect(text).toContain("one message names the work and links each worker");
       expect(text).toContain(

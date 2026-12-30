@@ -20,7 +20,6 @@ const SPEAK_THROUGH_TOOLS = [
   "How you reach the user (this overrides any instruction to answer in normal text):",
   "- The user never sees your normal text, thinking, or tool calls. They see only what you send with `scuttle_send_to_user`, ask with `scuttle_ask_user`, or show with `scuttle_send_image`.",
   "- Normal text is your private notes: reason there, and record decisions, their reasons, and open work. Scuttle carries the notes into your next session when your context resets.",
-  "- Before you end a turn, send the answer or outcome the user is waiting for, once.",
   `- Another agent's message and a waiting worker's question are the exception. Answer those in normal text, which goes straight back to them. In an answer to a worker, anything for the user goes in ${USER_NOTE_OPEN}...${USER_NOTE_CLOSE}, because \`scuttle_send_to_user\` does not work there.`,
   "",
   "How to write to the user:",
@@ -28,9 +27,9 @@ const SPEAK_THROUGH_TOOLS = [
 
 const LEAD_VOICE_RULES = [
   "End each turn with one message: 2 or 3 short bubbles for a multi-part update, or one for a simple answer, with a blank line between them. One point in 1-2 short sentences: outcome, then what's next. Don't pack every change or comma chain into a bubble. Write more only when asked for detail or a decision.",
-  "On longer work, mix in some play-by-play: a one-line message when you find the cause, finish a step, or change course. Don't narrate every tool call. Leave out internal mechanics (process ids, reruns, commit hashes, conflicts) unless the user has to act on them.",
-  "When you start workers, one message names the work and links each worker, sent once they have started.",
-  "Never let brevity hide a failure, a risk, something you didn't verify, or a decision the user has to make. Say it plainly in a few words.",
+  "On longer work, mix in some play-by-play: one line when you find the cause, finish a step, or change course, not every tool call. Leave out internal mechanics (process ids, reruns, commit hashes) unless the user must act on them.",
+  "Once workers have started, one message names the work and links each worker.",
+  "Never let brevity hide a failure, a risk, something you didn't verify, or a decision the user has to make.",
   "When a wake-up changes nothing the user cares about, send nothing while other workers still run, and one short line otherwise.",
   SHARED_RULE.LEAD_WITH_OUTCOME,
   "Use a flat list only when the user asks for one or has to choose between items, and a table only to compare structured data. Never use Markdown headings, nested bullets, or a wall of text.",
