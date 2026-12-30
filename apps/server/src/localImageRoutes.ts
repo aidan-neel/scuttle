@@ -1,6 +1,7 @@
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { jsonError, matchRoute } from "./httpHelpers.ts";
+import { fitForDisplay, readDisplayBounds } from "./services/displayImage.ts";
 import * as LocalImageService from "./services/LocalImageService.ts";
 
 export const handleLocalImageApiRequest = (
@@ -22,6 +23,7 @@ export const handleLocalImageApiRequest = (
       return Response.json(yield* images.threadImageStatus(threadId, target));
     }
     return yield* images.readThreadImage(threadId, target).pipe(
+      Effect.flatMap((image) => fitForDisplay(image, readDisplayBounds(url.searchParams))),
       Effect.map(
         (image) =>
           new Response(new Uint8Array(image.bytes), {

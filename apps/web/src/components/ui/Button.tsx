@@ -103,13 +103,16 @@ export const shouldMorphWidth = (input: {
 const morphCallbacks = new WeakMap<Element, (width: number) => void>();
 let morphObserver: ResizeObserver | null = null;
 
+// Kept out of `observeMorph`: a callback made there holds the first button, and its page, forever.
+const onMorphResize: ResizeObserverCallback = (entries) => {
+  for (const entry of entries) {
+    const width = entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width;
+    morphCallbacks.get(entry.target)?.(width);
+  }
+};
+
 const observeMorph = (element: Element, onWidth: (width: number) => void) => {
-  morphObserver ??= new ResizeObserver((entries) => {
-    for (const entry of entries) {
-      const width = entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width;
-      morphCallbacks.get(entry.target)?.(width);
-    }
-  });
+  morphObserver ??= new ResizeObserver(onMorphResize);
   morphCallbacks.set(element, onWidth);
   morphObserver.observe(element);
   return () => {

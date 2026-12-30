@@ -13,6 +13,7 @@ import { use } from "react";
 import type { BotAvatar } from "@scuttle/shared/botAvatar";
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { lensFullContext } from "@scuttle/shared/lens";
+import { displayImageSrc } from "@/components/thread/displayImageSrc.ts";
 import { useEmbedImageSrc } from "@/components/thread/useAttachmentSrc.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
@@ -82,7 +83,7 @@ function ImageLead({ embed }: { readonly embed: EmbedOf<"image"> | EmbedOf<"lens
 
   return (
     <img
-      src={src}
+      src={displayImageSrc(src, "chip")}
       alt=""
       draggable={false}
       onError={onError}
