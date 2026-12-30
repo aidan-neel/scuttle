@@ -27,6 +27,7 @@ import { DeferredVizCard } from "./DeferredPanels.tsx";
 import { SecretRequestCards, useSecretRequests } from "./SecretRequestCard.tsx";
 import { TurnReveal } from "./TurnReveal.tsx";
 import { hiddenPermissionRequests, latestReplyTurn } from "./conversationTurns.ts";
+import { answerTurnIds } from "./questionModel.ts";
 import { PlaceKeeper } from "./PlaceKeeper.tsx";
 import { ThreadTurnView } from "./ThreadTurnView.tsx";
 import type { ScrollHold } from "./useStickToBottom.ts";
@@ -257,6 +258,7 @@ export function ThreadTurnList({
   const changes = new Map(
     checkpoints.filter((cp) => cp.filesChanged > 0).map((cp) => [cp.turnId, cp]),
   );
+  const answerTurns = answerTurnIds(allTurns);
   const vizByTurn = groupVisualizationsByTurn(visualizations);
   const unlinked = unlinkedVisualizations(allTurns, visualizations);
   const permissionRequests = hiddenPermissionRequests(allTurns);
@@ -321,7 +323,7 @@ export function ThreadTurnList({
                     eager={rendersEagerly(turnWindow, index)}
                     visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
                     onRewind={canRewind && rewindable.has(turn.id) ? rewindTurn : undefined}
-                    hidePrompt={turn.id === hidePromptTurnId}
+                    hidePrompt={turn.id === hidePromptTurnId || answerTurns.has(turn.id)}
                     agentPromptAuthor={agentPromptAuthor}
                     returnFocusId={returnFocusId}
                     onRespondApproval={onRespondApproval}

@@ -6,10 +6,10 @@ import {
   type ModelPerformanceSummary,
   RateModelRunInput,
   ScuttleVizSpec,
-  type UserInputAnswers,
 } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import { errorMessage } from "../providers/guards.ts";
+import type { AskUserResult } from "../services/threadServiceTypes.ts";
 import type { McpSessionContext, McpSessionRegistry } from "./McpSessionRegistry.ts";
 import {
   decodeDelegateTaskArgs,
@@ -134,12 +134,6 @@ type CancelTaskMcpInput = typeof TaskCancelArgsSchema.Type;
 type ListThreadsMcpInput = typeof ThreadListArgsSchema.Type;
 type ReadThreadMcpInput = typeof ThreadReadArgsSchema.Type;
 type AskUserMcpInput = typeof AskUserArgsSchema.Type;
-interface AskUserMcpResult {
-  readonly answered: boolean;
-  readonly dismissed: boolean;
-  readonly answers: UserInputAnswers;
-}
-
 export interface ScuttleMcpDeps {
   readonly checkAutomation?: (
     threadId: string,
@@ -194,7 +188,8 @@ export interface ScuttleMcpDeps {
   readonly askUser: (
     session: McpSessionContext,
     input: AskUserMcpInput,
-  ) => MaybePromise<AskUserMcpResult>;
+    options: { readonly signal?: AbortSignal },
+  ) => MaybePromise<AskUserResult>;
   readonly startWorkerOnce?: (
     session: McpSessionContext,
     args: Record<string, unknown>,
@@ -258,9 +253,10 @@ export const executeMcpTool = async (
   args: Record<string, unknown>,
   session: McpSessionContext,
   deps: ScuttleMcpDeps,
+  signal?: AbortSignal,
 ): Promise<unknown> => {
   deps.checkAutomation?.(session.threadId, name, args);
-  const start = () => runMcpTool(name, args, session, deps);
+  const start = () => runMcpTool(name, args, session, deps, signal);
   return name === "scuttle_delegate_task" && deps.startWorkerOnce
     ? await deps.startWorkerOnce(session, args, start)
     : await start();
@@ -271,6 +267,7 @@ const runMcpTool = async (
   args: Record<string, unknown>,
   session: McpSessionContext,
   deps: ScuttleMcpDeps,
+  signal?: AbortSignal,
 ): Promise<unknown> => {
   if (name.startsWith("scuttle_self_dev_") && args.environmentId != null) {
     throw new Error("Live self-development requires the calling thread's local checkout.");
@@ -361,7 +358,7 @@ const runMcpTool = async (
       return await deps.readThread(session, input);
     }
     case "scuttle_ask_user":
-      return await deps.askUser(session, decodeAskUserArgs(args));
+      return await deps.askUser(session, decodeAskUserArgs(args), omitUndefined({ signal }));
     case TOOL_SEARCH_NAME:
       return searchTools(listedTools(deps), args);
     case TOOL_CALL_NAME: {
@@ -371,7 +368,7 @@ const runMcpTool = async (
           `Unknown Scuttle tool "${call.name}". Find the exact name with scuttle_tool_search.`,
         );
       }
-      return await executeMcpTool(call.name, call.arguments ?? {}, session, deps);
+      return await executeMcpTool(call.name, call.arguments ?? {}, session, deps, signal);
     }
     default: {
       if (deps.dispatchExtension) {
@@ -417,7 +414,7 @@ export const createScuttleMcpHandler = (
       jsonRpcError(null, -32001, "Unauthorized: missing or invalid Bearer token.", 401),
     listTools: (session) => listSessionTools(listedTools(deps), session),
     listToolsJson,
-    callTool: (name, args, session) => executeMcpTool(name, args, session, deps),
+    callTool: (name, args, session, signal) => executeMcpTool(name, args, session, deps, signal),
     ...(readCache === undefined
       ? {}
       : {

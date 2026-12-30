@@ -8,6 +8,7 @@ import type {
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "./EventBus.ts";
+import { dropOpenQuestions } from "./openQuestions.ts";
 import { HANDOFF_SECTIONS, singleLine } from "./compactionSections.ts";
 import { buildCompactionSummary } from "./compactionSummary.ts";
 import type { SessionRollovers } from "./sessionRollover.ts";
@@ -200,9 +201,12 @@ export const makeThreadContextOps = (deps: {
       });
     }
 
+    const dropped = dropOpenQuestions(deps.db, deps.eventBus, threadId);
     const existing = yield* deps.requireThread(threadId);
     const { result, changed } = clearThreadContext({ db: deps.db, thread: existing });
-    if (changed) deps.eventBus.publishSync({ kind: "thread.upserted", thread: result.thread });
+    if (changed || dropped) {
+      deps.eventBus.publishSync({ kind: "thread.upserted", thread: result.thread });
+    }
     resumePendingWork(threadId);
 
     return result;

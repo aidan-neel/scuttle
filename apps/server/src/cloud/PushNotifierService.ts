@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config.ts";
 import { SqliteDatabase } from "../persistence/Sqlite.ts";
 import { EventBus } from "../services/EventBus.ts";
+import { hasOpenQuestion } from "../services/openQuestions.ts";
 import { type CloudFetch, makeCloudClient } from "./cloudClient.ts";
 import { makeCloudSession } from "./cloudSession.ts";
 import { CloudStateStore } from "./cloudStateStore.ts";
@@ -36,6 +37,7 @@ export class PushNotifierService extends Context.Service<
 
 const makeNotification = (db: Database) => {
   const waiting = new Set<string>();
+  const announced = new Map<string, string>();
   const lookup = db.query<{ title: string; agent_id: string | null; is_worker: number }, [string]>(
     "SELECT t.title, a.id AS agent_id, EXISTS (SELECT 1 FROM agent_delegations WHERE child_thread_id = t.id) AS is_worker FROM threads t LEFT JOIN agents a ON a.primary_thread_id=t.id WHERE t.id=?",
   );
@@ -110,6 +112,7 @@ const makeNotification = (db: Database) => {
       }
       case "thread.deleted":
         waiting.delete(event.threadId);
+        announced.delete(event.threadId);
         return null;
       case "thread.upserted": {
         const { id, status } = event.thread;
@@ -119,6 +122,9 @@ const makeNotification = (db: Database) => {
         }
         if (waiting.has(id)) return null;
         waiting.add(id);
+        // Another turn can run while a question stays open. Its end is no news about the question.
+        if (announced.get(id) === status.approvalId) return null;
+        announced.set(id, status.approvalId);
 
         return message(
           "needs_input",
@@ -142,6 +148,7 @@ const makeNotification = (db: Database) => {
         if (origin === "checkin")
           return message("check_in", threadId, id, (name) => `Check-in: ${name}`, assistantMessage);
         if (origin !== undefined && origin !== "user") return null;
+        if (hasOpenQuestion(db, threadId)) return null;
 
         return message(
           "turn_completed",

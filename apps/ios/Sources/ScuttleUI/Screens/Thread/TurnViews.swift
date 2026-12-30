@@ -113,8 +113,7 @@ struct TurnView: View, Equatable {
     }
 
     private var pendingApprovals: [PendingApproval] {
-        guard isLatestTurn, turn.status == "running" else { return [] }
-        return turn.approvals.filter(\.isPending)
+        turn.openApprovals(isLatest: isLatestTurn)
     }
 
     private var responseTransition: AnyTransition {

@@ -67,7 +67,6 @@ import {
   readSessionModelSelection,
   readThreadById,
 } from "./threadStore.ts";
-export { askUserOnThread, resolvePendingApproval } from "./threadApprovals.ts";
 import {
   type ActiveRun,
   launchTurnExecution,
@@ -353,6 +352,7 @@ export const buildTurnRunnerDeps = (deps: {
         db: deps.db,
         eventBus: deps.eventBus,
         activeRuns: deps.activeRuns,
+        pendingApprovals: deps.pendingApprovals,
         updateThreadStatus: deps.updateThreadStatus,
         providers: deps.providers,
         threadId,

@@ -28,6 +28,7 @@ import {
   moveQueuedTurnToFront,
   readQueuedTurnById,
 } from "./threadQueueStore.ts";
+import { hasOpenQuestion, queueOwedAnswers } from "./openQuestions.ts";
 import { dismissPendingApprovalsForThread } from "./threadApprovals.ts";
 import { hasPendingThreadLocation } from "./threadLocationUpdate.ts";
 import { interruptThreadRun } from "./threadRewind.ts";
@@ -116,6 +117,18 @@ export const publishQueue = (
     queuedTurns: listQueuedTurnsByThread(db, threadId),
   });
 
+/** A message the user writes past a question closes it. Answers they already gave are sent too. */
+export const closeQuestionsForMessage = (input: {
+  readonly db: Database;
+  readonly eventBus: EventBus.EventBus["Service"];
+  readonly pendingApprovals: Map<string, PendingApprovalResolver>;
+  readonly threadId: ThreadId;
+}): void => {
+  const { db, eventBus, threadId } = input;
+  dismissPendingApprovalsForThread(db, eventBus, input.pendingApprovals, threadId);
+  if (queueOwedAnswers(db, threadId)) publishQueue(db, eventBus, threadId);
+};
+
 /** Holds a message on the thread's queue until the thread is free to run it. */
 export const queueTurn = (input: {
   readonly db: Database;
@@ -201,7 +214,7 @@ export const dispatchMidRunTurn = (input: {
     return { result: queueTurn({ db, eventBus, threadId: existing.id, turnInput, origin }) };
   }
 
-  dismissPendingApprovalsForThread(db, eventBus, input.pendingApprovals, existing.id);
+  if (origin === "user") closeQuestionsForMessage({ ...input, threadId: existing.id });
   const turn = input.startSteeringTurn(turnInput, () =>
     supersedeActiveRun(input.activeRuns, input.pendingApprovals, existing.id),
   );
@@ -295,6 +308,14 @@ export type QueueDrainOutcome =
   | { readonly kind: "idle" }
   | { readonly kind: "blocked"; readonly detail: string };
 
+const fromUser = (item: QueuedTurn) => (item.origin ?? "user") === "user";
+
+/** The user's queued messages wait for their answer to an open question. Other turns do not. */
+const nextQueuedTurn = (db: Database, threadId: ThreadId): QueuedTurn | undefined => {
+  const queue = listQueuedTurnsByThread(db, threadId);
+  return hasOpenQuestion(db, threadId) ? queue.find((item) => !fromUser(item)) : queue[0];
+};
+
 /**
  * Starts the next queued message, or only the one named by `queuedId`. A message leaves the queue
  * only once its turn has started.
@@ -303,6 +324,7 @@ export const drainNextQueuedTurn = async (input: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly activeRuns: ReadonlyMap<string, ActiveRun>;
+  readonly pendingApprovals: Map<string, PendingApprovalResolver>;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly providers: Pick<ProviderService.ProviderService["Service"], "getConfig">;
   readonly threadId: ThreadId;
@@ -326,7 +348,7 @@ export const drainNextQueuedTurn = async (input: {
   while (!cannotStart()) {
     const next =
       queuedId === undefined
-        ? listQueuedTurnsByThread(db, threadId)[0]
+        ? nextQueuedTurn(db, threadId)
         : readQueuedTurnById(db, threadId, queuedId);
     if (!next) break;
     const thread = readThreadById(db, threadId);
@@ -355,6 +377,7 @@ export const drainNextQueuedTurn = async (input: {
       const turn = input.startTurn(prepared.thread, queuedTurnInput(item), providerConfig, () =>
         claimQueuedTurn(db, threadId, item.id),
       );
+      if (fromUser(item)) closeQuestionsForMessage(input);
       publishQueue(db, eventBus, threadId);
       return { kind: "started", turn };
     } catch (error) {

@@ -1,5 +1,6 @@
 import type { WorkspaceTarget } from "@scuttle/client-runtime";
 import type { Agent, DelegationLink, PreviewTab, Thread } from "@scuttle/contracts";
+import { isThreadBusy } from "@scuttle/shared/threadBusy";
 import { crewKeyLabel } from "@/components/agents/crewModel.ts";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { usePreviewTabs } from "@/lib/previewTabs.ts";
@@ -14,7 +15,7 @@ export interface AgentView {
 }
 
 const isMidTurn = (thread: Pick<Thread, "status"> | undefined) =>
-  thread?.status.kind === "running" || thread?.status.kind === "needs-input";
+  thread !== undefined && isThreadBusy(thread.status);
 
 /** The agent's own thread and its workers' threads that are mid-turn, one `id name` per line. */
 export const watchedThreadsKey = (

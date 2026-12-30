@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { PendingApproval, ThreadTurn, UserInputQuestion } from "@scuttle/contracts";
 import { ApprovalId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import { formatQuestionAnswers } from "@scuttle/shared/questionAnswers";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ApprovalCard } from "../../../src/components/thread/ApprovalCard.tsx";
 import { QuestionTakeover } from "../../../src/components/thread/QuestionTakeover.tsx";
 import {
+  answerTurnIds,
   buildRespondInput,
   buildSubmissionAnswers,
   canSubmitFlow,
@@ -159,17 +161,35 @@ describe("findPendingQuestion", () => {
     expect(findPendingQuestion([turn([permission, resolved])])).toBeNull();
   });
 
-  test("ignores a pending question left on a turn that is no longer running", () => {
-    for (const status of ["completed", "failed", "interrupted"] as const) {
-      const stale: ThreadTurn = { ...turn([approval()]), status };
-      expect(findPendingQuestion([stale])).toBeNull();
-    }
+  test("finds a question that stayed open after its turn ended", () => {
+    const ended: ThreadTurn = { ...turn([approval()]), status: "completed" };
+    expect(findPendingQuestion([ended])?.id).toBe(approval().id);
+    expect(findPendingQuestion([ended, turn([], "turn-2")])?.id).toBe(approval().id);
   });
 
-  test("hides a pending question from an earlier turn once a newer turn exists", () => {
-    const old = approval();
-    const newer: ThreadTurn = { ...turn([]), id: TurnId.make("turn-2") };
-    expect(findPendingQuestion([turn([old]), newer])).toBeNull();
+  test("prefers the question asked last", () => {
+    const latest = approval({ id: ApprovalId.make("latest") });
+    expect(findPendingQuestion([turn([approval()]), turn([latest], "turn-2")])?.id).toBe(latest.id);
+  });
+});
+
+describe("answerTurnIds", () => {
+  const answered = structured({
+    status: "resolved",
+    answers: { auth: "GitHub", features: ["Search", "Sync"], db: "SQLite" },
+  });
+  const message = formatQuestionAnswers([answered]);
+
+  test("marks the turn that only carries the answers of an earlier card", () => {
+    const turns = [turn([answered]), { ...turn([], "turn-2"), userMessage: message }];
+    expect([...answerTurnIds(turns)]).toEqual(["turn-2"]);
+  });
+
+  test("leaves every other message visible", () => {
+    const edited = { ...turn([], "turn-2"), userMessage: `${message}\n\nAnd ship it` };
+    expect(answerTurnIds([turn([answered]), edited]).size).toBe(0);
+    const early = { ...turn([], "turn-0"), userMessage: message };
+    expect(answerTurnIds([early, turn([answered])]).size).toBe(0);
   });
 });
 

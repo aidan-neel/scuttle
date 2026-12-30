@@ -254,12 +254,29 @@ const answerQuestions = async (ctx: ScenarioContext, id: string) => {
     answers,
   );
   await waitForIdle(h, id);
+  const answered = threadTurns(await h.apiOk("GET", `/api/threads/${id}`)).at(-1);
+  const sent = String(answered?.userMessage);
+  check(
+    "The answers start the next turn",
+    sent.startsWith("Which sync should the retry policy cover?\nThread sync only"),
+    sent,
+  );
+  check(
+    "The chat does not repeat the answers as a message",
+    (await page.eval(`!document.body.innerText.includes(${js(sent.split("\n")[0] ?? "")})`)) ===
+      true,
+  );
   await page.waitFor(`document.querySelector("[data-composer-body]").hidden === false`);
   check(
     "The composer comes back with focus",
     (await page.eval(`document.activeElement?.matches(${js(COMPOSER)}) === true`)) === true,
   );
   await ctx.shot("receipt");
+};
+
+const threadTurns = (detail: unknown) => {
+  const { turns } = asRecord(detail, "detail");
+  return Array.isArray(turns) ? turns.map((turn) => asRecord(turn, "turn")) : [];
 };
 
 const askThread = async (ctx: ScenarioContext) => {
@@ -273,6 +290,7 @@ const skipping = async (ctx: ScenarioContext, id: string) => {
   await openThread(ctx, id);
   await typeInComposer(page, "keep this draft 2");
   await startQuestionFrames(page);
+  const turnsBefore = threadTurns(await h.apiOk("GET", `/api/threads/${id}`)).length;
   await h.apiOk("POST", `/api/threads/${id}/turns`, { prompt: QUESTIONS_PROMPT });
   await page.waitForSelector(QUESTION, 15_000);
   await Bun.sleep(600);
@@ -304,9 +322,11 @@ const skipping = async (ctx: ScenarioContext, id: string) => {
   await page.waitForGone(QUESTION, 10_000);
   check("Escape skips the question", await page.exists('[aria-label="Skipped question"]'));
   await waitForIdle(h, id);
+  const skipped = threadTurns(await h.apiOk("GET", `/api/threads/${id}`));
   check(
-    "Skipping answers the agent and does not stop the turn",
-    (await page.eval(`document.body.innerText.includes('"dismissed":true')`)) === true,
+    "Skipping leaves the finished turn alone and starts no other",
+    skipped.length === turnsBefore + 1 && skipped.at(-1)?.status === "completed",
+    skipped.map((turn) => turn.status),
   );
   const draft = await composerText(page);
   check("The draft survives the takeover", draft.endsWith("keep this draft 2"), draft);

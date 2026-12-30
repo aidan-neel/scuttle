@@ -19,6 +19,7 @@
 - **Hide from sidebar** in an agent's menu tucks it under **Hidden** at the end of the list without deleting it. It keeps working, and Home no longer picks it for you. Hiding applies to this device only.
 - Removing an agent no longer holds you in a dialog. It runs in the background with a notice in the corner, and you can retry from there if it fails.
 - Images in a chat open nearly full window. Click, scroll, pinch or press **+** and **-** to zoom, and drag to move around.
+- A question card now stays open until you answer it, even after the agent's turn ends or Scuttle restarts. Your answers start the agent's next turn. Before, some providers gave up on the question after three minutes. A worker's question still holds up its turn.
 
 ### Reviews
 

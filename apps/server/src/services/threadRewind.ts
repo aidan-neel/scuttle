@@ -13,12 +13,14 @@ import type {
   WorkingTreeDiff,
 } from "@scuttle/contracts";
 import { ThreadId, type TurnId } from "@scuttle/shared/ids";
+import { isThreadBusy } from "@scuttle/shared/threadBusy";
 import * as Effect from "effect/Effect";
 import { resetAgentSummaryToTurns } from "./agent/agentReplySummary.ts";
 import { listThreadAttachmentIds } from "./attachmentReferences.ts";
 import { pruneAttachments } from "./AttachmentService.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
+import { restingStatus } from "./openQuestions.ts";
 import type * as ProjectService from "./ProjectService.ts";
 import { parseThreadAttachments } from "./rowDecoders.ts";
 import { listCheckpointsByThread, readCheckpointByOrdinal } from "./threadCheckpointStore.ts";
@@ -37,13 +39,7 @@ const findConflictingLocalCwdThread = (
   for (const other of listAllThreads(db)) {
     if (other.id === thread.id || other.settledAt !== undefined) continue;
     if (NodePath.resolve(other.cwd) !== targetCwd) continue;
-    if (
-      activeRuns.has(other.id) ||
-      other.status.kind === "running" ||
-      other.status.kind === "needs-input"
-    ) {
-      return other;
-    }
+    if (activeRuns.has(other.id) || isThreadBusy(other.status)) return other;
     const hasTurns =
       db
         .query<{ readonly id: string }, [string]>(
@@ -236,14 +232,15 @@ const executeRewindDbState = (input: {
       thread.id,
       checkpoint.ordinal,
     );
+    const status = restingStatus(db, thread.id);
     const summaryClause = cutoffSeq === 0 ? ", active_summary = NULL" : "";
     db.query(
       `UPDATE threads SET provider_session_id = NULL, last_context_hash = NULL, last_usage_json = NULL,
        status_json = ?, updated_at = ?${summaryClause} WHERE id = ?`,
-    ).run(JSON.stringify({ kind: "idle" }), now, thread.id);
+    ).run(JSON.stringify(status), now, thread.id);
     const updatedThread = readThreadById(db, thread.id) ?? {
       ...thread,
-      status: { kind: "idle" as const },
+      status,
       updatedAt: now,
     };
     const turns = readTurnsForThread(db, updatedThread);

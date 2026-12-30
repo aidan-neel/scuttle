@@ -43,6 +43,7 @@ const drain = async (
     db,
     eventBus,
     activeRuns,
+    pendingApprovals: new Map(),
     updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => {
       db.query("UPDATE threads SET status_json = ? WHERE id = ?").run(
         JSON.stringify(status),

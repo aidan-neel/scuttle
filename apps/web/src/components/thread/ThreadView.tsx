@@ -8,6 +8,7 @@ import type {
   ThreadDetail,
   ThreadRuntime,
 } from "@scuttle/contracts";
+import { isThreadBusy } from "@scuttle/shared/threadBusy";
 import { motion } from "motion/react";
 import { useRef, useState } from "react";
 import { findParentAgent } from "@/components/agents/crewModel.ts";
@@ -134,7 +135,7 @@ export function ThreadView({
     unpin,
     onHandled: onJumpHandled,
   });
-  const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
+  const isRunning = isThreadBusy(thread.status);
   const queue = useQueuedTurns({
     detail,
     running: isRunning,

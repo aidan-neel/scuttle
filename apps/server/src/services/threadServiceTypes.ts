@@ -60,11 +60,13 @@ export interface AskUserInput {
   readonly questions: ReadonlyArray<AskUserQuestionInput>;
 }
 
-export interface AskUserResult {
-  readonly answered: boolean;
-  readonly dismissed: boolean;
-  readonly answers: UserInputAnswers;
-}
+export type AskUserResult =
+  | { readonly status: "asked"; readonly next: string }
+  | {
+      readonly answered: boolean;
+      readonly dismissed: boolean;
+      readonly answers: UserInputAnswers;
+    };
 
 export interface ThreadListPageOptions {
   readonly projectId?: string | undefined;
@@ -229,6 +231,7 @@ export interface ThreadServiceShape {
   readonly askUser: (
     threadId: ThreadId,
     input: AskUserInput,
+    options?: { readonly signal?: AbortSignal },
   ) => Effect.Effect<AskUserResult, ThreadServiceError>;
   /** Sends a message from the lead's running turn. False when that turn answers in normal text. */
   readonly sendToUser: (threadId: ThreadId, message: string) => Effect.Effect<boolean>;

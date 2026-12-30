@@ -16,6 +16,7 @@ import {
   type CloudTurn,
   type Thread,
 } from "@scuttle/contracts";
+import { isThreadBusy } from "@scuttle/shared/threadBusy";
 import { LOCAL, targetBaseUrl } from "@/lib/workspaceScope.ts";
 import type { LiveMoveSubject } from "./moveSubject.ts";
 
@@ -30,8 +31,7 @@ const targetProjects = async (environmentId: EnvironmentId | null) => {
   );
 };
 
-export const isMovingAfterTurn = (thread: Thread) =>
-  thread.status.kind === "running" || thread.status.kind === "needs-input";
+export const isMovingAfterTurn = (thread: Thread) => isThreadBusy(thread.status);
 
 export type FolderProject = Pick<ProjectCandidate, "id" | "path" | "name">;
 

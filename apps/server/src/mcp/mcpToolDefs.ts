@@ -278,7 +278,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_ask_user",
     title: "Ask User Structured Questions",
     description:
-      "Ask the user 1-4 single-select, multi-select, or free-text questions in Scuttle's question card and wait for the answers. Use when a decision needs the user, instead of asking in plain text.",
+      "Ask the user 1-4 single-select, multi-select, or free-text questions in Scuttle's question card. Use when a decision needs the user, instead of asking in plain text. Outside a worker the call returns at once: finish by ending your turn, and the answers arrive as the user's next message, however long they take.",
     inputSchema: obj(
       {
         title: { ...labelProp, description: "Short card title." },

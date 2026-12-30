@@ -1,4 +1,5 @@
 import { type Agent, isLiveActive, type ThreadLive } from "@scuttle/contracts";
+import { approvalPhrase } from "@scuttle/shared/livePhrase";
 import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
 import { activityPresence, type Presence, workersNeedYouPhrase } from "@/lib/livePresence.ts";
 import { queuedLabel } from "@/lib/agentStatus.ts";
@@ -70,6 +71,9 @@ export function AgentLiveSubtitle({
       .join(", "),
   );
   const live = useThreadLive(agent.primaryThreadId);
+  const questionOpen = useWorkspaceSelector((s) =>
+    s.threads.some((t) => t.id === agent.primaryThreadId && t.status.kind === "needs-input"),
+  );
   if (offline === true) {
     return <span className="min-w-0 flex-1 truncate text-fg-faint">{agentSubtitle(agent)}</span>;
   }
@@ -98,6 +102,14 @@ export function AgentLiveSubtitle({
         </span>
         {clock && <RowClock live={live} presence={presence} />}
       </>
+    );
+  }
+
+  if (questionOpen) {
+    return (
+      <span className="min-w-0 flex-1 truncate text-attention">
+        {approvalPhrase("question", "")}
+      </span>
     );
   }
 

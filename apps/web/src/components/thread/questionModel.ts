@@ -6,6 +6,7 @@ import type {
   UserInputAnswerValue,
   UserInputQuestion,
 } from "@scuttle/contracts";
+import { isQuestionAnswers } from "@scuttle/shared/questionAnswers";
 
 interface QuestionDraft {
   readonly selected: ReadonlyArray<string>;
@@ -59,12 +60,29 @@ export const normalizeApprovalQuestions = (
 };
 
 export const findPendingQuestion = (turns: ReadonlyArray<ThreadTurn>): PendingApproval | null => {
-  const latest = turns.at(-1);
-  if (latest?.status !== "running") return null;
-  const match = latest.approvals.find(
-    (approval) => approval.status === "pending" && isQuestionApproval(approval),
-  );
-  return match ?? null;
+  // A question stays open after its turn ends, and other turns can run before it is answered.
+  for (const turn of turns.toReversed()) {
+    const match = turn.approvals.find(
+      (approval) => approval.status === "pending" && isQuestionApproval(approval),
+    );
+    if (match) return match;
+  }
+  return null;
+};
+
+/** The turns whose message only repeats the answers that earlier question cards show. */
+export const answerTurnIds = (turns: ReadonlyArray<ThreadTurn>): ReadonlySet<string> => {
+  const ids = new Set<string>();
+  const cards: PendingApproval[] = [];
+  for (const turn of turns) {
+    if (cards.length > 0 && isQuestionAnswers(turn.userMessage, cards)) ids.add(turn.id);
+    cards.push(
+      ...turn.approvals.filter(
+        (approval) => approval.status === "resolved" && isQuestionApproval(approval),
+      ),
+    );
+  }
+  return ids;
 };
 
 export const createFlow = (questions: ReadonlyArray<UserInputQuestion>): QuestionFlow => ({

@@ -459,7 +459,8 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
       return { delegationId: cancelled.id, status: cancelled.status };
     },
     ...threadWiring.handlers,
-    askUser: (session, input) => run(threadSvc.askUser(Ids.ThreadId.make(session.threadId), input)),
+    askUser: (session, input, options) =>
+      run(threadSvc.askUser(Ids.ThreadId.make(session.threadId), input, options)),
     dispatchExtension: async (name, args, session) => {
       const dispatch = extensionByTool.get(name);
       if (!dispatch) return { handled: false };

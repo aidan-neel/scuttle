@@ -5,6 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { useRef, useState } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
+import { isThreadBusy } from "@scuttle/shared/threadBusy";
 import {
   Composer,
   type ComposerHandle,
@@ -119,7 +120,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     compacting,
     online,
   });
-  const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
+  const isRunning = isThreadBusy(thread.status);
   const crewRow = crewRowFor({
     threadId: thread.id,
     turns,

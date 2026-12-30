@@ -224,7 +224,7 @@ export const recoverInterruptedThreads = (db: Database): void => {
   const hasPendingApprovals =
     db
       .query<{ readonly present: number }, []>(
-        "SELECT 1 AS present FROM approvals WHERE status = 'pending' LIMIT 1",
+        "SELECT 1 AS present FROM approvals WHERE status = 'pending' AND follow_up_owed = 0 LIMIT 1",
       )
       .get() !== null;
   const hasNonIdleThreads =
@@ -261,7 +261,7 @@ export const recoverInterruptedThreads = (db: Database): void => {
       db.query(
         `UPDATE approvals
          SET status = 'resolved'
-         WHERE status = 'pending'`,
+         WHERE status = 'pending' AND follow_up_owed = 0`,
       ).run();
     }
     if (hasNonIdleThreads) {
@@ -270,6 +270,13 @@ export const recoverInterruptedThreads = (db: Database): void => {
          SET status_json = ?
          WHERE status_json LIKE '%"running"%' OR status_json LIKE '%"needs-input"%'`,
       ).run('{"kind":"idle"}');
+      db.query(
+        `UPDATE threads
+         SET status_json = json_object('kind', 'needs-input', 'approvalId', open.id, 'turnEnded', json('true'))
+         FROM (SELECT id, thread_id, MAX(created_at) FROM approvals
+               WHERE status = 'pending' AND follow_up_owed = 1 GROUP BY thread_id) AS open
+         WHERE threads.id = open.thread_id`,
+      ).run();
     }
   })();
 

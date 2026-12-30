@@ -49,11 +49,9 @@ import {
   settleThreadRow,
 } from "./threadRewind.ts";
 import { readThreadById, readTurnsForThread, recoverInterruptedThreads } from "./threadStore.ts";
-import {
-  askUserOnThread,
-  isValidApprovalResponse,
-  resolvePendingApproval,
-} from "./threadApprovals.ts";
+import { askUserOnThread } from "./askUser.ts";
+import { respondToOpenQuestion } from "./openQuestionReply.ts";
+import { isValidApprovalResponse, resolvePendingApproval } from "./threadApprovals.ts";
 import { makeThreadPageOps } from "./threadPageOps.ts";
 import {
   type AskUserInput,
@@ -416,22 +414,19 @@ const make = Effect.gen(function* () {
         .respondApproval(threadId, approvalId, input)
         .pipe(Effect.mapError(toServiceError));
     }
-    const resolved = resolvePendingApproval({
-      db,
-      eventBus,
-      pendingApprovals,
-      updateThreadStatus,
-      threadId,
-      approvalId,
-      response: input,
-    });
-    if (!resolved)
+    const reply = { db, eventBus, updateThreadStatus, threadId, approvalId, response: input };
+    const isDisposed = () => disposed;
+    if (
+      !resolvePendingApproval({ ...reply, pendingApprovals }) &&
+      !respondToOpenQuestion({ ...reply, activeRuns, drainQueue, isDisposed })
+    )
       return yield* new ThreadServiceError({ detail: "Approval request is no longer active." });
   });
 
   const askUser = Effect.fn("ThreadService.askUser")(function* (
     threadId: ThreadId,
     input: AskUserInput,
+    options?: { readonly signal?: AbortSignal },
   ) {
     yield* requireThread(threadId);
     return yield* askUserOnThread({
@@ -444,6 +439,7 @@ const make = Effect.gen(function* () {
       isDisposed: () => disposed,
       threadId,
       input,
+      requestSignal: options?.signal,
     }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
   });
 

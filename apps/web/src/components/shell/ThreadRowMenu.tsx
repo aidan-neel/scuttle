@@ -20,6 +20,7 @@ import {
   Users as UsersIcon,
 } from "@mynaui/icons-react";
 import type { CloudThread, OrganizeThreadInput, Thread } from "@scuttle/contracts";
+import { isThreadBusy } from "@scuttle/shared/threadBusy";
 import { useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
@@ -76,7 +77,8 @@ export const threadMenuEntries = (
 ): ReadonlyArray<ThreadMenuEntry> => {
   const cloud = isCloudThread(thread);
   const status = cloud ? null : thread.status;
-  const busy = status?.kind === "running" || status?.kind === "needs-input";
+  const busy = status !== null && isThreadBusy(status);
+  const waiting = status?.kind === "needs-input";
   const workers: ReadonlyArray<ThreadMenuEntry> =
     !cloud && workerCount > 0
       ? [
@@ -101,8 +103,8 @@ export const threadMenuEntries = (
             id: "promote-to-bot",
             label: "Promote to agent…",
             icon: RocketIcon,
-            disabled: busy,
-            ...(busy ? { detail: "Running" } : {}),
+            disabled: busy || waiting,
+            ...(waiting ? { detail: "Waiting for you" } : busy ? { detail: "Running" } : {}),
             onSelect: () => {
               if (!cloud) actions.promoteToBot(thread);
             },

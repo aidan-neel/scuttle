@@ -132,7 +132,11 @@ export const parseThreadStatus = (raw: string): ThreadStatus => {
       return IDLE_STATUS;
     case "needs-input":
       if (typeof parsed.approvalId === "string" && parsed.approvalId.length > 0) {
-        return { kind: "needs-input", approvalId: ApprovalId.make(parsed.approvalId) };
+        return {
+          kind: "needs-input",
+          approvalId: ApprovalId.make(parsed.approvalId),
+          ...(parsed.turnEnded === true ? { turnEnded: true } : {}),
+        };
       }
       return IDLE_STATUS;
     case "error":

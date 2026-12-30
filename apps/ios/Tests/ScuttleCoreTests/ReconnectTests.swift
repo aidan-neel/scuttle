@@ -45,9 +45,9 @@ struct ReconnectTests {
             modelSelection: model, createdAt: "", updatedAt: "")
     }
 
-    private func makeApproval(id: String, turnId: String) -> PendingApproval {
+    private func makeApproval(id: String, turnId: String, kind: String = "permission") -> PendingApproval {
         PendingApproval(
-            id: id, threadId: "thread-1", turnId: turnId, title: "Approve?", options: [], createdAt: "")
+            id: id, threadId: "thread-1", turnId: turnId, kind: kind, title: "Approve?", options: [], createdAt: "")
     }
 
     private func makeTurn(id: String, status: String, approvals: [PendingApproval]) -> ThreadTurn {
@@ -92,6 +92,19 @@ struct ReconnectTests {
         #expect(superseded.pendingApprovals.map(\.id) == ["a2"])
         #expect(superseded.pendingApprovals(for: superseded.turns[0]).isEmpty)
         #expect(superseded.pendingApprovals(for: superseded.turns[1]).map(\.id) == ["a2"])
+    }
+
+    @Test func questionsStayOpenAfterTheirTurnEnds() {
+        let question = makeApproval(id: "q1", turnId: "t1", kind: "question")
+        let asked = makeTurn(id: "t1", status: "completed", approvals: [question])
+        let ended = ThreadDetail(thread: makeThread(), turns: [asked])
+        #expect(ended.pendingApprovals.map(\.id) == ["q1"])
+
+        let later = ThreadDetail(
+            thread: makeThread(),
+            turns: [asked, makeTurn(id: "t2", status: "completed", approvals: [])])
+        #expect(later.pendingApprovals.map(\.id) == ["q1"])
+        #expect(later.pendingApprovals(for: asked).map(\.id) == ["q1"])
     }
 
     @Test func sendTurnClearsPendingApprovalsOnEarlierTurns() async throws {

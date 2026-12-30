@@ -12,6 +12,7 @@ import type {
   Thread,
 } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
+import { isThreadBusy } from "@scuttle/shared/threadBusy";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { enqueueTurn, listQueuedTurnsByThread } from "../../threadQueueStore.ts";
@@ -52,8 +53,7 @@ export interface ThreadHost<E = EnvironmentMoveError> {
   readonly abortImport: (threadId: ThreadId, input: HandoffAbortInput) => Effect.Effect<void, E>;
 }
 
-export const isBusy = (thread: Thread) =>
-  thread.status.kind === "running" || thread.status.kind === "needs-input";
+export const isBusy = (thread: Thread) => isThreadBusy(thread.status);
 
 export const handoffQueue = (
   db: Database,

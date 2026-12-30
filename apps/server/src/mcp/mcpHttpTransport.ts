@@ -100,7 +100,13 @@ export interface McpHttpServerSpec<Ctx> {
   /** Optional pre-serialized `{"tools":[...]}` body, cached by the server per session variant. */
   readonly listToolsJson?: (ctx: Ctx) => string;
   /** Throws `UnknownToolError` for a tool it does not know; any other throw is a tool error. */
-  readonly callTool: (name: string, args: Record<string, unknown>, ctx: Ctx) => Promise<unknown>;
+  readonly callTool: (
+    name: string,
+    args: Record<string, unknown>,
+    ctx: Ctx,
+    /** Aborts when the client gives up on the call. */
+    signal: AbortSignal,
+  ) => Promise<unknown>;
   /** Read-only tools can replay a previously serialized result instead of running the backend. */
   readonly toolResultCache?: {
     readonly lookup: (name: string, args: Record<string, unknown>, ctx: Ctx) => string | null;
@@ -119,6 +125,7 @@ const callTool = async <Ctx>(
   params: unknown,
   ctx: Ctx,
   headers: Record<string, string>,
+  signal: AbortSignal,
 ): Promise<Response> => {
   let call: ToolCall;
   try {
@@ -133,7 +140,7 @@ const callTool = async <Ctx>(
   if (cached !== null) return jsonRpcSuccessSerialized(requestId, cached, headers);
 
   try {
-    const result = await spec.callTool(call.name, args, ctx);
+    const result = await spec.callTool(call.name, args, ctx, signal);
     const resultJson = JSON.stringify(toToolResult(result, false));
     spec.toolResultCache?.store(call.name, args, ctx, resultJson);
     return jsonRpcSuccessSerialized(requestId, resultJson, headers);
@@ -205,7 +212,7 @@ export const createMcpHttpHandler =
           responseHeaders,
         );
       case "tools/call":
-        return await callTool(spec, requestId, rpcRequest.params, ctx, responseHeaders);
+        return await callTool(spec, requestId, rpcRequest.params, ctx, responseHeaders, req.signal);
       default:
         return jsonRpcError(
           requestId,
