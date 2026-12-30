@@ -89,7 +89,7 @@ const completeFirstTurn = (db: Database, threadId: string) =>
     .run(threadId, NOW, NOW);
 
 describe("agent voice", () => {
-  it("asks a lead for one short message per turn, whatever its saved instructions", () => {
+  it("asks a lead to split one short message per turn into bubbles, whatever its saved instructions", () => {
     for (const options of [undefined, { instructionsMd: "Check every change." }]) {
       const { db, thread } = setup("claude", options);
       const text = delivered(
@@ -98,7 +98,13 @@ describe("agent voice", () => {
       db.close();
 
       expect(occurrences(text, "Send one message per turn")).toBe(1);
-      expect(text).toContain("one to three short sentences with the outcome and what's next");
+      expect(text).toContain(
+        "2 or 3 short bubbles for a multi-part update, or one for a simple answer",
+      );
+      expect(text).toContain("with a blank line between them");
+      expect(text).toContain("One point in 1-2 short sentences: outcome, then what's next");
+      expect(text).toContain("Don't pack every change or comma chain into a bubble");
+      expect(text).not.toContain("keep the message in one paragraph");
       expect(text).toContain("Make your tool calls first and never narrate between them.");
       expect(text).toContain("that one message names the work and links each worker");
       expect(text).toContain(
@@ -122,7 +128,10 @@ describe("agent voice", () => {
     db.close();
 
     expect(text).not.toMatch(
-      /two to four|2.3 short|texts per turn|announce line|Before you (?:dispatch|start a worker)|Explain the split|airy paragraphs|three or more distinct items|work inline by default/i,
+      /two to four|2.3 short|texts per turn|announce line|Before you (?:dispatch|start a worker)|Explain the split|airy paragraphs|three or more distinct items|work inline by default|one paragraph/i,
+    );
+    expect(AGENT_VOICE_GUIDELINES).toContain(
+      "Examples:\n- On it: [SCUT-42](scuttle-thread://<childThreadId>) is fixing tabs.\n\n  Back with the PR.",
     );
     expect(occurrences(text, "Delegate every concrete task to workers")).toBe(1);
     expect(occurrences(text, "Pass `role` to `scuttle_delegate_task`")).toBe(1);

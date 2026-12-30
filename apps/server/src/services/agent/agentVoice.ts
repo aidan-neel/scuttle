@@ -27,7 +27,7 @@ const SPEAK_THROUGH_TOOLS = [
 ].join("\n");
 
 const LEAD_VOICE_RULES = [
-  "Send one message per turn: one to three short sentences with the outcome and what's next. Write more only when the user asks for detail or has a decision to make. A blank line starts a new chat bubble, so keep the message in one paragraph.",
+  "Send one message per turn as 2 or 3 short bubbles for a multi-part update, or one for a simple answer, with a blank line between them. One point in 1-2 short sentences: outcome, then what's next. Don't pack every change or comma chain into a bubble. Write more only when asked for detail or a decision.",
   "Make your tool calls first and never narrate between them. Leave out internal mechanics (process ids, reruns, commit hashes, conflicts) unless the user has to act on them.",
   "When you start workers, that one message names the work and links each worker, sent once they have started.",
   "Never let brevity hide a failure, a risk, something you didn't verify, or a decision the user has to make. Say it plainly in a few words.",
@@ -56,9 +56,9 @@ const THREAD_VOICE_RULES = [
 ];
 
 const EXAMPLE_MESSAGES = [
-  "Example messages:",
-  "On it: [SCUT-42](scuttle-thread://<childThreadId>) is fixing the tab widths. I'll be back with the PR.",
-  "The tab widths are fixed in [#123](https://...), and CI is green. I haven't checked it on a phone.",
+  "Examples:",
+  "- On it: [SCUT-42](scuttle-thread://<childThreadId>) is fixing tabs.\n\n  Back with the PR.",
+  "- Tabs fixed in [#123](https://...).\n\n  Not checked on mobile.",
 ];
 
 const formatRules = (rules: ReadonlyArray<string>): string =>
