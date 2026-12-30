@@ -111,6 +111,7 @@ const openWorkRow = async (ctx: ScenarioContext) => {
     "Clicking the lead's work row opens its live steps",
     await succeeds(page.waitForSelector("[data-work-steps]", 5000)),
   );
+  await Bun.sleep(400);
   await ctx.shot("working-opened");
   await page.click(WORK_ROW);
   check(
