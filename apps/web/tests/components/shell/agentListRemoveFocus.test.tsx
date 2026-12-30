@@ -106,6 +106,7 @@ afterEach(async () => {
   failDelete = false;
   listeners.clear();
   document.body.innerHTML = "";
+  localStorage.clear();
 });
 
 afterAll(async () => {
@@ -150,7 +151,7 @@ const botRow = (container: HTMLElement, name: string) => {
   return row;
 };
 
-const removeFromMenu = async (row: HTMLButtonElement) => {
+const chooseFromMenu = async (row: HTMLButtonElement, label: string) => {
   row.focus();
   await act(async () => {
     row.dispatchEvent(
@@ -158,11 +159,15 @@ const removeFromMenu = async (row: HTMLButtonElement) => {
     );
   });
   const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-    (element) => element.textContent === "Remove agent",
+    (element) => element.textContent === label,
   );
-  if (item === undefined) throw new Error("The bot menu has no Remove agent item");
+  if (item === undefined) throw new Error(`The bot menu has no ${label} item`);
   await act(async () => item.click());
   await settle();
+};
+
+const removeFromMenu = async (row: HTMLButtonElement) => {
+  await chooseFromMenu(row, "Remove agent");
 
   const confirm = [
     ...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
@@ -207,6 +212,37 @@ describe("Remove agent when the server refuses", () => {
 
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(botRow(container, "Bea")).toBeDefined();
+  });
+});
+
+describe("Hide an agent from the sidebar", () => {
+  const hiddenToggle = (container: HTMLElement) =>
+    container.querySelector<HTMLButtonElement>("[data-hidden-agents]");
+
+  test("the row moves under Hidden and can be shown again", async () => {
+    const { ada, bea, cy } = crew();
+    const container = await renderList([ada, bea, cy]);
+    expect(hiddenToggle(container)).toBeNull();
+
+    await chooseFromMenu(botRow(container, "Bea"), "Hide from sidebar");
+    expect(() => botRow(container, "Bea")).toThrow();
+    expect(document.activeElement?.textContent).toBe(botRow(container, "Cy").textContent);
+    expect(hiddenToggle(container)?.textContent).toBe("Hidden1");
+
+    await act(async () => hiddenToggle(container)?.click());
+    await chooseFromMenu(botRow(container, "Bea"), "Show in sidebar");
+    expect(hiddenToggle(container)).toBeNull();
+    expect(botRow(container, "Bea")).toBeDefined();
+  });
+
+  test("a hidden agent that needs you is marked on the Hidden row", async () => {
+    const { ada, bea } = crew();
+    const container = await renderList([ada, { ...bea, needsAttention: true }]);
+    await chooseFromMenu(botRow(container, "Bea"), "Hide from sidebar");
+
+    expect(hiddenToggle(container)?.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe(
+      "A hidden agent needs you",
+    );
   });
 });
 

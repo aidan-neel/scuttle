@@ -175,7 +175,12 @@ for (const kind of ["orchestrator", "lead"] as const) {
         <menu.AgentHeaderMenu
           agent={agent}
           primaryThread={thread}
-          handlers={{ onOpenProfile: noop, onRequestRemove: noop, onOpenWorkers: noop }}
+          handlers={{
+            onOpenProfile: noop,
+            onRequestRemove: noop,
+            onOpenWorkers: noop,
+            onToggleHidden: noop,
+          }}
         />
       </threadFilter.ThreadFilterProvider>,
     );

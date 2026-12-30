@@ -158,6 +158,7 @@ function BotHeader({ agent }: { readonly agent: Agent }) {
           },
           onRequestRemove: noop,
           onOpenWorkers: noop,
+          onToggleHidden: noop,
         }}
       />
       <profile.AgentProfileDialog

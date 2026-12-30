@@ -4,6 +4,8 @@ import { ContextMenu } from "@base-ui/react/context-menu";
 import {
   ClockCircle,
   ArrowLeftRight as ArrowLeftRightIcon,
+  Eye as EyeIcon,
+  EyeOff as EyeOffIcon,
   MapPinOff as MapPinOffIcon,
   Pencil as PencilIcon,
   Pin as PinIcon,
@@ -28,6 +30,7 @@ import {
   findWorkersNeedingYou,
   resolveAgentActivityStatus,
 } from "@/lib/agentStatus.ts";
+import { useHiddenAgentIds } from "@/lib/hiddenAgents.ts";
 import { memoByRefs } from "@/lib/refMemo.ts";
 import type { UnifiedAgentRow } from "@/lib/useFleetThreads.ts";
 import { cn } from "@/lib/utils";
@@ -93,6 +96,7 @@ export interface AgentRowActions {
   readonly menuRow: () => HTMLElement | null;
   readonly openProfile: (row: LiveAgentRow, opener: HTMLElement | null) => void;
   readonly requestRemove: (row: UnifiedAgentRow) => void;
+  readonly toggleHidden: (row: UnifiedAgentRow) => void;
   readonly openWorkers: (row: LiveAgentRow) => void;
   readonly togglePin: (row: CloudAgentRowData) => void;
   readonly renameCloud: (agent: CloudAgent) => void;
@@ -110,6 +114,7 @@ function CloudAgentMenuContent({
   readonly showMove: boolean;
 }) {
   const { agent } = row;
+  const isHidden = useHiddenAgentIds().has(agent.id);
 
   return (
     <ContextMenuPopup label={`${agent.name} actions`}>
@@ -137,6 +142,10 @@ function CloudAgentMenuContent({
         </>
       )}
       <ContextMenuSeparator />
+      <ContextMenuItem onClick={() => actions.toggleHidden(row)}>
+        <Icon icon={isHidden ? EyeIcon : EyeOffIcon} className="text-fg-muted" />
+        {isHidden ? "Show in sidebar" : "Hide from sidebar"}
+      </ContextMenuItem>
       <ContextMenuItem danger onClick={() => actions.requestRemove(row)}>
         <Icon icon={TrashTwoIcon} />
         Remove agent
@@ -185,6 +194,7 @@ function AgentRowView({
         handlers={{
           onOpenProfile: (opener) => actions.openProfile(row, opener),
           onRequestRemove: () => actions.requestRemove(row),
+          onToggleHidden: () => actions.toggleHidden(row),
           onOpenWorkers: () => actions.openWorkers(row),
         }}
       />
