@@ -108,6 +108,6 @@ describe("stored default instructions", () => {
 
     expect(agent.instructionsMd).toBe(CURRENT);
     expect(prompt).not.toContain("How You Work");
-    expect(prompt).toContain("Send one message per turn");
+    expect(prompt).toContain("End each turn with one message");
   });
 });
