@@ -19,6 +19,7 @@ import {
   updateDelegationRow,
 } from "./agentWorkStore.ts";
 import type { WorkerSlots } from "./agentWorkerSlots.ts";
+import { recoverIndexLock } from "./workerIndexLock.ts";
 
 export const RESUME_PROMPT = [
   "Scuttle restarted while you worked, which stopped your last turn. Continue your task from where you left off.",
@@ -132,6 +133,20 @@ export const makeWorkerResume = (deps: {
       settle(latest, "failed", `Scuttle could not resume this worker: ${sent.failure.message}`);
   });
 
+  /**
+   * Readies the checkout of a worker a restart cut off. It stays queued meanwhile, so it can still
+   * be canceled. Null once it no longer waits to resume.
+   */
+  const recoverCheckout = Effect.fn("AgentService.recoverCheckout")(function* (
+    queued: AgentDelegation,
+  ) {
+    const thread = readThreadById(db, queued.childThreadId);
+    if (!thread || readDispatch(db, queued.id)) return queued;
+    yield* recoverIndexLock(db, thread);
+    const latest = readDelegationByDelegationId(db, queued.id);
+    return latest?.status === "queued" ? latest : null;
+  });
+
   let positions = new Map<string, number>();
   const drainOnce = Effect.fn("AgentService.drainQueuedWorkers")(function* () {
     const next = new Map<string, number>();
@@ -140,7 +155,8 @@ export const makeWorkerResume = (deps: {
       if (latest?.status !== "queued" || !latest.queue) continue;
       const reason = slots.admission();
       if (!reason || reason === "fallback") {
-        yield* resumeOne(latest, reason === "fallback");
+        const ready = yield* recoverCheckout(latest);
+        if (ready) yield* resumeOne(ready, reason === "fallback");
         continue;
       }
       const { position } = latest.queue;

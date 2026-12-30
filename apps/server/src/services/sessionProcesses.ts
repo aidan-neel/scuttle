@@ -116,6 +116,24 @@ export const endLeftoverProcesses = async (db: Database): Promise<void> => {
   );
 };
 
+/** Ends what earlier servers left running for these threads. False unless all of it is gone. */
+export const endEarlierProcesses = async (
+  db: Database,
+  threadIds: ReadonlyArray<string>,
+): Promise<boolean> => {
+  const rows = db
+    .query<RecordedProcess, []>("SELECT * FROM provider_processes")
+    .all()
+    .filter((row) => threadIds.includes(row.thread_id));
+  const ended = await Promise.all(
+    rows.map(async (row) => {
+      if (await belongsToRunningServer(row)) return row.server_pid === process.pid;
+      return endRecorded(db, row);
+    }),
+  );
+  return !ended.includes(false);
+};
+
 /** Waits until nothing from the thread's earlier turns runs, so two copies never share a folder. */
 export const endSessionProcesses = async (db: Database, threadId: ThreadId): Promise<void> => {
   const stopped = await Promise.all(
