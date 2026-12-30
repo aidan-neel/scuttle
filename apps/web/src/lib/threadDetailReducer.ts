@@ -12,6 +12,7 @@ import type {
 } from "@scuttle/contracts";
 import { TurnId } from "@scuttle/shared/ids";
 import { upsertById } from "./collections.ts";
+import { carryThreadDetailWeight, touchThreadDetail } from "./threadDetailsCache.ts";
 
 const OPTIMISTIC_TURN_PREFIX = "optimistic:";
 
@@ -73,61 +74,6 @@ export const removeOptimisticTurn = (detail: ThreadDetail, turnId: string): Thre
     ...detail,
     turns: detail.turns.filter((turn) => turn.id !== turnId),
   };
-};
-
-const THREAD_DETAILS_CACHE_LIMIT = 12;
-const THREAD_DETAILS_BYTES = 32 * 1024 * 1024;
-const weights = new WeakMap<object, number>();
-
-function estimatedBytes(value: unknown): number {
-  if (typeof value === "string") return value.length * 2;
-  if (value === null || typeof value !== "object") return 8;
-  const cached = weights.get(value);
-  if (cached !== undefined) return cached;
-  let size = 32;
-  for (const item of Object.values(value)) size += 16 + estimatedBytes(item);
-  weights.set(value, size);
-  return size;
-}
-
-export const touchThreadDetail = (
-  threadDetails: Readonly<Record<string, ThreadDetail>>,
-  threadId: string,
-  detail: ThreadDetail,
-  activeThreadId: string | null,
-): Readonly<Record<string, ThreadDetail>> => {
-  const next: Record<string, ThreadDetail> = { ...threadDetails };
-  delete next[threadId];
-  next[threadId] = detail;
-  return trimThreadDetails(next, activeThreadId);
-};
-
-export const activateThreadDetail = (
-  details: Readonly<Record<string, ThreadDetail>>,
-  id: string | null,
-) => {
-  if (id !== null && details[id] !== undefined)
-    return touchThreadDetail(details, id, details[id], id);
-  return trimThreadDetails(details, id);
-};
-
-const trimThreadDetails = (
-  details: Readonly<Record<string, ThreadDetail>>,
-  activeThreadId: string | null,
-) => {
-  const entries = Object.entries(details);
-  let remaining = entries.length;
-  let bytes = entries.reduce((total, [, entry]) => total + estimatedBytes(entry), 0);
-  let trimmed: Record<string, ThreadDetail> | undefined;
-  for (const [id, entry] of entries) {
-    if (remaining <= THREAD_DETAILS_CACHE_LIMIT && bytes <= THREAD_DETAILS_BYTES) break;
-    if (id === activeThreadId) continue;
-    trimmed ??= { ...details };
-    delete trimmed[id];
-    remaining--;
-    bytes -= estimatedBytes(entry);
-  }
-  return trimmed ?? details;
 };
 
 const mergeRunningTurns = (existing: ThreadDetail, incoming: ThreadDetail): ThreadDetail => {
@@ -347,7 +293,7 @@ export const applyPendingTurnDeltas = (
     }
     if (turns) {
       const updated = { ...detail, turns };
-      weights.set(updated, estimatedBytes(detail) + growth);
+      carryThreadDetailWeight(detail, updated, growth);
       nextThreadDetails = touchThreadDetail(nextThreadDetails, threadId, updated, activeThreadId);
     }
   }

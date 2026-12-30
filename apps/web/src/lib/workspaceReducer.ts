@@ -43,11 +43,14 @@ import {
   type PendingTurnDelta,
   queuePendingDelta,
   threadIdOfExtrasEvent,
-  touchThreadDetail,
-  activateThreadDetail,
   upsertTurnWithOptimisticCleanup,
   withNewestThread,
 } from "./threadDetailReducer.ts";
+import {
+  touchThreadDetail,
+  withActiveThread,
+  withoutIdleThreadDetails,
+} from "./threadDetailsCache.ts";
 
 export interface WorkspaceState extends AgentSlice {
   readonly modelStorageKey: string;
@@ -86,6 +89,7 @@ export type Action =
   | { readonly kind: "wsReconnected" }
   | { readonly kind: "selectProject"; readonly projectId: ProjectId | null }
   | { readonly kind: "setActiveThread"; readonly threadId: string | null }
+  | { readonly kind: "threadsIdled" }
   | { readonly kind: "threadHidden"; readonly threadId: string }
   | { readonly kind: "setModelSelection"; readonly selection: ModelSelection }
   | { readonly kind: "reconcileModelSelection" }
@@ -420,13 +424,9 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
     case "selectProject":
       return { ...state, selectedProjectId: action.projectId };
     case "setActiveThread":
-      return state.activeThreadId === action.threadId
-        ? state
-        : {
-            ...state,
-            activeThreadId: action.threadId,
-            threadDetails: activateThreadDetail(state.threadDetails, action.threadId),
-          };
+      return withActiveThread(state, action.threadId);
+    case "threadsIdled":
+      return withoutIdleThreadDetails(state);
     case "threadHidden":
       return { ...state, threads: state.threads.filter((thread) => thread.id !== action.threadId) };
     case "setModelSelection":
