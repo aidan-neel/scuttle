@@ -5,6 +5,7 @@ import { formatByteSize } from "@/components/home/composerEmbeds.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { cn } from "@/lib/utils.ts";
+import { displayImageSrc } from "./displayImageSrc.ts";
 import { ImageGalleryLightbox } from "./ImageGalleryLightbox.tsx";
 import { uploadedToImage } from "./markdownImages.ts";
 import { useAttachmentSrc } from "./useAttachmentSrc.ts";
@@ -42,9 +43,10 @@ function ImageThumbnail({
     >
       {src && !failed ? (
         <img
-          src={src}
+          src={displayImageSrc(src, "thumbnail")}
           alt={attachment.name}
           loading="lazy"
+          decoding="async"
           onError={() => setFailed(true)}
           className="block max-h-40 max-w-56 object-cover transition-opacity duration-(--dur-hover) group-hover:opacity-90"
         />

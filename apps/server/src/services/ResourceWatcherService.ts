@@ -10,6 +10,7 @@ import { PreviewService } from "./PreviewService.ts";
 import {
   classify,
   type Pressure,
+  previewIdleLimit,
   type ResourceLimits,
   resourceLimits,
   workerBlock,
@@ -39,7 +40,7 @@ export const makeWatcher = (
     if (sample._tag === "Failure") {
       if (!unavailable) yield* Effect.logWarning("Resource sampling failed", sample.failure);
       unavailable = true;
-      yield* previews.reapIdle(Date.now() - limits.previewIdleMs);
+      yield* previews.reapIdle(Date.now() - previewIdleLimit(memory, limits));
       return;
     }
     unavailable = false;
@@ -66,7 +67,7 @@ export const makeWatcher = (
         Effect.catch((error) => Effect.logWarning("Chromium recycle failed", error)),
       );
     } else {
-      yield* previews.reapIdle(next.sampledAt - limits.previewIdleMs);
+      yield* previews.reapIdle(next.sampledAt - previewIdleLimit(memory, limits));
     }
   });
   return {

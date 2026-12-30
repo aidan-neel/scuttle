@@ -66,7 +66,7 @@ describe("composer draft images", () => {
     const second = await mountComposer("thread:relaunch");
     expect(readSegments(second.editor)).toEqual(["Fix this layout", "[shot.png]", " please"]);
     expect(
-      second.container.querySelector(`img[src$="/api/attachments/${SHOT.id}"]`),
+      second.container.querySelector(`img[src$="/api/attachments/${SHOT.id}?cover=24x24"]`),
     ).not.toBeNull();
 
     await send(second.container);
@@ -105,7 +105,7 @@ describe("composer draft images", () => {
     };
     localStorage.setItem(DRAFTS_KEY, JSON.stringify([draft]));
     const { container, submitted } = await mountComposer("thread:gone");
-    const image = container.querySelector(`img[src$="/api/attachments/${SHOT.id}"]`);
+    const image = container.querySelector(`img[src$="/api/attachments/${SHOT.id}?cover=24x24"]`);
     if (image === null) throw new Error("The restored chip has no image.");
 
     await act(async () => image.dispatchEvent(new Event("error")));

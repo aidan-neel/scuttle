@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -21,6 +21,8 @@ pub use overlay::{OVERLAY_SCHEME, serve_overlay};
 use overlay::{overlay_window, send_session, window_error};
 
 pub const LENS_LABEL: &str = "lens";
+/// A hidden overlay still holds a whole webview, so it is closed once Lens has been quiet this long.
+const OVERLAY_IDLE_CLOSE: Duration = Duration::from_secs(120);
 pub const SESSION_EVENT: &str = "scuttle://lens-session";
 pub const SUBMIT_EVENT: &str = "scuttle://lens-submit";
 pub const ERROR_EVENT: &str = "scuttle://lens-error";
@@ -106,6 +108,7 @@ pub struct Lens {
     session: Mutex<Option<ActiveSession>>,
     creation: tokio::sync::Mutex<()>,
     transitions: Semaphore,
+    hides: AtomicU64,
     disposed: AtomicBool,
 }
 
@@ -117,6 +120,7 @@ impl Default for Lens {
             session: Mutex::default(),
             creation: tokio::sync::Mutex::default(),
             transitions: Semaphore::new(1),
+            hides: AtomicU64::new(0),
             disposed: AtomicBool::new(false),
         }
     }
@@ -411,9 +415,32 @@ impl Lens {
         if let Some(window) = app.get_webview_window(LENS_LABEL) {
             window.hide().map_err(window_error)?;
             send_session(&window, None).map_err(window_error)?;
+            self.close_when_idle(app);
         }
 
         Ok(())
+    }
+
+    fn close_when_idle(&self, app: &AppHandle) {
+        let hidden = self.hides.fetch_add(1, Ordering::AcqRel) + 1;
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(OVERLAY_IDLE_CLOSE).await;
+            let shell = app.state::<Shell>();
+            let lens = &shell.lens;
+            let Ok(_permit) = lens.transitions.acquire().await else {
+                return;
+            };
+            if lens.idle_since(hidden)
+                && let Some(window) = app.get_webview_window(LENS_LABEL)
+            {
+                let _ = window.destroy();
+            }
+        });
+    }
+
+    fn idle_since(&self, hidden: u64) -> bool {
+        self.hides.load(Ordering::Acquire) == hidden && locked(&self.session).is_none()
     }
 
     pub fn dispose(app: &AppHandle) {
@@ -438,6 +465,15 @@ impl Lens {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_overlay_hidden_again_waits_for_the_later_close() {
+        let lens = Lens::default();
+        lens.hides.store(2, Ordering::Release);
+
+        assert!(!lens.idle_since(1));
+        assert!(lens.idle_since(2));
+    }
 
     #[test]
     fn shortcut_defaults_only_when_enabled_and_matches_voice_aliases() -> Result<(), String> {

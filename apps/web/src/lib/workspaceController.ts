@@ -47,6 +47,7 @@ import {
 } from "./workspaceReducer.ts";
 import { optimismFor, withOptimism } from "./optimisticStore.ts";
 import { createQueueActions } from "./queueActions.ts";
+import { dropIdleThreadDetails } from "./idleThreadDetails.ts";
 import { createWorkspaceStore, type WorkspaceStore } from "./workspaceStore.ts";
 import { createWorkspaceSync, type WorkspaceSyncController } from "./workspaceSync.ts";
 import { LOCAL, scopedKey, targetBaseUrl } from "./workspaceScope.ts";
@@ -383,6 +384,7 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
     let supervisor: WsSupervisorHandle | null = null;
     let sync: WorkspaceSyncController | null = null;
     const notifications = createTurnNotificationTracker(target);
+    const stopDroppingDetails = dropIdleThreadDetails(store);
 
     const dispatchEvents = (events: ReadonlyArray<ServerPushEvent>) => {
       detailLoads.record(events);
@@ -440,6 +442,7 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
       active = false;
       syncController = null;
       sync?.dispose();
+      stopDroppingDetails();
       wsSupervisor = null;
       supervisor?.close();
       socketOpened = false;

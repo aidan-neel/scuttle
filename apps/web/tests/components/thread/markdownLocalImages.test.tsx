@@ -102,7 +102,7 @@ describe("local images in a thread reply", () => {
       document.removeEventListener("error", record, true);
       document.removeEventListener("load", record, true);
     }
-    expect(requested).toEqual([SHOT_SRC]);
+    expect(requested).toEqual([`${SHOT_SRC}&inside=1280x480`]);
     expect(statusRequests).toContain(
       "/api/threads/thread-1/local-image/status?path=%2Fabs%2Fshot.png",
     );

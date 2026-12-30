@@ -146,7 +146,7 @@ describe("pasted image chips", () => {
     const stored = `/api/attachments/${id}`;
 
     await failToLoad(chipImage(container, "stale.png"));
-    expect(chipImageSrc(container, "stale.png")).toBe(stored);
+    expect(chipImageSrc(container, "stale.png")).toBe(`${stored}?cover=24x24`);
 
     await openPreview(container, "stale.png");
     await failToLoad(previewImage());

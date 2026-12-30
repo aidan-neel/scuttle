@@ -150,7 +150,7 @@ describe("rewinding to before a turn with an image", () => {
     const { container, submitted } = await rewindFirstTurn("Fix this layout");
 
     const chip = container.querySelector<HTMLImageElement>(
-      `img[src$="/api/attachments/${IMAGE.id}"]`,
+      `img[src$="/api/attachments/${IMAGE.id}?cover=24x24"]`,
     );
     expect(chip).not.toBeNull();
     expect(container.textContent).toContain("Fix this layout");
@@ -164,7 +164,9 @@ describe("rewinding to before a turn with an image", () => {
   test("restores an attachment-only turn as a sendable image chip", async () => {
     const { container, submitted } = await rewindFirstTurn("");
 
-    expect(container.querySelector(`img[src$="/api/attachments/${IMAGE.id}"]`)).not.toBeNull();
+    expect(
+      container.querySelector(`img[src$="/api/attachments/${IMAGE.id}?cover=24x24"]`),
+    ).not.toBeNull();
 
     await send(container);
     expect(submitted).toMatchObject([

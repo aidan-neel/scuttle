@@ -129,6 +129,28 @@ describe("createWorkerTransport", () => {
     expect(terminate).not.toHaveBeenCalled();
   });
 
+  test("stops an idle worker and starts a fresh one for the next job", async () => {
+    const workers = [fakeWorker(), fakeWorker()];
+    let spawned = 0;
+    const transport = createWorkerTransport(
+      () => workers[spawned++]!.worker,
+      fallbackOf().fallback,
+      { idleMs: 20 },
+    );
+    const first = transport.highlight(request("a"));
+    await Bun.sleep(40);
+    expect(workers[0]!.terminate).not.toHaveBeenCalled();
+    workers[0]!.reply({ id: workers[0]!.posted[0]?.id ?? -1, lines: lines("a") });
+    expect(await first).toEqual(lines("a"));
+    await Bun.sleep(40);
+    expect(workers[0]!.terminate).toHaveBeenCalledTimes(1);
+
+    const second = transport.highlight(request("b"));
+    workers[1]!.reply({ id: workers[1]!.posted[0]?.id ?? -1, lines: lines("b") });
+    expect(await second).toEqual(lines("b"));
+    expect(spawned).toBe(2);
+  });
+
   test("falls back inline when the worker cannot be constructed", async () => {
     const { fallback, highlight } = fallbackOf();
     const transport = createWorkerTransport(() => {

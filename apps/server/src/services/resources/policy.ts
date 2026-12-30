@@ -5,6 +5,8 @@ export type Pressure = "normal" | "warning" | "critical";
 const positive = Schema.decodeUnknownSync(
   Schema.FiniteFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 65536 })),
 );
+const PRESSURE_IDLE_MS = 3 * 60_000;
+
 export const resourceLimits = (env: Readonly<Record<string, string | undefined>>) => ({
   intervalMs: 10_000,
   previewIdleMs: positive(env.SCUTTLE_PREVIEW_IDLE_MINUTES ?? "15") * 60_000,
@@ -29,6 +31,10 @@ export const classify = (
     return "warning";
   return "normal";
 };
+
+/** How long an unused preview tab stays open: less while the computer is short of memory. */
+export const previewIdleLimit = (memory: Pressure, limits: ResourceLimits): number =>
+  memory === "normal" ? limits.previewIdleMs : Math.min(limits.previewIdleMs, PRESSURE_IDLE_MS);
 
 export const workerBlock = (memory: Pressure, cpu: Pressure) =>
   memory === "critical" ? "memory" : cpu === "critical" ? "cpu" : null;

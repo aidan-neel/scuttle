@@ -28,6 +28,7 @@ import * as Sqlite from "./persistence/Sqlite.ts";
 import { cachedJsonResponse, ResponseCache } from "./responseCache.ts";
 import * as AgentService from "./services/AgentService.ts";
 import * as AttachmentService from "./services/AttachmentService.ts";
+import { fitForDisplay, readDisplayBounds } from "./services/displayImage.ts";
 import * as HealthService from "./services/HealthService.ts";
 import * as ModelTierService from "./services/ModelTierService.ts";
 import { ModelStackSyncService } from "./cloud/ModelStackSyncService.ts";
@@ -89,13 +90,18 @@ const handleAttachments = (request: Request, url: URL) =>
     const attachmentById = matchRoute(pathname, /^\/api\/attachments\/([^/]+)$/);
     if (method === "GET" && attachmentById !== null) {
       return yield* attachmentService.readAttachment(attachmentById[0]!).pipe(
-        Effect.map((attachment) => {
+        Effect.flatMap((attachment) =>
+          fitForDisplay(attachment, readDisplayBounds(url.searchParams)).pipe(
+            Effect.map((shown) => ({ attachment, shown })),
+          ),
+        ),
+        Effect.map(({ attachment, shown }) => {
           const safeName = attachment.name.replace(/["\r\n\\]/g, "_");
           const image = attachment.mimeType.startsWith("image/");
-          return new Response(new Uint8Array(attachment.bytes), {
+          return new Response(new Uint8Array(shown.bytes), {
             status: 200,
             headers: {
-              "Content-Type": image ? attachment.mimeType : "application/octet-stream",
+              "Content-Type": image ? shown.mimeType : "application/octet-stream",
               "X-Content-Type-Options": "nosniff",
               "Content-Security-Policy": "default-src 'none'; sandbox",
               "Cache-Control": "public, max-age=31536000, immutable",

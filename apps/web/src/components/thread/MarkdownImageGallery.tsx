@@ -11,6 +11,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { copyImageToClipboard, saveImage } from "@/lib/imageActions.ts";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { cn } from "@/lib/utils";
+import { previewImageSrc } from "./displayImageSrc.ts";
 import { ImageGalleryLightbox } from "./ImageGalleryLightbox.tsx";
 import {
   attachmentToImage,
@@ -210,7 +211,7 @@ function ImageCard({
           <span className={cn("block", tile ? "aspect-[16/10] w-full" : "h-40 w-64 max-w-full")} />
         ) : (
           <img
-            src={src}
+            src={previewImageSrc(image.source, src, variant)}
             alt={image.alt || image.name}
             loading="lazy"
             decoding="async"
@@ -317,7 +318,7 @@ export function InlineMarkdownImage({
     <ImageFallback image={image} />
   ) : (
     <img
-      src={loaded.src}
+      src={previewImageSrc(image.source, loaded.src, "single")}
       alt={image.alt || image.name}
       loading="lazy"
       decoding="async"

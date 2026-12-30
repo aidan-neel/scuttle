@@ -8,7 +8,7 @@ import {
   createInitialWorkspaceState,
   reduceWorkspaceState,
 } from "../../src/lib/workspaceReducer.ts";
-import { touchThreadDetail } from "../../src/lib/threadDetailReducer.ts";
+import { touchThreadDetail } from "../../src/lib/threadDetailsCache.ts";
 import { createTurnNotificationTracker } from "../../src/lib/turnNotifications.ts";
 import { pollWhileVisible } from "../../src/lib/resourceCache.ts";
 import { makeDetail, makeTurn, makeThread } from "../support/workspaceFixtures.ts";

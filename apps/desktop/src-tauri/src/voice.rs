@@ -14,6 +14,10 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::window_frame::Frame;
 
+mod pacing;
+
+use pacing::{Delivery, delivery};
+
 pub const HOTKEY_EVENT: &str = "scuttle://voice-hotkey";
 pub const HUD_SCHEME: &str = "scuttle-hud";
 const HUD_LABEL: &str = "voice-hud";
@@ -22,8 +26,8 @@ const HUD_SIZE: (f64, f64) = (320.0, 56.0);
 const HUD_BOTTOM_MARGIN: f64 = 18.0;
 const INSERTED_HIDE: Duration = Duration::from_millis(1_400);
 const ERROR_HIDE: Duration = Duration::from_millis(2_500);
-/// Same-phase updates (audio level, elapsed time) reach the HUD at most this often.
-const HUD_FRAME: Duration = Duration::from_millis(33);
+/// A hidden HUD still holds a whole webview, so it is closed once dictation has been quiet this long.
+const HUD_IDLE_CLOSE: Duration = Duration::from_secs(120);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -111,28 +115,6 @@ fn hud_url() -> WebviewUrl {
 
     raw.parse()
         .map_or(WebviewUrl::default(), WebviewUrl::CustomProtocol)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Delivery {
-    Skip,
-    Now,
-    After(Duration),
-}
-
-/// Phase changes go out at once; a burst of same-phase updates is coalesced to one per frame.
-pub fn delivery(previous: &HudState, next: &HudState, since_push: Option<Duration>) -> Delivery {
-    if previous == next {
-        return Delivery::Skip;
-    }
-    if previous.phase != next.phase {
-        return Delivery::Now;
-    }
-
-    match since_push.and_then(|elapsed| HUD_FRAME.checked_sub(elapsed)) {
-        Some(wait) if !wait.is_zero() => Delivery::After(wait),
-        _ => Delivery::Now,
-    }
 }
 
 #[derive(Default)]
@@ -335,12 +317,40 @@ impl Voice {
             if state.phase == Phase::Idle {
                 let _ = window.hide();
                 locked(&voice.hud).visible = false;
+                voice.close_when_idle(window.app_handle().clone());
             } else if !was_visible {
                 Self::position(&window);
                 let shown = window.show().is_ok();
                 locked(&voice.hud).visible = shown;
             }
         });
+    }
+
+    fn close_when_idle(self: &Arc<Self>, app: AppHandle) {
+        let voice = Arc::clone(self);
+        let generation = locked(&voice.hud).generation;
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(HUD_IDLE_CLOSE).await;
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if voice.take_idle_window(generation)
+                    && let Some(window) = handle.get_webview_window(HUD_LABEL)
+                {
+                    let _ = window.destroy();
+                }
+            });
+        });
+    }
+
+    /// Whether nothing has used the HUD since `generation`. The next use then builds a new one.
+    fn take_idle_window(&self, generation: u64) -> bool {
+        let mut hud = locked(&self.hud);
+        let idle = hud.generation == generation && hud.state.phase == Phase::Idle && !hud.visible;
+        if idle {
+            hud.loaded = false;
+        }
+
+        idle
     }
 
     fn position(window: &WebviewWindow) {
@@ -395,6 +405,25 @@ mod tests {
     }
 
     #[test]
+    fn an_idle_hud_is_closed_only_when_nothing_has_used_it_since() {
+        let voice = Voice::default();
+        {
+            let mut hud = locked(&voice.hud);
+            hud.generation = 4;
+            hud.loaded = true;
+        }
+        assert!(!voice.take_idle_window(3));
+        assert!(locked(&voice.hud).loaded);
+
+        locked(&voice.hud).state.phase = Phase::Recording;
+        assert!(!voice.take_idle_window(4));
+
+        locked(&voice.hud).state.phase = Phase::Idle;
+        assert!(voice.take_idle_window(4));
+        assert!(!locked(&voice.hud).loaded);
+    }
+
+    #[test]
     fn places_the_hud_bottom_centre_with_a_margin() {
         let area = Frame {
             x: 0,
@@ -417,45 +446,5 @@ mod tests {
         assert_eq!(state.phase, Phase::Recording);
         assert_eq!(state.elapsed_ms, Some(1200.0));
         assert!(serde_json::from_value::<HudState>(json!({ "phase": "shouting" })).is_err());
-    }
-
-    fn recording(level: f64) -> HudState {
-        HudState {
-            phase: Phase::Recording,
-            level: Some(level),
-            ..HudState::default()
-        }
-    }
-
-    #[test]
-    fn skips_a_hud_state_identical_to_the_last_one() {
-        let state = recording(0.4);
-
-        assert_eq!(delivery(&state, &state, None), Delivery::Skip);
-    }
-
-    #[test]
-    fn delivers_phase_changes_at_once_even_inside_a_frame() {
-        let next = HudState {
-            phase: Phase::Transcribing,
-            ..HudState::default()
-        };
-
-        assert_eq!(
-            delivery(&recording(0.4), &next, Some(Duration::ZERO)),
-            Delivery::Now
-        );
-    }
-
-    #[test]
-    fn coalesces_same_phase_level_updates_to_one_per_frame() {
-        let (previous, next) = (recording(0.4), recording(0.5));
-
-        assert_eq!(
-            delivery(&previous, &next, Some(Duration::from_millis(13))),
-            Delivery::After(Duration::from_millis(20))
-        );
-        assert_eq!(delivery(&previous, &next, Some(HUD_FRAME)), Delivery::Now);
-        assert_eq!(delivery(&previous, &next, None), Delivery::Now);
     }
 }
