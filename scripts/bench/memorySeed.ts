@@ -87,3 +87,12 @@ export const seedMemoryThreads = (
   })();
   return { longThreads, threadCount: size.long + size.short };
 };
+
+export const streamedReply = (length: number): string => {
+  let text = "";
+  for (let part = 0; text.length < length; part += 1) {
+    const [lang, code] = CODE[part % CODE.length] ?? CODE[0]!;
+    text += `The ${WORDS.slice(0, 20).join(" ")}.\n\n- First point\n- Second point\n\n\`\`\`${lang}\n${code.repeat(2)}\`\`\`\n\n`;
+  }
+  return text;
+};

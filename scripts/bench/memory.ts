@@ -1,7 +1,7 @@
 /**
  * Memory of the built app and its server on a workspace with long threads.
  * Linux only: it reads /proc. Run `bun --filter @scuttle/web build` first, then
- * `bun scripts/bench/memory.ts [--scene threads|images] [--breakdown "back home"] [--out report.json] [--heap file.heapsnapshot]`.
+ * `bun scripts/bench/memory.ts [--scene home|threads|scroll|images|stream] [--breakdown "back home"] [--out report.json] [--heap file.heapsnapshot]`.
  */
 import * as NodeFS from "node:fs";
 import { CdpBrowserEngine } from "../../apps/server/src/services/browser/CdpBrowserEngine.ts";

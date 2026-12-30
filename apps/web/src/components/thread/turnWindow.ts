@@ -1,5 +1,7 @@
 export const INITIAL_VISIBLE_TURNS = 24;
 export const LOAD_EARLIER_BATCH = 24;
+/** Loading one earlier batch never crosses this, so a trimmed window doesn't refill and trim again. */
+export const CROWDED_TURNS = INITIAL_VISIBLE_TURNS + LOAD_EARLIER_BATCH;
 export const FIRST_PAINT_TURNS = 2;
 export const FILL_STEP_TURNS = 4;
 
@@ -90,6 +92,21 @@ export const loadEarlierTurns = (window: TurnWindow): TurnWindow =>
 export const revealTurn = (window: TurnWindow, index: number): TurnWindow => {
   if (index < 0 || index >= window.start) return window;
   return revealFrom(window, index);
+};
+
+export const isCrowded = (window: TurnWindow, total: number): boolean =>
+  !isFilling(window) && total - window.start > CROWDED_TURNS;
+
+/** Unmounts all but the newest turns, and never the turn at `keepIndex`, or -1 for none. */
+export const trimTurnWindow = (
+  window: TurnWindow,
+  total: number,
+  keepIndex: number,
+): TurnWindow => {
+  if (!isCrowded(window, total)) return window;
+  const newest = computeInitialVisibleStart(total, INITIAL_VISIBLE_TURNS);
+  const start = keepIndex < 0 ? newest : Math.min(newest, Math.max(window.start, keepIndex));
+  return { ...window, start, fillTo: start };
 };
 
 /** How many more turns to mount so the mounted ones are at least as tall as the viewport. */

@@ -1,5 +1,7 @@
+import { Database } from "bun:sqlite";
+import { seedMemoryThreads } from "../bench/memorySeed.ts";
 import { createThread, getThreadDetail, threadOf, turnsOf, waitForIdle } from "./fixtures.ts";
-import { getNumber, getString, records } from "./json.ts";
+import { asRecord, getNumber, getString, records } from "./json.ts";
 import { js, openThread, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit.ts";
 import { SCROLLER, scrollState, tallPrompt } from "./scenariosAutoScroll.ts";
 
@@ -193,4 +195,67 @@ const progressiveTurnFill: Scenario = {
   },
 };
 
-export const TURN_FILL_SCENARIOS: ReadonlyArray<Scenario> = [progressiveTurnFill];
+const TRIM_MS = 60_000;
+
+const trimsAtTheEnd: Scenario = {
+  id: 109,
+  name: "A long conversation left at its end gives its oldest messages back without moving",
+  run: async (ctx) => {
+    const { h, page, check } = ctx;
+    const db = new Database(h.dbPath);
+    db.run("PRAGMA busy_timeout = 5000");
+    const [threadId = ""] = seedMemoryThreads(db, h.tempRoot, {
+      long: 1,
+      short: 0,
+      turns: 80,
+    }).longThreads;
+    db.close();
+    await page.addInitScript(`{ const later = window.setTimeout; window.setTimeout = (run, ms, ...rest) => {
+          if (ms !== ${TRIM_MS}) return later(run, ms, ...rest);
+          window.__e2ePassMinute = run;
+          return 0;
+        }; }`);
+    await openThread(ctx, threadId);
+    await page.eval(WITHOUT_SCROLL_ANCHORING);
+    const mounted = `document.querySelectorAll("article[data-turn-id]").length`;
+    await page.waitFor(`${mounted} === ${FIRST_WINDOW_TURNS}`, 5_000);
+    await page.eval(`${SCROLLER}.dispatchEvent(new Event("scuttle:reveal-all-turns"))`);
+    await page.waitFor(`${mounted} === 80 && typeof window.__e2ePassMinute === "function"`, 5_000);
+    await Bun.sleep(500);
+
+    const lastTurn = `[...document.querySelectorAll("article[data-turn-id]")].at(-1).getBoundingClientRect().bottom`;
+    const moved = asRecord(
+      await page.eval(`new Promise((resolve) => {
+        const tops = [${lastTurn}];
+        window.__e2ePassMinute();
+        const until = performance.now() + 1_000;
+        const tick = () => {
+          tops.push(${lastTurn});
+          if (performance.now() < until) requestAnimationFrame(tick);
+          else resolve({ spread: Math.max(...tops) - Math.min(...tops), frames: tops.length });
+        };
+        requestAnimationFrame(tick);
+      })`),
+      "trim",
+    );
+    const state = await scrollState(ctx);
+    check("Only the newest messages stay", (await page.eval(mounted)) === FIRST_WINDOW_TURNS);
+    check(
+      "The last message never moves while the oldest go",
+      getNumber(moved, "spread", "trim") <= 1 && getNumber(moved, "frames", "trim") > 10,
+      moved,
+    );
+    check("The view is still at the end", getNumber(state, "distance", "scroll") <= 1, state);
+
+    await page.eval(
+      `${SCROLLER}.dispatchEvent(new WheelEvent("wheel", { deltaY: -1 })); ${SCROLLER}.scrollTop = 300`,
+    );
+    check(
+      "Scrolling up brings earlier messages back",
+      await succeeds(page.waitFor(`${mounted} === ${FIRST_WINDOW_TURNS * 2}`, 3_000)),
+      await page.eval(mounted),
+    );
+  },
+};
+
+export const TURN_FILL_SCENARIOS: ReadonlyArray<Scenario> = [progressiveTurnFill, trimsAtTheEnd];

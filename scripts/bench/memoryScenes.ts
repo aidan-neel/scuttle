@@ -4,7 +4,8 @@ import * as NodePath from "node:path";
 import type { CdpPageHandle } from "../../apps/server/src/services/browser/CdpBrowserEngine.ts";
 import type { Harness } from "../e2e/harness.ts";
 import { encodePngPixels } from "../e2e/png.ts";
-import { seedMemoryThreads } from "./memorySeed.ts";
+import { createThread, setupFixture, waitForIdle } from "../e2e/fixtures.ts";
+import { seedMemoryThreads, streamedReply } from "./memorySeed.ts";
 
 export interface SceneContext {
   readonly h: Harness;
@@ -65,13 +66,51 @@ const threads = async (ctx: SceneContext) => {
     for (const id of longThreads) await open(ctx, `/threads/${id}`);
     await ctx.sample(`12 threads, pass ${pass}`);
   }
-  await scrollUp(ctx, 4_000, 30);
-  await ctx.sample("scrolled to the start");
   await open(ctx, "/");
   await Bun.sleep(4_000);
   await ctx.sample("back home");
   await Bun.sleep(30_000);
   await ctx.sample("back home, idle");
+};
+
+/** A long reply that streams into view, after a thread's worth of earlier ones. */
+const stream = async (ctx: SceneContext) => {
+  const { h } = ctx;
+  const fx = await setupFixture(h);
+  const reply = NodePath.join(h.tempRoot, "reply.md");
+  NodeFS.writeFileSync(reply, streamedReply(1_700));
+  const threadId = await createThread(h, fx, "Hello [silent]");
+  await waitForIdle(h, threadId);
+  await home(ctx);
+  await open(ctx, `/threads/${threadId}`);
+  await ctx.sample("before the reply");
+  await h.apiOk("POST", `/api/threads/${threadId}/turns`, { prompt: `[stream:${reply}]` });
+  for (let part = 1; part <= 4; part += 1) {
+    for (let tick = 0; tick < 10; tick += 1) {
+      await Bun.sleep(1_000);
+      ctx.watchPeak();
+    }
+    await ctx.sample(`streaming, ${part}0 s`);
+  }
+  await waitForIdle(h, threadId, 60_000);
+  await Bun.sleep(2_000);
+  await ctx.sample("settled");
+};
+
+/** A reader who goes back to the start of one long thread and returns to its end. */
+const scroll = async (ctx: SceneContext) => {
+  const { longThreads } = withDatabase(ctx.h, (db) =>
+    seedMemoryThreads(db, ctx.h.tempRoot, { long: 1, short: 8, turns: 120 }),
+  );
+  await home(ctx);
+  await open(ctx, `/threads/${longThreads[0]}`);
+  await Bun.sleep(1_500);
+  await ctx.sample("one long thread");
+  await scrollUp(ctx, 4_000, 30);
+  await ctx.sample("scrolled to the start");
+  await scrollUp(ctx, -60_000, 5);
+  await Bun.sleep(12_000);
+  await ctx.sample("back at the end, idle");
 };
 
 const screenshot = (seed: number): Buffer => {
@@ -126,5 +165,7 @@ const images = async (ctx: SceneContext) => {
 export const SCENES: Readonly<Record<string, (ctx: SceneContext) => Promise<void>>> = {
   home,
   threads,
+  scroll,
   images,
+  stream,
 };

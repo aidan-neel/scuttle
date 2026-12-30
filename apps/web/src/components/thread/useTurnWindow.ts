@@ -13,19 +13,24 @@ import {
   FILL_STEP_TURNS,
   FIRST_PAINT_TURNS,
   fillTurnWindow,
+  INITIAL_VISIBLE_TURNS,
   isCovering,
+  isCrowded,
   isFilling,
   loadEarlierTurns,
   openTurnWindow,
   REVEAL_ALL_TURNS_EVENT,
   revealTurn,
+  trimTurnWindow,
   type TurnWindow,
   turnsToCover,
   turnWindowFor,
 } from "./turnWindow.ts";
+import { distanceFromBottom } from "./autoScroller.ts";
 import type { ScrollHold } from "./useStickToBottom.ts";
 
 const FILL_IDLE_TIMEOUT_MS = 200;
+const TRIM_AFTER_MS = 60_000;
 const MAX_COVERED_CACHE = 64;
 
 const coveredTurnsByThread = new Map<string, number>();
@@ -67,6 +72,19 @@ const afterPaintWhenIdle = (run: () => void): (() => void) => {
   });
   cancel = () => cancelAnimationFrame(frame);
   return () => cancel();
+};
+
+/** Whether the reader rests at the end with nothing selected or focused in the oldest turns. */
+const canTrim = (scroller: HTMLElement, list: HTMLElement, scrollHold: ScrollHold): boolean => {
+  if (!scrollHold.isPinned() || distanceFromBottom(scroller) > 1) return false;
+  const selection = window.getSelection();
+  if (selection !== null && selection.rangeCount > 0 && !selection.isCollapsed) {
+    if (selection.getRangeAt(0).intersectsNode(list)) return false;
+  }
+  const focused = document.activeElement?.closest("article[data-turn-id]") ?? null;
+  if (focused === null || !list.contains(focused)) return true;
+  const newest = [...list.querySelectorAll("article[data-turn-id]")].slice(-INITIAL_VISIBLE_TURNS);
+  return newest.includes(focused);
 };
 
 interface TurnWindowInput {
@@ -112,6 +130,7 @@ export function useTurnWindow({
   if (current !== stored) setStored(current);
   const filling = isFilling(current);
   const covering = isCovering(current);
+  const crowded = isCrowded(current, total);
   const { start } = current;
 
   // A step that lands after a switch belongs to the thread that scheduled it.
@@ -156,6 +175,24 @@ export function useTurnWindow({
       startTransition(() => update(step));
     });
   }, [filling, scrollHold, start, threadId, total]);
+
+  // A thread left open keeps every turn that arrives or was scrolled to, so one read at its end
+  // gives the oldest back.
+  useEffect(() => {
+    if (!crowded) return;
+    let timer = 0;
+    const trimLater = () => {
+      timer = window.setTimeout(() => {
+        const scroller = scrollRef.current;
+        const list = listRef.current;
+        if (scroller !== null && list !== null && canTrim(scroller, list, scrollHold))
+          update((window) => trimTurnWindow(window, total, revealIndex));
+        trimLater();
+      }, TRIM_AFTER_MS);
+    };
+    trimLater();
+    return () => window.clearTimeout(timer);
+  }, [crowded, listRef, revealIndex, scrollHold, scrollRef, threadId, total]);
 
   // Select all has to reach the earliest turns too, and the selection is built right after this.
   useEffect(() => {
