@@ -23,6 +23,7 @@ export const createInlineTransport = (): HighlightTransport => ({
 });
 
 export const HIGHLIGHT_JOB_TIMEOUT_MS = 5_000;
+export const HIGHLIGHT_IDLE_MS = 60_000;
 
 interface PendingJob {
   readonly request: HighlightRequest;
@@ -34,12 +35,16 @@ interface PendingJob {
  * pathological grammar regex). Replies can arrive out of order, so there is no telling which: every
  * open job settles as null and stays plain text, the worker is terminated, and the next job starts a
  * fresh one. A worker that fails to load or crashes hands its open jobs and every later one to
- * `fallback`, so code still highlights where module workers are unavailable.
+ * `fallback`, so code still highlights where module workers are unavailable. After `idleMs` without a
+ * job the worker goes too: its grammars and themes hold 10 MB or more, and it starts again in moments.
  */
 export const createWorkerTransport = (
   spawn: () => HighlightWorker,
   fallback: HighlightTransport,
-  { timeoutMs = HIGHLIGHT_JOB_TIMEOUT_MS }: { readonly timeoutMs?: number } = {},
+  {
+    timeoutMs = HIGHLIGHT_JOB_TIMEOUT_MS,
+    idleMs = HIGHLIGHT_IDLE_MS,
+  }: { readonly timeoutMs?: number; readonly idleMs?: number } = {},
 ): HighlightTransport => {
   const pending = new Map<number, PendingJob>();
   let worker: HighlightWorker | null = null;
@@ -47,9 +52,16 @@ export const createWorkerTransport = (
   let nextId = 0;
   let failed = false;
 
+  const stop = () => {
+    watchdog = null;
+    worker?.terminate();
+    worker = null;
+  };
+
   const rearm = () => {
     if (watchdog !== null) clearTimeout(watchdog);
-    watchdog = pending.size === 0 ? null : setTimeout(onStall, timeoutMs);
+    if (pending.size > 0) watchdog = setTimeout(onStall, timeoutMs);
+    else watchdog = worker === null ? null : setTimeout(stop, idleMs);
   };
 
   const fail = () => {
@@ -93,9 +105,7 @@ export const createWorkerTransport = (
   };
 
   function onStall() {
-    watchdog = null;
-    worker?.terminate();
-    worker = null;
+    stop();
     for (const [id, job] of pending) {
       pending.delete(id);
       job.settle(null);

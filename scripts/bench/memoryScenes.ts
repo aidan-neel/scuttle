@@ -122,6 +122,7 @@ const images = async (ctx: SceneContext) => {
 };
 
 export const SCENES: Readonly<Record<string, (ctx: SceneContext) => Promise<void>>> = {
+  home,
   threads,
   images,
 };

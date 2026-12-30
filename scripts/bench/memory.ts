@@ -1,12 +1,13 @@
 /**
  * Memory of the built app and its server on a workspace with long threads.
  * Linux only: it reads /proc. Run `bun --filter @scuttle/web build` first, then
- * `bun scripts/bench/memory.ts [--scene threads|images] [--out report.json] [--heap file.heapsnapshot]`.
+ * `bun scripts/bench/memory.ts [--scene threads|images] [--breakdown "back home"] [--out report.json] [--heap file.heapsnapshot]`.
  */
 import * as NodeFS from "node:fs";
 import { CdpBrowserEngine } from "../../apps/server/src/services/browser/CdpBrowserEngine.ts";
 import { AUTH_GATE_KEY } from "../e2e/authGateSeed.ts";
 import { startHarness } from "../e2e/harness.ts";
+import { rendererBreakdown } from "./memoryBreakdown.ts";
 import { childrenOf, commandOf, type MemorySample, pageMb, sampleMemory } from "./memoryProbe.ts";
 import { SCENES } from "./memoryScenes.ts";
 
@@ -15,6 +16,7 @@ const option = (name: string): string | undefined => {
   return index === -1 ? undefined : process.argv[index + 1];
 };
 const sceneName = option("--scene") ?? "threads";
+const breakdownStep = option("--breakdown");
 const scene = SCENES[sceneName];
 if (scene === undefined) throw new Error(`Scenes: ${Object.keys(SCENES).join(", ")}`);
 
@@ -34,8 +36,10 @@ try {
   // Attached DevTools domains keep response bodies and node maps of their own.
   await handle.cdp.send("Network.disable");
   await handle.cdp.send("DOM.disable");
+  // Clean-up timers of half a minute or more fire ten times sooner, so a run stays under a minute.
   await handle.cdp.send("Page.addScriptToEvaluateOnNewDocument", {
-    source: `localStorage.setItem(${JSON.stringify(AUTH_GATE_KEY)}, "guest")`,
+    source: `{ const later = window.setTimeout; window.setTimeout = (run, ms, ...rest) => later(run, ms >= 30_000 ? ms / 10 : ms, ...rest); }
+      localStorage.setItem(${JSON.stringify(AUTH_GATE_KEY)}, "guest")`,
   });
   let peakMb = 0;
   const watchPeak = () => {
@@ -46,6 +50,8 @@ try {
     const taken = await sampleMemory(step, handle, engine.browserPid ?? 0, serverPid, peakMb);
     peakMb = 0;
     samples.push(taken);
+    if (step === breakdownStep)
+      console.log((await rendererBreakdown(engine.browserPid ?? 0)).join("\n"));
     console.log(
       `${step.padEnd(26)} heap ${taken.heapMb}  renderer ${taken.rendererMb}  gpu ${taken.gpuMb}  peak ${taken.peakMb}  server ${taken.serverMb}  nodes ${taken.nodes}  listeners ${taken.listeners}`,
     );
