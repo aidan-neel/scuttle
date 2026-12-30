@@ -4,6 +4,7 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+import { asciiScriptsPlugin } from "./vite/asciiScriptsPlugin.ts";
 import { devIconsPlugin } from "./vite/devIconsPlugin.ts";
 import { sharedWorkerPlugin } from "./vite/sharedWorkerPlugin.ts";
 import { stripLegacyWoffPlugin } from "./vite/stripLegacyWoffPlugin.ts";
@@ -34,6 +35,7 @@ export default defineConfig({
     webBuildIdPlugin(),
     stripLegacyWoffPlugin(),
     devIconsPlugin(),
+    asciiScriptsPlugin(),
   ],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
