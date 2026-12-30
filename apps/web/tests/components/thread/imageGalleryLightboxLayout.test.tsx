@@ -87,37 +87,90 @@ const openLightbox = async (images: ReadonlyArray<GalleryImage>) => {
   return { dialog, wrapper, header, body };
 };
 
+const button = (scope: Element, label: string) => {
+  const found = scope.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  if (found === null) throw new Error(`Expected the ${label} button`);
+  return found;
+};
+
+const press = (key: string) =>
+  act(async () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  });
+
+const zoomLabel = (scope: Element) => scope.querySelector("[data-image-zoom]")?.textContent;
+
+const sizePicture = (body: Element) => {
+  const image = body.querySelector("img");
+  if (image === null) throw new Error("Expected the picture");
+  const sizes: ReadonlyArray<readonly [Element, string, number]> = [
+    [body, "clientWidth", 1000],
+    [body, "clientHeight", 600],
+    [image, "offsetWidth", 1000],
+    [image, "offsetHeight", 250],
+    [image, "naturalWidth", 2000],
+  ];
+  for (const [element, name, value] of sizes)
+    Object.defineProperty(element, name, { configurable: true, value });
+  return image;
+};
+
 describe("ImageGalleryLightbox layout", () => {
-  test("sizes the wrapper and body from their content so WebKit cannot collapse them to zero", async () => {
+  test("gives the picture nearly the whole window, with a set height WebKit cannot collapse", async () => {
     const { dialog, wrapper, header, body } = await openLightbox([remote("shot.png")]);
 
-    expect(classesOf(dialog)).toContain("h-fit");
-    expect(wrapper.parentElement?.getAttribute("role")).toBe("dialog");
+    expect(classesOf(dialog)).toEqual(
+      expect.arrayContaining(["h-[calc(100dvh-2rem)]", "w-[calc(100vw-2rem)]"]),
+    );
     expect(classesOf(wrapper)).toEqual(expect.arrayContaining(["flex-auto", "min-h-0"]));
-    expect(classesOf(wrapper)).not.toContain("flex-1");
     expect(classesOf(header)).toContain("shrink-0");
     expect(classesOf(body)).toEqual(
-      expect.arrayContaining(["flex-auto", "min-h-0", "overflow-hidden"]),
+      expect.arrayContaining(["flex-1", "min-h-0", "overflow-hidden"]),
     );
-    expect(classesOf(body)).not.toContain("flex-1");
+    expect(classesOf(body.querySelector("img"))).toEqual(
+      expect.arrayContaining(["max-h-full", "max-w-full", "object-contain"]),
+    );
   });
 
-  test("caps the image to the room left below the header", async () => {
-    const { body } = await openLightbox([remote("shot.png")]);
-    const image = body.querySelector("img");
+  test("keeps paging off the picture", async () => {
+    const { dialog, body } = await openLightbox([remote("one.png"), remote("two.png")]);
 
-    expect(image?.getAttribute("alt")).toBe("shot.png");
-    expect(classesOf(image)).toContain("max-h-[calc(100dvh-8rem)]");
-    expect(classesOf(image)).toContain("max-w-full");
+    expect(body.querySelector("button")).toBeNull();
+    expect(dialog.querySelector("[data-image-counter]")?.textContent).toBe("1 / 2");
+    button(dialog, "Previous image");
+    button(dialog, "Next image");
   });
 
-  test("keeps the paging buttons inside the clipped body", async () => {
-    const { body } = await openLightbox([remote("one.png"), remote("two.png")]);
-    const previous = body.querySelector('button[aria-label="Previous image"]');
-    const next = body.querySelector('button[aria-label="Next image"]');
+  test("shows no paging for a single picture", async () => {
+    const { dialog } = await openLightbox([remote("shot.png")]);
+    expect(dialog.querySelector('button[aria-label="Next image"]')).toBeNull();
+  });
+});
 
-    expect(classesOf(previous)).toContain("absolute");
-    expect(classesOf(next)).toContain("absolute");
-    expect(classesOf(body)).toContain("relative");
+describe("ImageGalleryLightbox zoom", () => {
+  test("zooms with the buttons and says how large the picture is", async () => {
+    const { dialog, body } = await openLightbox([remote("shot.png")]);
+    const image = sizePicture(body);
+    expect(zoomLabel(dialog)).toBe("Fit");
+
+    await act(async () => button(dialog, "Zoom in").click());
+    expect(zoomLabel(dialog)).toBe("75%");
+    expect(image.style.transform).toContain("scale(1.5)");
+
+    await act(async () => button(dialog, "Zoom out").click());
+    expect(zoomLabel(dialog)).toBe("Fit");
+  });
+
+  test("zooms with the keyboard, and 0 fits it again", async () => {
+    const { dialog, body } = await openLightbox([remote("shot.png")]);
+    sizePicture(body);
+
+    await press("+");
+    await press("+");
+    expect(zoomLabel(dialog)).toBe("113%");
+    await press("-");
+    expect(zoomLabel(dialog)).toBe("75%");
+    await press("0");
+    expect(zoomLabel(dialog)).toBe("Fit");
   });
 });
