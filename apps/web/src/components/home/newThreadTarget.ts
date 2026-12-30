@@ -26,13 +26,16 @@ export const orderedOrchestrators = (
         a.agent.id.localeCompare(b.agent.id),
     );
 
-/** The orchestrator Home messages, or `null` when it starts a new thread instead. */
+/** The orchestrator Home messages, or `null` when it starts a new thread instead. A hidden one is only ever picked by hand. */
 export const resolveHomeOrchestrator = (
   orchestrators: ReadonlyArray<OrchestratorRow>,
   newThread: boolean,
   choice: HomeTargetChoice,
+  hiddenIds: ReadonlySet<string>,
 ): OrchestratorRow | null => {
-  const automatic = newThread ? null : (orchestrators[0] ?? null);
+  const automatic = newThread
+    ? null
+    : (orchestrators.find((row) => !hiddenIds.has(row.agent.id)) ?? null);
   switch (choice.kind) {
     case "project":
       return null;

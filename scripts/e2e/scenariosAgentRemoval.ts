@@ -68,6 +68,46 @@ const seedAgent = async ({ h, fx }: ScenarioContext) => {
   return { agentId, childThreadId };
 };
 
+const HIDDEN_ROW = "[data-hidden-agents]";
+
+const pickFromSidebarMenu = async (page: ScenarioContext["page"], name: string, label: string) => {
+  const row = await page.pick("[data-agent-row]", { text: name });
+  if (row === null) throw new Error(`No sidebar row for ${name}`);
+  await page.click(row, "right");
+  await page.waitFor(`document.querySelector('[role="menuitem"]') !== null`, 5_000);
+  const item = await page.pick('[role="menuitem"]', { text: label, exact: true });
+  if (item === null) throw new Error(`The sidebar menu has no ${label} item`);
+  await page.click(item);
+};
+
+const rowIsListed = (name: string) =>
+  `[...document.querySelectorAll("[data-agent-row]")].some((row) => row.textContent.includes(${js(name)}))`;
+
+const hideAndShow = async ({ h, fx, page, check, shot, url }: ScenarioContext) => {
+  const name = "Quiet Captain";
+  const { agentId } = await createAgent(h, fx, name, { runtime: "local" });
+  await page.goto(url("/"));
+  await bodyIncludes(page, name, 20_000);
+  await pickFromSidebarMenu(page, name, "Hide from sidebar");
+  await page.waitForSelector(HIDDEN_ROW, 5_000);
+  await page.waitFor(`!${rowIsListed(name)}`, 5_000);
+  const { status } = await h.api("GET", `/api/agents/${agentId}`);
+  check("Hiding an agent takes its row away and keeps the agent", status === 200, status);
+  await page.goto(url("/"));
+  await page.waitForSelector(HIDDEN_ROW, 20_000);
+  check("It stays hidden after a reload", (await page.eval(rowIsListed(name))) === false);
+  await page.waitFor(`document.body.innerText.includes("What’s next?")`, 5_000);
+  const home = String(await page.eval("document.querySelector('[data-home-hero]').outerHTML"));
+  check("Home doesn't pick the hidden agent", !home.includes(name));
+  await page.click(HIDDEN_ROW);
+  await page.waitFor(rowIsListed(name), 5_000);
+  await Bun.sleep(400);
+  await shot("hidden-open");
+  await pickFromSidebarMenu(page, name, "Show in sidebar");
+  await page.waitFor(`document.querySelector(${js(HIDDEN_ROW)}) === null`, 5_000);
+  check("Show in sidebar brings it back", (await page.eval(rowIsListed(name))) === true);
+};
+
 const removeFromSidebar = async ({ h, fx, page, check, url }: ScenarioContext) => {
   const name = "Sidebar Captain";
   const { agentId } = await createAgent(h, fx, name, { runtime: "local" });
@@ -161,6 +201,7 @@ const purge: Scenario = {
       await shot("profile");
 
       await removeAgentFromProfile(page, NAME);
+      await shot("toast");
       check(
         "Focus lands on the Home composer after Remove agent on the bot's page",
         await focusSettlesOn(page, HOME_COMPOSER),
@@ -190,6 +231,7 @@ const purge: Scenario = {
       await bodyIncludes(workerTab, "This thread was removed.");
       const stale = [...workerTab.consoleErrors(), ...networkFailuresOf(workerTab)];
       check("A second tab on the removed worker stays quiet", stale.length === 0, stale);
+      await hideAndShow(ctx);
       await removeFromSidebar(ctx);
       await removeFromTabMenu(ctx);
     } finally {
