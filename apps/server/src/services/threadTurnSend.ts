@@ -12,10 +12,12 @@ import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "./EventBus.ts";
 import { prepareThreadForTurn } from "./threadLocationUpdate.ts";
+import { queueOwedAnswers } from "./openQuestions.ts";
 import { dismissPendingApprovalsForThread } from "./threadApprovals.ts";
 import {
   dispatchMidRunTurn,
   deferDuringRollover as deferQueued,
+  publishQueue,
   queueTurn,
   startingTurn,
   type StartSteeringTurn,
@@ -92,6 +94,7 @@ export const makeThreadTurnSend = (deps: {
 
     if (origin === "user") {
       dismissPendingApprovalsForThread(db, eventBus, pendingApprovals, threadId);
+      if (queueOwedAnswers(db, threadId)) publishQueue(db, eventBus, threadId);
     }
     const turn = startPreparedTurn({
       db,

@@ -1,5 +1,6 @@
 import { createScuttleUpdateApi, describeApiError, resourceValue } from "@scuttle/client-runtime";
 import type { FleetUpdateOverview } from "@scuttle/contracts";
+import { isThreadBusy } from "@scuttle/shared/threadBusy";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { checkDesktopUpdate, installDesktopUpdate, useUpdateSnapshot } from "./appUpdate.ts";
 import { getDesktopBridge } from "./desktopBridge.ts";
@@ -187,9 +188,7 @@ const NEEDS_FRESH_DESKTOP_CHECK: ReadonlySet<string> = new Set(["idle", "up-to-d
  */
 export function useDesktopAppInstall(installApp: boolean, checkedAt?: string): boolean {
   const turnRunning = useWorkspaceSelector((s) =>
-    s.threads.some(
-      (thread) => thread.status.kind === "running" || thread.status.kind === "needs-input",
-    ),
+    s.threads.some((thread) => isThreadBusy(thread.status)),
   );
   const status = useUpdateSnapshot().desktopState?.status;
   const wanted = installApp && getDesktopBridge() !== null;

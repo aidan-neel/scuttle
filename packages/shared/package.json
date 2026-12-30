@@ -28,6 +28,14 @@
       "types": "./src/crewSteer.ts",
       "default": "./src/crewSteer.ts"
     },
+    "./questionAnswers": {
+      "types": "./src/questionAnswers.ts",
+      "default": "./src/questionAnswers.ts"
+    },
+    "./threadBusy": {
+      "types": "./src/threadBusy.ts",
+      "default": "./src/threadBusy.ts"
+    },
     "./questionReply": {
       "types": "./src/questionReply.ts",
       "default": "./src/questionReply.ts"

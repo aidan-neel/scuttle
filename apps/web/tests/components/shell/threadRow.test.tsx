@@ -259,6 +259,16 @@ describe("Promote to agent menu entry", () => {
     expect(entry?.kind === "item" && entry.detail).toBe("Running");
   });
 
+  test("is disabled while a question is open, even after its turn ended", () => {
+    const asking = makeThread("a", {
+      status: { kind: "needs-input", approvalId: ApprovalId.make("q1"), turnEnded: true },
+    });
+    const entry = promote(asking, true);
+
+    expect(entry?.kind === "item" && entry.disabled === true).toBe(true);
+    expect(entry?.kind === "item" && entry.detail).toBe("Waiting for you");
+  });
+
   test("opens the promote dialog for its thread", () => {
     const thread = makeThread("a");
     const actions = makeActions();

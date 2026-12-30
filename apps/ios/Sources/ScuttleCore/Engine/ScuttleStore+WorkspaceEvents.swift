@@ -163,10 +163,13 @@ extension ScuttleStore {
         } else {
             let turns = threadDetails[turn.threadId]?.detail?.turns ?? []
             let otherRunning = turns.contains { $0.id != turn.id && $0.status == "running" }
+            let questionOpen = turns.contains { other in
+                other.id != turn.id && other.approvals.contains { $0.isPending && $0.kind == "question" }
+            }
             if !otherRunning {
                 if let error = turn.error, !error.isEmpty {
                     thread.status = .error(message: error)
-                } else if thread.status.isRunning || thread.status.isNeedsInput {
+                } else if thread.status.isRunning || (thread.status.isNeedsInput && !questionOpen) {
                     thread.status = .idle
                 }
             }

@@ -71,4 +71,11 @@ public struct ThreadTurn: Codable, Sendable, Equatable, Identifiable {
         self.activities = activities
         self.approvals = approvals
     }
+
+    /// The requests still waiting on the user. A question outlives its turn, a permission does not.
+    public func openApprovals(isLatest: Bool) -> [PendingApproval] {
+        approvals.filter { approval in
+            approval.isPending && (approval.kind == "question" || (isLatest && status == "running"))
+        }
+    }
 }

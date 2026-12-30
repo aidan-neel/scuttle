@@ -161,7 +161,7 @@ struct ThreadScreen: View {
     private var live: ThreadLive? { store.liveActivity(for: threadId) }
     private var running: Bool {
         if let detail = state?.detail, let last = detail.turns.last {
-            if last.status == "running" || !detail.pendingApprovals.isEmpty { return true }
+            if last.status == "running" { return true }
             return state?.streaming != nil
         }
         if thread?.status.isNeedsInput == true { return true }

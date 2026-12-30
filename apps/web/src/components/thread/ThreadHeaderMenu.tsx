@@ -30,7 +30,12 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
   const [moveOpen, setMoveOpen] = useState(false);
   const [promoteOpen, setPromoteOpen] = useState(false);
   const canPromote = useCanPromoteThread(thread);
-  const busy = thread.status.kind === "running" || thread.status.kind === "needs-input";
+  const promoteBlock =
+    thread.status.kind === "needs-input"
+      ? "Waiting for you"
+      : thread.status.kind === "running"
+        ? "Running"
+        : null;
 
   return (
     <>
@@ -69,13 +74,13 @@ export function ThreadHeaderMenu({ thread }: { readonly thread: Thread }) {
           )}
           {canPromote && (
             <Menu.Item
-              disabled={busy}
+              disabled={promoteBlock !== null}
               onClick={() => setPromoteOpen(true)}
               className={MENU_ITEM_CLASS}
             >
               <Icon icon={RocketIcon} className="text-fg-muted" />
               <span className="flex-1">Promote to agent…</span>
-              {busy && <span className="pl-4 text-fg-muted">Running</span>}
+              {promoteBlock !== null && <span className="pl-4 text-fg-muted">{promoteBlock}</span>}
             </Menu.Item>
           )}
         </MenuPopup>

@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { SqliteDatabase } from "../../src/persistence/Sqlite.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
+import { insertApprovalRow } from "../../src/services/turnRunnerHelpers.ts";
 import { createProjectAgent } from "../support/appRun.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 import { waitUntil } from "../support/wait.ts";
@@ -132,6 +133,60 @@ describe("push notifier", () => {
         yield* publish({ kind: "turn.upserted", turn: { ...turn, origin: "checkin" } });
         yield* options.awaitCalls(8);
         expect(options.calls()[7]?.body).toBe(options.calls()[5]?.body);
+      }),
+    );
+  });
+
+  it("announces a question once and not that its turn completed", async () => {
+    const options = setup();
+    pair(options.dataDir, "machine-a");
+    let now = Date.now();
+    await runCloudApp({ ...options, cloudNow: () => new Date(now) }, (_events, publish) =>
+      Effect.gen(function* () {
+        const { agent } = yield* createProjectAgent(options.dataDir, "Example");
+        const { db } = yield* SqliteDatabase;
+        const thread = readThreadById(db, agent.primaryThreadId);
+        if (!thread) throw new Error("Missing primary thread");
+        const turn = { ...completedTurn("turn-asked"), threadId: thread.id };
+        db.query(
+          `INSERT INTO turns (id, thread_id, seq, user_message, model_selection_json, status, started_at)
+           VALUES (?, ?, 1, 'Hi', '{}', 'completed', ?)`,
+        ).run(turn.id, thread.id, turn.startedAt);
+        const approval = Schema.decodeUnknownSync(PendingApproval)({
+          id: "question-1",
+          threadId: thread.id,
+          turnId: turn.id,
+          kind: "question",
+          title: "Ship it?",
+          status: "pending",
+          options: [],
+          createdAt: turn.startedAt,
+        });
+        insertApprovalRow(db, approval, undefined, true);
+        const waiting = {
+          ...thread,
+          status: { kind: "needs-input" as const, approvalId: approval.id, turnEnded: true },
+        };
+        const running = {
+          kind: "running" as const,
+          startedAt: turn.startedAt,
+          phase: "working" as const,
+        };
+
+        yield* publish({ kind: "thread.upserted", thread: waiting });
+        yield* publish({ kind: "turn.upserted", turn });
+        now += 10_001;
+        yield* publish({ kind: "thread.upserted", thread: { ...thread, status: running } });
+        yield* publish({ kind: "thread.upserted", thread: waiting });
+        yield* publish({ kind: "turn.upserted", turn: { ...turn, status: "failed", error: "x" } });
+        yield* options.awaitCalls(2);
+        const categories = options
+          .calls()
+          .map((call) =>
+            Schema.decodeUnknownSync(SendPushNotifyRequest)(JSON.parse(call.body ?? "")),
+          )
+          .map((request) => request.category);
+        expect(categories).toEqual(["needs_input", "turn_failed"]);
       }),
     );
   });

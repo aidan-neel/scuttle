@@ -35,6 +35,7 @@ import { LiveActivityBuffer } from "./liveActivityBuffer.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { noteQuotaFailure } from "./quotaFailures.ts";
 import { logRuntimeEvent } from "./runtimeLog.ts";
+import { settledThreadStatus } from "./openQuestions.ts";
 import { dismissPendingApprovalsForTurn } from "./threadApprovals.ts";
 import { capturePostTurnCheckpoint, capturePreTurnSnapshot } from "./threadCheckpointStore.ts";
 import { type PreTurnBudget, withContextBreakdown } from "./contextBudgetTelemetry.ts";
@@ -256,7 +257,9 @@ export const launchTurnExecution = (
       result?.finalText,
     );
     if (isClosed()) return;
-    dismissPendingApprovalsForTurn(db, eventBus, pendingApprovals, turn.id);
+    dismissPendingApprovalsForTurn(db, eventBus, pendingApprovals, turn.id, {
+      openQuestions: finishReason(outcome.status) === "aborted",
+    });
 
     // Readers prefer the final report over the reply, and a lead's final text is a private note.
     const trimmedReport = speech ? undefined : (report ?? result?.finalText)?.trim();
@@ -282,10 +285,7 @@ export const launchTurnExecution = (
     );
     const stillOwnsThread = () =>
       !activeRun.superseded && activeRuns.get(thread.id)?.turnId === turn.id;
-    const settledStatus: ThreadStatus =
-      outcome.status === "failed"
-        ? { kind: "error", message: outcome.errorMessage ?? "Turn failed" }
-        : { kind: "idle" };
+    const settledStatus = settledThreadStatus(db, thread.id, outcome);
 
     const { settledTurn, performance, events, notifiedDelegations, updatedThread } =
       await retryWhileBusy(

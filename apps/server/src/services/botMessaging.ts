@@ -122,7 +122,8 @@ export const makeBotMessaging = Effect.gen(function* () {
 
       watcher.listen((event) => {
         if (event.kind === "thread.upserted") {
-          if (turnId !== null && event.thread.status.kind === "needs-input")
+          const { status } = event.thread;
+          if (turnId !== null && status.kind === "needs-input" && !status.turnEnded)
             finish({ kind: "waiting", turnId });
           return;
         }

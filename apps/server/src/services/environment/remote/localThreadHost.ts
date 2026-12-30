@@ -24,6 +24,7 @@ import { resolveProject } from "../../projectResolve.ts";
 import type { ProviderService } from "../../ProviderService.ts";
 import { hasStartingRun } from "../../schedule/runLifecycle.ts";
 import type { SessionRollovers } from "../../sessionRollover.ts";
+import { dropOpenQuestions } from "../../openQuestions.ts";
 import { publishQueue } from "../../threadQueueDispatch.ts";
 import { readThreadById } from "../../threadStore.ts";
 import type { ThreadTurnBoundary } from "../../threadTurnBoundary.ts";
@@ -132,6 +133,7 @@ export const makeLocalThreadHost = (deps: LocalThreadHostDeps) => {
   };
 
   const publishLead = (threadId: ThreadId) => {
+    if (readThreadById(db, threadId)?.environment) dropOpenQuestions(db, eventBus, threadId);
     const thread = readThreadById(db, threadId);
     if (thread) eventBus.publishSync({ kind: "thread.upserted", thread });
     const agent = readAgentByPrimaryThreadId(db, threadId);

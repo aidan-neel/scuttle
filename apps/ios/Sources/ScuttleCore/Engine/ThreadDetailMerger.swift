@@ -50,7 +50,7 @@ enum ThreadDetailMerger {
                 if result.approvals[index].isPending && !approval.isPending {
                     result.approvals[index] = approval
                 }
-            } else if !approval.isPending || result.status == "running" {
+            } else if !approval.isPending || approval.kind == "question" || result.status == "running" {
                 result.approvals.append(approval)
             }
         }

@@ -1,4 +1,5 @@
 import type { Thread, ThreadTurn } from "@scuttle/contracts";
+import { isThreadBusy } from "@scuttle/shared/threadBusy";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { SimulatorDockContext, useSimulatorDockState } from "@/components/device/simulatorDock.ts";
@@ -98,12 +99,9 @@ export function ThreadWorkspacePanels({
     gitTarget,
     turns === undefined
       ? ""
-      : `${thread.status.kind === "idle" ? turns.length : "busy"}:${thread.branch}:${thread.runtime}`,
+      : `${isThreadBusy(thread.status) ? "busy" : turns.length}:${thread.branch}:${thread.runtime}`,
     {
-      paused:
-        turns === undefined ||
-        thread.status.kind === "running" ||
-        thread.status.kind === "needs-input",
+      paused: turns === undefined || isThreadBusy(thread.status),
       skip: scratch,
     },
   );

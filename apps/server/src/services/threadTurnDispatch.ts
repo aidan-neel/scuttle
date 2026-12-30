@@ -67,7 +67,6 @@ import {
   readSessionModelSelection,
   readThreadById,
 } from "./threadStore.ts";
-export { askUserOnThread, resolvePendingApproval } from "./threadApprovals.ts";
 import {
   type ActiveRun,
   launchTurnExecution,

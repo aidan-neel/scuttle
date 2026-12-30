@@ -10,6 +10,7 @@ import {
 import { PromptChips } from "./promptChips.ts";
 import { InteractionMode, ModelSelection, RuntimeMode } from "./provider.ts";
 import { AssistantAttachment, ThreadAttachment } from "./threadAttachments.ts";
+import { ThreadStatus } from "./threadStatus.ts";
 import { TurnUsage } from "./turnUsage.ts";
 import { ThreadVisualization } from "./viz.ts";
 
@@ -64,34 +65,6 @@ export const DirectoryListing = Schema.Struct({
   entries: Schema.Array(DirectoryEntry),
 });
 export type DirectoryListing = typeof DirectoryListing.Type;
-
-const ThreadStatusIdle = Schema.Struct({
-  kind: Schema.Literals(["idle"]),
-});
-
-const ThreadStatusRunning = Schema.Struct({
-  kind: Schema.Literals(["running"]),
-  startedAt: Schema.String,
-  phase: Schema.Literals(["thinking", "working"]),
-});
-
-const ThreadStatusNeedsInput = Schema.Struct({
-  kind: Schema.Literals(["needs-input"]),
-  approvalId: ApprovalId,
-});
-
-const ThreadStatusError = Schema.Struct({
-  kind: Schema.Literals(["error"]),
-  message: Schema.String,
-});
-
-export const ThreadStatus = Schema.Union([
-  ThreadStatusIdle,
-  ThreadStatusRunning,
-  ThreadStatusNeedsInput,
-  ThreadStatusError,
-]);
-export type ThreadStatus = typeof ThreadStatus.Type;
 
 export const Thread = Schema.Struct({
   id: ThreadId,

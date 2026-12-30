@@ -10,6 +10,7 @@ import {
 } from "@scuttle/contracts";
 import { omitUndefined } from "@scuttle/shared/object";
 import { ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import { isThreadBusy } from "@scuttle/shared/threadBusy";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { readCallerProviderKind } from "../services/antigravityOrchestration.ts";
@@ -65,8 +66,7 @@ export interface ThreadOrchestrationDeps {
 
 const run = Effect.runPromise;
 
-const isBusy = (thread: Thread) =>
-  thread.status.kind === "running" || thread.status.kind === "needs-input";
+const isBusy = (thread: Thread) => isThreadBusy(thread.status);
 
 const linkFor = (thread: Pick<Thread, "id" | "title">) => formatThreadLink(thread.title, thread.id);
 

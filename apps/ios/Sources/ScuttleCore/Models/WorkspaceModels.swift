@@ -427,12 +427,10 @@ public struct ThreadDetail: Codable, Sendable, Equatable {
     }
 
     public var pendingApprovals: [PendingApproval] {
-        guard let latest = turns.last, latest.status == "running" else { return [] }
-        return latest.approvals.filter(\.isPending)
+        turns.flatMap(pendingApprovals(for:))
     }
 
     public func pendingApprovals(for turn: ThreadTurn) -> [PendingApproval] {
-        guard let latest = turns.last, latest.id == turn.id, latest.status == "running" else { return [] }
-        return latest.approvals.filter(\.isPending)
+        turn.openApprovals(isLatest: turns.last?.id == turn.id)
     }
 }
