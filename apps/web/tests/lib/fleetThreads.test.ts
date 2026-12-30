@@ -132,6 +132,23 @@ describe("buildUnifiedThreads", () => {
     expect(live[0]?.thread).toBe(remote);
   });
 
+  test("a stand-in for another machine's thread stays hidden here, there, and in the cloud copy", () => {
+    const standIn = makeThread("stand-in", {
+      environment,
+      remoteThreadId: ThreadId.make("caller"),
+      spawned: true,
+    });
+    expect(buildUnifiedThreads(threadInput([standIn], []))).toEqual([]);
+
+    const copied = makeThread("stand-in");
+    const rows = buildUnifiedThreads(
+      threadInput([copied], [{ binding: environment, threads: [standIn] }], {
+        cloudThreads: [{ ...cloudThread, id: ThreadId.make("stand-in") }],
+      }),
+    );
+    expect(rows).toEqual([]);
+  });
+
   test("primary, worker, settled, deleted, and cloud-agent threads stay out of the list", () => {
     const primary = makeThread("primary");
     const delegated = makeThread("delegated");

@@ -27,6 +27,7 @@ export const insertThreadWithProject = (deps: {
     readonly startFromOrigin?: boolean | undefined;
     readonly compactAtTokens?: number | undefined;
     readonly environment?: EnvironmentBinding | null | undefined;
+    readonly spawned?: boolean | undefined;
     readonly initialStatus: ThreadStatus;
   };
 }) =>

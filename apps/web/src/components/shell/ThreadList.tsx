@@ -20,7 +20,7 @@ import { leavingReturnFocus, useOpenerReturnFocus } from "@/lib/openerReturnFocu
 import { focusFirstAvailable, removalNeighbors } from "@/lib/removalFocus.ts";
 import { isScratchProjectId } from "@/lib/scratchProjects.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
-import { collectDelegatedThreadIds } from "@/lib/sidebarThreads.ts";
+import { collectDelegatedThreadIds, isAgentStarted } from "@/lib/sidebarThreads.ts";
 import { isThreadUnread, observeThreads, useSeenMarks } from "@/lib/threadSeen.ts";
 import { useFleet } from "@/lib/fleet.tsx";
 import { useUnifiedThreads, type UnifiedThreadRow } from "@/lib/useFleetThreads.ts";
@@ -206,6 +206,7 @@ export function ThreadList({
   const workerCounts = countWorkersByParent(links, threadDelegations);
   const promotingThread = promotingRow?.kind === "live" ? promotingRow.thread : null;
   const canPromote = (thread: Thread) =>
+    !isAgentStarted(thread) &&
     !agentThreadIds.has(thread.id) &&
     !delegatedThreadIds.has(thread.id) &&
     !isScratchProjectId(projects, thread.projectId);

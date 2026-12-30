@@ -2,6 +2,8 @@ import { Menu } from "@base-ui/react/menu";
 import {
   ArrowLeftRight as ArrowLeftRightIcon,
   Copy as CopyIcon,
+  Eye as EyeIcon,
+  EyeOff as EyeOffIcon,
   ChartBar as ChartBarIcon,
   TrashTwo as TrashTwoIcon,
   Filter as FilterIcon,
@@ -31,6 +33,7 @@ import {
 } from "@/components/ui/Menu.tsx";
 import { LazyMoveEnvironmentDialog } from "@/components/shell/lazyDialogs.ts";
 import { useThreadFilter } from "@/components/shell/threadFilter.tsx";
+import { useHiddenAgentIds } from "@/lib/hiddenAgents.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
 import { AgentTokensPopover } from "./AgentTokensPopover.tsx";
 import { useAgentTokens, tokenLabel } from "./useAgentTokens.ts";
@@ -40,6 +43,7 @@ interface AgentMenuHandlers {
   readonly onOpenProfile: (opener: HTMLElement | null) => void;
   readonly onRequestRemove: () => void;
   readonly onOpenWorkers: () => void;
+  readonly onToggleHidden: () => void;
 }
 
 type ActionEntry =
@@ -62,6 +66,7 @@ function useAgentMenuEntries(
   const { updateAgent } = useWorkspaceActions();
   const workerCount = useAgentWorkers(agent).length;
   const threadFilter = useThreadFilter();
+  const isHidden = useHiddenAgentIds().has(agent.id);
   const isFiltered = threadFilter.projectId === agent.projectId;
   const projectEntries: ReadonlyArray<ActionEntry> =
     agent.kind === "orchestrator"
@@ -110,6 +115,13 @@ function useAgentMenuEntries(
     },
     ...projectEntries,
     { kind: "separator", id: "sep-danger" },
+    {
+      kind: "item",
+      id: "hide",
+      label: isHidden ? "Show in sidebar" : "Hide from sidebar",
+      icon: isHidden ? EyeIcon : EyeOffIcon,
+      onSelect: handlers.onToggleHidden,
+    },
     {
       kind: "item",
       id: "remove",

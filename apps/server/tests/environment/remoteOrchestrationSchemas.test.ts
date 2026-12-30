@@ -177,11 +177,42 @@ describe("remote orchestration SQLite schema", () => {
       expect(
         reopened.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()
           ?.user_version,
-      ).toBe(22);
+      ).toBe(23);
       reopened.close();
     } finally {
       removeDir(dir);
     }
+  });
+
+  it("marks existing workers and stand-ins as agent-started, and leaves real threads alone", () => {
+    using db = new Database(":memory:");
+    db.run("PRAGMA foreign_keys = ON;");
+    applyScuttleMigrations(db);
+    insertProject(db, "p1");
+    for (const id of ["user", "worker", "stand-in", "moved-lead"]) insertThread(db, id, "p1");
+    insertDelegation(db, {
+      id: "d1",
+      parentThreadId: "user",
+      childThreadId: "worker",
+      status: "completed",
+    });
+    const insertParent = db.prepare(
+      `INSERT INTO inbound_parents (thread_id, origin_environment_id, origin_thread_id, project_id,
+         caller_provider_kind, origin_depth, last_seen_at, handoff_id)
+       VALUES (?, 'env_b', ?, 'p1', 'claude', 0, '${NOW}', ?)`,
+    );
+    insertParent.run("stand-in", "remote-1", null);
+    insertParent.run("moved-lead", "remote-2", "handoff-1");
+    db.run("PRAGMA user_version = 22");
+
+    applyScuttleMigrations(db);
+
+    expect(
+      db
+        .query<{ readonly id: string }, []>("SELECT id FROM threads WHERE spawned = 1 ORDER BY id")
+        .all()
+        .map((row) => row.id),
+    ).toEqual(["stand-in", "worker"]);
   });
 
   it("rejects duplicate remote delegations within one environment", () => {

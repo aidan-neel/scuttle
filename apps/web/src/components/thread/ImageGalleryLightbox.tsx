@@ -1,8 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import {
   Check as CheckIcon,
-  ChevronLeft as ChevronLeftIcon,
-  ChevronRight as ChevronRightIcon,
   Copy as CopyIcon,
   Download as DownloadIcon,
   ExternalLink as ExternalLinkIcon,
@@ -10,7 +8,7 @@ import {
   Link as LinkIcon,
   X as XIcon,
 } from "@mynaui/icons-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -23,8 +21,11 @@ import {
   saveImage,
 } from "@/lib/imageActions.ts";
 import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
+import { ImageLightboxControls, ImageLightboxStage } from "./ImageLightboxStage.tsx";
 import { type GalleryImage, imageKey } from "./markdownImages.ts";
 import { useImageSrc } from "./useImageSrc.ts";
+import { useImageZoom } from "./useImageZoom.ts";
+import { useLightboxKeys } from "./useLightboxKeys.ts";
 
 type ActionStatus = { readonly key: string } & (
   | { readonly kind: "saving" }
@@ -60,6 +61,9 @@ export function ImageGalleryLightbox({
   if (index !== null && index !== lastIndex) setLastIndex(index);
   const shown = index ?? lastIndex;
   const open = index !== null;
+  // Each opening starts fitted, while a closing picture keeps its zoom until it is gone.
+  const [visit, setVisit] = useState({ open, count: 0 });
+  if (open !== visit.open) setVisit({ open, count: visit.count + (open ? 1 : 0) });
   const multiple = images.length > 1;
   const image = images[shown];
   const loaded = useImageSrc(image?.source, threadId);
@@ -129,18 +133,8 @@ export function ImageGalleryLightbox({
 
   const step = (delta: number) => onIndexChange((shown + delta + images.length) % images.length);
 
-  useEffect(() => {
-    if (!open || !multiple) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-      event.preventDefault();
-      step(event.key === "ArrowLeft" ? -1 : 1);
-    };
-    // Base UI dialogs stop arrow keys from bubbling past the popup.
-    window.addEventListener("keydown", onKeyDown, { capture: true });
-    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
-  }, [open, multiple, step]);
+  const zoom = useImageZoom(`${visit.count}:${shown}:${image ? imageKey(image) : ""}`);
+  useLightboxKeys({ open, multiple, step, zoom });
 
   return (
     <DialogShell
@@ -150,7 +144,7 @@ export function ImageGalleryLightbox({
       }}
       popupRef={returnFocus.popupRef}
       finalFocus={returnFocus.finalFocus}
-      className="inset-y-0 my-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(72rem,calc(100vw-2rem))]"
+      className="inset-y-0 my-auto h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)]"
     >
       {image && (
         <div data-image-lightbox="" className="flex min-h-0 flex-auto flex-col">
@@ -163,15 +157,6 @@ export function ImageGalleryLightbox({
               <Dialog.Description className="min-w-0 truncate text-meta text-fg-muted tabular-nums">
                 {image.meta}
               </Dialog.Description>
-            )}
-            {multiple && (
-              <span
-                data-image-counter=""
-                aria-live="polite"
-                className="shrink-0 text-meta text-fg-muted tabular-nums"
-              >
-                {shown + 1} / {images.length}
-              </span>
             )}
             <span className="flex-1" />
             {shownStatus?.kind === "saved" && (
@@ -266,43 +251,19 @@ export function ImageGalleryLightbox({
               <Icon icon={XIcon} />
             </Dialog.Close>
           </header>
-          <div className="relative flex min-h-0 flex-auto items-center justify-center overflow-hidden bg-black/20 p-4">
-            {src === undefined ? (
-              <span className="h-[min(50dvh,24rem)]" />
-            ) : (
-              <img
-                key={imageKey(image)}
-                src={src}
-                alt={image.alt || image.name}
-                referrerPolicy="no-referrer"
-                className="max-h-[calc(100dvh-8rem)] max-w-full rounded-row object-contain"
-              />
-            )}
-            {multiple && (
-              <>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="icon"
-                  aria-label="Previous image"
-                  onClick={() => step(-1)}
-                  className="absolute top-1/2 left-3 -translate-y-1/2"
-                >
-                  <Icon icon={ChevronLeftIcon} />
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="icon"
-                  aria-label="Next image"
-                  onClick={() => step(1)}
-                  className="absolute top-1/2 right-3 -translate-y-1/2"
-                >
-                  <Icon icon={ChevronRightIcon} />
-                </Button>
-              </>
-            )}
-          </div>
+          <ImageLightboxStage
+            zoom={zoom}
+            imageId={imageKey(image)}
+            src={src}
+            alt={image.alt || image.name}
+          />
+          <ImageLightboxControls
+            zoom={zoom}
+            ready={src !== undefined}
+            position={shown + 1}
+            total={images.length}
+            onStep={step}
+          />
         </div>
       )}
     </DialogShell>

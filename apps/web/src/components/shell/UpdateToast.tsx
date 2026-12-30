@@ -2,17 +2,16 @@ import {
   Check as CheckIcon,
   DangerTriangle as DangerTriangleIcon,
   Refresh as RefreshIcon,
-  X as XIcon,
 } from "@mynaui/icons-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
+import { ToastCard } from "@/components/ui/ToastCard.tsx";
 import { installDesktopUpdate, useUpdateSnapshot } from "@/lib/appUpdate.ts";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { dismissUpdateToast, useUpdateToast } from "@/lib/fleetUpdateStore.ts";
 import type { FleetUpdateToast } from "@/lib/fleetUpdates.ts";
-import { spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 const SUCCESS_MS = 6000;
@@ -50,43 +49,26 @@ export function UpdateToast() {
   };
 
   return (
-    <div role="status" className="pointer-events-none fixed right-4 bottom-4 z-50">
-      <AnimatePresence>
-        {toast !== null && (
-          <motion.div
-            key={toast.id}
-            initial={{ opacity: 0, y: 16, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1, transition: spring.gentle }}
-            exit={{ opacity: 0, y: 8, transition: { duration: 0.15 } }}
-            className="pointer-events-auto flex max-w-sm items-start gap-2.5 rounded-card border border-line bg-menu py-2.5 pr-1.5 pl-3 shadow-menu"
-          >
-            <Icon
-              icon={TONE_ICON[toast.tone]}
-              className={cn("mt-0.5 size-4 shrink-0", TONE_COLOR[toast.tone])}
-            />
-            <div className="min-w-0 flex-1">
-              <p className="text-label font-medium text-fg">{toast.title}</p>
-              {toast.detail !== undefined && (
-                <p className="text-meta wrap-anywhere text-fg-muted">{toast.detail}</p>
-              )}
-            </div>
-            {toast.tone === "restart" && (
+    <AnimatePresence>
+      {toast !== null && (
+        <ToastCard
+          key={toast.id}
+          mark={
+            <Icon icon={TONE_ICON[toast.tone]} className={cn("size-4", TONE_COLOR[toast.tone])} />
+          }
+          title={toast.title}
+          detail={toast.detail}
+          action={
+            toast.tone === "restart" && (
               <Button variant="primary" size="sm" onClick={restart}>
                 Restart
               </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Dismiss update notification"
-              tooltip={false}
-              onClick={() => dismissUpdateToast()}
-            >
-              <Icon icon={XIcon} className="size-3.5" />
-            </Button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+            )
+          }
+          dismissLabel="Dismiss update notification"
+          onDismiss={dismissUpdateToast}
+        />
+      )}
+    </AnimatePresence>
   );
 }

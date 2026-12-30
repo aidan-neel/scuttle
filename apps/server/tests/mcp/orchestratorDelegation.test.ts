@@ -1,3 +1,4 @@
+import { AGENT_ORCHESTRATION_GUIDELINES } from "../../src/services/agent/agentOrchestration.ts";
 import { Database } from "bun:sqlite";
 import { describe, it, expect, spyOn } from "bun:test";
 import { RemoteToolName } from "@scuttle/contracts";
@@ -72,11 +73,19 @@ describe("orchestrator tools", () => {
       listSessionTools(SCUTTLE_MCP_TOOLS, session).map((t) => t.name);
     const lead = { agentId: "lead", agentKind: "lead" as const };
     const orchestrator = { ...lead, agentKind: "orchestrator" as const };
-    for (const name of [...names, "scuttle_environment_links", "scuttle_project_list"]) {
+    for (const name of [...names, "scuttle_project_list"]) {
       expect(tools(orchestrator)).toContain(name);
       for (const session of [{}, lead, { ...orchestrator, delegationId: "worker" }])
         expect(tools(session)).not.toContain(name);
     }
+  });
+  it("lists linked machines up front for every agent, so a lead can pick one for its workers", () => {
+    const tools = (session: Parameters<typeof listSessionTools>[1]) =>
+      listSessionTools(SCUTTLE_MCP_TOOLS, session).map((t) => t.name);
+    for (const agentKind of ["lead", "orchestrator"] as const)
+      expect(tools({ agentId: "agent", agentKind })).toContain("scuttle_environment_links");
+    expect(tools({})).not.toContain("scuttle_environment_links");
+    expect(AGENT_ORCHESTRATION_GUIDELINES).toContain("This machine is only your default.");
   });
   it("delegates from scratch by project ID and cwd using the target checkout and brief", async () => {
     await using t = await setup();

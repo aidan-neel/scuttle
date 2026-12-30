@@ -62,6 +62,13 @@ export const readProfileDialog = async (page: Page) => {
   };
 };
 
+/** The removal runs behind a toast, so callers wait for the toast before they check the server. */
+const waitForRemoval = (page: Page, agentName: string) =>
+  page.waitFor(
+    `[...document.querySelectorAll('[role="status"]')].some((el) => (el.textContent ?? "").includes(${js(`Removed ${agentName}`)}))`,
+    60_000,
+  );
+
 const clickInDialog = async (page: Page, dialogText: string, button: string) => {
   const found = await page.eval(`(() => {
     const hit = [...(${dialogWith(dialogText)}?.querySelectorAll("button") ?? [])].find(
@@ -74,7 +81,7 @@ const clickInDialog = async (page: Page, dialogText: string, button: string) => 
   await page.click('[data-e2e-dialog-button="1"]');
 };
 
-/** Clicks the profile footer's Remove agent, then confirms it, and waits for the home route. */
+/** Clicks the profile footer's Remove agent, then confirms it, and waits until it is done. */
 export const removeAgentFromProfile = async (page: Page, agentName: string) => {
   const title = `Remove ${agentName}?`;
   await clickInDialog(page, "Agent profile", "Remove agent");
@@ -84,6 +91,7 @@ export const removeAgentFromProfile = async (page: Page, agentName: string) => {
   await clickInDialog(page, title, "Remove agent");
   await page.waitFor(`location.pathname === "/"`, 60_000);
   await page.waitFor(`document.querySelector(${js(DIALOG)}) === null`, 10_000);
+  await waitForRemoval(page, agentName);
 };
 
 /** Opens a dialog from the sidebar's New agent and closes it, so focus returns to New agent. */
@@ -95,7 +103,7 @@ export const openAndCloseNewBot = async (page: Page) => {
   await page.waitFor(`document.activeElement?.getAttribute("aria-label") === "New agent"`, 3_000);
 };
 
-/** Picks Remove agent from the bot's own tab menu, confirms it, and waits for the home route. */
+/** Picks Remove agent from the bot's own tab menu, confirms it, and waits until it is done. */
 export const removeAgentFromTabMenu = async (page: Page, agentName: string) => {
   const title = `Remove ${agentName}?`;
   const trigger = `button[aria-label=${js(`${agentName} options`)}]`;
@@ -110,6 +118,7 @@ export const removeAgentFromTabMenu = async (page: Page, agentName: string) => {
   await clickInDialog(page, title, "Remove agent");
   await page.waitFor(`location.pathname === "/"`, 60_000);
   await page.waitFor(`document.querySelector(${js(DIALOG)}) === null`, 10_000);
+  await waitForRemoval(page, agentName);
 };
 
 export const openTabLabels = async (page: Page): Promise<ReadonlyArray<string>> => {

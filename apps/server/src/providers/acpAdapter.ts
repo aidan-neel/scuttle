@@ -32,6 +32,7 @@ import {
 } from "./catalog.ts";
 import { SEND_TO_USER_TOOL } from "../mcp/speechMcpTools.ts";
 import { asString, isObject } from "./guards.ts";
+import { hideOpenCodeSession } from "./openCodeSession.ts";
 import { acpTurnError } from "./quotaError.ts";
 import { type ApprovalRequestKind, approvalDisposition } from "./runtimePolicy.ts";
 import type { ResolvedProviderRuntime } from "./shadowHomes.ts";
@@ -373,7 +374,10 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       activeSessionId = sessionId;
       if (kind === "antigravity")
         await setAntigravityMode(rpc, sessionId, sessionResult, input.runtimeMode);
-      await applyAcpModelAndEffort(rpc, kind, input, sessionId, sessionResult);
+      await Promise.all([
+        applyAcpModelAndEffort(rpc, kind, input, sessionId, sessionResult),
+        kind === "opencode" ? hideOpenCodeSession(executable, runtime.env, sessionId) : undefined,
+      ]);
 
       const attachments = filterImageAttachments(input.resolvedAttachments);
       const promptResult = await rpc.request(

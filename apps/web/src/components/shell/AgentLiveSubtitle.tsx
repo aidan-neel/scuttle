@@ -1,6 +1,6 @@
-import { type Agent, isLiveActive } from "@scuttle/contracts";
+import { type Agent, isLiveActive, type ThreadLive } from "@scuttle/contracts";
 import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
-import { activityPresence, workersNeedYouPhrase } from "@/lib/livePresence.ts";
+import { activityPresence, type Presence, workersNeedYouPhrase } from "@/lib/livePresence.ts";
 import { queuedLabel } from "@/lib/agentStatus.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useThreadLive } from "@/lib/liveStore.ts";
@@ -14,13 +14,54 @@ export const agentSubtitle = (agent: Agent) =>
   agent.purpose.trim() ||
   (agent.kind === "orchestrator" ? ORCHESTRATOR_SCOPE : agent.projectName);
 
+const waitsOnWorkers = (presence: Presence | null, workersNeedingYou: ReadonlyArray<string>) =>
+  presence?.tone !== "input" && workersNeedingYou.length > 0;
+
+function RowClock({
+  live,
+  presence,
+  short = false,
+}: {
+  readonly live: ThreadLive;
+  readonly presence: Presence;
+  readonly short?: boolean;
+}) {
+  const since = presence.tone === "input" ? presence.since : live.roundStartedAt;
+  if (since === null) return null;
+
+  return <LiveElapsed since={since} short={short} className="shrink-0 text-meta text-fg-muted" />;
+}
+
+/** The subtitle's clock on its own, short enough for the narrow column beside a live view. */
+export function AgentRowClock({
+  agent,
+  workersNeedingYou,
+}: {
+  readonly agent: Agent;
+  readonly workersNeedingYou: ReadonlyArray<string>;
+}) {
+  const live = useThreadLive(agent.primaryThreadId);
+  if (!isLiveActive(live)) return null;
+  const presence = activityPresence(live);
+
+  return waitsOnWorkers(presence, workersNeedingYou) ? null : (
+    <RowClock live={live} presence={presence} short />
+  );
+}
+
 interface AgentLiveSubtitleProps {
   readonly agent: Agent;
   readonly workersNeedingYou: ReadonlyArray<string>;
   readonly offline?: boolean | undefined;
+  readonly clock?: boolean;
 }
 
-export function AgentLiveSubtitle({ agent, workersNeedingYou, offline }: AgentLiveSubtitleProps) {
+export function AgentLiveSubtitle({
+  agent,
+  workersNeedingYou,
+  offline,
+  clock = true,
+}: AgentLiveSubtitleProps) {
   const queue = useWorkspaceSelector((s) =>
     s.delegationLinks
       .filter((d) => d.parentThreadId === agent.primaryThreadId && d.status === "queued")
@@ -35,7 +76,7 @@ export function AgentLiveSubtitle({ agent, workersNeedingYou, offline }: AgentLi
 
   const presence = isLiveActive(live) ? activityPresence(live) : null;
 
-  if (presence?.tone !== "input" && workersNeedingYou.length > 0) {
+  if (waitsOnWorkers(presence, workersNeedingYou)) {
     return (
       <span data-live-subtitle="" className="min-w-0 flex-1 truncate text-attention">
         {workersNeedYouPhrase(workersNeedingYou)}
@@ -44,7 +85,6 @@ export function AgentLiveSubtitle({ agent, workersNeedingYou, offline }: AgentLi
   }
 
   if (presence !== null && live !== undefined) {
-    const elapsedSince = presence.tone === "input" ? presence.since : live.roundStartedAt;
     return (
       <>
         <span
@@ -56,9 +96,7 @@ export function AgentLiveSubtitle({ agent, workersNeedingYou, offline }: AgentLi
         >
           {presence.phrase}
         </span>
-        {elapsedSince !== null && (
-          <LiveElapsed since={elapsedSince} className="shrink-0 text-meta text-fg-muted" />
-        )}
+        {clock && <RowClock live={live} presence={presence} />}
       </>
     );
   }

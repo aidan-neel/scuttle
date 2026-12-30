@@ -8,7 +8,11 @@
   type Thread,
 } from "@scuttle/contracts";
 import { environmentConnectionState } from "./fleet.tsx";
-import { collectDelegatedThreadIds, selectSidebarThreads } from "./sidebarThreads.ts";
+import {
+  collectDelegatedThreadIds,
+  isAgentStarted,
+  selectSidebarThreads,
+} from "./sidebarThreads.ts";
 import type { WorkspaceController } from "./workspaceController.ts";
 import type { WorkspaceState } from "./workspaceReducer.ts";
 
@@ -266,12 +270,29 @@ const spawnedOf = (state: FleetState) => ({
   ),
 });
 
-const visibleThreads = (state: FleetState) =>
-  selectSidebarThreads(state.threads, spawnedOf(state), null);
+/** One machine can hold a copy of a thread only another machine knows an agent started. */
+const collectSpawnedIds = (
+  input: Pick<UnifiedThreadInput, "local" | "remotes">,
+): ReadonlySet<string> => {
+  const ids = new Set<string>();
+  for (const source of input.local === null ? input.remotes : [input.local, ...input.remotes]) {
+    for (const id of spawnedOf(source.state).delegatedThreadIds) ids.add(id);
+    for (const thread of source.state.threads) {
+      if (isAgentStarted(thread)) ids.add(thread.id);
+    }
+  }
+  return ids;
+};
+
+const visibleThreads = (state: FleetState, spawnedIds: ReadonlySet<string>) =>
+  selectSidebarThreads(state.threads, spawnedOf(state), null).filter(
+    (thread) => !spawnedIds.has(thread.id),
+  );
 
 export function buildUnifiedThreads(input: UnifiedThreadInput): readonly UnifiedThreadRow[] {
   const rows = new Map<string, UnifiedThreadRow>();
   const liveIds = new Set<string>();
+  const spawnedIds = collectSpawnedIds(input);
   const cloud = input.cloudThreads.filter(
     (thread) => !thread.deletedAt && thread.settledAt === null,
   );
@@ -281,7 +302,7 @@ export function buildUnifiedThreads(input: UnifiedThreadInput): readonly Unified
   );
 
   if (input.local !== null) {
-    for (const thread of visibleThreads(input.local.state)) {
+    for (const thread of visibleThreads(input.local.state, spawnedIds)) {
       if (thread.remoteThreadId !== undefined) continue;
       const key = `local:${thread.id}`;
       if (rows.has(key)) continue;
@@ -299,7 +320,7 @@ export function buildUnifiedThreads(input: UnifiedThreadInput): readonly Unified
   }
 
   for (const remote of input.remotes) {
-    for (const thread of visibleThreads(remote.state)) {
+    for (const thread of visibleThreads(remote.state, spawnedIds)) {
       if (thread.remoteThreadId !== undefined) continue;
       const key = `${String(remote.environment.id)}:${thread.id}`;
       if (rows.has(key)) continue;
@@ -316,23 +337,12 @@ export function buildUnifiedThreads(input: UnifiedThreadInput): readonly Unified
     }
   }
 
-  const hiddenWorkerIds = new Set<string>();
-  const collectHidden = (state: FleetState) => {
-    const spawned = spawnedOf(state);
-    for (const id of spawned.delegatedThreadIds) hiddenWorkerIds.add(id);
-    for (const thread of state.threads) {
-      if (thread.worker !== undefined) hiddenWorkerIds.add(thread.id);
-    }
-  };
-  if (input.local !== null) collectHidden(input.local.state);
-  for (const remote of input.remotes) collectHidden(remote.state);
-
   for (const thread of cloudById.values()) {
     if (
       thread.agentId !== null ||
       primaryIds.has(thread.id) ||
       liveIds.has(thread.id) ||
-      hiddenWorkerIds.has(thread.id)
+      spawnedIds.has(thread.id)
     )
       continue;
     const host = input.resolveCloudHost(thread);
@@ -349,7 +359,7 @@ export function buildUnifiedThreads(input: UnifiedThreadInput): readonly Unified
   }
 
   if (input.local !== null) {
-    for (const pointer of visibleThreads(input.local.state)) {
+    for (const pointer of visibleThreads(input.local.state, spawnedIds)) {
       if (pointer.remoteThreadId === undefined) continue;
       const targetId = pointer.remoteThreadId;
       if (liveIds.has(targetId) || cloudById.has(targetId)) continue;
@@ -424,27 +434,18 @@ export const buildEnvironmentHostCounts = (
   const primaryIds = new Set(
     input.cloudAgents.filter((agent) => !agent.deletedAt).map((agent) => agent.primaryThreadId),
   );
-  const hiddenWorkerIds = new Set<string>();
-  const collectHidden = (state: FleetState) => {
-    const spawned = spawnedOf(state);
-    for (const id of spawned.delegatedThreadIds) hiddenWorkerIds.add(id);
-    for (const thread of state.threads) {
-      if (thread.worker !== undefined) hiddenWorkerIds.add(thread.id);
-    }
-  };
+  const spawnedIds = collectSpawnedIds(input);
   const liveIds = new Set<string>();
   if (input.local !== null) {
-    collectHidden(input.local.state);
-    for (const thread of visibleThreads(input.local.state)) {
+    for (const thread of visibleThreads(input.local.state, spawnedIds)) {
       if (thread.remoteThreadId !== undefined || !activeLiveThread(thread)) continue;
       ensure("local").threads += 1;
       liveIds.add(thread.id);
     }
   }
   for (const remote of input.remotes) {
-    collectHidden(remote.state);
     const key = String(remote.environment.id);
-    for (const thread of visibleThreads(remote.state)) {
+    for (const thread of visibleThreads(remote.state, spawnedIds)) {
       if (thread.remoteThreadId !== undefined || !activeLiveThread(thread)) continue;
       ensure(key).threads += 1;
       liveIds.add(thread.id);
@@ -456,7 +457,7 @@ export const buildEnvironmentHostCounts = (
       thread.agentId !== null ||
       primaryIds.has(thread.id) ||
       liveIds.has(thread.id) ||
-      hiddenWorkerIds.has(thread.id)
+      spawnedIds.has(thread.id)
     )
       continue;
     ensure(hostKeyOfCloud(thread, input.selfId)).threads += 1;

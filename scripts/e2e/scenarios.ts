@@ -1,5 +1,6 @@
 import type { Scenario } from "./scenarioKit.ts";
 import { AGENT_REMOVAL_SCENARIOS } from "./scenariosAgentRemoval.ts";
+import { AGENT_VIEW_SCENARIOS } from "./scenariosAgentView.ts";
 import { APPROVAL_CARD_SCENARIOS } from "./scenariosApprovalCard.ts";
 import { AUTH_GATE_SCENARIOS } from "./scenariosAuthGate.ts";
 import { CHAT_END_SCENARIOS } from "./scenariosChatEnd.ts";
@@ -114,6 +115,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...QUESTION_SUBMIT_SCENARIOS,
   ...SIDEBAR_KEYBOARD_SCENARIOS,
   ...BOT_POLISH_SCENARIOS,
+  ...AGENT_VIEW_SCENARIOS,
   ...AUTH_GATE_SCENARIOS,
   ...CONNECT_ACCOUNT_SCENARIOS,
   ...CLOUD_PROJECT_SCENARIOS,

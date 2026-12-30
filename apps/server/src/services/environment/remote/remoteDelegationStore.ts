@@ -117,6 +117,7 @@ export const insertRemoteDelegationBatch = (db: Database, input: Batch) =>
         projectId: parent.projectId,
         projectName: parent.projectName,
         environment,
+        spawned: true,
         now,
       });
       db.query("UPDATE threads SET remote_thread_id = ? WHERE id = ?").run(

@@ -7,6 +7,7 @@ import type {
 import { useEffect, useState } from "react";
 import { signedInUser, useCloudAccount } from "./cloudAccount.ts";
 import { resolveDesktopServerUrl } from "./desktopBridge.ts";
+import { ignoreMissing } from "./ignoreMissing.ts";
 import { createResourceCache, useResource } from "./resourceCache.ts";
 
 const api = async () => createScuttleCloudFleetApi(await resolveDesktopServerUrl());
@@ -92,7 +93,7 @@ export function useCloudFleetState() {
     },
     async deleteCloudAgent(id: string) {
       const client = await signedInClient();
-      await client.deleteCloudAgent(id);
+      await ignoreMissing(client.deleteCloudAgent(id));
       refreshCloudFleet();
     },
     async moveCloudAgentEnvironment(id: string, input: SwapCloudEnvironmentRequest) {

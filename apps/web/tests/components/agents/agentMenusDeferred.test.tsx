@@ -164,7 +164,12 @@ describe("bot page options menu", () => {
       <menu.AgentHeaderMenu
         agent={SIVI}
         primaryThread={PRIMARY}
-        handlers={{ onOpenProfile: noop, onRequestRemove: noop, onOpenWorkers: noop }}
+        handlers={{
+          onOpenProfile: noop,
+          onRequestRemove: noop,
+          onOpenWorkers: noop,
+          onToggleHidden: noop,
+        }}
       />,
     );
 

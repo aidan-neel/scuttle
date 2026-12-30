@@ -13,6 +13,12 @@
 
 - A due schedule now waits while its agent is busy and runs when the turn ends. Before, that run was skipped.
 - An agent can move its own thread to a linked machine. Tell it "I'm about to leave, move this to my workstation", and the thread moves when its turn ends and can carry on there by itself.
+- An agent's machine is now its default, not its limit. Every agent knows your linked machines from the start and can run its workers on any of them.
+- See what a working agent sees. When it or one of its workers has a page open in Scuttle's browser, its sidebar row shows a small live picture. Click it for a large view that keeps updating and zooms.
+- Click **Working for 20s** in a chat to see the agent's thinking and steps while it works.
+- **Hide from sidebar** in an agent's menu tucks it under **Hidden** at the end of the list without deleting it. It keeps working, and Home no longer picks it for you. Hiding applies to this device only.
+- Removing an agent no longer holds you in a dialog. It runs in the background with a notice in the corner, and you can retry from there if it fails.
+- Images in a chat open nearly full window. Click, scroll, pinch or press **+** and **-** to zoom, and drag to move around.
 
 ### Reviews
 
@@ -29,6 +35,7 @@
 - A lead can send you a message while it answers a worker's question. The worker gets only its answer.
 - A worker that opened a pull request counts as finished once its checks end, for up to 30 minutes. A failed check or merge conflict is reported at once. If the worker's report leaves out the link, Scuttle finds the pull request by its branch.
 - Pull request updates now say when checks are green but the base is behind, or when there are conflicts.
+- Worker threads no longer show up in the sidebar's thread list. Open them from their agent.
 
 ### Dev servers and previews
 
@@ -56,6 +63,8 @@
 
 - Turn on **Update provider CLIs automatically** in **Settings → Updates** and Scuttle keeps Claude Code, Codex, OpenCode, Devin and Mistral Vibe up to date while no turn is running. It's off by default. A CLI in a folder Scuttle can't write to now shows as managed elsewhere, where before it offered an update that failed.
 - A turn that starts while its provider is updating now waits for the update to finish.
+- A Claude conversation whose saved session is gone now carries on in a fresh session. Other failed turns now show the reason Claude gave, where it was only "Claude Code returned an error."
+- Scuttle's Codex and OpenCode threads stay out of those apps' own thread lists. A Codex thread can still show there while its turn runs, and older threads are hidden after their next turn.
 
 ### Connect
 

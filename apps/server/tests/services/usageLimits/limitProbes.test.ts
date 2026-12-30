@@ -130,6 +130,25 @@ describe("probeCodexLimits", () => {
     expect(result.kind === "windows" ? result.windows[0]?.usedPercent : null).toBe(88);
   });
 
+  it("reads an archived rollout when it is newer than the active ones", async () => {
+    const home = temp.make("codex-");
+    const tokenCount = (used: number) =>
+      JSON.stringify({
+        payload: {
+          type: "token_count",
+          rate_limits: { limit_id: "codex", primary: { used_percent: used, window_minutes: 300 } },
+        },
+      });
+    writeFile(home, "sessions/2026/12/06/rollout-2026-12-06T1.jsonl", `${tokenCount(10)}\n`);
+    writeFile(home, "archived_sessions/rollout-2026-12-08T1.jsonl", `${tokenCount(71)}\n`);
+
+    const result = await probeCodexLimits(
+      context({ config: config({ kind: "codex" }), homeDir: home }),
+    );
+
+    expect(result.kind === "windows" ? result.windows[0]?.usedPercent : null).toBe(71);
+  });
+
   it("reports unavailable when Codex has no sessions yet", async () => {
     const result = await probeCodexLimits(
       context({ config: config({ kind: "codex" }), homeDir: temp.make("codex-") }),

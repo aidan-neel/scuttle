@@ -140,6 +140,8 @@ const mockThreadLayer = (
     listVisualizations: unused,
     update: unused,
     remove: unused,
+    removeInBackground: () => Effect.die("unused"),
+    cleanupsSettled: Effect.die("unused"),
     respondApproval: unused,
     askUser: unused,
     sendToUser: () => Effect.succeed(false),

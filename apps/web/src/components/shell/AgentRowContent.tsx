@@ -22,7 +22,8 @@ import { formatRelativeAge } from "@/lib/format.ts";
 import { useAgentMood, useCelebratedMood } from "@/lib/useBotMood.ts";
 import type { UnifiedAgentRow } from "@/lib/useFleetThreads.ts";
 import { cn } from "@/lib/utils";
-import { AgentLiveSubtitle, ORCHESTRATOR_SCOPE } from "./AgentLiveSubtitle.tsx";
+import { AgentLiveSubtitle, AgentRowClock, ORCHESTRATOR_SCOPE } from "./AgentLiveSubtitle.tsx";
+import { AGENT_VIEW_SLOT } from "./agentViews.ts";
 import { HostLabel } from "./ThreadRow.tsx";
 
 const STATUS_ROW = "flex h-5 shrink-0 items-center gap-1 text-label font-medium";
@@ -207,6 +208,8 @@ interface AgentRowLayoutProps {
   readonly status: AgentActivityStatus;
   readonly subtitle: ReactNode;
   readonly host: HostInfo | null;
+  /** Set when the row leaves room for a live view, which moves the clock to its own column. */
+  readonly besideView?: { readonly clock: ReactNode } | undefined;
 }
 
 function AgentRowLayout({
@@ -217,7 +220,10 @@ function AgentRowLayout({
   status,
   subtitle,
   host,
+  besideView,
 }: AgentRowLayoutProps) {
+  const mark = <AgentRowMark mood={mood} status={status} />;
+
   return (
     <>
       <span className="relative inline-flex shrink-0">
@@ -238,7 +244,7 @@ function AgentRowLayout({
               <Icon icon={PinIcon} label="Pinned" className="size-3 shrink-0 text-fg-faint" />
             )}
           </span>
-          <AgentRowMark mood={mood} status={status} />
+          {besideView === undefined && mark}
         </span>
         <span className="flex items-center gap-1.5 text-[0.75rem] leading-snug text-fg-muted">
           {subtitle}
@@ -247,6 +253,15 @@ function AgentRowLayout({
           )}
         </span>
       </span>
+      {besideView !== undefined && (
+        <span className="flex shrink-0 gap-0.5">
+          <span aria-hidden className={AGENT_VIEW_SLOT} />
+          <span className="flex w-6.5 flex-col items-end justify-between whitespace-nowrap">
+            {mark}
+            {besideView.clock}
+          </span>
+        </span>
+      )}
     </>
   );
 }
@@ -257,6 +272,7 @@ interface AgentRowContentProps {
   readonly thread: Thread | undefined;
   readonly workersNeedingYou: ReadonlyArray<string>;
   readonly showHost: boolean;
+  readonly hasView: boolean;
 }
 
 export function AgentRowContent({
@@ -265,6 +281,7 @@ export function AgentRowContent({
   thread,
   workersNeedingYou,
   showHost,
+  hasView,
 }: AgentRowContentProps) {
   if (row.kind === "cloud") return <CloudAgentRowContent row={row} showHost={showHost} />;
 
@@ -275,6 +292,7 @@ export function AgentRowContent({
       thread={thread}
       workersNeedingYou={workersNeedingYou}
       host={hostInfoOf(row, showHost)}
+      hasView={hasView}
     />
   );
 }
@@ -285,12 +303,14 @@ function LiveAgentRowContent({
   thread,
   workersNeedingYou,
   host,
+  hasView,
 }: {
   readonly agent: Agent;
   readonly status: AgentActivityStatus;
   readonly thread: Thread | undefined;
   readonly workersNeedingYou: ReadonlyArray<string>;
   readonly host: HostInfo | null;
+  readonly hasView: boolean;
 }) {
   const mood = useCelebratedMood(useAgentMood({ agent, status, thread }));
 
@@ -307,7 +327,13 @@ function LiveAgentRowContent({
           agent={agent}
           workersNeedingYou={workersNeedingYou}
           offline={mood === "offline"}
+          clock={!hasView}
         />
+      }
+      besideView={
+        hasView
+          ? { clock: <AgentRowClock agent={agent} workersNeedingYou={workersNeedingYou} /> }
+          : undefined
       }
     />
   );

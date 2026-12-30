@@ -35,6 +35,7 @@ import * as ProviderService from "./ProviderService.ts";
 import { listCheckpointsByThread } from "./threadCheckpointStore.ts";
 import type { StartSteeringTurn } from "./threadQueueDispatch.ts";
 import { updateThreadState } from "./threadLocationUpdate.ts";
+import { makeThreadCleanup } from "./threadCleanup.ts";
 import { makeThreadQueueOps } from "./threadQueueOps.ts";
 import { makeThreadContextOps } from "./threadCompaction.ts";
 import { makeSessionRollovers } from "./sessionRollover.ts";
@@ -291,6 +292,9 @@ const make = Effect.gen(function* () {
       return interruptThreadRun(activeRuns, pendingApprovals, threadId, expectedTurnId);
     });
 
+  const removalDeps = { db, eventBus, worktrees, checkpointService, interrupt };
+  const cleanup = yield* makeThreadCleanup({ ...removalDeps, activeRuns });
+
   const settle = Effect.fn("ThreadService.settle")(function* (
     threadId: ThreadId,
     settled: boolean,
@@ -388,13 +392,9 @@ const make = Effect.gen(function* () {
   ) {
     const existing = yield* requireThread(threadId);
     yield* removeThreadTree({
-      db,
-      eventBus,
-      worktrees,
+      ...removalDeps,
       projects,
-      checkpointService,
       deletingThreads,
-      interrupt,
       existing,
       threadId,
       discardWorktreeChanges: options?.discardWorktreeChanges === true,
@@ -480,6 +480,7 @@ const make = Effect.gen(function* () {
     listVisualizations,
     update,
     remove,
+    ...cleanup,
     respondApproval,
     askUser,
     sendToUser: (threadId, message) =>

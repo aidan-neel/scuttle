@@ -22,6 +22,7 @@ import {
   ConversationPageSkeleton,
   RoutePendingSkeleton,
 } from "@/components/ui/SkeletonSamples.tsx";
+import { toggleAgentHidden } from "@/lib/hiddenAgents.ts";
 import { formatModelSlug } from "@/lib/modelName.ts";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import {
@@ -212,6 +213,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
               onOpenProfile: openProfile,
               onRequestRemove: requestRemove,
               onOpenWorkers: () => setWorkersOpen(true),
+              onToggleHidden: () => toggleAgentHidden(agentId),
             }}
           />
         }

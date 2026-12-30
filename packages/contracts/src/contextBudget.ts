@@ -1,4 +1,4 @@
-import type { TurnUsage } from "./thread.ts";
+import type { TurnUsage } from "./turnUsage.ts";
 
 export const DEFAULT_CONTEXT_WINDOW_TOKENS = 200_000;
 export const COMPACT_BUDGET_RATIO = 0.8;

@@ -114,6 +114,15 @@ const sortedEntries = async (dir: string): Promise<ReadonlyArray<string>> => {
   return entries.toSorted().toReversed();
 };
 
+const recency = (file: string) => NodePath.basename(file);
+
+/** Archived sessions sit in one flat folder, under file names that start with their date. */
+const newestArchivedRollouts = async (archiveDir: string): Promise<ReadonlyArray<string>> =>
+  (await sortedEntries(archiveDir))
+    .filter((name) => name.endsWith(".jsonl"))
+    .slice(0, MAX_ROLLOUTS_SCANNED)
+    .map((name) => NodePath.join(archiveDir, name));
+
 /** Sessions live under sessions/YYYY/MM/DD, so names sort by recency. */
 const newestRollouts = async (sessionsDir: string): Promise<ReadonlyArray<string>> => {
   const found: string[] = [];
@@ -147,7 +156,16 @@ const readTail = async (file: string): Promise<string> => {
 export const probeCodexLimits: LimitProbe = async ({ homeDir }) => {
   if (homeDir === undefined) return unavailable("Codex's home folder could not be found.");
 
-  for (const rollout of await newestRollouts(NodePath.join(homeDir, "sessions"))) {
+  // Scuttle archives its own Codex threads, so the latest limits are often in the archive.
+  const [active, archived] = await Promise.all([
+    newestRollouts(NodePath.join(homeDir, "sessions")),
+    newestArchivedRollouts(NodePath.join(homeDir, "archived_sessions")),
+  ]);
+  const rollouts = [...active, ...archived]
+    .toSorted((a, b) => (recency(a) < recency(b) ? 1 : -1))
+    .slice(0, MAX_ROLLOUTS_SCANNED);
+
+  for (const rollout of rollouts) {
     const text = await readTail(rollout).catch(() => "");
     const windows = latestRolloutRateLimits(text);
     if (windows !== undefined) return { kind: "windows", source: "local", windows };

@@ -213,6 +213,8 @@ export const makeScheduleHarness = (initialNow = new Date("2026-06-01T12:00:00.0
     listVisualizations: unused,
     update: unused,
     remove: unused,
+    removeInBackground: unused,
+    cleanupsSettled: unused(),
     respondApproval: unused,
     askUser: unused,
     sendToUser: () => Effect.succeed(false),

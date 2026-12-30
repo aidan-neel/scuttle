@@ -1,5 +1,6 @@
 import { liveThreadFor, pointerFor } from "./fleetTargetResolve.ts";
 import { createContext, use, useSyncExternalStore, useState } from "react";
+import { useGoneAgentIds } from "./agentRemovals.ts";
 import { useFleet } from "./fleet.tsx";
 import {
   buildEnvironmentHostCounts,
@@ -196,9 +197,13 @@ export const FleetAgentsContext = createContext<ReturnType<typeof useAgentDirect
 
 export function useAgentDirectory() {
   const sources = useFleetSources("agents");
+  const goneIds = useGoneAgentIds();
   const loading =
     sources.fleetLoading || sources.cloudLoading || sources.localLoading || sources.remoteLoading;
-  return { rows: buildUnifiedAgents(agentInputOf(sources)), loading };
+  const rows = buildUnifiedAgents(agentInputOf(sources)).filter(
+    ({ agent }) => !goneIds.has(agent.id),
+  );
+  return { rows, loading };
 }
 
 export function useUnifiedAgents() {

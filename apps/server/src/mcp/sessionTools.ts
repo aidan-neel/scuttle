@@ -46,6 +46,7 @@ const PLAIN_TOOL_NAMES: ReadonlySet<string> = new Set(["scuttle_ask_user", "scut
 const LEAD_TOOL_NAMES: ReadonlySet<string> = new Set([
   "scuttle_ask_user",
   "scuttle_delegate_task",
+  "scuttle_environment_links",
   "scuttle_task_status",
   "scuttle_task_answer",
   "scuttle_memory_save",
@@ -70,7 +71,6 @@ const ORCHESTRATOR_TOOL_NAMES: ReadonlySet<string> = new Set([
   "scuttle_agent_read",
   "scuttle_agent_message",
   "scuttle_project_list",
-  "scuttle_environment_links",
 ]);
 
 type SessionKind = "orchestrator" | "plain" | "lead" | "worker";

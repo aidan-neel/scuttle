@@ -152,7 +152,7 @@ describe("PreviewService integration", () => {
   );
 
   it(
-    "closes a turn's own tabs when it ends, but not kept, user, or viewed ones",
+    "closes a turn's own tabs when it ends, even glanced-at ones, but not kept, user, or viewed ones",
     async () => {
       await Effect.runPromise(
         Effect.gen(function* () {
@@ -168,6 +168,8 @@ describe("PreviewService integration", () => {
             "turn",
           );
           yield* preview.captureScreenshot(viewed.id);
+          const glance = yield* preview.glance(ended.id);
+          expect(glance.subarray(0, 3)).toEqual(new Uint8Array([0xff, 0xd8, 0xff]));
           const closed = new Promise<string>((resolve) => {
             bus.subscribe((event) => {
               if (event.kind === "preview.closed") resolve(event.tabId);

@@ -115,6 +115,8 @@ const click = async (selector: string) => {
   await settle();
 };
 
+const NONE_HIDDEN: ReadonlySet<string> = new Set();
+
 test("idle orchestrator describes its scope or purpose", () => {
   expect(agentSubtitle(orchestrator)).toBe("All projects & machines");
   expect(agentSubtitle({ ...orchestrator, purpose: "Coordinates projects" })).toBe(
@@ -137,19 +139,28 @@ test("Home follows navigation until the user picks a target", () => {
   const second = row({ ...orchestrator, id: AgentId.make("second") });
   const picked = { kind: "agent", agentId: second.agent.id } as const;
 
-  expect(resolveHomeOrchestrator(rows, false, AUTO_TARGET)).toBe(rows[0] ?? null);
-  expect(resolveHomeOrchestrator(rows, true, AUTO_TARGET)).toBeNull();
-  expect(resolveHomeOrchestrator(rows, false, { kind: "project" })).toBeNull();
-  expect(resolveHomeOrchestrator([...rows, second], true, picked)).toBe(second);
-  expect(resolveHomeOrchestrator([], false, AUTO_TARGET)).toBeNull();
+  expect(resolveHomeOrchestrator(rows, false, AUTO_TARGET, NONE_HIDDEN)).toBe(rows[0] ?? null);
+  expect(resolveHomeOrchestrator(rows, true, AUTO_TARGET, NONE_HIDDEN)).toBeNull();
+  expect(resolveHomeOrchestrator(rows, false, { kind: "project" }, NONE_HIDDEN)).toBeNull();
+  expect(resolveHomeOrchestrator([...rows, second], true, picked, NONE_HIDDEN)).toBe(second);
+  expect(resolveHomeOrchestrator([], false, AUTO_TARGET, NONE_HIDDEN)).toBeNull();
+});
+
+test("Home skips a hidden orchestrator until it is picked by hand", () => {
+  const rows = [row(orchestrator)];
+  const hidden = new Set<string>([orchestrator.id]);
+  const picked = { kind: "agent", agentId: orchestrator.id } as const;
+
+  expect(resolveHomeOrchestrator(rows, false, AUTO_TARGET, hidden)).toBeNull();
+  expect(resolveHomeOrchestrator(rows, false, picked, hidden)).toBe(rows[0] ?? null);
 });
 
 test("Home falls back when the picked orchestrator is removed", () => {
   const rows = [row(orchestrator)];
   const removed = { kind: "agent", agentId: AgentId.make("removed") } as const;
 
-  expect(resolveHomeOrchestrator(rows, false, removed)).toBe(rows[0] ?? null);
-  expect(resolveHomeOrchestrator([], false, removed)).toBeNull();
+  expect(resolveHomeOrchestrator(rows, false, removed, NONE_HIDDEN)).toBe(rows[0] ?? null);
+  expect(resolveHomeOrchestrator([], false, removed, NONE_HIDDEN)).toBeNull();
 });
 
 test("Home prefers a pinned orchestrator, then the oldest, and ignores project agents", () => {
@@ -175,7 +186,12 @@ for (const kind of ["orchestrator", "lead"] as const) {
         <menu.AgentHeaderMenu
           agent={agent}
           primaryThread={thread}
-          handlers={{ onOpenProfile: noop, onRequestRemove: noop, onOpenWorkers: noop }}
+          handlers={{
+            onOpenProfile: noop,
+            onRequestRemove: noop,
+            onOpenWorkers: noop,
+            onToggleHidden: noop,
+          }}
         />
       </threadFilter.ThreadFilterProvider>,
     );
@@ -197,7 +213,7 @@ for (const kind of ["orchestrator", "lead"] as const) {
     expect(dialog?.textContent).toContain("Remove agent");
     if (ownsProject) return;
     expect(dialog?.textContent).toContain("All projects & machines");
-    for (const label of ["Environment", "Runtime", "No project"])
+    for (const label of ["Default environment", "Runtime", "No project"])
       expect(dialog?.textContent).not.toContain(label);
     expect(input.disabled || input.readOnly).toBe(false);
     await act(async () => {

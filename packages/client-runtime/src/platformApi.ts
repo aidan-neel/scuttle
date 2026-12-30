@@ -145,6 +145,8 @@ export interface ScuttlePlatformApi {
   readonly evaluatePreviewTab: (tabId: string, input: PreviewEvaluateInput) => Promise<unknown>;
   readonly waitForPreviewTab: (tabId: string, input: PreviewWaitForInput) => Promise<PreviewTab>;
   readonly previewScreenshotUrl: (tabId: string, revision: number) => string;
+  /** A small picture of the page as it is now. Fetching it does not keep the tab open. */
+  readonly previewGlanceUrl: (tabId: string) => string;
 
   readonly listPrWatches: (threadId?: string) => Promise<ReadonlyArray<PrWatch>>;
   readonly watchPr: (input: WatchPrInput) => Promise<PrWatch>;
@@ -305,6 +307,7 @@ export const createScuttlePlatformApi = (baseUrl = ""): ScuttlePlatformApi => {
       json(`/api/preview/tabs/${enc(tabId)}/wait`, postJson(input), decPreviewTab),
     previewScreenshotUrl: (tabId, revision) =>
       `${baseUrl}/api/preview/tabs/${enc(tabId)}/screenshot?r=${revision}`,
+    previewGlanceUrl: (tabId) => `${baseUrl}/api/preview/tabs/${enc(tabId)}/glance`,
 
     listPrWatches: (threadId) =>
       json(

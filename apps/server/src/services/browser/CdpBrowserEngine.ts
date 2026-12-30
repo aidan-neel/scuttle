@@ -26,6 +26,8 @@ export interface CdpPageHandle {
       readonly scale?: number;
     };
     readonly captureBeyondViewport?: boolean;
+    /** Set to get a JPEG of this quality, not a PNG. */
+    readonly jpegQuality?: number;
   }) => Promise<Uint8Array>;
   readonly close: () => Promise<void>;
 }
@@ -303,9 +305,12 @@ export class CdpBrowserEngine {
         readonly scale?: number;
       };
       readonly captureBeyondViewport?: boolean;
+      readonly jpegQuality?: number;
     }): Promise<Uint8Array> => {
       const result = await cdp.send<{ data: string }>("Page.captureScreenshot", {
-        format: "png",
+        ...(opts?.jpegQuality === undefined
+          ? { format: "png" }
+          : { format: "jpeg", quality: opts.jpegQuality }),
         ...(opts?.clip ? { clip: { scale: 1, ...opts.clip } } : {}),
         ...(opts?.captureBeyondViewport ? { captureBeyondViewport: true } : {}),
       });

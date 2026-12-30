@@ -141,11 +141,13 @@ describe("agent removal", () => {
           ];
           for (const threadId of removedThreads) {
             expect(countWhere(db, "threads", "id", threadId)).toBe(0);
-            expect(checkpointRefs(repo, threadId)).toBe("");
             expect(events.some((e) => e.kind === "thread.deleted" && e.threadId === threadId)).toBe(
               true,
             );
           }
+          yield* threads.cleanupsSettled;
+          for (const threadId of removedThreads) expect(checkpointRefs(repo, threadId)).toBe("");
+          expect(countWhere(db, "thread_cleanups", "thread_id", child.childThreadId)).toBe(0);
           expect(NodeFS.existsSync(childThread.worktreePath!)).toBe(false);
           expect(branchRef(repo, childThread.branch)).toBe("");
           for (const table of AGENT_TABLES) {

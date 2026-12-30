@@ -307,6 +307,7 @@ export const makeAgentDelegationCore = (deps: {
         setupWorktree: runtime === "worktree" && shared === null,
         headBranch: input.headBranch,
         worktreePath: shared?.worktreePath,
+        spawned: true,
       })
       .pipe(Effect.mapError(rejected));
 

@@ -4,6 +4,8 @@ import { ContextMenu } from "@base-ui/react/context-menu";
 import {
   ClockCircle,
   ArrowLeftRight as ArrowLeftRightIcon,
+  Eye as EyeIcon,
+  EyeOff as EyeOffIcon,
   MapPinOff as MapPinOffIcon,
   Pencil as PencilIcon,
   Pin as PinIcon,
@@ -28,11 +30,15 @@ import {
   findWorkersNeedingYou,
   resolveAgentActivityStatus,
 } from "@/lib/agentStatus.ts";
+import { useHiddenAgentIds } from "@/lib/hiddenAgents.ts";
 import { memoByRefs } from "@/lib/refMemo.ts";
 import type { UnifiedAgentRow } from "@/lib/useFleetThreads.ts";
 import { cn } from "@/lib/utils";
+import { LOCAL } from "@/lib/workspaceScope.ts";
 import { useWorkspaceSelector, WorkspaceBoundary, type WorkspaceState } from "@/lib/workspace.tsx";
 import { AgentRowContent } from "./AgentRowContent.tsx";
+import { AgentViewButton } from "./AgentViewButton.tsx";
+import { useAgentViews, watchedThreadsKey } from "./agentViews.ts";
 import { sidebarRowSurface } from "./sidebarRow.ts";
 
 export type LiveAgentRow = Extract<UnifiedAgentRow, { readonly kind: "live" }>;
@@ -83,6 +89,14 @@ const selectWaitingWorkers = (state: WorkspaceState, agent: Agent): string =>
     state.agents,
   );
 
+const selectWatchedKey = (state: WorkspaceState, agent: Agent): string =>
+  watchedThreadsKey(
+    agent,
+    state.delegationLinks,
+    threadIndex(state.threads),
+    agentsByPrimaryThread(state.agents),
+  );
+
 const waitingList = (key: string): ReadonlyArray<string> =>
   key === "" ? [] : key.split(WORKER_SEPARATOR);
 
@@ -93,6 +107,7 @@ export interface AgentRowActions {
   readonly menuRow: () => HTMLElement | null;
   readonly openProfile: (row: LiveAgentRow, opener: HTMLElement | null) => void;
   readonly requestRemove: (row: UnifiedAgentRow) => void;
+  readonly toggleHidden: (row: UnifiedAgentRow) => void;
   readonly openWorkers: (row: LiveAgentRow) => void;
   readonly togglePin: (row: CloudAgentRowData) => void;
   readonly renameCloud: (agent: CloudAgent) => void;
@@ -110,6 +125,7 @@ function CloudAgentMenuContent({
   readonly showMove: boolean;
 }) {
   const { agent } = row;
+  const isHidden = useHiddenAgentIds().has(agent.id);
 
   return (
     <ContextMenuPopup label={`${agent.name} actions`}>
@@ -137,6 +153,10 @@ function CloudAgentMenuContent({
         </>
       )}
       <ContextMenuSeparator />
+      <ContextMenuItem onClick={() => actions.toggleHidden(row)}>
+        <Icon icon={isHidden ? EyeIcon : EyeOffIcon} className="text-fg-muted" />
+        {isHidden ? "Show in sidebar" : "Hide from sidebar"}
+      </ContextMenuItem>
       <ContextMenuItem danger onClick={() => actions.requestRemove(row)}>
         <Icon icon={TrashTwoIcon} />
         Remove agent
@@ -150,6 +170,7 @@ function AgentRowView({
   status,
   thread,
   workersNeedingYou,
+  watchedKey,
   isCurrent,
   isFiltered,
   showHost,
@@ -159,6 +180,7 @@ function AgentRowView({
   readonly status: AgentActivityStatus;
   readonly thread: Thread | undefined;
   readonly workersNeedingYou: ReadonlyArray<string>;
+  readonly watchedKey: string;
   readonly isCurrent: boolean;
   readonly isFiltered: boolean;
   readonly showHost: boolean;
@@ -171,6 +193,8 @@ function AgentRowView({
       : [];
   const task = tasks.find((t) => t.enabled) ?? tasks[0];
   const isSelected = isCurrent || isFiltered;
+  const target = (row.kind === "live" ? row.controller?.target : undefined) ?? LOCAL;
+  const views = useAgentViews(watchedKey, target);
   const menu =
     row.kind === "cloud" ? (
       <CloudAgentMenuContent
@@ -185,6 +209,7 @@ function AgentRowView({
         handlers={{
           onOpenProfile: (opener) => actions.openProfile(row, opener),
           onRequestRemove: () => actions.requestRemove(row),
+          onToggleHidden: () => actions.toggleHidden(row),
           onOpenWorkers: () => actions.openWorkers(row),
         }}
       />
@@ -224,10 +249,17 @@ function AgentRowView({
             thread={thread}
             workersNeedingYou={workersNeedingYou}
             showHost={showHost}
+            hasView={views.length > 0}
           />
         </ContextMenu.Trigger>
         {contextMenu}
       </ContextMenu.Root>
+      <AgentViewButton
+        views={views}
+        target={target}
+        agentName={row.agent.name}
+        className={task ? "right-16" : "right-9"}
+      />
       {task && (
         <Link
           to="/automations"
@@ -263,6 +295,7 @@ export const AgentRow = memo(function AgentRow({
         status={{ kind: "idle" }}
         thread={undefined}
         workersNeedingYou={[]}
+        watchedKey=""
         isCurrent={isCurrent}
         isFiltered={isFiltered}
         showHost={showHost}
@@ -307,6 +340,7 @@ function LocalAgentRow({
   const thread = useWorkspaceSelector((s) => threadIndex(s.threads).get(agent.primaryThreadId));
   const working = useWorkspaceSelector((s) => selectWorkingCount(s, agent));
   const waitingKey = useWorkspaceSelector((s) => selectWaitingWorkers(s, agent));
+  const watchedKey = useWorkspaceSelector((s) => selectWatchedKey(s, agent));
   const waitingWorkers = waitingList(waitingKey);
   const status = resolveAgentActivityStatus(thread, working, waitingWorkers.length);
 
@@ -316,6 +350,7 @@ function LocalAgentRow({
       status={status}
       thread={thread}
       workersNeedingYou={waitingWorkers}
+      watchedKey={watchedKey}
       isCurrent={isCurrent}
       isFiltered={isFiltered}
       showHost={showHost}
@@ -355,6 +390,11 @@ function RemoteAgentRow({
     () => selectWaitingWorkers(store.getState(), agent),
     () => selectWaitingWorkers(store.getState(), agent),
   );
+  const watchedKey = useSyncExternalStore(
+    store.subscribe,
+    () => selectWatchedKey(store.getState(), agent),
+    () => selectWatchedKey(store.getState(), agent),
+  );
   const waitingWorkers = waitingList(waitingKey);
   const status = resolveAgentActivityStatus(thread, working, waitingWorkers.length);
 
@@ -364,6 +404,7 @@ function RemoteAgentRow({
       status={status}
       thread={thread}
       workersNeedingYou={waitingWorkers}
+      watchedKey={watchedKey}
       isCurrent={isCurrent}
       isFiltered={isFiltered}
       showHost={showHost}

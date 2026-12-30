@@ -9,6 +9,7 @@ import type {
   TurnStatus,
 } from "@scuttle/contracts";
 import { isPartialWakeup } from "@scuttle/shared/partialWakeup";
+import { isAgentStarted } from "./sidebarThreads.ts";
 import { readPreferences } from "@/components/settings/preferences.ts";
 
 const notificationsUnsupported = () =>
@@ -139,13 +140,14 @@ export const createTurnNotificationTracker = (target: WorkspaceTarget = LOCAL) =
         const { turn } = event;
         const prev = turnStatuses.get(turn.id);
         turnStatuses.set(turn.id, turn.status);
+        const thread = lookup(turn.threadId);
         const justFinished =
           prev === "running" && (turn.status === "completed" || turn.status === "failed");
         if (
           !justFinished ||
           (turn.origin === "bounce" && turn.userNote === undefined) ||
           notifiedTurnIds.get(turn.id) === true ||
-          lookup(turn.threadId)?.worker !== undefined
+          (thread !== undefined && isAgentStarted(thread))
         )
           continue;
         notifiedTurnIds.set(turn.id, true);

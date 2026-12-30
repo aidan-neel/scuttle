@@ -9,15 +9,19 @@ import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { SidebarAgentListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
+import { startAgentRemoval, useGoneAgentIds } from "@/lib/agentRemovals.ts";
 import { compareIsoDesc } from "@/lib/collections.ts";
+import { focusIsLost } from "@/lib/editorReturnFocus.ts";
 import { useFleet } from "@/lib/fleet.tsx";
+import { toggleAgentHidden, useHiddenAgentIds } from "@/lib/hiddenAgents.ts";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
-import { removalNeighbors, useRemovalFocus } from "@/lib/removalFocus.ts";
+import { focusFirstAvailable, removalNeighbors, useRemovalFocus } from "@/lib/removalFocus.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { useUnifiedAgents, type UnifiedAgentRow } from "@/lib/useFleetThreads.ts";
 import { useWorkspaceActions, useWorkspaceSelector, WorkspaceBoundary } from "@/lib/workspace.tsx";
 import { AgentRow, type AgentRowActions, type LiveAgentRow } from "./AgentRow.tsx";
 import { CloudAgentRenameDialog } from "./CloudAgentRenameDialog.tsx";
+import { HiddenAgents } from "./HiddenAgents.tsx";
 import {
   LazyAgentProfileDialog,
   LazyAgentWorkersModal,
@@ -62,6 +66,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const workspaceActions = useWorkspaceActions();
   const { local, cloud, hasMultipleEnvironments } = useFleet();
   const unified = useUnifiedAgents();
+  const goneIds = useGoneAgentIds();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [profileRow, setProfileRow] = useState<LiveAgentRow | null>(null);
@@ -71,7 +76,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const [renamingCloud, setRenamingCloud] = useState<CloudAgent | null>(null);
   const [movingRow, setMovingRow] = useState<UnifiedAgentRow | null>(null);
   const [moveOpen, setMoveOpen] = useState(false);
-  const listRef = useRef<HTMLUListElement | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
   const newBotRef = useRef<HTMLButtonElement | null>(null);
   const removalFocus = useRemovalFocus();
   const [workersRow, setWorkersRow] = useState<LiveAgentRow | null>(null);
@@ -92,9 +97,15 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           online: true as const,
         }))
       : unified.rows;
-  const orderedRows = orderAgents(fallbackLocalRows, "recent");
-  const pinnedCount = orderedRows.reduce((count, row) => count + (row.agent.pinned ? 1 : 0), 0);
-  const unpinnedCount = orderedRows.length - pinnedCount;
+  const orderedRows = orderAgents(
+    fallbackLocalRows.filter(({ agent }) => !goneIds.has(agent.id)),
+    "recent",
+  );
+  const hiddenIds = useHiddenAgentIds();
+  const shownRows = orderedRows.filter(({ agent }) => !hiddenIds.has(agent.id));
+  const hiddenRows = orderedRows.filter(({ agent }) => hiddenIds.has(agent.id));
+  const pinnedCount = shownRows.reduce((count, row) => count + (row.agent.pinned ? 1 : 0), 0);
+  const unpinnedCount = shownRows.length - pinnedCount;
   const [skeletonHints] = useState(readSidebarSkeletonHints);
 
   useEffect(() => {
@@ -107,6 +118,18 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
 
   const actionsOf = (row: LiveAgentRow) =>
     row.location === "remote" ? row.controller.actions : workspaceActions;
+
+  const neighborsOf = (row: UnifiedAgentRow) =>
+    removalNeighbors(
+      [...(sectionRef.current?.querySelectorAll<HTMLElement>("[data-agent-row]") ?? [])],
+      (element) => element.dataset.agentRow === row.agent.id,
+    );
+
+  const deleteRow = async (row: UnifiedAgentRow) => {
+    if (row.kind === "live") return actionsOf(row).deleteAgent(row.agent.id);
+    if (cloud === null) throw new Error("Sign in to Scuttle Connect to remove this agent.");
+    await cloud.deleteCloudAgent(row.agent.id);
+  };
 
   const prefetchAgent = (row: UnifiedAgentRow) => {
     if (row.kind === "cloud") return;
@@ -130,6 +153,13 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
     menuRow: () => menuRowRef.current,
     openProfile,
     requestRemove: setRemoving,
+    toggleHidden: (row) => {
+      const neighbors = neighborsOf(row);
+      toggleAgentHidden(row.agent.id);
+      requestAnimationFrame(() => {
+        if (focusIsLost()) focusFirstAvailable([...neighbors, newBotRef.current]);
+      });
+    },
     openWorkers: (row) => {
       setWorkersRow(row);
       setWorkersOpen(true);
@@ -176,8 +206,26 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
     } as const;
   })();
 
+  const isWaiting = (row: UnifiedAgentRow) =>
+    row.kind === "live" && agentThread(row)?.status.kind === "needs-input";
+
+  const renderRow = (row: UnifiedAgentRow) => (
+    <AgentRow
+      key={`${row.kind}:${row.agent.id}`}
+      row={row}
+      isCurrent={pathname === `/bots/${row.agent.id}`}
+      isFiltered={
+        row.kind === "live" && filterProjectId !== null
+          ? filterProjectId === row.agent.projectId
+          : false
+      }
+      showHost={hasMultipleEnvironments}
+      actions={rowActions}
+    />
+  );
+
   return (
-    <section aria-labelledby="agents-heading">
+    <section ref={sectionRef} aria-labelledby="agents-heading">
       <SectionHeader
         id="agents-heading"
         title="Agents"
@@ -195,23 +243,14 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           onAction={onCreateAgent}
         />
       ) : (
-        <ul ref={listRef} className="flex flex-col gap-0.5">
-          {orderedRows.map((row) => (
-            <AgentRow
-              key={`${row.kind}:${row.agent.id}`}
-              row={row}
-              isCurrent={pathname === `/bots/${row.agent.id}`}
-              isFiltered={
-                row.kind === "live" && filterProjectId !== null
-                  ? filterProjectId === row.agent.projectId
-                  : false
-              }
-              showHost={hasMultipleEnvironments}
-              actions={rowActions}
-            />
-          ))}
-        </ul>
+        <ul className="flex flex-col gap-0.5">{shownRows.map(renderRow)}</ul>
       )}
+      <HiddenAgents
+        count={hiddenRows.length}
+        needsYou={hiddenRows.some((row) => row.agent.needsAttention || isWaiting(row))}
+      >
+        {hiddenRows.map(renderRow)}
+      </HiddenAgents>
 
       {liveProfileAgent !== null && profileRow !== null && (
         <LazyMount when={profileRow !== null} onDismiss={() => setProfileRow(null)}>
@@ -281,24 +320,15 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           description={REMOVE_AGENT_DESCRIPTION}
           confirmLabel="Remove agent"
           returnFocus={removalFocus.returnFocus}
-          onConfirm={async () => {
+          onConfirm={() => {
             const row = removing;
             if (row === null) return;
-            const rows = [
-              ...(listRef.current?.querySelectorAll<HTMLElement>("[data-agent-row]") ?? []),
-            ];
-            const neighbors = removalNeighbors(
-              rows,
-              (element) => element.dataset.agentRow === row.agent.id,
-            );
-            if (row.kind === "cloud") {
-              if (cloud === null) return;
-              await cloud.deleteCloudAgent(row.agent.id);
-            } else if (row.location === "remote") {
-              await row.controller.actions.deleteAgent(row.agent.id);
-            } else {
-              await workspaceActions.deleteAgent(row.agent.id);
-            }
+            const neighbors = neighborsOf(row);
+            void startAgentRemoval({
+              id: row.agent.id,
+              name: row.agent.name,
+              run: () => deleteRow(row),
+            });
             removalFocus.afterRemoval([...neighbors, () => newBotRef.current]);
             if (row.kind === "live" && filterProjectId === row.agent.projectId) {
               onFilterChange(null);

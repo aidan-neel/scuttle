@@ -129,7 +129,7 @@ const typeName = (value: string) =>
 const submit = () => act(async () => popup().querySelector("form")?.requestSubmit());
 
 const settingLabels = () =>
-  ["Project", "Environment", "Runtime", "Model"].filter((label) =>
+  ["Project", "Default environment", "Runtime", "Model"].filter((label) =>
     [...popup().querySelectorAll("span")].some((span) => span.textContent === label),
   );
 

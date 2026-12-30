@@ -14,7 +14,6 @@ import {
 } from "./adapterSupport.ts";
 import { getBuiltInProviderSpec, parseVersionNumber, resolveExecutable } from "./catalog.ts";
 import {
-  buildCodexMcpConfig,
   buildCodexTurnInput,
   buildCodexUserInputResponse,
   CODEX_INITIALIZE_PARAMS,
@@ -23,7 +22,8 @@ import {
   parseCodexModels,
   parseCodexUserInputQuestions,
 } from "./codexHelpers.ts";
-import { answerCodexServerRequest, codexThreadPolicy } from "./codexApprovals.ts";
+import { answerCodexServerRequest } from "./codexApprovals.ts";
+import { hideCodexThread, openCodexThread } from "./codexThread.ts";
 import { asString, isObject } from "./guards.ts";
 import { codexTurnError } from "./quotaError.ts";
 import { StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
@@ -129,33 +129,6 @@ const requestCodexUserInput = async (
 
 const turnIdOf = (response: unknown): string | undefined =>
   isObject(response) && isObject(response.turn) ? asString(response.turn.id) : undefined;
-
-const openCodexThread = async (
-  rpc: StdioJsonRpcProcess,
-  input: HarnessTurnInput,
-  storedThreadId: string | undefined,
-): Promise<{ readonly threadId: string; readonly prompt: string }> => {
-  const sessionParams = {
-    cwd: input.cwd,
-    model: input.model,
-    ...codexThreadPolicy(input.runtimeMode),
-    ...buildCodexMcpConfig(input.mcpServer, input.externalMcpServers),
-  };
-  if (storedThreadId) {
-    const resumed = await rpc
-      .request("thread/resume", { threadId: storedThreadId, ...sessionParams })
-      .catch(() => null);
-    if (isObject(resumed)) return { threadId: storedThreadId, prompt: input.prompt };
-  }
-
-  const started = await rpc.request("thread/start", sessionParams);
-  const threadId =
-    isObject(started) && isObject(started.thread) ? asString(started.thread.id) : undefined;
-  if (!threadId) throw new Error("Codex app-server did not return a thread ID.");
-  input.emit({ kind: "session", providerSessionId: threadId });
-  const prompt = storedThreadId ? (input.freshSessionPrompt ?? input.prompt) : input.prompt;
-  return { threadId, prompt };
-};
 
 const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
   const spec = getBuiltInProviderSpec("codex");
@@ -332,8 +305,9 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
       void rpc
         .request("turn/interrupt", { threadId: providerThreadId, turnId: activeTurnId }, 3_000)
         .catch(() => {});
+    } else {
+      rpc.abort();
     }
-    rpc.abort();
     resolveDone();
   };
   if (input.signal.aborted) onAbort();
@@ -365,6 +339,8 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
     ]);
   } finally {
     input.signal.removeEventListener("abort", onAbort);
+    if (providerThreadId && activeTurnId) await hideCodexThread(rpc, providerThreadId);
+    if (input.signal.aborted) rpc.abort();
     await rpc.finish();
   }
 

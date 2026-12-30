@@ -63,6 +63,10 @@ describe("isOpenUserThread", () => {
   });
 });
 
+test("drops a thread an agent started once its delegation is gone", () => {
+  expect(isOpenUserThread({ ...makeThread("stand-in"), spawned: true }, noneSpawned)).toBe(false);
+});
+
 describe("selectSidebarThreads", () => {
   test("lists nothing when there are no threads", () => {
     expect(selectSidebarThreads([], noneSpawned, null)).toEqual([]);

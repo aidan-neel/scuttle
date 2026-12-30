@@ -6,9 +6,13 @@ export interface SpawnedThreadIds {
   readonly delegatedThreadIds: ReadonlySet<string>;
 }
 
+/** Holds for good, while delegation lists load late and are purged with the agent that owned them. */
+export const isAgentStarted = (thread: Thread) =>
+  thread.worker !== undefined || thread.spawned === true;
+
 export const isOpenUserThread = (thread: Thread, spawned: SpawnedThreadIds) =>
   thread.settledAt === undefined &&
-  thread.worker === undefined &&
+  !isAgentStarted(thread) &&
   !spawned.agentThreadIds.has(thread.id) &&
   !spawned.delegatedThreadIds.has(thread.id);
 

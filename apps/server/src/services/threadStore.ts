@@ -57,6 +57,7 @@ export interface ThreadRow extends EnvironmentColumns, PendingEnvironmentColumns
   readonly snoozed_until?: string | null;
   readonly archived_at?: string | null;
   readonly unread_at?: string | null;
+  readonly spawned?: number | null;
   readonly remote_thread_id?: string | null;
   readonly provider_session_id: string | null;
   readonly session_epoch?: number | null;
@@ -84,6 +85,7 @@ export const rowToThread = (row: ThreadRow): Thread => {
     ...(row.parent_thread_id && row.worker_title !== null
       ? { worker: { parentThreadId: ThreadId.make(row.parent_thread_id), title: row.worker_title } }
       : {}),
+    ...(row.spawned ? { spawned: true } : {}),
     projectId: ProjectId.make(row.project_id),
     projectName: row.project_name,
     title: row.title,
@@ -322,6 +324,7 @@ export const insertThreadRow = (
     readonly status: Thread["status"];
     readonly compactAtTokens?: number | undefined;
     readonly environment?: Thread["environment"];
+    readonly spawned?: boolean | undefined;
     readonly now: string;
   },
 ): Thread | null => {
@@ -333,8 +336,8 @@ export const insertThreadRow = (
       : null;
   db.query(
     `INSERT INTO threads
-       (id, project_id, project_name, title, runtime, branch, worktree_path, cwd, provider_id, provider_kind, model, effort, runtime_mode, interaction_mode, status_json, settled_at, provider_session_id, compact_at_tokens, environment_id, environment_name, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?)`,
+       (id, project_id, project_name, title, runtime, branch, worktree_path, cwd, provider_id, provider_kind, model, effort, runtime_mode, interaction_mode, status_json, settled_at, provider_session_id, compact_at_tokens, environment_id, environment_name, spawned, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?)`,
   ).run(
     input.id,
     input.projectId,
@@ -354,6 +357,7 @@ export const insertThreadRow = (
     compactAt,
     input.environment?.id ?? null,
     input.environment?.name ?? null,
+    input.spawned ? 1 : 0,
     input.now,
     input.now,
   );

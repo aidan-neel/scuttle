@@ -8,6 +8,10 @@ export const LazyPromoteThreadDialog = preloadableLazy(() =>
   import("@/components/agents/PromoteThreadDialog.tsx").then((m) => m.PromoteThreadDialog),
 );
 
+export const LazyAgentViewDialog = preloadableLazy(() =>
+  import("./AgentViewDialog.tsx").then((m) => m.AgentViewDialog),
+);
+
 export const LazyAgentWorkersModal = preloadableLazy(() =>
   import("@/components/agents/AgentWorkersModal.tsx").then((m) => m.AgentWorkersModal),
 );

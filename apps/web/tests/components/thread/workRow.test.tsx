@@ -187,19 +187,33 @@ describe("WorkProgress row", () => {
     expect(document.querySelector("[data-work-live]")).not.toBeNull();
   });
 
-  test("a lead's chat never opens the trace, running or stopped", async () => {
-    const activities = [step("completed"), { ...step("failed", "broken"), kind: "error" } as const];
+  test("a lead's row opens its thinking and steps, running or stopped", async () => {
+    const activities = [step("completed"), step("running")];
     const thinkingText = "Weighing the cache key.";
-    for (const status of ["running", "interrupted"] as const) {
-      const button = await render(makeTurn({ status, activities, thinkingText }), "Pip");
+    const button = await render(makeTurn({ activities, thinkingText }), "Pip");
 
-      expect(button?.disabled).toBe(true);
-      expect(button?.hasAttribute("aria-expanded")).toBe(false);
-      expect(button?.querySelector("svg")).toBeNull();
-      await act(async () => button?.click());
-      expect(document.querySelector("[data-work-steps]")).toBeNull();
-      expect(document.body.textContent).not.toContain("cache key");
-    }
+    expect(button?.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector("[data-work-steps]")).toBeNull();
+
+    await act(async () => button?.click());
+    expect(document.querySelector("[data-work-thinking]")?.textContent).toBe(thinkingText);
+    expect(document.querySelectorAll("[data-work-steps] li")).toHaveLength(2);
+
+    await render(makeTurn({ status: "interrupted", activities, thinkingText }), "Pip");
+    expect(document.querySelector("[data-work-thinking]")?.textContent).toBe(thinkingText);
+  });
+
+  test("a lead's row the user opened stays after the reply, and can still be closed", async () => {
+    const turn = makeTurn({ thinkingText: "Weighing the cache key." });
+    const button = await render(turn, "Pip");
+    await act(async () => button?.click());
+
+    const settled = await render({ ...turn, status: "completed", durationMs: 20_000 }, "Pip");
+    expect(settled?.textContent).toBe("Worked for 20s");
+    expect(document.querySelector("[data-work-thinking]")).not.toBeNull();
+
+    await act(async () => settled?.click());
+    expect(settled?.getAttribute("aria-expanded")).toBe("false");
   });
 
   test("shows nothing beside a completed bot reply, whatever work it took", async () => {

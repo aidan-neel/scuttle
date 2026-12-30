@@ -114,6 +114,7 @@ export class PreviewService extends Context.Service<
     readonly captureScreenshot: (
       tabId: PreviewTabId,
     ) => Effect.Effect<Uint8Array, PreviewServiceError>;
+    readonly glance: (tabId: PreviewTabId) => Effect.Effect<Uint8Array, PreviewServiceError>;
   }
 >()("scuttle/server/PreviewService") {}
 
@@ -151,9 +152,9 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
       return tab;
     };
 
-    const getSession = (tabId: PreviewTabId): Effect.Effect<TabSession, PreviewServiceError> => {
+    const getSession = (tabId: PreviewTabId, touch = true) => {
       const session = tabs.get(tabId);
-      if (session) session.lastUsedAt = Date.now();
+      if (session && touch) session.lastUsedAt = Date.now();
       return session
         ? Effect.succeed(session)
         : failWith("not-found", `Preview tab ${tabId} was not found.`);
@@ -470,6 +471,12 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
       return yield* runBrowser(() => session.page.screenshot());
     });
 
+    /** A JPEG for watching along. It never counts as viewing, so the tab still closes on time. */
+    const glance = Effect.fn("PreviewService.glance")(function* (tabId: PreviewTabId) {
+      const { page } = yield* getSession(tabId, false);
+      return yield* runBrowser(() => page.screenshot({ jpegQuality: 70 }));
+    });
+
     return PreviewService.of({
       reapIdle,
       listTabs,
@@ -485,6 +492,7 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
       evaluate,
       waitFor,
       captureScreenshot,
+      glance,
     });
   });
 

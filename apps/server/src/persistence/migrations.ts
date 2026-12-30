@@ -18,10 +18,14 @@ import {
   dropRetiredHandoffDeliveries,
   ensureRemoteOrchestrationSchemas,
 } from "./remoteOrchestrationSchemas.ts";
-import { ensureThreadFeatureSchemas, ensureThreadTriageSchemas } from "./threadSchemas.ts";
+import {
+  ensureThreadFeatureSchemas,
+  ensureThreadTriageSchemas,
+  markSpawnedThreads,
+} from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
-const CURRENT_SCHEMA_VERSION = 22;
+const CURRENT_SCHEMA_VERSION = 23;
 
 const removeRegistryProviders = (db: Database) => {
   db.run("DELETE FROM provider_configs WHERE kind = 'acp-registry'");
@@ -411,6 +415,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       if (version < 8) removeRegistryProviders(db);
       if (version < 20) convertDefaultAgent(db, version);
       if (version < 21) dropRetiredHandoffDeliveries(db);
+      if (version < 23) markSpawnedThreads(db);
       ensureTurnCostIndex(db);
       ensureDelegationCorrelationIndexes(db);
     })();
@@ -449,6 +454,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       ensureV3Columns(db);
       ensureRemoteOrchestrationSchemas(db);
       ensureThreadTriageSchemas(db);
+      if (wasExisting) markSpawnedThreads(db);
       db.run(SCHEMA_INDEXES_SQL);
       ensureAgentPrimaryThreadUnique(db);
       ensureTurnCostIndex(db);

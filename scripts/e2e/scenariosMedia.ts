@@ -13,6 +13,8 @@ import {
 
 const LIGHTBOX = "[data-image-lightbox]";
 const COUNTER = "[data-image-counter]";
+const STAGE = "[data-image-stage]";
+const ZOOM = "[data-image-zoom]";
 const GRID = '[data-image-grid="3"]';
 const TRANSCRIPT = ".scroll-fade-y:has(article[data-turn-id])";
 
@@ -72,6 +74,64 @@ const waitForCounter = async (ctx: ScenarioContext, label: string, text: string)
   ctx.check(label, reached, await counterText(ctx));
 };
 
+const asPoint = (value: unknown) => {
+  const point = asRecord(value, "point");
+  return { x: Number(point.x), y: Number(point.y) };
+};
+
+const zoomedImage = async (ctx: ScenarioContext) =>
+  asRecord(
+    await ctx.page.eval(`(() => {
+      const box = document.querySelector("${LIGHTBOX} img").getBoundingClientRect();
+      return { left: Math.round(box.left), width: Math.round(box.width), label: document.querySelector("${ZOOM}").textContent };
+    })()`),
+    "zoomed image",
+  );
+
+const checkZoom = async (ctx: ScenarioContext) => {
+  const { page, check } = ctx;
+  const image = `${LIGHTBOX} img`;
+  const fitted = await zoomedImage(ctx);
+  await page.click(image);
+  await Bun.sleep(300);
+  const clicked = await zoomedImage(ctx);
+  check(
+    "Clicking the image zooms in",
+    Number(clicked.width) > Number(fitted.width) * 2 && clicked.label !== "Fit",
+    { fitted, clicked },
+  );
+
+  await page.scrollBy(STAGE, -300);
+  await Bun.sleep(100);
+  const wheeled = await zoomedImage(ctx);
+  check("The wheel zooms further", Number(wheeled.width) > Number(clicked.width), wheeled);
+
+  const center = asPoint(
+    await page.eval(`(() => {
+      const box = document.querySelector("${STAGE}").getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    })()`),
+  );
+  await page.drag(center, { x: center.x + 120, y: center.y });
+  const dragged = await zoomedImage(ctx);
+  check(
+    "Dragging moves the zoomed image",
+    Number(dragged.left) > Number(wheeled.left) + 80 && dragged.width === wheeled.width,
+    { wheeled, dragged },
+  );
+  await ctx.shot("lightbox-zoomed");
+
+  await page.click(ZOOM);
+  await Bun.sleep(300);
+  const reset = await zoomedImage(ctx);
+  check(
+    "The percentage fits it again",
+    reset.width === fitted.width && reset.label === "Fit",
+    reset,
+  );
+  await page.click(image);
+};
+
 const checkLightbox = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
   // Only reader input stops the transcript following its end, so wheel up before scrolling to the
@@ -99,9 +159,10 @@ const checkLightbox = async (ctx: ScenarioContext) => {
   await waitForCounter(ctx, "Next moves to 2 / 3", "2 / 3");
   await page.click(`${LIGHTBOX} button[aria-label="Previous image"]`);
   await waitForCounter(ctx, "Previous moves back to 1 / 3", "1 / 3");
-  await page.click(`${LIGHTBOX} img`);
+  await checkZoom(ctx);
   await page.press("ArrowRight");
   await waitForCounter(ctx, "Arrow keys still work after clicking the image", "2 / 3");
+  check("The next image opens fitted", (await page.text(ZOOM)) === "Fit", await page.text(ZOOM));
 
   await page.eval(`(() => {
     window.__e2eDownloads = [];

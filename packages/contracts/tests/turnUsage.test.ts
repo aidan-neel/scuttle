@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import * as Schema from "effect/Schema";
-import { TurnUsage } from "../src/thread.ts";
+import { TurnUsage } from "../src/turnUsage.ts";
 
 const decode = Schema.decodeUnknownSync(TurnUsage);
 const legacyBreakdown = {

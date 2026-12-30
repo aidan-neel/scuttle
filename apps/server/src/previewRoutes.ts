@@ -40,6 +40,21 @@ const toErrorResponse = (error: { readonly message: string }): Response =>
 
 const { respond, respondEmpty } = makeResponders(toErrorResponse);
 
+const respondImage = (
+  image: Effect.Effect<Uint8Array, PreviewService.PreviewServiceError>,
+  type: "image/png" | "image/jpeg",
+) =>
+  image.pipe(
+    Effect.map(
+      (bytes) =>
+        new Response(new Uint8Array(bytes), {
+          status: 200,
+          headers: { "Content-Type": type, "Cache-Control": "no-store" },
+        }),
+    ),
+    Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
+  );
+
 export const handlePreviewApiRequest = (
   request: Request,
   url: URL,
@@ -88,26 +103,17 @@ export const handlePreviewApiRequest = (
 
     const tabAction = matchRoute(
       pathname,
-      /^\/api\/preview\/tabs\/([^/]+)\/(navigate|resize|appearance|snapshot|action|evaluate|wait|screenshot)$/,
+      /^\/api\/preview\/tabs\/([^/]+)\/(navigate|resize|appearance|snapshot|action|evaluate|wait|screenshot|glance)$/,
     );
     if (tabAction !== null) {
       const tabId = PreviewTabId.make(tabAction[0]!);
       const action = tabAction[1]!;
 
       if (action === "screenshot" && method === "GET") {
-        return yield* preview.captureScreenshot(tabId).pipe(
-          Effect.map(
-            (bytes) =>
-              new Response(new Uint8Array(bytes), {
-                status: 200,
-                headers: {
-                  "Content-Type": "image/png",
-                  "Cache-Control": "no-store",
-                },
-              }),
-          ),
-          Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
-        );
+        return yield* respondImage(preview.captureScreenshot(tabId), "image/png");
+      }
+      if (action === "glance" && method === "GET") {
+        return yield* respondImage(preview.glance(tabId), "image/jpeg");
       }
 
       if (method === "POST") {

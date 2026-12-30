@@ -51,6 +51,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { registerHomeComposer } from "@/lens/homeDraftBridge.ts";
+import { useHiddenAgentIds } from "@/lib/hiddenAgents.ts";
 import { easeOut, spring } from "@/lib/motion.ts";
 import { useRenderMode } from "@/lib/renderMode.ts";
 import { useEnvironmentProviders } from "@/lib/useEnvironmentProviders.ts";
@@ -78,7 +79,13 @@ export function HomePage() {
   const fleetAgents = useUnifiedAgents();
   const openCreateAgent = useOpenCreateAgent();
   const orchestrators = orderedOrchestrators(fleetAgents.rows);
-  const orchestratorRow = resolveHomeOrchestrator(orchestrators, isExplicitNewThread, choice);
+  const hiddenIds = useHiddenAgentIds();
+  const orchestratorRow = resolveHomeOrchestrator(
+    orchestrators,
+    isExplicitNewThread,
+    choice,
+    hiddenIds,
+  );
   const orchestrator = orchestratorRow?.agent ?? null;
   const remote = orchestratorRow?.location === "remote" ? orchestratorRow.controller : null;
   const localWorkspace = useActiveWorkspace();
@@ -301,11 +308,12 @@ export function HomePage() {
     animate: { opacity: leaving ? 0 : 1, y: leaving && !reducedMotion && !software ? -8 : 0 },
     transition: software ? { duration: 0 } : spring.snappy,
   };
+  const shownAgents = agents.filter((a) => !hiddenIds.has(a.id));
   const leadAgent =
     orchestrator ??
     (selectedLeadId !== null ? agents.find((a) => a.id === selectedLeadId) : undefined) ??
-    agents.find((a) => activeProject !== null && a.projectId === activeProject.id) ??
-    agents[0];
+    shownAgents.find((a) => activeProject !== null && a.projectId === activeProject.id) ??
+    shownAgents[0];
   const homePlaceholder =
     leadAgent !== undefined
       ? `Ask ${leadAgent.name} to build, fix or investigate`
