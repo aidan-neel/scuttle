@@ -75,6 +75,7 @@ describe("session-scoped Scuttle MCP tools", () => {
         [
           "scuttle_ask_user",
           "scuttle_delegate_task",
+          "scuttle_environment_links",
           "scuttle_task_status",
           "scuttle_task_answer",
           "scuttle_memory_save",

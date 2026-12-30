@@ -202,7 +202,7 @@ for (const kind of ["orchestrator", "lead"] as const) {
     expect(dialog?.textContent).toContain("Remove agent");
     if (ownsProject) return;
     expect(dialog?.textContent).toContain("All projects & machines");
-    for (const label of ["Environment", "Runtime", "No project"])
+    for (const label of ["Default environment", "Runtime", "No project"])
       expect(dialog?.textContent).not.toContain(label);
     expect(input.disabled || input.readOnly).toBe(false);
     await act(async () => {

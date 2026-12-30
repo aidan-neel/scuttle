@@ -45,7 +45,7 @@ export function CreateAgentSettings({
         </DialogSettingRow>
       )}
       {hasEnvironmentChoice && (
-        <DialogSettingRow label="Environment">
+        <DialogSettingRow label="Default environment">
           <EnvironmentPicker
             value={draft.environment}
             onValueChange={draft.setEnvironment}

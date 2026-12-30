@@ -174,7 +174,7 @@ function ProfileForm({
             )}
           </DialogSettingRow>
           {!orchestrator && primaryThread !== undefined && (
-            <DialogSettingRow label="Environment">
+            <DialogSettingRow label="Default environment">
               <MoveEnvironmentPicker
                 subject={{ kind: "bot", agent, thread: primaryThread }}
                 linked={linked}
