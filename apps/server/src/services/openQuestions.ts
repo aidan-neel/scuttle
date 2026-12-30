@@ -9,7 +9,7 @@ import { ApprovalId, type ThreadId } from "@scuttle/shared/ids";
 import { formatQuestionAnswers } from "@scuttle/shared/questionAnswers";
 import type * as EventBus from "./EventBus.ts";
 import { dismissPendingApprovalsForThread } from "./threadApprovals.ts";
-import { enqueueTurn } from "./threadQueueStore.ts";
+import { enqueueTurn, moveQueuedTurnToFront } from "./threadQueueStore.ts";
 import { type ApprovalRow, rowToApproval } from "./turnQueries.ts";
 
 /** The status of a thread with no running turn. A question it still waits on wins. */
@@ -54,7 +54,8 @@ export const answersFrom = (
 };
 
 /**
- * Once no question is left open, queues the answers the agent has not had yet as one message.
+ * Once no question is left open, queues the answers the agent has not had yet as one message, ahead
+ * of messages that were waiting for them.
  * Returns whether it queued any. The caller starts the queue.
  */
 export const queueOwedAnswers = (db: Database, threadId: ThreadId): boolean =>
@@ -69,7 +70,8 @@ export const queueOwedAnswers = (db: Database, threadId: ThreadId): boolean =>
     if (cards.length === 0) return false;
     db.query("UPDATE approvals SET follow_up_owed = 0 WHERE thread_id = ?").run(threadId);
     if (cards.every((card) => card.dismissed)) return false;
-    enqueueTurn(db, { threadId, prompt: formatQuestionAnswers(cards) });
+    const queued = enqueueTurn(db, { threadId, prompt: formatQuestionAnswers(cards) });
+    moveQueuedTurnToFront(db, threadId, queued.id);
     return true;
   })();
 

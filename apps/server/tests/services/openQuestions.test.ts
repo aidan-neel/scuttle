@@ -35,6 +35,9 @@ afterEach(async () => {
 const send = (prompt: string, origin: TurnOrigin = "user") =>
   env.run(env.threads.dispatchTurn(env.thread.id, { prompt }, { origin }));
 
+const queue = (prompt: string) =>
+  env.run(env.threads.dispatchTurn(env.thread.id, { prompt, mode: "queue" }));
+
 const runCount = (count: number) => waitUntil(() => runs.length === count);
 
 const ask = async (question: string) => {
@@ -142,6 +145,53 @@ describe("a question that outlives its turn", () => {
     await answer(id!, "No");
     await runCount(3);
     expect((await messages()).at(-1)).toBe("Ship it?\nNo");
+  });
+
+  it("holds a message queued during the turn until the question is answered", async () => {
+    await send("Start");
+    await runCount(1);
+    await queue("Then run the tests");
+    const id = await ask("Ship it?");
+    await finish(0);
+    expect(env.status()).toEqual({ kind: "needs-input", approvalId: id, turnEnded: true });
+    expect(env.queued().map((item) => item.prompt)).toEqual(["Then run the tests"]);
+
+    await answer(id, "Yes");
+    await runCount(2);
+    runs[1]?.finish();
+    await runCount(3);
+    expect((await messages()).slice(1)).toEqual(["Ship it?\nYes", "Then run the tests"]);
+  });
+
+  it("holds a message queued after the turn, and sends it when the card is dismissed", async () => {
+    const [id] = await askAndEndTurn("Ship it?");
+    expect(await queue("Then run the tests")).toMatchObject({ kind: "queued" });
+    expect(env.status()).toEqual({ kind: "needs-input", approvalId: id!, turnEnded: true });
+
+    await dismiss(id!);
+    await runCount(2);
+    expect((await messages()).at(-1)).toBe("Then run the tests");
+  });
+
+  it("lets other turns pass a held message", async () => {
+    const [id] = await askAndEndTurn("Ship it?");
+    await queue("Then run the tests");
+    await send("A worker reported back", "system");
+    await runCount(2);
+    await finish(1);
+    expect(env.status()).toEqual({ kind: "needs-input", approvalId: id!, turnEnded: true });
+    expect(env.queued().map((item) => item.prompt)).toEqual(["Then run the tests"]);
+  });
+
+  it("closes when the user sends a held message right away", async () => {
+    const [id] = await askAndEndTurn("Ship it?");
+    await queue("Then run the tests");
+    await env.run(env.threads.promoteQueuedTurn(env.thread.id, env.queued()[0]!.id));
+    await runCount(2);
+    const approvals = (await env.turns())[0]?.approvals;
+    expect(approvals?.find((approval) => approval.id === id)?.dismissed).toBe(true);
+    await finish(1);
+    expect(env.status()).toEqual({ kind: "idle" });
   });
 
   it("keeps the answers queued when the provider cannot start", async () => {

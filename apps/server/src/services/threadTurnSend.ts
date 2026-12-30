@@ -12,12 +12,11 @@ import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "./EventBus.ts";
 import { prepareThreadForTurn } from "./threadLocationUpdate.ts";
-import { queueOwedAnswers } from "./openQuestions.ts";
-import { dismissPendingApprovalsForThread } from "./threadApprovals.ts";
+import { hasOpenQuestion } from "./openQuestions.ts";
 import {
+  closeQuestionsForMessage,
   dispatchMidRunTurn,
   deferDuringRollover as deferQueued,
-  publishQueue,
   queueTurn,
   startingTurn,
   type StartSteeringTurn,
@@ -54,13 +53,21 @@ export const makeThreadTurnSend = (deps: {
   const { db, eventBus, activeRuns, pendingApprovals, requireThread } = deps;
   const runState = { db, activeRuns, pendingApprovals };
 
+  // A message that asks for the queue waits for the answer. Any other one replaces it.
+  const closeQuestionsFor = (threadId: ThreadId, turnInput: SendTurnInput, origin: TurnOrigin) => {
+    if (origin === "user" && turnInput.mode !== "queue")
+      closeQuestionsForMessage({ db, eventBus, pendingApprovals, threadId });
+  };
+
   // A person's message queued during a rollover asks for the queue, as it does on a held thread,
   // so it still starts when the rollover was a move's handoff after a failed turn.
   const deferDuringRollover = (threadId: ThreadId, turnInput: SendTurnInput, origin: TurnOrigin) =>
     Effect.promise(async () => {
       const rolling = deps.rolloverInProgress(threadId);
       const queued = await deferQueued(rolling, { db, eventBus, threadId, turnInput, origin });
-      if (queued !== undefined) deps.boundary.requestDrain(threadId);
+      if (queued === undefined) return undefined;
+      closeQuestionsFor(threadId, turnInput, origin);
+      deps.boundary.requestDrain(threadId);
       return queued;
     });
 
@@ -86,16 +93,14 @@ export const makeThreadTurnSend = (deps: {
         }),
       );
     }
-    if (held) {
+    closeQuestionsFor(threadId, input, origin);
+    if (held || (origin === "user" && hasOpenQuestion(db, threadId))) {
       const queued = queueTurn({ db, eventBus, threadId, turnInput: input, origin });
-      deps.boundary.requestDrain(threadId);
+      // An empty drain would hold the turn boundary against the next turn.
+      if (held) deps.boundary.requestDrain(threadId);
       return Effect.succeed(queued);
     }
 
-    if (origin === "user") {
-      dismissPendingApprovalsForThread(db, eventBus, pendingApprovals, threadId);
-      if (queueOwedAnswers(db, threadId)) publishQueue(db, eventBus, threadId);
-    }
     const turn = startPreparedTurn({
       db,
       eventBus,

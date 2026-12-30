@@ -352,6 +352,7 @@ export const buildTurnRunnerDeps = (deps: {
         db: deps.db,
         eventBus: deps.eventBus,
         activeRuns: deps.activeRuns,
+        pendingApprovals: deps.pendingApprovals,
         updateThreadStatus: deps.updateThreadStatus,
         providers: deps.providers,
         threadId,

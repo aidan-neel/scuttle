@@ -2,10 +2,11 @@ import type { Database } from "bun:sqlite";
 import type { RespondApprovalInput, Thread, ThreadStatus } from "@scuttle/contracts";
 import type { ApprovalId, ThreadId } from "@scuttle/shared/ids";
 import type * as EventBus from "./EventBus.ts";
-import { answersFrom, queueOwedAnswers, restingStatus } from "./openQuestions.ts";
+import { answersFrom, hasOpenQuestion, queueOwedAnswers, restingStatus } from "./openQuestions.ts";
 import { logRuntimeEvent } from "./runtimeLog.ts";
 import { approvalOutcome, DISMISSED_OPTION_ID } from "./threadApprovals.ts";
 import { publishQueue, type QueueDrainOutcome } from "./threadQueueDispatch.ts";
+import { hasQueuedTurns } from "./threadQueueStore.ts";
 import { readThreadById } from "./threadStore.ts";
 import {
   type ApprovalRow,
@@ -72,7 +73,9 @@ export const respondToOpenQuestion = (input: {
     }
   };
 
-  if (!queued || input.activeRuns.has(threadId)) {
+  // Messages the user queued behind the question can go now, even when it was dismissed.
+  const released = !hasOpenQuestion(db, threadId) && hasQueuedTurns(db, threadId);
+  if (!released || input.activeRuns.has(threadId)) {
     showStatus();
     if (queued) publishQueue(db, eventBus, threadId);
     return true;
