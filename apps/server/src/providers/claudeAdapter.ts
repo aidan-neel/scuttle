@@ -35,6 +35,7 @@ import {
 import { readClaudeModels } from "./claudeModels.ts";
 import { handleClaudeControlRequest } from "./claudePermissions.ts";
 import { claudeCli } from "./claudeProbeCli.ts";
+import { ClaudeSessionLostError, claudeFailure } from "./claudeResultError.ts";
 import { countLiveBackgroundTasks, makeClaudeStdin } from "./claudeStdin.ts";
 import { claudeDuplicateBuiltIns, mergeDisallowedTools } from "./claudeToolGate.ts";
 import { asString, errorMessage, isObject } from "./guards.ts";
@@ -136,7 +137,7 @@ export const probeClaude = Effect.fn("Claude.probe")(function* (
   };
 });
 
-const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
+const runClaudeSession = async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
   const spec = getBuiltInProviderSpec("claude");
   const executable = resolveExecutable(input.config.binaryPath, spec.defaultBinary);
   if (!executable) {
@@ -188,7 +189,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
     let harnessNotice: HarnessNotice | undefined;
     let textBlockBreakPending = false;
     let finalResultText: string | undefined;
-    let resultError: string | undefined;
+    let failedResult: Record<string, unknown> | undefined;
     let limitRejected = false;
     let sessionCostUsd: number | undefined;
     let sessionModelCosts: HarnessTurnResult["sessionModelCosts"];
@@ -347,7 +348,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
       }
 
       if (parsed.is_error === true) {
-        resultError = asString(parsed.result) ?? "Claude Code returned an error.";
+        failedResult = parsed;
       } else if (
         typeof parsed.result === "string" &&
         parsed.result.length > 0 &&
@@ -441,7 +442,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
     }
     await stderrPromise;
 
-    if (resultError) throw claudeResultError(resultError, limitRejected);
+    if (failedResult) throw claudeFailure(failedResult, { stderr: stderrText, limitRejected });
     if (harnessNotice?.kind === "api-error")
       throw claudeResultError(harnessNotice.text, limitRejected);
     if (exitCode !== 0 && streamedAssistant.length === 0 && !finalResultText) {
@@ -459,6 +460,19 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
     };
   } finally {
     mcpConfigFile?.cleanup();
+  }
+};
+
+const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
+  try {
+    return await runClaudeSession(input);
+  } catch (error) {
+    if (!(error instanceof ClaudeSessionLostError) || !input.providerSessionId) throw error;
+    return runClaudeSession({
+      ...input,
+      providerSessionId: undefined,
+      prompt: input.freshSessionPrompt ?? input.prompt,
+    });
   }
 };
 
