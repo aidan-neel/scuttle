@@ -18,7 +18,8 @@ const ISO_LAYOUT_EFFECT = Bun.resolveSync(
   Bun.resolveSync("@base-ui/react/dialog", import.meta.dir),
 );
 const HOME_COMPOSER = "composer-prompt";
-const ADA = makeAgent("ada", "t-ada", { name: "Ada" });
+let ADA = makeAgent("ada", "t-ada", { name: "Ada" });
+let run = 0;
 
 interface Page {
   readonly agent: Agent | undefined;
@@ -80,6 +81,8 @@ afterEach(async () => {
   root = null;
   listeners.clear();
   failDelete = false;
+  run += 1;
+  ADA = makeAgent(`ada-${run}`, "t-ada", { name: "Ada" });
   page = { agent: ADA, at: "bot" };
   document.body.innerHTML = "";
 });
@@ -183,14 +186,14 @@ describe("Remove agent from the bot's own page", () => {
     expect(document.activeElement).toBe(byLabel("Ada options"));
   });
 
-  test("Cancel after a failed removal still returns focus to the opener", async () => {
+  test("the page is left at once and a failure is reported in the background", async () => {
     failDelete = true;
     await renderBotPage();
     await press(dialogButton("Remove agent"));
-    expect(document.body.textContent).toContain("Remove agent");
-    await press(dialogButton("Cancel"));
 
+    expect(page.at).toBe("home");
     expect(page.agent).toBe(ADA);
-    expect(document.activeElement).toBe(byLabel("Ada options"));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement?.id).toBe(HOME_COMPOSER);
   });
 });

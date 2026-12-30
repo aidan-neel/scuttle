@@ -60,6 +60,12 @@ export const ensureThreadTriageSchemas = (db: Database): void => {
   db.run(`
     CREATE INDEX IF NOT EXISTS idx_threads_snoozed_until
     ON threads(snoozed_until) WHERE snoozed_until IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS thread_cleanups (
+      thread_id TEXT PRIMARY KEY NOT NULL,
+      project_path TEXT,
+      cwd TEXT NOT NULL,
+      worktree_path TEXT
+    );
     CREATE TABLE IF NOT EXISTS mcp_client_requests (
       tool TEXT NOT NULL,
       client_request_id TEXT NOT NULL,

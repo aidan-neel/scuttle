@@ -218,6 +218,9 @@ export interface ThreadServiceShape {
     threadId: ThreadId,
     options?: { readonly discardWorktreeChanges: boolean },
   ) => Effect.Effect<void, ThreadServiceError>;
+  /** Deletes the threads at once and cleans up their checkpoints and worktrees afterwards. */
+  readonly removeInBackground: (threadIds: ReadonlyArray<ThreadId>) => Effect.Effect<void>;
+  readonly cleanupsSettled: Effect.Effect<void>;
   readonly respondApproval: (
     threadId: ThreadId,
     approvalId: ApprovalId,

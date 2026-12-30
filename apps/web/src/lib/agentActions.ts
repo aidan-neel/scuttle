@@ -32,6 +32,7 @@ import type {
   AgentMemoryId,
   ThreadId,
 } from "@scuttle/shared/ids";
+import { ignoreMissing } from "./ignoreMissing.ts";
 import type { Patch } from "./optimisticOverlay.ts";
 
 export interface AgentActions {
@@ -162,7 +163,7 @@ export const createAgentActions = (
         await writeAgent(agentId, agentPatch(input), () => api().updateAgent(agentId, input)),
       ),
     deleteAgent: async (agentId) => {
-      await api().deleteAgent(agentId);
+      await ignoreMissing(api().deleteAgent(agentId));
       onEvent({ kind: "agent.deleted", agentId });
     },
     startAgentSetup: async (agentId, input) =>

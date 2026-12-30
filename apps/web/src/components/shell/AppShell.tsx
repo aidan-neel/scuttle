@@ -13,6 +13,7 @@ import { SelfDevRuntimeController } from "@/lib/selfDevRuntime.ts";
 import { SKULLET_REVEAL } from "@/lib/skeletonLayout.ts";
 import { WorkspaceProvider } from "@/lib/workspace.tsx";
 import { VoiceProvider } from "@/speech/VoiceContext.tsx";
+import { AgentRemovalToasts } from "./AgentRemovalToasts.tsx";
 import { SettingsReturnBinding } from "./settingsNavigation.ts";
 import { ShellLayout } from "./ShellLayout.tsx";
 import { UpdateToast } from "./UpdateToast.tsx";
@@ -63,7 +64,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </WorkspaceHeaderProvider>
                 <VoiceQuickSetup />
                 <WindowsEnvironmentPrompt />
-                <UpdateToast />
+                <div
+                  role="status"
+                  className="pointer-events-none fixed right-4 bottom-4 z-50 flex flex-col items-end gap-2"
+                >
+                  <AgentRemovalToasts />
+                  <UpdateToast />
+                </div>
               </VoiceProvider>
             </LensProvider>
           </WorkspaceProvider>

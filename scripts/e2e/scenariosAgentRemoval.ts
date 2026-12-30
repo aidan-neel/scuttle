@@ -76,9 +76,13 @@ const removeFromSidebar = async ({ h, fx, page, check, url }: ScenarioContext) =
   await openSidebarProfileDialog(page, name);
   await removeAgentFromProfile(page, name);
   const { status } = await h.api("GET", `/api/agents/${agentId}`);
-  const body = String(await page.eval("document.body.innerText"));
+  const rows = String(
+    await page.eval(
+      `[...document.querySelectorAll("[data-agent-row]")].map((row) => row.textContent).join()`,
+    ),
+  );
   check("Remove agent works from the sidebar's profile dialog", status === 404, status);
-  check("The sidebar drops the removed agent", !body.includes(name));
+  check("The sidebar drops the removed agent", !rows.includes(name), rows);
   check(
     "Focus moves to a surviving sidebar control after Remove agent",
     await focusSettlesOn(page, SIDEBAR_FOCUS),

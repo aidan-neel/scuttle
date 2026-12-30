@@ -9,6 +9,7 @@ import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { SidebarAgentListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
+import { startAgentRemoval, useGoneAgentIds } from "@/lib/agentRemovals.ts";
 import { compareIsoDesc } from "@/lib/collections.ts";
 import { useFleet } from "@/lib/fleet.tsx";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
@@ -62,6 +63,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const workspaceActions = useWorkspaceActions();
   const { local, cloud, hasMultipleEnvironments } = useFleet();
   const unified = useUnifiedAgents();
+  const goneIds = useGoneAgentIds();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [profileRow, setProfileRow] = useState<LiveAgentRow | null>(null);
@@ -92,7 +94,10 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           online: true as const,
         }))
       : unified.rows;
-  const orderedRows = orderAgents(fallbackLocalRows, "recent");
+  const orderedRows = orderAgents(
+    fallbackLocalRows.filter(({ agent }) => !goneIds.has(agent.id)),
+    "recent",
+  );
   const pinnedCount = orderedRows.reduce((count, row) => count + (row.agent.pinned ? 1 : 0), 0);
   const unpinnedCount = orderedRows.length - pinnedCount;
   const [skeletonHints] = useState(readSidebarSkeletonHints);
@@ -107,6 +112,12 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
 
   const actionsOf = (row: LiveAgentRow) =>
     row.location === "remote" ? row.controller.actions : workspaceActions;
+
+  const deleteRow = async (row: UnifiedAgentRow) => {
+    if (row.kind === "live") return actionsOf(row).deleteAgent(row.agent.id);
+    if (cloud === null) throw new Error("Sign in to Scuttle Connect to remove this agent.");
+    await cloud.deleteCloudAgent(row.agent.id);
+  };
 
   const prefetchAgent = (row: UnifiedAgentRow) => {
     if (row.kind === "cloud") return;
@@ -281,7 +292,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           description={REMOVE_AGENT_DESCRIPTION}
           confirmLabel="Remove agent"
           returnFocus={removalFocus.returnFocus}
-          onConfirm={async () => {
+          onConfirm={() => {
             const row = removing;
             if (row === null) return;
             const rows = [
@@ -291,14 +302,11 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
               rows,
               (element) => element.dataset.agentRow === row.agent.id,
             );
-            if (row.kind === "cloud") {
-              if (cloud === null) return;
-              await cloud.deleteCloudAgent(row.agent.id);
-            } else if (row.location === "remote") {
-              await row.controller.actions.deleteAgent(row.agent.id);
-            } else {
-              await workspaceActions.deleteAgent(row.agent.id);
-            }
+            void startAgentRemoval({
+              id: row.agent.id,
+              name: row.agent.name,
+              run: () => deleteRow(row),
+            });
             removalFocus.afterRemoval([...neighbors, () => newBotRef.current]);
             if (row.kind === "live" && filterProjectId === row.agent.projectId) {
               onFilterChange(null);

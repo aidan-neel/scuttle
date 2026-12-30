@@ -39,6 +39,8 @@ export const removeProjectCascade = Effect.fn("projectRemoval.removeProjectCasca
         ),
       );
   }
+  // Deleting the project also forgets which worktrees Scuttle made.
+  yield* threads.cleanupsSettled;
   yield* projects.remove(project.id);
   yield* pruneAttachments(db, issueImageIds);
 });

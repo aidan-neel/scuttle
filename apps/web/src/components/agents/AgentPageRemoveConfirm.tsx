@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
 import { COMPOSER_ID } from "@/components/shell/AppShell.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
+import { startAgentRemoval } from "@/lib/agentRemovals.ts";
 import { focusEditorElement, focusIsLost, focusLeft } from "@/lib/editorReturnFocus.ts";
 import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
@@ -29,12 +30,11 @@ export function AgentPageRemoveConfirm({ agent, open, onOpenChange }: AgentPageR
 
   const remove = async () => {
     leavingRef.current = true;
-    try {
-      await deleteAgent(agent.id);
-    } catch (error) {
-      leavingRef.current = false;
-      throw error;
-    }
+    void startAgentRemoval({
+      id: agent.id,
+      name: agent.name,
+      run: () => deleteAgent(agent.id),
+    });
     await navigate({ to: "/" });
     const composer = document.getElementById(COMPOSER_ID);
     if (composer !== null && focusIsLost()) focusEditorElement(composer);

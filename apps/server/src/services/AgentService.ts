@@ -333,17 +333,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           threadId: watch.threadId,
         });
       }
-      for (const threadId of [...work.childThreadIds, existing.primaryThreadId]) {
-        yield* threads
-          .remove(threadId)
-          .pipe(
-            Effect.catch((err) =>
-              Effect.logWarning(
-                `Agent ${existing.id}: thread ${threadId} not removed: ${err.message}`,
-              ),
-            ),
-          );
-      }
+      yield* threads.removeInBackground([...work.childThreadIds, existing.primaryThreadId]);
       eventBus.publishSync({ kind: "agent.deleted", agentId: existing.id });
       yield* pruneAttachments(db, imageIds);
     });

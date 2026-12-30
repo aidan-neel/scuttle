@@ -20,9 +20,16 @@ const ISO_LAYOUT_EFFECT = Bun.resolveSync(
   Bun.resolveSync("@base-ui/react/context-menu", import.meta.dir),
 );
 
-const ADA = makeAgent("ada", "t-ada", { name: "Ada" });
-const BEA = makeAgent("bea", "t-bea", { name: "Bea" });
-const CY = makeAgent("cy", "t-cy", { name: "Cy" });
+// A removed agent's id stays removed for the session, so every test gets its own agents.
+let run = 0;
+const crew = () => {
+  run += 1;
+  return {
+    ada: makeAgent(`ada-${run}`, "t-ada", { name: "Ada" }),
+    bea: makeAgent(`bea-${run}`, "t-bea", { name: "Bea" }),
+    cy: makeAgent(`cy-${run}`, "t-cy", { name: "Cy" }),
+  };
+};
 
 const navigate = mock((_options: unknown) => Promise.resolve());
 const listeners = new Set<() => void>();
@@ -39,7 +46,10 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
+let failDelete = false;
+
 const removeAgent = async (agentId: string) => {
+  if (failDelete) throw new Error("The server refused the removal");
   state = { ...state, agents: state.agents.filter((agent) => agent.id !== agentId) };
   for (const listener of listeners) listener();
 };
@@ -93,6 +103,7 @@ beforeAll(async () => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
+  failDelete = false;
   listeners.clear();
   document.body.innerHTML = "";
 });
@@ -163,7 +174,8 @@ const removeFromMenu = async (row: HTMLButtonElement) => {
 
 describe("Remove agent from the sidebar", () => {
   test("moves focus to the next bot row once the removed row is gone", async () => {
-    const container = await renderList([ADA, BEA, CY]);
+    const { ada, bea, cy } = crew();
+    const container = await renderList([ada, bea, cy]);
     await removeFromMenu(botRow(container, "Bea"));
 
     expect(container.textContent).not.toContain("Bea");
@@ -171,23 +183,37 @@ describe("Remove agent from the sidebar", () => {
   });
 
   test("moves focus to the previous bot row when the last row is removed", async () => {
-    const container = await renderList([ADA, BEA, CY]);
+    const { ada, bea, cy } = crew();
+    const container = await renderList([ada, bea, cy]);
     await removeFromMenu(botRow(container, "Cy"));
 
     expect(document.activeElement?.textContent).toBe(botRow(container, "Bea").textContent);
   });
 
   test("moves focus to New agent when the only bot is removed", async () => {
-    const container = await renderList([ADA]);
+    const container = await renderList([crew().ada]);
     await removeFromMenu(botRow(container, "Ada"));
 
     expect(document.activeElement?.getAttribute("aria-label")).toBe("New agent");
   });
 });
 
+describe("Remove agent when the server refuses", () => {
+  test("the confirm closes and the row comes back", async () => {
+    failDelete = true;
+    const { ada, bea, cy } = crew();
+    const container = await renderList([ada, bea, cy]);
+    await removeFromMenu(botRow(container, "Bea"));
+
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(botRow(container, "Bea")).toBeDefined();
+  });
+});
+
 describe("Bot rows in the sidebar", () => {
   test("every bot row is in the WebKit Tab order", async () => {
-    const container = await renderList([ADA, BEA, CY]);
+    const { ada, bea, cy } = crew();
+    const container = await renderList([ada, bea, cy]);
     const rows = [...container.querySelectorAll<HTMLButtonElement>("[data-agent-row]")];
 
     expect(rows).toHaveLength(3);
