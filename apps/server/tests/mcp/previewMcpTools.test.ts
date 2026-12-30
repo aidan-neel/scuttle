@@ -61,6 +61,7 @@ const makeRecorder = () => {
     evaluate: unused,
     waitFor: unused,
     captureScreenshot: unused,
+    glance: unused,
   });
   const call = (name: string, args: Record<string, unknown>) =>
     dispatchPreviewMcpTool(name, args, SESSION, service);

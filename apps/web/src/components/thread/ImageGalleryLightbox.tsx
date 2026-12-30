@@ -8,7 +8,7 @@ import {
   Link as LinkIcon,
   X as XIcon,
 } from "@mynaui/icons-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -25,6 +25,7 @@ import { ImageLightboxControls, ImageLightboxStage } from "./ImageLightboxStage.
 import { type GalleryImage, imageKey } from "./markdownImages.ts";
 import { useImageSrc } from "./useImageSrc.ts";
 import { useImageZoom } from "./useImageZoom.ts";
+import { useLightboxKeys } from "./useLightboxKeys.ts";
 
 type ActionStatus = { readonly key: string } & (
   | { readonly kind: "saving" }
@@ -133,27 +134,7 @@ export function ImageGalleryLightbox({
   const step = (delta: number) => onIndexChange((shown + delta + images.length) % images.length);
 
   const zoom = useImageZoom(`${visit.count}:${shown}:${image ? imageKey(image) : ""}`);
-
-  useEffect(() => {
-    if (!open) return;
-    const actions: Readonly<Record<string, () => void>> = {
-      ...(multiple && { ArrowLeft: () => step(-1), ArrowRight: () => step(1) }),
-      "+": zoom.zoomIn,
-      "=": zoom.zoomIn,
-      "-": zoom.zoomOut,
-      "0": zoom.fit,
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
-      const action = actions[event.key];
-      if (action === undefined) return;
-      event.preventDefault();
-      action();
-    };
-    // Base UI dialogs stop arrow keys from bubbling past the popup.
-    window.addEventListener("keydown", onKeyDown, { capture: true });
-    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
-  }, [open, multiple, step, zoom.zoomIn, zoom.zoomOut, zoom.fit]);
+  useLightboxKeys({ open, multiple, step, zoom });
 
   return (
     <DialogShell

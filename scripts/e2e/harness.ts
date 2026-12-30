@@ -4,6 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { startConnectStub } from "../../apps/cli/tests/connectStub.ts";
 import { superviseProvider } from "../../apps/server/src/providers/providerTree.ts";
+import { findChromiumExecutable } from "../../apps/server/src/services/browser/findChromium.ts";
 import type { DesktopBundleLayout } from "./desktopBundle.ts";
 import { asRecord, getNumber, getString, isRecord, type JsonRecord } from "./json.ts";
 
@@ -103,7 +104,9 @@ const prepareHome = (homeDir: string, mode: HomeMode) => {
 const PASSTHROUGH_SCUTTLE_ENV = new Set(["SCUTTLE_CHROMIUM_PATH", "SCUTTLE_ASTACK_DIR"]);
 
 const inheritedEnv = (): Record<string, string> => {
-  const env: Record<string, string> = {};
+  // The server's own search looks in its isolated home, where no browser is installed.
+  const chromium = findChromiumExecutable();
+  const env: Record<string, string> = chromium ? { SCUTTLE_CHROMIUM_PATH: chromium } : {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue;
     if (key.startsWith("SCUTTLE_") && !PASSTHROUGH_SCUTTLE_ENV.has(key)) continue;
