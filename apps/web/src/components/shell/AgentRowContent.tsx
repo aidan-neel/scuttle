@@ -254,13 +254,13 @@ function AgentRowLayout({
         </span>
       </span>
       {besideView !== undefined && (
-        <>
+        <span className="flex shrink-0 gap-0.5">
           <span aria-hidden className={AGENT_VIEW_SLOT} />
-          <span className="flex w-11 shrink-0 flex-col items-end gap-0.5 self-stretch">
+          <span className="flex w-6.5 flex-col items-end justify-between whitespace-nowrap">
             {mark}
             {besideView.clock}
           </span>
-        </>
+        </span>
       )}
     </>
   );

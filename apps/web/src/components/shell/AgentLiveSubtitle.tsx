@@ -17,14 +17,22 @@ export const agentSubtitle = (agent: Agent) =>
 const waitsOnWorkers = (presence: Presence | null, workersNeedingYou: ReadonlyArray<string>) =>
   presence?.tone !== "input" && workersNeedingYou.length > 0;
 
-function RowClock({ live, presence }: { readonly live: ThreadLive; readonly presence: Presence }) {
+function RowClock({
+  live,
+  presence,
+  short = false,
+}: {
+  readonly live: ThreadLive;
+  readonly presence: Presence;
+  readonly short?: boolean;
+}) {
   const since = presence.tone === "input" ? presence.since : live.roundStartedAt;
   if (since === null) return null;
 
-  return <LiveElapsed since={since} className="shrink-0 text-meta text-fg-muted" />;
+  return <LiveElapsed since={since} short={short} className="shrink-0 text-meta text-fg-muted" />;
 }
 
-/** The subtitle's clock on its own, for a row that shows it in a separate column. */
+/** The subtitle's clock on its own, short enough for the narrow column beside a live view. */
 export function AgentRowClock({
   agent,
   workersNeedingYou,
@@ -37,7 +45,7 @@ export function AgentRowClock({
   const presence = activityPresence(live);
 
   return waitsOnWorkers(presence, workersNeedingYou) ? null : (
-    <RowClock live={live} presence={presence} />
+    <RowClock live={live} presence={presence} short />
   );
 }
 

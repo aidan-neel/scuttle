@@ -39,7 +39,7 @@ export function AgentViewButton({
             setWatching({ view: latest, open: true });
           }}
           className={cn(
-            "absolute top-1/2 -translate-y-1/2 cursor-pointer overflow-hidden rounded-[0.25rem] bg-fg/7 outline-none transition-[filter] duration-(--dur-hover) after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_0_0_1px_var(--color-edge-strong)] hover:brightness-125 focus-visible:shadow-focus",
+            "absolute top-1/2 -translate-y-1/2 cursor-pointer overflow-hidden rounded-md bg-fg/7 outline-none transition-[filter] duration-(--dur-hover) after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_0_0_1px_var(--color-edge-strong)] hover:brightness-125 focus-visible:shadow-focus",
             AGENT_VIEW_SLOT,
             className,
           )}

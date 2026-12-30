@@ -258,7 +258,7 @@ function AgentRowView({
         views={views}
         target={target}
         agentName={row.agent.name}
-        className={task ? "right-[5.625rem]" : "right-[3.875rem]"}
+        className={task ? "right-16" : "right-9"}
       />
       {task && (
         <Link

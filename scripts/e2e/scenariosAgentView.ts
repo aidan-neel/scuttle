@@ -6,8 +6,20 @@ const VIEW = "[data-agent-view]";
 const DIALOG = "[data-agent-view-dialog]";
 
 const COUNTING_PAGE = `<!doctype html><title>Checkout</title>
-<body style="margin:0;background:#f4f1ea;font:600 96px sans-serif;display:grid;place-items:center;height:100vh">
-<main>Step <span id="n">1</span></main>
+<style>
+  body { margin: 0; background: #f4f5f7; color: #16181d; font: 500 30px Inter, sans-serif; }
+  header { display: flex; justify-content: space-between; padding: 32px 56px; background: #1f3a5f; color: #fff; font-weight: 700; }
+  main { display: grid; grid-template-columns: 1.6fr 1fr; gap: 40px; padding: 48px 56px; }
+  section { background: #fff; border-radius: 20px; padding: 36px; }
+  h1 { font-size: 44px; margin: 0 0 28px; }
+  p { margin: 0 0 20px; padding: 22px; border-radius: 12px; background: #eef0f4; }
+  b { display: block; margin-top: 32px; padding: 24px; border-radius: 12px; background: #e0592a; color: #fff; text-align: center; }
+</style>
+<header><span>Juniper Goods</span><span>Cart (<span id="n">1</span>)</span></header>
+<main>
+  <section><h1>Checkout</h1><p>Rowan Ellery</p><p>14 Harbour Lane</p><p>Standard delivery</p></section>
+  <section><h1>Order</h1><p>Linen apron</p><p>Oak board</p><b>Place order</b></section>
+</main>
 <script>let n = 1; setInterval(() => { document.getElementById("n").textContent = ++n; }, 400);</script>`;
 
 const pictureOf = (selector: string) =>
@@ -29,7 +41,7 @@ const LAYOUT = `(() => {
   const words = row.querySelector("[data-live-subtitle]")?.getBoundingClientRect();
   return {
     width: view.width, height: view.height, rowHeight: row.getBoundingClientRect().height,
-    leftOfClock: clock !== undefined && view.right <= clock.left,
+    clockGap: clock === undefined ? null : clock.left - view.right,
     leftOfMark: mark !== undefined && view.right <= mark.left,
     rightOfWords: words !== undefined && words.right <= view.left,
   };
@@ -69,12 +81,13 @@ const watchAgent: Scenario = {
       );
       const layout = asRecord(await page.eval(LAYOUT), "layout");
       check(
-        "The picture sits between the words and the spinner and clock, in a row of the same height",
-        layout.leftOfClock === true &&
+        "The picture sits right beside the clock, in a row of the same height",
+        Number(layout.clockGap) >= 4 &&
+          Number(layout.clockGap) <= 18 &&
           layout.leftOfMark === true &&
           layout.rightOfWords === true &&
-          layout.width === 44 &&
-          layout.height === 28 &&
+          layout.width === 56 &&
+          layout.height === 35 &&
           layout.rowHeight === quiet,
         { ...layout, quiet },
       );

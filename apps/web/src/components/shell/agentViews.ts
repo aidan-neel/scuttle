@@ -5,7 +5,7 @@ import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { usePreviewTabs } from "@/lib/previewTabs.ts";
 
 /** The picture's box in an agent row. The row keeps it free; the button sits over it. */
-export const AGENT_VIEW_SLOT = "h-7 w-11 shrink-0";
+export const AGENT_VIEW_SLOT = "h-8.75 w-14 shrink-0";
 
 export interface AgentView {
   readonly tab: PreviewTab;
