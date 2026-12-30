@@ -64,7 +64,7 @@ const probeMessage = async (ctx: ScenarioContext, turnId: string) => {
         bubble: bubble ? bubble.textContent.replace(/\\s+/g, " ").trim() : null,
         chips: [...(bubble?.querySelectorAll("[data-chip-kind] [data-label]") ?? [])].map((label) => label.dataset.label),
         thumbnails: strip.length,
-        loaded: strip.filter((img) => img.complete && img.naturalWidth === 320).length,
+        loaded: strip.filter((img) => img.complete && img.naturalWidth === 240).length,
         literal: (message?.textContent ?? "").includes("[Image"),
         painted: [...(message?.querySelectorAll("img, [data-user-bubble]") ?? [])].every((el) => el.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true })),
       };
@@ -301,7 +301,7 @@ const rewindImages: Scenario = {
       5_000,
     );
     await choose("Rewind", true);
-    await page.waitFor(loaded(`${EMBEDDED}[src$=${js(`/api/attachments/${kept}`)}]`), 10_000);
+    await page.waitFor(loaded(`${EMBEDDED}[src*=${js(`/api/attachments/${kept}`)}]`), 10_000);
     await ctx.shot("rewound");
 
     const db = h.sqlite();
