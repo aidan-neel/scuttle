@@ -28,6 +28,7 @@
 
 ### Workers
 
+- When a worker's provider session is lost and Scuttle starts a fresh one, the fresh session now includes the worker's original brief. Before, a resumed Claude worker got only the resume prompt and had to recover its task from thread history.
 - When a model's quota runs out before a worker has started its work, the worker switches to another model in your model stack. A worker whose model you chose by name fails with a clear message instead. This covers Claude, Codex and OpenCode.
 - Agents no longer start the same worker twice, or a second worker on an issue that already has one, unless they ask for it on purpose.
 - Starting a worker from a branch that doesn't exist now fails and names the branch. Before, the worker started from another branch.
