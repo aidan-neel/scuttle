@@ -5,7 +5,7 @@ import * as Logger from "effect/Logger";
 import { makeWorkerSlots } from "../../src/services/agent/agentWorkerSlots.ts";
 import { isIdle } from "../../src/services/browser/previewTabSession.ts";
 import { makeWatcher } from "../../src/services/ResourceWatcherService.ts";
-import { resourceLimits } from "../../src/services/resources/policy.ts";
+import { previewIdleLimit, resourceLimits } from "../../src/services/resources/policy.ts";
 import { parseProcessTable, type ResourceSample } from "../../src/services/resources/sampler.ts";
 
 const limits = resourceLimits({});
@@ -79,6 +79,15 @@ test("sweeps idle tabs and recycles the sampled browser on tree RSS or critical 
   await poll({ browserPid: 43, preview: null, available: 0.04 });
   await poll({ browserPid: null });
   expect(recycled).toEqual([42, 43]);
+});
+
+test("closes unused preview tabs sooner while memory is short", async () => {
+  const { poll, cutoffs } = fixture();
+  await poll({ available: 0.1 });
+  await poll({ available: 0.5 });
+  expect(cutoffs).toEqual([1_000_000 - 3 * 60_000, 1_000_000 - 15 * 60_000]);
+  const short = resourceLimits({ SCUTTLE_PREVIEW_IDLE_MINUTES: "2" });
+  expect(previewIdleLimit("warning", short)).toBe(120_000);
 });
 
 test("critical pressure queues claims through the recovery margin and grants one idle fallback", async () => {
