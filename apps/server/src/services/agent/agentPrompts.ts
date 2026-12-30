@@ -203,7 +203,7 @@ export const formatCheckInSummary = (input: {
 
 export const buildCheckInPrompt = (checkIn: AgentCheckIn, focus?: string): string => {
   const lines = [
-    "Review this automated check-in digest and send the user one message of one to three short sentences: the current state, then anything blocked or waiting on them. Ask only if a user decision blocks progress or an irreversible action needs confirmation.",
+    "Review this automated check-in digest and send the user one message of a few short bubbles, a sentence or two each: the current state, then anything blocked or waiting on them. Ask only if a user decision blocks progress or an irreversible action needs confirmation.",
     "",
     checkIn.summary,
   ];
