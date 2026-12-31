@@ -356,6 +356,8 @@ export const DelegateAgentTaskInput = Schema.Struct({
   shareWorktreeWith: Schema.optionalKey(NonEmpty),
   issueId: Schema.optionalKey(AgentIssueId),
   allowSecondWorker: Schema.optionalKey(Schema.Boolean),
+  providerId: Schema.optionalKey(ProviderId),
+  model: Schema.optionalKey(NonEmpty),
   modelSelection: Schema.optionalKey(ModelSelection),
   effort: Schema.optionalKey(EffortLevel),
   helperModels: ModelSelection.fields.helperModels,
