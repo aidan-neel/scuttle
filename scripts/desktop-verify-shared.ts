@@ -1,5 +1,6 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import { readServerToken } from "../apps/server/src/auth/serverToken.ts";
 import { log } from "./compile-desktop-shared.ts";
 import type { MacCheck as PackageCheck } from "./desktop-macos.ts";
 import { withPrivateTempDir } from "./desktop-payload.ts";
@@ -82,6 +83,7 @@ export const smokeBootServer = (layout: DesktopBundleLayout) =>
         SCUTTLE_HOST: "127.0.0.1",
         SCUTTLE_PORT: "0",
         SCUTTLE_DB_PATH: NodePath.join(dir, "scuttle.db"),
+        SCUTTLE_DATA_DIR: dir,
         SCUTTLE_SEED_CWD_PROJECT: "0",
         SCUTTLE_TELEMETRY: "0",
         SCUTTLE_EXIT_ON_STDIN_EOF: "1",
@@ -94,7 +96,10 @@ export const smokeBootServer = (layout: DesktopBundleLayout) =>
     });
     try {
       const url = await waitForReadyUrl(server.stdout);
-      const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
+      const response = await fetch(url, {
+        headers: { Authorization: `Bearer ${readServerToken(dir)}` },
+        signal: AbortSignal.timeout(5_000),
+      });
       const html = await response.text();
       return [
         { label, ok: true, detail: url },

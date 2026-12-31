@@ -75,7 +75,7 @@ export const devServerOptions = (
           ]
         : [],
     cwd: `${repoRoot}/apps/server`,
-    healthUrl: `${origin.replace(/\/+$/, "")}/api/health`,
+    healthUrl: `${origin.replace(/\/+$/, "")}/healthz`,
   };
 };
 

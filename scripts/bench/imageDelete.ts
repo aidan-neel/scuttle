@@ -4,6 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { parseArgs } from "node:util";
+import { readServerToken } from "../../apps/server/src/auth/serverToken.ts";
 import { PNG, SENTINEL_ID, seedDataDir } from "./seedTurns.ts";
 
 const { values } = parseArgs({
@@ -54,7 +55,7 @@ const startServer = async (side: (typeof sides)[number]) => {
     while (!(await reader.read()).done);
   })();
   const url = /"url":"([^"]+)"/.exec(output)![1]!;
-  return { ...side, dataDir, proc, url };
+  return { ...side, dataDir, proc, url, token: readServerToken(dataDir) };
 };
 type Server = Awaited<ReturnType<typeof startServer>>;
 
@@ -68,7 +69,10 @@ const request = async (
   const image = body instanceof Uint8Array;
   const response = await fetch(`${server.url}${path}`, {
     method,
-    headers: { "Content-Type": image ? "image/png" : "application/json" },
+    headers: {
+      "Content-Type": image ? "image/png" : "application/json",
+      ...(server.token === null ? {} : { Authorization: `Bearer ${server.token}` }),
+    },
     ...(body === undefined ? {} : { body: image ? body : JSON.stringify(body) }),
   });
   const text = await response.text();

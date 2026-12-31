@@ -134,7 +134,11 @@ const images = async (ctx: SceneContext) => {
     NodeFS.writeFileSync(NodePath.join(h.tempRoot, `shot-${index}.png`), png);
     const form = new FormData();
     form.append("file", new File([png], `upload-${index}.png`, { type: "image/png" }));
-    const response = await fetch(`${h.webUrl}/api/attachments`, { method: "POST", body: form });
+    const response = await fetch(`${h.webUrl}/api/attachments`, {
+      method: "POST",
+      headers: h.authHeaders,
+      body: form,
+    });
     if (!response.ok) throw new Error(`Upload failed: ${await response.text()}`);
     uploads.push(
       JSON.stringify([await response.json()].flatMap((body) => body.attachment ?? body)),
