@@ -15,6 +15,7 @@ import { ProjectId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { readUploadPayload } from "./attachmentUpload.ts";
+import { handleGovernance } from "./governanceRoutes.ts";
 import {
   badRequest,
   jsonError,
@@ -397,6 +398,7 @@ const CORE_SEGMENT_HANDLERS: ReadonlyMap<string, CoreSegmentHandler> = new Map<
         return Response.json(yield* watcher.status());
       }),
   ],
+  ["governance", handleGovernance],
   ["attachments", handleAttachments],
   ["usage", handleUsage],
   ["workspace", handleWorkspace],

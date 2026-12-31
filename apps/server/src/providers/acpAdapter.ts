@@ -182,6 +182,21 @@ const REFUSAL = /reject|deny|decline|cancel|abort/i;
 const acpRequestKind = (kind: string | undefined): ApprovalRequestKind =>
   ACP_REQUEST_KINDS.get(kind ?? "") ?? "other";
 
+const acpCommand = (rawInput: unknown): string | undefined => {
+  if (!isObject(rawInput)) return undefined;
+  const { command, args } = rawInput;
+  const words = [command, args].flatMap((part) => (Array.isArray(part) ? part : [part]));
+  const text = words.filter((word) => typeof word === "string").join(" ");
+  return text.trim() ? text : undefined;
+};
+
+const acpPaths = (toolCall: Record<string, unknown>): ReadonlyArray<string> =>
+  [toolCall.locations, toolCall.content].flatMap((entries) =>
+    (Array.isArray(entries) ? entries : []).flatMap((entry) =>
+      isObject(entry) && typeof entry.path === "string" ? [entry.path] : [],
+    ),
+  );
+
 export const handleAcpPermission = async (
   input: HarnessTurnInput,
   id: string | number,
@@ -207,6 +222,8 @@ export const handleAcpPermission = async (
   }
 
   const title = asString(toolCall.title) ?? "Approve tool action";
+  const requestKind = acpRequestKind(asString(toolCall.kind));
+  const command = requestKind === "command" ? (acpCommand(toolCall.rawInput) ?? title) : undefined;
   const promptOptions =
     options.length > 0
       ? options.map((option) => ({ id: option.id, label: option.label }))
@@ -217,6 +234,10 @@ export const handleAcpPermission = async (
       requestId: String(id),
       approvalKind: "permission",
       title,
+      ...omitUndefined({ command }),
+      requestKind,
+      paths: acpPaths(toolCall),
+      tool: asString(toolCall.name) ?? title,
       options: promptOptions,
       resolve,
     });

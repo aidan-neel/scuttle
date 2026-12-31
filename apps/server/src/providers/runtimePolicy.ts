@@ -4,7 +4,7 @@ export type ApprovalRequestKind = "read" | "edit" | "command" | "other";
 
 export type ApprovalDisposition = "allow" | "ask";
 
-/** Who judges a request in auto mode: a provider with its own classifier, or Scuttle alone. */
+/** Whether the provider applied the mode itself, or leaves every request to Scuttle. */
 export type AutoJudge = "provider" | "scuttle";
 
 interface RuntimePolicy {
@@ -45,7 +45,8 @@ export const RUNTIME_POLICY: Record<RuntimeMode, RuntimePolicy> = {
 /**
  * Whether Scuttle answers an in-band request itself. A provider that already applied the mode
  * (Claude's permission mode, Codex's sandbox) only escalates what that mode refused, such as an
- * edit outside the workspace, so everything it sends asks unless the mode is Full.
+ * edit outside the workspace, so everything it sends asks unless the mode is Full. In auto mode an
+ * ask goes to the approval policy first.
  */
 export const approvalDisposition = (
   mode: RuntimeMode,
@@ -54,6 +55,5 @@ export const approvalDisposition = (
 ): ApprovalDisposition => {
   if (mode === "full-access") return "allow";
   if (autoJudge === "provider") return "ask";
-  if (mode === "auto") return "allow";
   return RUNTIME_POLICY[mode].allows.has(kind) ? "allow" : "ask";
 };

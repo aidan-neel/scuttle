@@ -73,7 +73,7 @@ export const askPermission = (turn: HarnessTurnInput, title: string) => {
     requestId: crypto.randomUUID(),
     approvalKind: "permission",
     title,
-    command: "git push --force origin main",
+    command: "git push --force origin feature",
     options: [
       { id: "allow", label: "Allow" },
       { id: "deny", label: "Deny" },

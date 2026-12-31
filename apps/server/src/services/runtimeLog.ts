@@ -1,3 +1,4 @@
+import { PolicyLayer, PolicyVerdict } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 
 const Id = Schema.String.check(Schema.isUUID());
@@ -45,9 +46,12 @@ const RuntimeEvent = Schema.Union([
     status: Schema.Literals(["completed", "interrupted", "failed"]),
   }),
   Schema.Struct({
-    event: Schema.Literal("approval.auto_resolved"),
+    event: Schema.Literals(["approval.auto_resolved", "approval.escalated"]),
     threadId: Id,
     approvalId: Id,
+    verdict: PolicyVerdict,
+    layer: PolicyLayer,
+    ruleId: Schema.String,
     reason: Schema.String,
   }),
   Schema.Struct({

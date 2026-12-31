@@ -5,6 +5,7 @@ import { ApprovalId, type ThreadId, type TurnId } from "@scuttle/shared/ids";
 import type { HarnessEvent } from "../providers/types.ts";
 import { classifyAutoPermission } from "./autoApprovalJudge.ts";
 import type * as EventBus from "./EventBus.ts";
+import { readGovernanceSettings } from "./governance/governanceStore.ts";
 import { logRuntimeEvent } from "./runtimeLog.ts";
 import type { PendingApprovalResolver } from "./turnRunner.ts";
 import { insertApprovalRow } from "./turnRunnerHelpers.ts";
@@ -42,47 +43,56 @@ export const recordTurnApprovalRequest = (input: {
     createdAt,
   };
 
-  if (thread.runtimeMode === "auto" && event.approvalKind === "permission") {
-    const verdict = classifyAutoPermission({
-      title: event.title,
-      ...omitUndefined({
-        description: event.description || undefined,
-        command: event.command || undefined,
-      }),
-      cwd: thread.cwd,
-      options: event.options,
+  const judged =
+    thread.runtimeMode === "auto" && event.approvalKind === "permission"
+      ? classifyAutoPermission({
+          title: event.title,
+          description: event.description,
+          command: event.command,
+          requestKind: event.requestKind,
+          tool: event.tool,
+          paths: event.paths,
+          cwd: thread.cwd,
+          branch: thread.branch,
+          options: event.options,
+          rules: readGovernanceSettings(db).rules,
+        })
+      : null;
+  if (judged)
+    logRuntimeEvent({
+      event: judged.kind === "resolve" ? "approval.auto_resolved" : "approval.escalated",
+      threadId: thread.id,
+      approvalId,
+      ...judged.policy,
     });
-    if (verdict.kind === "allow") {
-      const resolved: PendingApproval = {
-        ...approval,
-        status: "resolved",
-        selectedOptionId: verdict.optionId,
-      };
-      insertApprovalRow(db, resolved, {
-        selectedOptionId: verdict.optionId,
-        resolvedAt: createdAt,
-      });
-      logRuntimeEvent({
-        event: "approval.auto_resolved",
-        threadId: thread.id,
-        approvalId,
-        reason: verdict.reason,
-      });
-      eventBus.publishSync({
-        kind: "approval.updated",
-        approval: readApprovalById(db, approvalId) ?? resolved,
-      });
-      event.resolve({ optionId: verdict.optionId });
-      return;
-    }
+
+  if (judged?.kind === "resolve") {
+    const { optionId, policy } = judged;
+    const resolved: PendingApproval = {
+      ...approval,
+      policy,
+      status: "resolved",
+      selectedOptionId: optionId,
+    };
+    insertApprovalRow(db, resolved, { selectedOptionId: optionId, resolvedAt: createdAt });
+    eventBus.publishSync({
+      kind: "approval.updated",
+      approval: readApprovalById(db, approvalId) ?? resolved,
+    });
+    event.resolve({
+      optionId,
+      ...(policy.verdict === "deny" ? { customText: `Blocked by policy: ${policy.reason}` } : {}),
+    });
+    return;
   }
 
-  insertApprovalRow(db, approval);
+  const pending: PendingApproval = judged ? { ...approval, policy: judged.policy } : approval;
+  insertApprovalRow(db, pending);
   pendingApprovals.set(approvalId, {
     threadId: thread.id,
     turnId,
     resolve: event.resolve,
   });
-  eventBus.publishSync({ kind: "approval.updated", approval });
+  eventBus.publishSync({ kind: "approval.updated", approval: pending });
   updateThreadStatus(thread.id, { kind: "needs-input", approvalId });
 };

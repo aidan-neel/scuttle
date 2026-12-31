@@ -294,6 +294,9 @@ export const makeDelegationMcpHandlers = (deps: {
     if (approval.status !== "pending") {
       throw new Error("Approval request is no longer active.");
     }
+    if (input.decision === "allow" && approval.policy?.layer === "floor") {
+      throw new Error(`Only the user can allow this. ${approval.policy.reason}`);
+    }
     const option = findPermissionOption(approval.options, input.decision);
     if (!option) throw new Error(`This permission prompt has no ${input.decision} option.`);
 

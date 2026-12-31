@@ -109,9 +109,25 @@ describe("ACP permission requests", () => {
     expect(await execute.result).toEqual(outcome("reject"));
   });
 
-  it("allows every kind in auto because generic ACP has no native judge", async () => {
-    const { result, events } = await run("auto", "execute");
-    expect(await result).toEqual(outcome("once"));
-    expect(events).toEqual([]);
+  it("sends a command in auto to the approval policy with the text it will run", async () => {
+    const { input, events } = makeHarnessInput("auto");
+    const result = handleAcpPermission(input, 1, {
+      toolCall: { kind: "execute", title: "Clean up", rawInput: { command: "rm -rf /" } },
+      options: OPTIONS,
+    });
+    await answerPrompt(events, "reject");
+    expect(events[0]).toMatchObject({ requestKind: "command", command: "rm -rf /" });
+    expect(await result).toEqual(outcome("reject"));
+  });
+
+  it("names the files an edit touches", async () => {
+    const { input, events } = makeHarnessInput("auto");
+    const result = handleAcpPermission(input, 1, {
+      toolCall: { kind: "edit", title: "Edit", locations: [{ path: "/etc/hosts" }] },
+      options: OPTIONS,
+    });
+    await answerPrompt(events, "reject");
+    expect(events[0]).toMatchObject({ requestKind: "edit", paths: ["/etc/hosts"] });
+    await result;
   });
 });

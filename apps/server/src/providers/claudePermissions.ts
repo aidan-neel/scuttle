@@ -3,6 +3,7 @@ import type { UserInputQuestion } from "@scuttle/contracts";
 import { asString, isObject, parseQuestionOptions } from "./guards.ts";
 import {
   describeScuttleToolApproval,
+  effectiveToolName,
   isAskModeAllowedScuttleTool,
   isScuttleSpeechTool,
 } from "./scuttleToolApproval.ts";
@@ -185,6 +186,7 @@ export const handleClaudeControlRequest = async (deps: {
       });
       return;
     }
+    const editedPath = asString(toolInput.file_path) ?? asString(toolInput.notebook_path);
     const scuttleTool = describeScuttleToolApproval(toolName, toolInput);
     const title = isPlanApproval
       ? "Approve plan"
@@ -200,6 +202,9 @@ export const handleClaudeControlRequest = async (deps: {
           (scuttleTool ? scuttleTool.description : planPreview || description) || undefined,
         command: command || undefined,
       }),
+      requestKind: claudeRequestKind(toolName),
+      tool: effectiveToolName(toolName, toolInput),
+      ...(editedPath ? { paths: [editedPath] } : {}),
       options: [
         { id: "allow", label: "Allow" },
         { id: "deny", label: "Deny" },
