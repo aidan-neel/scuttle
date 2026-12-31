@@ -32,12 +32,12 @@ static SECRET_VALUES: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
         (r"\b(sk|pk|rk)-[A-Za-z0-9_-]{8,}", "${1}-[redacted]"),
         (r"\b(gh[pousr]|github_pat)_[A-Za-z0-9_]{8,}", "${1}_[redacted]"),
         (
-            r#"(?i)\b([\w.-]*(?:token|secret|passw(?:or)?d|api[-_]?key|private[-_]?key|credential|cookie)[\w.-]*)("?\s*[=:]\s*)("(?:[^"\\]|\\.)*"|'[^']*'|[^\s,;&"'}]+)"#,
-            "${1}${2}[redacted]",
+            r#"(?i)\b([\w.-]*(?:token|secret|passw(?:or)?d|api[-_]?key|private[-_]?key|credential|cookie)[\w.-]*)("?\s*[=:]\s*)(?:(")(?:[^"\\]|\\.)*"|(')[^']*'|[^\s,;&"'}]+)"#,
+            "${1}${2}${3}${4}[redacted]${3}${4}",
         ),
         (
-            r#"(?i)\b(authorization)("?\s*[=:]\s*)("(?:[^"\\]|\\.)*"|[^\r\n,;}]+)"#,
-            "${1}${2}[redacted]",
+            r#"(?i)\b(authorization)("?\s*[=:]\s*)(?:(")(?:[^"\\]|\\.)*"|[^\r\n,;}]+)"#,
+            "${1}${2}${3}[redacted]${3}",
         ),
     ]
     .into_iter()
@@ -340,7 +340,17 @@ mod tests {
         let fields = redact_text("password=hunter2 api_key=\"xyz\" user=ok");
 
         assert_eq!(header, "Authorization: [redacted]");
-        assert_eq!(fields, "password=[redacted] api_key=[redacted] user=ok");
+        assert_eq!(fields, "password=[redacted] api_key=\"[redacted]\" user=ok");
+    }
+
+    #[test]
+    fn keeps_a_redacted_json_line_parseable() {
+        let line = redact_secrets(r#"{"url":"http://127.0.0.1:1","token":"s3cr\"et","n":1}"#);
+        let parsed: Value = serde_json::from_str(&line).unwrap_or_default();
+
+        assert_eq!(parsed["url"], "http://127.0.0.1:1");
+        assert_eq!(parsed["token"], "[redacted]");
+        assert_eq!(parsed["n"], 1);
     }
 
     #[test]
