@@ -12,6 +12,7 @@ import type * as GitService from "../GitService.ts";
 import type * as ProjectService from "../ProjectService.ts";
 import { refreshLocalThreadBranch } from "../threadLocationUpdate.ts";
 import { readThreadById } from "../threadStore.ts";
+import { findCrewmate } from "./agentCrew.ts";
 import type { DelegationRequest } from "./agentDelegationCore.ts";
 import type { DelegationCaller } from "./agentServiceTypes.ts";
 import { readAgentByPrimaryThreadId } from "./agentStore.ts";
@@ -42,14 +43,35 @@ export const makeDelegationRequests = (deps: {
       ? readThreadById(db, threadId)
       : null;
 
+  /** The project a shared worktree lives in, when the dispatch leaves its project out. */
+  const sharedOwnerProjectId = (
+    parentThreadId: ThreadId,
+    shareWorktreeWith: string | undefined,
+  ): Project["id"] | undefined => {
+    const target = shareWorktreeWith?.trim();
+    if (!target) return undefined;
+    const isSelf = target.toLowerCase() === "self";
+    const crewmate = isSelf
+      ? null
+      : findCrewmate(db, parentThreadId, target, { allowProjectMismatch: true });
+    if (crewmate?.kind === "missing") return undefined;
+    const ownerThreadId = crewmate ? crewmate.delegation.childThreadId : parentThreadId;
+    return readThreadById(db, ownerThreadId)?.projectId;
+  };
+
   const agentRequest = Effect.fn("AgentService.agentDelegationRequest")(function* (
     agentId: AgentId,
     input: DelegateAgentTaskInput,
     caller?: DelegationCaller,
   ) {
     const agent = yield* requireAgent(agentId);
-    const project = yield* getProject(input.projectId ?? agent.projectId);
     const worker = workerThreadOf(agentId, caller?.callerThreadId);
+    const parentThreadId = worker?.id ?? agent.primaryThreadId;
+    const project = yield* getProject(
+      input.projectId ??
+        sharedOwnerProjectId(parentThreadId, input.shareWorktreeWith) ??
+        agent.projectId,
+    );
     if (!worker && project.id === agent.projectId)
       yield* refreshLocalThreadBranch({ db, eventBus, git, projects }, agent.primaryThreadId).pipe(
         Effect.mapError(
@@ -67,7 +89,7 @@ export const makeDelegationRequests = (deps: {
             ...(worker.projectId === project.id ? { branch: input.branch ?? worker.branch } : {}),
           }
         : {}),
-      parentThreadId: worker?.id ?? agent.primaryThreadId,
+      parentThreadId,
       project,
       agent,
     } satisfies DelegationRequest & Partial<DelegationCaller>;
@@ -80,7 +102,11 @@ export const makeDelegationRequests = (deps: {
   ) {
     const parentThread = readThreadById(db, parentThreadId);
     if (!parentThread) return yield* notFound("Thread", parentThreadId);
-    const project = yield* getProject(input.projectId ?? parentThread.projectId);
+    const project = yield* getProject(
+      input.projectId ??
+        sharedOwnerProjectId(parentThread.id, input.shareWorktreeWith) ??
+        parentThread.projectId,
+    );
     return {
       ...input,
       ...caller,
