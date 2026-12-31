@@ -19,16 +19,35 @@ describe("model stack orchestration", () => {
   it("names every stack role and the delegate-by-default rule", () => {
     const text = AGENT_ORCHESTRATION_GUIDELINES;
     for (const role of STACK_ROLES) expect(text).toContain(`\`${role}\``);
-    expect(text).toContain("Delegate every concrete task to workers with `scuttle_delegate_task`.");
+    expect(text).toContain(
+      "Delegate every concrete task to a worker with `scuttle_delegate_task`.",
+    );
     expect(text).toContain("No workflow command is needed.");
     expect(text).toContain("Stay inline only for casual chat, quick answers from context");
-    expect(text).toContain("Start at most two workers together");
     expect(text).toContain("Never delegate recursively unless the brief explicitly allows it.");
     expect(text).toContain("never wrote the code");
     expect(text).toContain("Dispatch promptly with a self-contained brief");
-    expect(text).toContain("minimal reads to split disjoint work");
+    expect(text).toContain("minimal reads to split work");
     expect(text).toContain("expensive uncommitted worktree state or a live process");
     expect(text).not.toContain("—");
+  });
+
+  it("starts one worker per request unless the user asks for more", () => {
+    const text = AGENT_ORCHESTRATION_GUIDELINES;
+    expect(text).toContain(
+      "Start one worker per request, with every task in its brief, even independent ones.",
+    );
+    expect(text).toContain("Start more only if the user asks for several workers or models");
+    expect(text).not.toMatch(/in parallel workers|at most two workers/);
+  });
+
+  it("splits the work evenly by context when the user asks for several models", () => {
+    const text = AGENT_ORCHESTRATION_GUIDELINES;
+    expect(text).toContain('"across 3 models" (any number), start that many workers together');
+    expect(text).toContain("each on a different model set with `providerId` and `model`");
+    expect(text).toContain("evenly by effort with no overlap");
+    expect(text).toContain("keeping work that shares files or context together");
+    expect(text).toContain("start fewer and say so");
   });
 
   it("sends simple tasks to the medium tier, complex ones to high, and design to Bard first", () => {

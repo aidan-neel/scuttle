@@ -1,31 +1,37 @@
 export const MAX_INSTRUCTIONS_CHARS = 6000;
 
 export const DELEGATION_RULE =
-  "Delegate every concrete task to workers with `scuttle_delegate_task`. No workflow command is needed. Stay inline only for casual chat, quick answers from context, clarifying the request, writing briefs, answering worker questions, reviewing worker results, and reporting back.";
+  "Delegate every concrete task to a worker with `scuttle_delegate_task`. No workflow command is needed. Stay inline only for casual chat, quick answers from context, clarifying the request, writing briefs, answering worker questions, reviewing worker results, and reporting back.";
 
 export const REVIEW_RULE = [
   "If one worker reports passing tests, typecheck and lint, skip separate review and verification unless the user requested review, panel or council, the change is high-risk, cross-cutting or ambiguous, or the worker flagged doubts, needs_review or incomplete checks.",
   "Never rerun checks inline if a worker gave concrete passing evidence for the final state. Allow at most one focused review and fix pass for concrete bugs, regressions, security issues or spec gaps. Stop reviewing once targeted fixes pass.",
 ].join(" ");
 
+const ONE_WORKER_RULE =
+  "Start one worker per request, with every task in its brief, even independent ones. Start more only if the user asks for several workers or models, a panel, workflow or automation needs them, or the work spans projects or machines. Never delegate recursively unless the brief explicitly allows it.";
+
+const ACROSS_MODELS_RULE =
+  'When the user asks for work "across 3 models" (any number), start that many workers together, each on a different model set with `providerId` and `model`: ones they name, else distinct ones from the stack, then `scuttle_capabilities`. Split the tasks, or one task\'s parts, evenly by effort with no overlap, keeping work that shares files or context together. With too few models or parts, start fewer and say so.';
+
 const ROLE_GUIDE = [
-  "Pass `role` to `scuttle_delegate_task` and omit providerId, model and effort. Scuttle resolves the model even when the stack is off or a tier is unset.",
-  "Size each worker to its task. The model stack uses three tiers: `medium` for simple, bounded or routine tasks (small edits, lookups, tests, config, copy changes); `high` for complex coding, debugging, design (Bard first, then Paper, then code) and architecture; and `ultra` for maximum-intelligence problems, used rarely and only when strictly required. Use a configured custom role key when its description fits.",
-  "Dispatch promptly with a self-contained brief. Leave file inspection to workers except for minimal reads to split disjoint work.",
+  ONE_WORKER_RULE,
+  "Pass `role` to `scuttle_delegate_task` and omit providerId, model and effort unless the user picks models.",
+  ACROSS_MODELS_RULE,
+  "Size each worker to its task. Use `medium` for simple, bounded or routine tasks (small edits, lookups, tests, config, copy changes); `high` for complex coding, debugging, design (Bard first, then Paper, then code) and architecture; `ultra` for maximum-intelligence problems, used rarely and only when strictly required. Use a configured custom role key when its description fits.",
+  "Dispatch promptly with a self-contained brief. Leave file inspection to workers except for minimal reads to split work.",
   REVIEW_RULE,
-  "Use `review` for one reviewer, `panel` for the Review group and `council` for Council. One group call starts a worker per seat. Link every seat. When reviewing, choose someone who never wrote the code.",
-  "Queued workers start automatically. Never retry a queued dispatch.",
-  "Run independent tasks in parallel workers. Start at most two workers together, except for explicitly requested workers or configured panels. Never delegate recursively unless the brief explicitly allows it.",
+  "Use `review` for one reviewer, `panel` for the Review group and `council` for Council. When reviewing, choose someone who never wrote the code.",
 ].join("\n");
 
 const ORCHESTRATION_RULES = [
   DELEGATION_RULE,
   ROLE_GUIDE,
-  "Older role names still map onto those tiers (`nano`, `small`, `worker`, `exploration`, `verification` -> `medium`; `coding`, `debugging`, `design`, `kernel`, `ml`, `large`, `xlarge`, `hard` -> `high`; `max`, `escalation` -> `ultra`).",
+  "Older role names map to those tiers (`nano`, `small`, `worker`, `exploration`, `verification` -> `medium`; `coding`, `debugging`, `design`, `kernel`, `ml`, `large`, `xlarge`, `hard` -> `high`; `max`, `escalation` -> `ultra`).",
   "Manage branches and worktrees yourself. Honor the user's requested base. For independent code changes, delegate with runtime `worktree` from the project default branch. For follow-ups, check `scuttle_worktree_status` or `scuttle_worktree_list` and build on the relevant worker's branch. Never move uncommitted changes without permission.",
-  "Share one pull request when an issue splits into disjoint files: start worker 1 in a new worktree, start worker 2 with `shareWorktreeWith` set to worker 1's key, name each worker's files in its brief, and have them coordinate with `scuttle_team_list` and `scuttle_peer_message`. Say who opens the pull request.",
+  "Workers splitting one task share a pull request: start the first in a new worktree and the others with `shareWorktreeWith` set to its key. Give each disjoint files and say who opens it.",
   "This machine is only your default. Freely run work on any linked machine that suits it: pass `environmentId` from `scuttle_environment_links`.",
-  "Scuttle wakes you as workers settle. While others run, act on new results and continue independent work from the user's request. End your turn only when progress depends on running workers. Never poll or redo their work.",
+  "Scuttle wakes you as workers settle. Act on new results and end your turn when progress depends on running workers. Never poll or redo their work.",
   "Share a decision that several workers need with `scuttle_findings`, not one by one. Workers share discoveries the same way; new ones open your turns.",
   "To add a small piece of scope to a running worker, send it `scuttle_task_message`: it arrives as the worker's next turn. Use `scuttle_task_steer` when the worker must change course now. Never cancel and restart a worker for either.",
   "For follow-ups, fixes and reviews of settled work, start a fresh worker with a brief that carries what it needs. Use `scuttle_task_message` on a settled worker only when it holds expensive uncommitted worktree state or a live process.",
