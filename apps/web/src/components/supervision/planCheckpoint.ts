@@ -1,5 +1,7 @@
 export interface PlanStep {
   readonly id: string;
+  /** Only top-level steps count. A heading titles them and a detail sits under one. */
+  readonly kind: "heading" | "step" | "detail";
   readonly text: string;
 }
 
@@ -42,6 +44,15 @@ export const removePlanStep = (
   steps: ReadonlyArray<PlanStep>,
   id: string,
 ): ReadonlyArray<PlanStep> => (steps.length === 1 ? steps : steps.filter((s) => s.id !== id));
+
+/** The number beside each line, or null for the lines that are not steps of their own. */
+export const planStepNumbers = (steps: ReadonlyArray<PlanStep>): ReadonlyArray<number | null> => {
+  let count = 0;
+  return steps.map(({ kind }) => {
+    if (kind === "heading") count = 0;
+    return kind === "step" ? (count += 1) : null;
+  });
+};
 
 /** The plan as it will run, without the lines the reader emptied. */
 export const finalPlan = (steps: ReadonlyArray<PlanStep>): ReadonlyArray<PlanStep> =>

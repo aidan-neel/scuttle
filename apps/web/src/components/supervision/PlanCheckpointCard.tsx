@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
+import { cn } from "@/lib/utils.ts";
 import {
   editPlanStep,
   finalPlan,
@@ -8,6 +9,7 @@ import {
   type PlanScope,
   planScopeLabel,
   type PlanStep,
+  planStepNumbers,
   removePlanStep,
 } from "./planCheckpoint.ts";
 
@@ -19,6 +21,8 @@ interface PlanCheckpointCardProps {
   readonly onStart: (steps: ReadonlyArray<PlanStep>) => void;
   readonly onCancel: () => void;
 }
+
+const LINE_LABEL = { heading: "Heading", step: "Step", detail: "Detail" } as const;
 
 /** The stop before a wide run. Every line can be rewritten in place before it starts. */
 export function PlanCheckpointCard({
@@ -35,6 +39,7 @@ export function PlanCheckpointCard({
   const added = useRef(0);
   const titleId = useId();
   const shown = expanded ? steps : steps.slice(0, PLAN_LINE_LIMIT);
+  const numbers = planStepNumbers(steps);
   const plan = finalPlan(steps);
 
   const focusLine = (id: string) =>
@@ -54,7 +59,8 @@ export function PlanCheckpointCard({
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       added.current += 1;
-      const line = { id: `added-${added.current}`, text: "" };
+      const kind = step.kind === "detail" ? "detail" : "step";
+      const line: PlanStep = { id: `added-${added.current}`, kind, text: "" };
       setSteps(insertPlanStep(steps, step.id, line));
       if (index + 1 >= PLAN_LINE_LIMIT) setExpanded(true);
       focusLine(line.id);
@@ -69,61 +75,66 @@ export function PlanCheckpointCard({
   };
 
   return (
-    <section
-      aria-labelledby={titleId}
-      data-plan-checkpoint=""
-      className="flex w-full max-w-[38rem] flex-col rounded-card bg-panel p-3"
-    >
-      <header className="flex h-7 items-center gap-3 px-1">
-        <h3 id={titleId} className="text-body font-medium text-fg">
+    <section aria-labelledby={titleId} data-plan-checkpoint="" className="space-y-2.5">
+      <header className="flex items-baseline gap-2">
+        <h3 id={titleId} className="text-title font-medium text-fg">
           Plan
         </h3>
         <span className="text-label text-fg-muted tabular-nums">{planScopeLabel(scope)}</span>
       </header>
-      <ol ref={listRef} className="mt-1 flex flex-col">
-        {shown.map((step, index) => (
-          <li
-            key={step.id}
-            className="flex gap-2 rounded-chip px-1 focus-within:bg-fg/6 hover:bg-fg/4"
-          >
-            <span
-              aria-hidden
-              className="w-5 shrink-0 py-1 text-right text-label leading-5 text-fg-faint tabular-nums"
-            >
-              {index + 1}
-            </span>
-            <textarea
-              data-plan-step={step.id}
-              rows={1}
-              value={step.text}
-              disabled={busy}
-              aria-label={`Step ${index + 1}`}
-              onChange={(event) => setSteps(editPlanStep(steps, step.id, event.target.value))}
-              onKeyDown={(event) => onKeyDown(event, step, index)}
-              className="field-sizing-content min-w-0 flex-1 resize-none bg-transparent py-1 text-label leading-5 text-fg outline-none"
-            />
-          </li>
-        ))}
+      <ol ref={listRef} className="-mx-2 flex flex-col">
+        {shown.map((step, index) => {
+          const number = numbers[index] ?? null;
+          return (
+            <li key={step.id} className="flex rounded-chip px-2 focus-within:bg-fg/6 hover:bg-fg/4">
+              {step.kind !== "heading" && (
+                <span
+                  aria-hidden
+                  className="w-6 shrink-0 py-1 text-label leading-5 text-fg-faint tabular-nums"
+                >
+                  {number}
+                </span>
+              )}
+              <textarea
+                data-plan-step={step.id}
+                rows={1}
+                value={step.text}
+                disabled={busy}
+                aria-label={number === null ? LINE_LABEL[step.kind] : `Step ${number}`}
+                onChange={(event) => setSteps(editPlanStep(steps, step.id, event.target.value))}
+                onKeyDown={(event) => onKeyDown(event, step, index)}
+                className={cn(
+                  "field-sizing-content min-w-0 flex-1 resize-none bg-transparent py-1 text-label leading-5 text-fg outline-none",
+                  step.kind === "heading" && "font-medium",
+                )}
+              />
+            </li>
+          );
+        })}
       </ol>
+      {steps.length > shown.length && (
+        <Button variant="ghost" onClick={() => setExpanded(true)}>
+          Show {steps.length - shown.length} more
+        </Button>
+      )}
+      <footer className="flex items-center gap-2 pt-0.5">
+        <Button
+          variant="keycap"
+          size="md"
+          disabled={busy || plan.length === 0}
+          onClick={() => onStart(plan)}
+        >
+          Start
+        </Button>
+        <Button variant="ghost" size="md" disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+      </footer>
       {error !== null && (
-        <p role="alert" className="mt-1 px-1 text-label text-danger">
+        <p role="alert" className="text-label text-danger">
           {error}
         </p>
       )}
-      <footer className="mt-2 flex items-center gap-1.5">
-        {steps.length > shown.length && (
-          <Button variant="ghost" onClick={() => setExpanded(true)}>
-            Show {steps.length - shown.length} more
-          </Button>
-        )}
-        <div className="flex-1" />
-        <Button variant="ghost" disabled={busy} onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button variant="keycap" disabled={busy || plan.length === 0} onClick={() => onStart(plan)}>
-          Start
-        </Button>
-      </footer>
     </section>
   );
 }

@@ -73,7 +73,11 @@ const press = async (field: HTMLElement, key: string) => {
 };
 
 const stepsOf = (count: number): ReadonlyArray<PlanStep> =>
-  Array.from({ length: count }, (_, index) => ({ id: `s${index}`, text: `Step ${index + 1}` }));
+  Array.from({ length: count }, (_, index) => ({
+    id: `s${index}`,
+    kind: "step",
+    text: `Step ${index + 1}`,
+  }));
 
 describe("plan checkpoint scale", () => {
   test("stops only wide runs", () => {
@@ -90,10 +94,10 @@ describe("plan checkpoint scale", () => {
   test("drops emptied lines from what runs", () => {
     expect(
       finalPlan([
-        { id: "a", text: "  " },
-        { id: "b", text: " Port " },
+        { id: "a", kind: "step", text: "  " },
+        { id: "b", kind: "step", text: " Port " },
       ]),
-    ).toEqual([{ id: "b", text: "Port" }]);
+    ).toEqual([{ id: "b", kind: "step", text: "Port" }]);
   });
 });
 

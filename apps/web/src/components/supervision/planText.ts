@@ -24,10 +24,16 @@ const planScope = (text: string): PlanScope => {
   return { files: files.size, workers: Math.max(0, ...workers) };
 };
 
+const lineKind = (prefix: string): PlanStep["kind"] => {
+  if (prefix.includes("#")) return "heading";
+  return /^\s/.test(prefix) ? "detail" : "step";
+};
+
 export const parsePlan = (text: string): ParsedPlan => ({
   lines: text.split("\n").flatMap((line, index) => {
     const [, prefix = "", content = ""] = LINE_PREFIX.exec(line) ?? [];
-    return content.trim() === "" ? [] : [{ id: `line-${index}`, prefix, text: content.trim() }];
+    const text = content.trim();
+    return text === "" ? [] : [{ id: `line-${index}`, kind: lineKind(prefix), prefix, text }];
   }),
   scope: planScope(text),
 });
