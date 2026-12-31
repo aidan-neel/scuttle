@@ -145,6 +145,14 @@ export function createResourceCache<V>(options: {
   };
 }
 
+/** Refetches an entry something has already read. A fetch in flight is followed by one more. */
+export const refetchLoaded = <V>(cache: ResourceCache<V>, key: string): void => {
+  const entry = cache.get(key);
+  if (entry.kind === "idle") return;
+  if (isResourceInFlight(entry)) cache.invalidate(key);
+  else cache.refresh(key);
+};
+
 export function pollWhileVisible(
   refresh: () => void,
   interval: number,
