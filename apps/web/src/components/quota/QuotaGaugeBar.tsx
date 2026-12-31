@@ -65,7 +65,7 @@ export function QuotaGaugeBarView({
         ))}
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner align="end" sideOffset={8} className="z-50 outline-none">
+        <Popover.Positioner side="top" align="start" sideOffset={8} className="z-50 outline-none">
           <Popover.Popup
             aria-label="Plan limits"
             className={cn(

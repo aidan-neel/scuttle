@@ -1,6 +1,7 @@
 import { Cog as CogIcon } from "@mynaui/icons-react";
 import { Link } from "@tanstack/react-router";
 import { SidebarAccount } from "@/components/account/SidebarAccount.tsx";
+import { QuotaGaugeBar } from "@/components/quota/QuotaGaugeBar.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { cn } from "@/lib/utils.ts";
@@ -21,26 +22,29 @@ interface SidebarFooterProps {
 
 export function SidebarFooter({ isSettings, onPrefetchSettings }: SidebarFooterProps) {
   return (
-    <SidebarAccount
-      actions={
-        <>
-          <Tooltip content="Settings">
-            <Link
-              to="/settings/$section"
-              params={{ section: "general" }}
-              aria-label="Settings"
-              aria-current={isSettings ? "page" : undefined}
-              tabIndex={0}
-              onMouseEnter={onPrefetchSettings}
-              onFocus={onPrefetchSettings}
-              className={footerLinkClass(isSettings)}
-            >
-              <Icon icon={CogIcon} strokeWidth={ICON_STROKE} className="size-4.5" />
-            </Link>
-          </Tooltip>
-          <SidebarUpdateBadge />
-        </>
-      }
-    />
+    <>
+      <QuotaGaugeBar className="mt-1 self-start" />
+      <SidebarAccount
+        actions={
+          <>
+            <Tooltip content="Settings">
+              <Link
+                to="/settings/$section"
+                params={{ section: "general" }}
+                aria-label="Settings"
+                aria-current={isSettings ? "page" : undefined}
+                tabIndex={0}
+                onMouseEnter={onPrefetchSettings}
+                onFocus={onPrefetchSettings}
+                className={footerLinkClass(isSettings)}
+              >
+                <Icon icon={CogIcon} strokeWidth={ICON_STROKE} className="size-4.5" />
+              </Link>
+            </Tooltip>
+            <SidebarUpdateBadge />
+          </>
+        }
+      />
+    </>
   );
 }
