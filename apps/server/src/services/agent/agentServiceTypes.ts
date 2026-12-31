@@ -28,6 +28,7 @@ import type {
   ModelFallback,
   MultiSeatRole,
   ProviderKind,
+  RuntimeMode,
   SendTurnInput,
   SendTurnResult,
   SetupAgentStartInput,
@@ -81,7 +82,10 @@ interface AgentServiceShape {
   readonly list: () => Effect.Effect<ReadonlyArray<Agent>>;
   readonly getTokens: (agentId: AgentId) => Effect.Effect<AgentTokenReport, AgentServiceError>;
   readonly getDetail: (agentId: AgentId) => Effect.Effect<AgentDetail, AgentServiceError>;
-  readonly create: (input: CreateAgentInput) => Effect.Effect<Agent, AgentServiceError>;
+  readonly create: (
+    input: CreateAgentInput,
+    options?: { readonly runtimeMode?: RuntimeMode | undefined },
+  ) => Effect.Effect<Agent, AgentServiceError>;
   readonly moveEnvironment: (
     agentId: AgentId,
     input: MoveEnvironmentInput,
