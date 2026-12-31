@@ -35,14 +35,17 @@ const rejected = (detail: string) => new AgentServiceError({ reason: "rejected",
 const outdated = (environment: EnvironmentBinding) =>
   rejected(`Update Scuttle on ${environment.name} to create agents on it.`);
 
+const unconfirmed = (environment: EnvironmentBinding) =>
+  rejected(
+    `Creating the agent on ${environment.name} was not confirmed. Check its agents before trying again.`,
+  );
+
 const transportFailure = (environment: EnvironmentBinding, error: RemoteTransportError) => {
   switch (error.reason) {
     case "outdated":
       return outdated(environment);
     case "timeout":
-      return rejected(
-        `Creating the agent on ${environment.name} was not confirmed. Check its agents before trying again.`,
-      );
+      return unconfirmed(environment);
     case "offline":
       return rejected(`Could not create the agent on ${environment.name}: it is offline.`);
     case "not-linked":
@@ -50,6 +53,20 @@ const transportFailure = (environment: EnvironmentBinding, error: RemoteTranspor
     default:
       return rejected(`Could not create the agent on ${environment.name}: ${error.message}`);
   }
+};
+
+/** The target's tunnel answers 413 when the reply is too large, after the request has run. */
+const AMBIGUOUS_CLIENT_STATUSES: ReadonlySet<number> = new Set([408, 409, 413]);
+
+const createFailure = (environment: EnvironmentBinding, error: RemoteTransportError) => {
+  const { status, retried } = error;
+  const refused =
+    retried !== true &&
+    status !== undefined &&
+    status >= 400 &&
+    status < 500 &&
+    !AMBIGUOUS_CLIENT_STATUSES.has(status);
+  return refused ? transportFailure(environment, error) : unconfirmed(environment);
 };
 
 export const makeRemoteAgentCreator = (deps: {
@@ -69,8 +86,8 @@ export const makeRemoteAgentCreator = (deps: {
     caller: RemoteCaller,
     request: RemoteAgentCreateRequest,
     origin: RemoteAgentCreateOrigin,
+    requestId: string,
   ) {
-    const requestId = crypto.randomUUID();
     const capabilities = yield* client
       .getCapabilities(environment.id, { callerProviderKind: caller.providerKind })
       .pipe(Effect.mapError((error) => transportFailure(environment, error)));
@@ -88,7 +105,7 @@ export const makeRemoteAgentCreator = (deps: {
         },
         { idempotent: true, requestId },
       )
-      .pipe(Effect.mapError((error) => transportFailure(environment, error)));
+      .pipe(Effect.mapError((error) => createFailure(environment, error)));
     if (response.kind === "error") {
       return yield* invalid(
         `Could not create the agent on ${environment.name}: ${response.message}`,
@@ -96,11 +113,7 @@ export const makeRemoteAgentCreator = (deps: {
     }
 
     return yield* Schema.decodeUnknownEffect(Agent)(response.result).pipe(
-      Effect.mapError(() =>
-        rejected(
-          `The agent creation response from ${environment.name} was not understood. Update Scuttle on ${environment.name}.`,
-        ),
-      ),
+      Effect.mapError(() => unconfirmed(environment)),
     );
   });
 
@@ -126,12 +139,13 @@ export const makeRemoteAgentCreator = (deps: {
     request: RemoteAgentCreateRequest,
   ) {
     const caller = yield* callerForSession(session);
-    return yield* createOnEnvironment(environment, caller, request, "agent");
+    return yield* createOnEnvironment(environment, caller, request, "agent", crypto.randomUUID());
   });
 
   const createAsUser = Effect.fn("RemoteAgentCreate.asUser")(function* (
     environment: EnvironmentBinding,
     request: RemoteAgentCreateRequest,
+    requestId: string = crypto.randomUUID(),
   ) {
     const caller: RemoteCaller = {
       environment: yield* client.self(),
@@ -141,7 +155,7 @@ export const makeRemoteAgentCreator = (deps: {
       depth: 0,
       providerKind: request.modelSelection?.providerKind ?? "claude",
     };
-    return yield* createOnEnvironment(environment, caller, request, "user");
+    return yield* createOnEnvironment(environment, caller, request, "user", requestId);
   });
 
   return { resolve, createForSession, createAsUser };

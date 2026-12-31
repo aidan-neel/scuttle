@@ -33,7 +33,12 @@ const createLock = Semaphore.makeUnsafe(1);
 
 const fail = (message: string) => Effect.fail(new Error(message));
 
-const performCreate = (db: Database, caller: RemoteCaller, args: RemoteAgentCreateArgs) =>
+const performCreate = (
+  db: Database,
+  caller: RemoteCaller,
+  args: RemoteAgentCreateArgs,
+  onInsert: (agent: Agent) => void,
+) =>
   Effect.gen(function* () {
     const resolved = yield* resolveProject(args.project);
     if (resolved.kind === "unresolved") return yield* fail(resolved.message);
@@ -103,7 +108,7 @@ const performCreate = (db: Database, caller: RemoteCaller, args: RemoteAgentCrea
     };
     const agents = yield* AgentService;
     return yield* agents
-      .create(input, { runtimeMode: caller.runtimeMode })
+      .create(input, { runtimeMode: caller.runtimeMode, onInsert })
       .pipe(Effect.mapError((error) => new Error(error.message)));
   });
 
@@ -132,9 +137,9 @@ export const createInboundAgent = Effect.fn("InboundAgentCreate.create")(functio
     Effect.gen(function* () {
       const again = readClientRequest(db, "scuttle_agent_create", callerKey, args.requestId);
       if (again !== undefined) return yield* readCached(again);
-      const agent = yield* performCreate(db, input.caller, args);
-      recordClientRequest(db, "scuttle_agent_create", callerKey, args.requestId, agent);
-      return agent;
+      return yield* performCreate(db, input.caller, args, (agent) =>
+        recordClientRequest(db, "scuttle_agent_create", callerKey, args.requestId, agent),
+      );
     }),
   );
 });

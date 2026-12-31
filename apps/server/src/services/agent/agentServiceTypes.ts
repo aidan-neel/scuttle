@@ -78,13 +78,19 @@ export interface DelegateSeatsInput extends Omit<
   readonly seats: ReadonlyArray<Seat>;
 }
 
+export interface CreateAgentOptions {
+  readonly runtimeMode?: RuntimeMode | undefined;
+  /** Runs in the transaction that saves the agent, so both are kept or neither is. */
+  readonly onInsert?: ((agent: Agent) => void) | undefined;
+}
+
 interface AgentServiceShape {
   readonly list: () => Effect.Effect<ReadonlyArray<Agent>>;
   readonly getTokens: (agentId: AgentId) => Effect.Effect<AgentTokenReport, AgentServiceError>;
   readonly getDetail: (agentId: AgentId) => Effect.Effect<AgentDetail, AgentServiceError>;
   readonly create: (
     input: CreateAgentInput,
-    options?: { readonly runtimeMode?: RuntimeMode | undefined },
+    options?: CreateAgentOptions,
   ) => Effect.Effect<Agent, AgentServiceError>;
   readonly moveEnvironment: (
     agentId: AgentId,

@@ -37,6 +37,7 @@ export interface CreateAgentForProjectInput {
   readonly checkInIntervalMinutes?: number;
   readonly environment?: EnvironmentBinding | null;
   readonly runtimeMode?: RuntimeMode;
+  readonly onInsert?: (agent: Agent) => void;
 }
 
 export const makeAgentCreator = (deps: {
@@ -107,7 +108,10 @@ export const makeAgentCreator = (deps: {
       createdAt: now,
       updatedAt: now,
     };
-    insertAgent(db, agent);
+    db.transaction(() => {
+      insertAgent(db, agent);
+      input.onInsert?.(agent);
+    })();
     eventBus.publishSync({ kind: "agent.upserted", agent });
     return agent;
   });

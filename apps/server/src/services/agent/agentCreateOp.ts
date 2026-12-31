@@ -3,7 +3,6 @@ import {
   type CreateAgentInput,
   type EnvironmentBinding,
   type ProjectTarget,
-  type RuntimeMode,
   type SetupAgentStartInput,
   WorkspacePath,
 } from "@scuttle/contracts";
@@ -16,6 +15,7 @@ import { localPlacementProblem } from "../environment/localPlacement.ts";
 import type * as ProjectService from "../ProjectService.ts";
 import type { makeAgentCreator } from "./agentCreate.ts";
 import type { RemoteAgentCreator } from "./agentRemoteCreate.ts";
+import type { CreateAgentOptions } from "./agentServiceTypes.ts";
 import { AgentServiceError, toInvalidError, toNotFoundError } from "./errors.ts";
 
 const decodeWorkspacePath = Schema.decodeUnknownEffect(WorkspacePath);
@@ -104,7 +104,7 @@ export const makeAgentCreateOp = (deps: {
 
   const createLead = Effect.fn("AgentService.createLead")(function* (
     input: CreateAgentInput,
-    options?: { readonly runtimeMode?: RuntimeMode | undefined },
+    options?: CreateAgentOptions,
   ) {
     if (!input.projectId && !input.path) {
       return yield* new AgentServiceError({
@@ -121,7 +121,7 @@ export const makeAgentCreateOp = (deps: {
         });
       }
       const project = yield* remoteProjectTarget(input, targetEnvironment);
-      const agent = yield* remoteAgents.createAsUser(targetEnvironment, {
+      const request = {
         name: input.name.trim(),
         project,
         ...omitUndefined({
@@ -135,7 +135,8 @@ export const makeAgentCreateOp = (deps: {
           checkInIntervalMinutes: input.checkInIntervalMinutes,
           startOnboarding: input.startOnboarding,
         }),
-      });
+      };
+      const agent = yield* remoteAgents.createAsUser(targetEnvironment, request, input.requestId);
       return { ...agent, environment: targetEnvironment };
     }
 
@@ -159,13 +160,14 @@ export const makeAgentCreateOp = (deps: {
         runtime: input.runtime,
         environment,
         runtimeMode: options?.runtimeMode,
+        onInsert: options?.onInsert,
       }),
     });
   });
 
   return Effect.fn("AgentService.create")(function* (
     input: CreateAgentInput,
-    options?: { readonly runtimeMode?: RuntimeMode | undefined },
+    options?: CreateAgentOptions,
   ) {
     const created: Agent =
       input.kind === "orchestrator"

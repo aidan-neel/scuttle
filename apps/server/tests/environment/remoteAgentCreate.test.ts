@@ -1,20 +1,14 @@
 import { Database } from "bun:sqlite";
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { Agent, EnvironmentId, type RemoteCaller } from "@scuttle/contracts";
 import { AgentId, ThreadId } from "@scuttle/shared/ids";
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { executeMcpTool } from "../../src/mcp/ScuttleMcpServer.ts";
-import { buildScuttleMcpDeps } from "../../src/mcp/wireMcpDeps.ts";
-import { SqliteDatabase } from "../../src/persistence/Sqlite.ts";
-import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
-import { AgentService } from "../../src/services/AgentService.ts";
 import { formatThreadLink } from "../../src/services/agent/agentLinks.ts";
 import { RemoteEnvironmentClient } from "../../src/services/environment/remote/RemoteEnvironmentClient.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
-import { initialProbingSnapshot } from "../../src/services/providerConfigHelpers.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
-import { aId, bId, twoServerHarness } from "./twoServerHarness.ts";
+import { remoteAgentHarness as setup } from "./remoteAgentCreateHarness.ts";
+import { aId, bId } from "./twoServerHarness.ts";
 
 const profile = {
   name: "Release editor",
@@ -32,61 +26,6 @@ const decodeCreated = Schema.decodeUnknownSync(
     link: Schema.String,
   }),
 );
-
-const setup = async (options: { readonly runtimeMode?: string } = {}) => {
-  const probe = spyOn(claudeAdapter, "probe").mockImplementation((config) =>
-    Effect.succeed({ ...initialProbingSnapshot(config), status: "ready" }),
-  );
-  const turn = spyOn(claudeAdapter, "runTurn").mockImplementation(async () => ({
-    finalText: "Done.",
-  }));
-  const harness = await twoServerHarness();
-  const run = harness.a.runtime.runPromise;
-  const { db } = await run(SqliteDatabase);
-  const orchestrator = await run(
-    Effect.flatMap(AgentService, (agents) =>
-      agents.create({ kind: "orchestrator", name: "Scuttle" }),
-    ),
-  );
-  if (options.runtimeMode !== undefined) {
-    db.query("UPDATE threads SET runtime_mode = ? WHERE id = ?").run(
-      options.runtimeMode,
-      orchestrator.primaryThreadId,
-    );
-  }
-  const deps = await run(buildScuttleMcpDeps);
-  const session = {
-    agentId: orchestrator.id,
-    threadId: orchestrator.primaryThreadId,
-    projectId: orchestrator.projectId,
-    agentKind: "orchestrator" as const,
-    providerId: orchestrator.modelSelection.providerId,
-    createdAt: 0,
-    lastSeenAt: 0,
-  };
-  const call = (name: string, args: Record<string, unknown>) =>
-    executeMcpTool(name, args, session, deps);
-  const count = (table: "agents" | "threads") => {
-    using remote = new Database(harness.bPath, { readonly: true });
-    return {
-      a: db.query<{ readonly n: number }, []>(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n,
-      b: remote.query<{ readonly n: number }, []>(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n,
-    };
-  };
-  return {
-    harness,
-    run,
-    db,
-    orchestrator,
-    call,
-    count,
-    [Symbol.asyncDispose]: async () => {
-      await harness.stop();
-      turn.mockRestore();
-      probe.mockRestore();
-    },
-  };
-};
 
 describe("remote agent creation", () => {
   it("creates the agent on the linked machine and messages it there", async () => {
