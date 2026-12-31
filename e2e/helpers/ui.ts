@@ -80,3 +80,9 @@ export const waitForIdleThread = async (
 
 export const headerNewThread = (page: Page) =>
   page.locator('[data-sidebar-actions] > button[aria-label="New thread"]');
+
+export const openFromSearch = async (page: Page, name: string) => {
+  await page.locator('[data-sidebar-actions] > button[aria-label^="Search"]').click();
+  await page.getByRole("combobox", { name: /^Search/ }).fill(name);
+  await page.getByRole("option", { name, exact: true }).click();
+};

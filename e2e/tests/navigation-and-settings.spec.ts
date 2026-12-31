@@ -1,17 +1,21 @@
 import { expect, test } from "../helpers/scuttleFixture.ts";
-import { COMPOSER, headerNewThread, openHome } from "../helpers/ui.ts";
+import { COMPOSER, headerNewThread, openFromSearch, openHome } from "../helpers/ui.ts";
 
 const SETTINGS_SECTIONS = ["appearance", "shortcuts", "git", "providers", "projects", "stack"];
 
-test("the sidebar links reach issues and home", async ({ page }) => {
+test("the sidebar reaches its four pages and search reaches the rest", async ({ page }) => {
   await openHome(page);
 
-  await page.getByRole("link", { name: "Issues", exact: true }).click();
+  const pages = page.getByRole("navigation", { name: "Pages" });
+  await expect(pages.getByRole("link")).toHaveText([/^Home/, /^Work/, /^Agents/, /^Reviews/]);
+  await pages.getByRole("link", { name: "Work", exact: true }).click();
+  await expect(page).toHaveURL(/\/work$/);
+
+  await openFromSearch(page, "Issues");
   await expect(page).toHaveURL(/\/issues$/);
   await expect(page.getByRole("heading", { level: 1, name: "Issues" })).toBeVisible();
-
-  await expect(page.getByRole("link", { name: "Pull requests", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Skills", exact: true })).toBeVisible();
+  await openFromSearch(page, "Skills");
+  await expect(page).toHaveURL(/\/skills$/);
 
   await headerNewThread(page).click();
   await expect(page).toHaveURL(/\/$/);

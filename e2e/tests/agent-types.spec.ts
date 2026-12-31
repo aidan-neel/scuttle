@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "../helpers/scuttleFixture.ts";
-import { openHome } from "../helpers/ui.ts";
+import { openFromSearch, openHome } from "../helpers/ui.ts";
 
 interface AgentSummary {
   readonly id: string;
@@ -57,7 +57,7 @@ test("with no agents, home and Automations each offer to create one", async ({ p
   await page.keyboard.press("Escape");
   await expect(createDialog(page)).toBeHidden();
 
-  await page.getByRole("link", { name: "Automations", exact: true }).click();
+  await openFromSearch(page, "Automations");
   await expect(main.getByText("No agents yet")).toBeVisible();
   await main.getByRole("button", { name: "Create agent" }).click();
   await expect(createDialog(page)).toBeVisible();
