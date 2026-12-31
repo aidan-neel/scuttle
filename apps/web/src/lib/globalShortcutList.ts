@@ -163,6 +163,13 @@ export const globalShortcutRows = (env: ShortcutEnvironment): ReadonlyArray<Glob
       searchTerms: ["search", "find thread", "command palette"],
     },
     {
+      action: "Next item that needs you",
+      modifiers: ["mod"],
+      keys: ["J"],
+      chords: [chord(["mod"], "J", { kind: "next-needs-you" })],
+      searchTerms: ["needs you", "inbox", "next approval", "triage"],
+    },
+    {
       action: "Toggle sidebar",
       modifiers: ["mod"],
       keys: ["B"],

@@ -43,7 +43,20 @@ const classifyFailure = async (
   return { kind: "failed", failure: { projectName: project.name, message } };
 };
 
-const loadProject = async (api: PullRequestGitApi, project: Project): Promise<ProjectResult> => {
+interface PullRequestLoadOptions {
+  /** Asks the checkout for a forge remote first, so a page that only glances never sends a doomed request. */
+  readonly remoteFirst?: boolean;
+}
+
+const loadProject = async (
+  api: PullRequestGitApi,
+  project: Project,
+  { remoteFirst = false }: PullRequestLoadOptions,
+): Promise<ProjectResult> => {
+  if (remoteFirst) {
+    const status = await api.getGitStatus({ projectId: project.id }).catch(() => null);
+    if (status === null || !hasForgeRemote(status)) return { kind: "skipped" };
+  }
   try {
     const list = await api.listPullRequests({ projectId: project.id });
     const entries = list.items.map((pull) => ({
@@ -63,8 +76,9 @@ const loadProject = async (api: PullRequestGitApi, project: Project): Promise<Pr
 export const loadPullRequests = async (
   api: PullRequestGitApi,
   projects: ReadonlyArray<Project>,
+  options: PullRequestLoadOptions = {},
 ): Promise<PullRequestListState> => {
-  const results = await Promise.all(projects.map((project) => loadProject(api, project)));
+  const results = await Promise.all(projects.map((project) => loadProject(api, project, options)));
   const loaded = results.flatMap((result) => (result.kind === "ok" ? [result.entries] : []));
   const failures = results.flatMap((result) => (result.kind === "failed" ? [result.failure] : []));
   const capped = loaded.flatMap((entries) =>
