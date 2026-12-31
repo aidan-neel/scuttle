@@ -8,8 +8,16 @@
 - Other websites can no longer reach the server through your browser. To use a host name of your own, such as a reverse proxy, set `SCUTTLE_ALLOWED_HOSTS`.
 - A script that calls the Scuttle API must send the token from `server-token` in Scuttle's data folder. The token changes each time the server starts.
 
+### Home, Work and navigation
+
+- The sidebar now has four places: **Home**, **Work**, **Agents** and **Reviews**. Issues, skills, schedules and the rest are in **Search** (Ctrl+K, ⌘K on macOS).
+- **Home** opens with everything that needs you: approvals, questions, paused runs, failures, and pull requests and reviews that are ready. Press Ctrl+J to go there, J and K to move, and A, E, R, X or H to approve, reply, retry, reject or snooze. Agents asking for the same thing share one row, and one answer covers them all.
+- The new **Work** board shows each task as queued, building, needs review, blocked or done, with its worktree and check results.
+- The sidebar shows how much of each account's quota is used. Click it for the time each window resets. It stays hidden if no account reports limits.
+
 ### Agents
 
+- A plan that touches 8 or more files, or starts 2 or more workers, now opens as a list you can edit before it starts.
 - An agent now does a single focused task itself, on its own model. It starts workers for independent tasks, for reviews, or when you ask. Say "across 3 models", or any number, and it splits the work evenly between that many workers, each on a different model, with related work kept together.
 - Each run now has limits: $25 of spend, 60 turns, 3 review rounds, and 4 workers at once. At a limit the run stops and asks whether to continue, and **Continue** gives it a fresh budget. A run is your last message to an agent plus everything it started from it.
 - **Auto** permissions now follow rules: deny, then ask, then allow. Wiping your home folder or the repository, force-pushing a protected branch, merging, deleting cloud resources, and sending secrets over the network always need you. Commands Scuttle doesn't recognize now ask. Every automatic decision keeps its reason.
@@ -34,6 +42,19 @@
 
 - The new **Reviews** page reviews a pull request, a branch or your uncommitted changes. Read the findings beside the diff, mark them fixed or dismissed, ask follow-up questions, and post the result to the pull request. You can also start one with **Review** on a pull request.
 - **Auto-Review** starts reviews for you. It's off by default. Once on, it answers `@scuttle` mentions on pull requests and posts its results there. Under **Settings → Reviews** you can also have it review new pull requests, new commits and finished turns.
+
+- A review's diff now reads in chapters, such as contracts, core logic and tests, with lockfiles and generated code folded at the end. On each hunk, **Keep** marks it as read, and **Reject** or **Comment** sends the agent that wrote it a message.
+- Flash and Deep reviews you start on local changes also run the project's own typecheck, lint and test commands, and the review shows the results. For a pull request, press **Run proof** first, because these commands run the change's own code. If the code changes afterwards, the results are marked out of date.
+
+### Model stack
+
+- **Settings → Model stack** is back, with three presets: **Best Quality**, **Stretch My Quotas**, and **Fast & Cheap**. Roles, seats and overrides are under **Advanced**.
+- With a preset in use, a thread whose account runs out of quota, or gets close, moves to another account or model and carries on. The thread shows the switch.
+
+### Worktrees
+
+- Each worktree now has its own 20 ports. Copied `.env` files get their ports, local URLs, databases, Redis index and Compose name moved to match. A new database still needs creating in your setup script.
+- Packages are copied from the main checkout when the lockfile matches, so a new worktree is ready sooner.
 
 ### Workers
 

@@ -19,10 +19,15 @@ Scuttle runs coding agents — **Claude Code**, **Codex**, **Antigravity**, **Op
 
 ## Features
 
+- **One inbox for what needs you.** The sidebar has four places: **Home**, **Work**, **Agents** and **Reviews**. Home lists the approvals, questions, paused runs, failures and pull requests waiting on you. Press `Ctrl+J` to jump there, `J` / `K` to move, and `A`, `E`, `R`, `X` or `H` to approve, reply, retry, reject or snooze. Everything else is in `Ctrl+K` / `Cmd+K`.
+- **Work board.** See every task by state: queued, building, needs review, blocked or done, with its worktree and check results.
 - **Agents and coding threads.** Chat with persistent **Agents** (conversational bots with their own instructions, memory, issue backlog, and multi-worker crews) or open focused **Threads**. Pick a project in the sidebar to see only its agents and threads. Settled threads tuck neatly at the bottom of the sidebar.
 - **Visible multi-worker crews.** Give an agent a task in plain words. It does a single task itself and starts workers for independent tasks, reviews, or when you ask. Say "across 3 models" (or any number) and it splits the work evenly between that many workers, each on a different model, with related work kept together. Each worker gets a short key (for example `RELA-1`), reports progress inline and in the right-hand **Crew** rail, hands off messages directly in the conversation, and lets you inspect diffs or answer approvals in place.
+- **Isolated worktrees.** Each worktree gets its own slot of 20 ports. Copied `.env` files have their ports, local URLs, databases, Redis index and Compose name moved to that slot, so parallel dev servers don't collide.
+- **Run limits.** A run stops at $25 of spend, 60 turns or 3 review rounds and asks whether to continue. It has at most 4 workers at once.
+- **Reviews with proof.** Read a change in chapters, such as contracts, core logic and tests, then keep each hunk, reject it or send the agent a comment. Scuttle runs the project's own typecheck, lint and test commands and shows the results beside the findings.
 - **Issues, Pull requests, and Skills.** Manage agent issues (with optional GitHub issue sync), review diffs and pull requests side by side, and browse, edit, or ask an agent to update shared skills across every installed harness.
-- **Unified model picker & Model stack.** Search across every connected provider, pin favorites, tune reasoning effort per model, or configure task-role routing, multi-model **Review** panels, and **Council** seats in **Settings → Model stack**.
+- **Unified model picker & Model stack.** Search across every connected provider, pin favorites, tune reasoning effort per model, or pick a preset in **Settings → Model stack**. A gauge in the sidebar shows how much of each account's quota is used.
 - **Context, Memory, Cost & Voice.** Track per-provider spend and token usage in **Settings → Usage**, manage instructions and agent memory in **Settings → Context & Memory**, inspect context compaction from the composer, jump anywhere with `Ctrl+K` / `Cmd+K`, and dictate prompts inline with live waveform transcription.
 - **Multi-machine & MCP integration.** Link laptops, desktops, or headless servers with `scuttle pair` (see [docs/connect.md](docs/connect.md)), or let T3 Code, Claude Code, Codex, and Cursor message your Scuttle agents over MCP (see [docs/mcp.md](docs/mcp.md)).
 
@@ -59,10 +64,13 @@ Ask a bot or thread to review patterns, habits, recurring bugs, or earlier chats
 
 ### Model stack
 
-In **Settings → Model stack**, enable routing and choose a model and effort for each task role. Agent overrides take precedence over project settings, then global defaults. Unassigned roles fall back to the agent’s own model. You can also add custom roles with a name, description, and model; renaming preserves the delegation key.
+In **Settings → Model stack**, turn on routing and pick a preset. Each one shows the models it would use before you apply it, and **Restore previous stack** undoes it.
 
-- **Exploration**, **Verification**, **Worker**, **Hard**, and **Escalation** share existing Nano, Small, Medium, Large, and Max assignments respectively. **Design** keeps its assignment, **XLarge** stays visible when configured, and **Coding**, **Debugging**, **Kernel**, and **ML** have independent settings.
-- **Review** uses 2–6 distinct models; **Council** uses 3–4 distinct vendors at High effort or above. Order seats with Up and Down, then save. A single `review` uses the first Review seat when available; `panel` runs all Review seats and `council` runs Council.
+- **Best Quality** uses frontier models, reviewed by another vendor.
+- **Stretch My Quotas** uses lighter workers, spread across your accounts.
+- **Fast & Cheap** starts with small models and retries one tier up when checks fail.
+
+**Advanced** sets each role by hand: the **Medium**, **High** and **Ultra** tiers, custom roles, 2–6 **Review** seats and 3–4 **Council** seats from different vendors. Agent overrides take precedence over project settings, then global defaults.
 
 ## Install
 
