@@ -3,7 +3,7 @@ import type { EffortLevel, ProviderModel } from "@scuttle/contracts";
 import { ALL_EFFORT_LEVELS } from "./catalog.ts";
 import { asString, isObject } from "./guards.ts";
 
-const toEffort = (value: unknown) =>
+export const toEffort = (value: unknown) =>
   typeof value === "string"
     ? ALL_EFFORT_LEVELS.find((level) => level === value.toLowerCase())
     : undefined;
