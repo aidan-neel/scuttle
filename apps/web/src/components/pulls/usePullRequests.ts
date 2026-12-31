@@ -24,7 +24,7 @@ const failedList = (error: unknown): PullRequestListState => ({
 });
 
 interface PullRequestListOptions {
-  /** A glance reuses a list this fresh and skips checkouts without a forge remote. */
+  /** A glance reuses a list this fresh and skips checkouts that are not signed in. */
   readonly glanceMs?: number;
 }
 
@@ -48,7 +48,7 @@ export function usePullRequestList(
     let active = true;
     setRefreshing(true);
     void getGitApi()
-      .then((api) => loadPullRequests(api, repoProjects, { remoteFirst: glanceMs !== undefined }))
+      .then((api) => loadPullRequests(api, repoProjects, { signedInOnly: glanceMs !== undefined }))
       .then((next) => {
         cachedList = next;
         cachedFor = { projectKey, at: Date.now() };
