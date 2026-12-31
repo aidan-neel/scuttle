@@ -12,7 +12,7 @@ import {
   findingsInChapter,
 } from "./diffChapters.ts";
 import { DiffFileSection, type OpenFinding } from "./DiffFileSection.tsx";
-import { filterFindings } from "./reviewModel.ts";
+import { groupFindings } from "./reviewModel.ts";
 
 const scrollToFinding = (container: HTMLElement, finding: ReviewFinding) => {
   const file = container.querySelector<HTMLElement>(
@@ -47,7 +47,8 @@ export function ReviewDiffView({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const targetRef = useRef(target);
-  const open = filterFindings(findings, { state: "open", severity: "all" });
+  const { ranked, collapsed } = groupFindings(findings, { state: "open", severity: "all" });
+  const open = [...ranked, ...collapsed];
   const shown =
     target === null || open.some((finding) => finding.id === target.id) ? open : [...open, target];
 

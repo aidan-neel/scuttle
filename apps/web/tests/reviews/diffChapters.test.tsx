@@ -75,6 +75,16 @@ describe("diff chapters", () => {
     expect(html).toContain("1 finding");
   });
 
+  test("leaves out findings like ones already dismissed", () => {
+    const noise = makeFinding("noise", {
+      title: "Prefer a named constant",
+      filePath: "apps/web/src/Save.tsx",
+      adjudication: { placement: "suppressed", agreement: "single", votes: [] },
+    });
+    expect(render({ findings: [noise] })).not.toContain("Prefer a named constant");
+    expect(render({ findings: [noise], target: noise })).toContain("Prefer a named constant");
+  });
+
   test("falls back to every file by name", () => {
     expect(shownFiles(render({ order: "files" }))).toHaveLength(3);
     const ungrouped = render({ chapters: [] });

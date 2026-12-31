@@ -57,7 +57,7 @@ export function QuotaGaugeBarView({
                   label={`${snapshot.providerName} ${window.label} remaining`}
                   window={window}
                   providerKind={snapshot.providerKind}
-                  className="h-[3px]"
+                  className={cn("h-[3px]", window.status === "exhausted" && "bg-danger/60")}
                 />
               ))}
             </span>

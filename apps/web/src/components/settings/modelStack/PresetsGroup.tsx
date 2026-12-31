@@ -107,7 +107,7 @@ export function PresetsGroup({
 
 function PreviewRow({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-baseline gap-x-3">
+    <div className="grid grid-cols-[10.75rem_minmax(0,1fr)] items-start gap-x-3">
       <dt className="text-fg-muted">{label}</dt>
       <dd className="min-w-0">{children}</dd>
     </div>

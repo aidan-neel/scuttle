@@ -186,7 +186,7 @@ function CheckRow({ check }: { readonly check: ProofCheck }) {
           <pre
             tabIndex={0}
             aria-label={`${CHECK_LABEL[check.kind]} output`}
-            className="scrollbar-thin mx-2 mt-1 mb-2 max-h-72 overflow-auto rounded-control bg-canvas px-3 py-2.5 font-mono text-meta leading-[1.125rem] whitespace-pre-wrap wrap-anywhere text-fg-secondary outline-none focus-visible:shadow-focus"
+            className="scrollbar-thin mx-3 mt-1 mb-2 max-h-72 overflow-auto rounded-control bg-canvas px-3 py-2.5 font-mono text-meta leading-[1.125rem] whitespace-pre-wrap wrap-anywhere text-fg-secondary outline-none focus-visible:shadow-focus"
           >
             {check.excerpt}
           </pre>

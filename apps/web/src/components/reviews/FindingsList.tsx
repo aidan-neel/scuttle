@@ -122,7 +122,7 @@ export function FindingsList({
       {cards(ranked)}
       <FindingDisclosure
         key={`collapsed-${severity}`}
-        label={`${collapsed.length} minor`}
+        label={`${collapsed.length} lower priority`}
         findings={collapsed}
         focusedId={focusedId}
         render={cards}
