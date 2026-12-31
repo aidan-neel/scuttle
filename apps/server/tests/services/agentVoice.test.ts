@@ -135,7 +135,7 @@ describe("agent voice", () => {
     expect(AGENT_VOICE_GUIDELINES).toContain(
       "Examples:\n- On it: [SCUT-42](scuttle-thread://<childThreadId>) is fixing tabs.\n\n  Back with the PR.",
     );
-    expect(occurrences(text, "Delegate every concrete task to workers")).toBe(1);
+    expect(occurrences(text, "Delegate every concrete task to a worker")).toBe(1);
     expect(occurrences(text, "Pass `role` to `scuttle_delegate_task`")).toBe(1);
   });
 
