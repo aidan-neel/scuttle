@@ -10,20 +10,20 @@ struct NotificationsSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 GroupedSection(
-                    title: "Push notifications",
-                    footer: pushFooter
+                    title: "Alerts",
+                    footer: "Scuttle alerts you when a bot needs you while the app is running."
                 ) {
                     row("Notifications") {
                         ScuttleSwitch(isOn: store.pushNotificationsEnabled) {
                             Task { await store.setPushNotificationsEnabled(!store.pushNotificationsEnabled) }
                         }
-                        .accessibilityLabel("Push notifications")
+                        .accessibilityLabel("Notifications")
                     }
                 }
 
                 GroupedSection(
                     title: "Notify me about",
-                    footer: "Applies to push notifications and live local alerts."
+                    footer: "Applies to alerts while the app is running."
                 ) {
                     categoryRow("Approvals", field: \.approvals)
                     Hairline(leadingInset: 14)
@@ -51,13 +51,6 @@ struct NotificationsSettingsView: View {
         }
         .background(palette.sidebar.ignoresSafeArea())
         .navigationTitle("Notifications")
-    }
-
-    private var pushFooter: String {
-        if case .signedIn = store.auth {
-            return "Scuttle sends alerts when a bot needs you, even when the app is closed."
-        }
-        return "Sign in to Scuttle Connect to receive push notifications on this device."
     }
 
     private func categoryRow(
