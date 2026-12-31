@@ -8,29 +8,17 @@ import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { cn } from "@/lib/utils";
 import { SettingsGroup } from "../primitives.tsx";
-import { PROVIDER_META } from "../usage/usageFormat.ts";
 import {
   formatQuotaPercent,
+  formatRemaining,
   formatResetCountdown,
   formatResetTime,
   groupProviderLimits,
   limitWindowTitle,
-  type QuotaTone,
   quotaTone,
   settleProviderLimits,
 } from "./limitsModel.ts";
-
-const TEXT_TONE: Record<QuotaTone, string> = {
-  ok: "text-fg",
-  warning: "text-warning",
-  danger: "text-danger",
-};
-
-const FILL_TONE: Record<QuotaTone, string> = {
-  ok: "",
-  warning: "bg-warning",
-  danger: "bg-danger",
-};
+import { QUOTA_TEXT_TONE, QuotaMeter } from "./QuotaMeter.tsx";
 
 const STATUS_BADGE: Record<UsageLimitStatus, { label: string; className: string } | null> = {
   ok: null,
@@ -39,7 +27,6 @@ const STATUS_BADGE: Record<UsageLimitStatus, { label: string; className: string 
   unavailable: { label: "Unavailable", className: "bg-fg/[0.06] text-fg-muted" },
 };
 
-const MIN_VISIBLE_FILL_PERCENT = 1.5;
 const NOT_REPORTED = "This provider doesn't report plan limits.";
 
 export function ProviderLimitsList({
@@ -133,8 +120,6 @@ function LimitWindowRow({
   const title = limitWindowTitle(window);
   const countdown = formatResetCountdown(window.resetsAt, nowMs);
   const resetTime = formatResetTime(window.resetsAt, nowMs);
-  const fillPercent =
-    window.remainingPercent > 0 ? Math.max(window.remainingPercent, MIN_VISIBLE_FILL_PERCENT) : 0;
 
   return (
     <div className="px-4 py-3 tabular-nums">
@@ -145,34 +130,16 @@ function LimitWindowRow({
             <span className="truncate text-meta text-fg-muted">{window.label}</span>
           )}
         </div>
-        <span className={cn("shrink-0 text-body font-medium", TEXT_TONE[tone])}>
-          {window.status === "exhausted"
-            ? "None left"
-            : `${formatQuotaPercent(window.remainingPercent)} left`}
+        <span className={cn("shrink-0 text-body font-medium", QUOTA_TEXT_TONE[tone])}>
+          {formatRemaining(window)}
         </span>
       </div>
-      <div
-        role="meter"
-        aria-label={`${providerName} ${window.label} remaining`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(window.remainingPercent)}
-        aria-valuetext={`${formatQuotaPercent(window.remainingPercent)} left`}
-        data-tone={tone}
-        skullet-block=""
-        className="mt-2 h-1.5 overflow-hidden rounded-full bg-fg/10"
-      >
-        <div
-          className={cn(
-            "h-full rounded-full transition-[width] duration-300 ease-out-quint",
-            FILL_TONE[tone],
-          )}
-          style={{
-            width: `${fillPercent}%`,
-            ...(tone === "ok" ? { backgroundColor: PROVIDER_META[providerKind].color } : {}),
-          }}
-        />
-      </div>
+      <QuotaMeter
+        label={`${providerName} ${window.label} remaining`}
+        window={window}
+        providerKind={providerKind}
+        className="mt-2 h-1.5"
+      />
       <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-meta text-fg-muted">
         <span>{formatQuotaPercent(window.usedPercent)} used</span>
         {countdown !== null && window.resetsAt !== undefined && (
