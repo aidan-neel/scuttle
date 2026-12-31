@@ -28,6 +28,8 @@ interface DraftChoices {
   /** Undefined follows the project's own machine. Null is this machine. */
   readonly environment: EnvironmentBinding | null | undefined;
   readonly model: ModelSelection | null;
+  /** Retrying the same draft repeats this, so a create whose reply was lost isn't made twice. */
+  readonly requestId: string;
 }
 
 /** A random face in a color the picker offers, so one swatch is always marked. */
@@ -45,6 +47,7 @@ const emptyChoices = (): DraftChoices => ({
   runtime: "local",
   environment: undefined,
   model: null,
+  requestId: crypto.randomUUID(),
 });
 
 const ORCHESTRATOR_NAME = "Scuttle";
@@ -57,8 +60,10 @@ export function useCreateAgentDraft() {
   const projects = useWorkspaceSelector((s) => s.projects);
   const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
   const [choices, setChoices] = useState(emptyChoices);
-  const change = (next: Partial<DraftChoices>) =>
-    setChoices((current) => ({ ...current, ...next }));
+  const change = (next: Partial<Omit<DraftChoices, "requestId">>) => {
+    const requestId = crypto.randomUUID();
+    setChoices((current) => ({ ...current, ...next, requestId }));
+  };
 
   const target = resolveNewThreadTarget({
     projects,
@@ -89,6 +94,7 @@ export function useCreateAgentDraft() {
     avatar: choices.avatar,
     runtime: canUseWorktree ? choices.runtime : "local",
     modelSelection: choices.model ?? defaultModelSelection,
+    requestId: choices.requestId,
 
     setKind: (kind: AgentKind) => change({ kind }),
     setName: (name: string) => change({ name }),

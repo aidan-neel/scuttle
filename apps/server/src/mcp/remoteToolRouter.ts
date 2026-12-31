@@ -136,6 +136,7 @@ export const makeRemoteToolRouter = Effect.gen(function* () {
     raw: Record<string, unknown>,
     session: McpSessionContext,
   ) {
+    // Agent create checks the calling agent and forwards through its MCP extension.
     if (name === "scuttle_agent_create" || name === "scuttle_dev_server_tunnel") return local;
     const { environmentId, ...args } = raw;
     const bound =

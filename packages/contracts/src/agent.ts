@@ -307,6 +307,8 @@ export const CreateAgentInput = Schema.Struct({
   checkInIntervalMinutes: Schema.optionalKey(Schema.Number),
   startOnboarding: Schema.optionalKey(Schema.Boolean),
   environmentId: Schema.optionalKey(EnvironmentChoice),
+  /** Repeat it to retry a create on a linked machine without making a second agent there. */
+  requestId: Schema.optionalKey(Schema.String.check(Schema.isBetweenLength(1, 200))),
 });
 export type CreateAgentInput = typeof CreateAgentInput.Type;
 

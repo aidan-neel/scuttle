@@ -92,6 +92,7 @@ const make = Effect.gen(function* () {
   const orchestrate = Effect.fn("RemoteEnvironmentClient.orchestrate")(function* (
     id: EnvironmentId,
     input: OrchestrateInput,
+    options?: { readonly idempotent?: boolean; readonly requestId?: string },
   ) {
     return yield* call(
       id,
@@ -100,6 +101,8 @@ const make = Effect.gen(function* () {
         path: "/api/threads/orchestrate",
         body: input,
         ...(input.tool === "scuttle_thread_wait" ? { timeoutMs: 100_000 } : {}),
+        ...(options?.idempotent === true ? { idempotent: true } : {}),
+        ...(options?.requestId === undefined ? {} : { requestId: options.requestId }),
       },
       OrchestrateResult,
     );
