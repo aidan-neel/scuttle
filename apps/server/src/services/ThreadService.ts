@@ -11,7 +11,6 @@ import { type ApprovalId, ThreadId, type TurnId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import { ResourceWatcherService } from "./ResourceWatcherService.ts";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
@@ -39,8 +38,7 @@ import { updateThreadState } from "./threadLocationUpdate.ts";
 import { makeThreadCleanup } from "./threadCleanup.ts";
 import { makeThreadQueueOps } from "./threadQueueOps.ts";
 import { makeThreadContextOps } from "./threadCompaction.ts";
-import { makeQuotaFailover, withQuotaFailover } from "./quotaFailover.ts";
-import { makeSessionRollovers } from "./sessionRollover.ts";
+import { makeThreadRollovers } from "./threadRollovers.ts";
 import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
 import {
   interruptThreadRun,
@@ -65,12 +63,10 @@ import {
   createThreadAndStartTurn,
   startPreparedTurn,
 } from "./threadTurnDispatch.ts";
-import { scuttleMcpServerFor } from "./scuttleMcpRegistry.ts";
 import { insertThreadWithProject } from "./threadInsert.ts";
 import { makeThreadTurnSend } from "./threadTurnSend.ts";
 import { turnLaunchConfig } from "./turnLaunchConfig.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
-import { UsageLimitService } from "./UsageLimitService.ts";
 import * as VisualizationStore from "./VisualizationStore.ts";
 import * as WorktreeService from "./WorktreeService.ts";
 
@@ -136,27 +132,11 @@ const make = Effect.gen(function* () {
     return updated;
   };
 
-  const rollovers = makeSessionRollovers({
+  const { rollovers, turnRollovers } = yield* makeThreadRollovers({
     db,
     eventBus,
-    getProviderConfig: (id) =>
-      Effect.runPromise(
-        providers.getConfig(id).pipe(Effect.option, Effect.map(Option.getOrUndefined)),
-      ),
-    mcpServerFor: (claims) => scuttleMcpServerFor(config.apiBaseUrlRef, claims),
-    apiBaseUrl: () => config.apiBaseUrlRef.url,
-    authToken: config.authToken,
-    skillsRoot: config.skillsRoot,
-    dataDir: config.dataDir,
-    isDisposed: () => disposed,
-  });
-  yield* Effect.addFinalizer(() => Effect.sync(rollovers.dispose));
-  const usageLimits = Option.getOrUndefined(yield* Effect.serviceOption(UsageLimitService));
-  const failover = makeQuotaFailover({
-    db,
-    eventBus,
-    providers: () => Effect.runSync(providers.listSnapshots()),
-    limits: () => (usageLimits ? Effect.runSync(usageLimits.cached()) : []),
+    providers,
+    config,
     isDisposed: () => disposed,
   });
 
@@ -193,7 +173,7 @@ const make = Effect.gen(function* () {
     updateThreadStatus,
     isDisposed: () => disposed,
     applyPendingEnvironmentMove: (threadId, after) => moves.pending.applyPending(threadId, after),
-    rollovers: withQuotaFailover(rollovers, failover),
+    rollovers: turnRollovers,
   });
 
   const requireThread = Effect.fn("ThreadService.requireThread")(function* (threadId: ThreadId) {
