@@ -1,13 +1,13 @@
 import { Popover } from "@base-ui/react/popover";
 import { Shield as ShieldIcon } from "@mynaui/icons-react";
+import type { HandledApprovals } from "@scuttle/contracts";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { POPUP_SURFACE_CLASS } from "@/components/ui/popupSurface.ts";
 import { cn } from "@/lib/utils.ts";
-import type { HandledByRules } from "./inboxSources.ts";
 
-/** What the reader's own rules answered, so silence reads as handled rather than missed. */
-export function RulesPill({ handled }: { readonly handled: HandledByRules }) {
+/** What auto mode answered by itself, so silence reads as handled rather than missed. */
+export function RulesPill({ handled }: { readonly handled: HandledApprovals }) {
   if (handled.count === 0) return null;
   const label = `${handled.count} handled by rules`;
   if (handled.rules.length === 0) {

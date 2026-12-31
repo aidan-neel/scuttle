@@ -1,6 +1,7 @@
 import { describe, expect, mock, test } from "bun:test";
 import type { InboxItem } from "../../../src/components/inbox/inboxModel.ts";
-import { NO_INBOX_SOURCES } from "../../../src/components/inbox/inboxSources.ts";
+import { resumeInput } from "../../../src/components/inbox/approvalFacts.ts";
+import { type BudgetPause, NO_INBOX_SOURCES } from "../../../src/components/inbox/inboxSources.ts";
 import {
   findVerdict,
   inboxCommandFor,
@@ -15,9 +16,9 @@ import {
   inboxOf,
   makeAsk,
   makeInboxIssue,
+  makePause,
   makeQuestion,
   makeReview,
-  minutesAgo,
 } from "./inboxFixtures.ts";
 
 const press = (key: string, overrides = {}) =>
@@ -190,21 +191,28 @@ describe("runVerdict", () => {
     ]);
   });
 
-  test("raises a cap through the budget source", async () => {
-    const raise = mock((_threadId: string, _cap: number) => Promise.resolve());
-    const { deps } = makeDeps();
-    const pause = {
-      threadId: "f",
-      spentUsd: 5,
-      capUsd: 5,
-      nextCapUsd: 10,
-      pausedAt: minutesAgo(1),
-    };
-    const sources = { ...NO_INBOX_SOURCES, budget: { pauses: [pause], raise } };
-    const item = only(inboxOf({ threads: [makeThread("f")], sources }));
+  test("continues, stops and steers a paused run through its own request", async () => {
+    const pause = makePause("capped");
+    const { calls, deps } = makeDeps();
+    const resume = mock((_pause: BudgetPause) => Promise.resolve());
+    const sources = { ...NO_INBOX_SOURCES, budget: { pauses: [pause], resume } };
+    const item = only(inboxOf({ threads: [askingThread(pause.approval)], sources }));
 
-    expect(findVerdict(item, "approve")?.label).toBe("Raise to $10.00");
+    expect(findVerdict(item, "approve")?.label).toBe("Continue");
     await runVerdict(item, { kind: "approve" }, { ...deps, sources });
-    expect(raise).toHaveBeenCalledWith("f", 10);
+    expect(resume).toHaveBeenCalledWith(pause);
+
+    await runVerdict(item, { kind: "reject" }, deps);
+    await runVerdict(item, { kind: "steer", text: "Only the parser" }, deps);
+    expect(calls).toEqual([
+      ["respond", "thread-capped", "capped", { dismissed: true }],
+      ["respond", "thread-capped", "capped", { answers: { continue: "Only the parser" } }],
+    ]);
+  });
+
+  test("Continue picks the server's own option", () => {
+    expect(resumeInput(makePause("capped").approval)).toMatchObject({
+      answers: { continue: "Continue" },
+    });
   });
 });

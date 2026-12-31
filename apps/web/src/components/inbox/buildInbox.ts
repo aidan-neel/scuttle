@@ -99,24 +99,25 @@ const threadItems = (facts: InboxFacts): ReadonlyArray<InboxItem> => {
   const sizes = crewSizes(facts.links);
   const tasks = new Map(facts.links.map((link) => [link.childThreadId, link.title.trim()]));
   const paused = new Map(
-    facts.sources.budget?.pauses.map((pause) => [pause.threadId, pause] as const) ?? [],
+    facts.sources.budget?.pauses.map((pause) => [pause.approval.id, pause] as const) ?? [],
   );
 
   return facts.threads.flatMap((thread): ReadonlyArray<InboxItem> => {
     if (!isOpenThread(thread, facts.nowMs)) return [];
     const blocking = (sizes.get(thread.id) ?? 0) + (thread.worker === undefined ? 0 : 1);
-    const pause = paused.get(thread.id);
+    const waitingOn = thread.status.kind === "needs-input" ? thread.status.approvalId : null;
+    const pause = waitingOn === null ? undefined : paused.get(waitingOn);
     const subject = tasks.get(thread.id) || thread.title;
 
     if (pause !== undefined) {
       return [
         {
           kind: "budget",
-          id: `budget:${thread.id}`,
+          id: `ask:${pause.approval.id}`,
           lane: "priority",
           blocking,
-          since: pause.pausedAt,
-          stamp: `${pause.capUsd}`,
+          since: pause.budget.pausedAt,
+          stamp: pause.approval.id,
           askKey: thread.id,
           thread,
           subject,
@@ -124,9 +125,7 @@ const threadItems = (facts: InboxFacts): ReadonlyArray<InboxItem> => {
         },
       ];
     }
-    if (thread.status.kind === "needs-input") {
-      return [askItem({ thread, subject }, thread.status.approvalId, blocking, facts)];
-    }
+    if (waitingOn !== null) return [askItem({ thread, subject }, waitingOn, blocking, facts)];
     if (thread.status.kind !== "error") return [];
 
     const stale = facts.nowMs - Date.parse(thread.updatedAt) > DAY_MS;

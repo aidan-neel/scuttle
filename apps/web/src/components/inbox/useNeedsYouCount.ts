@@ -5,8 +5,6 @@ import { buildInbox } from "./buildInbox.ts";
 import { isHidden, useHiddenItems } from "./hiddenItems.ts";
 import { InboxSourcesContext } from "./inboxSources.ts";
 
-const NO_ASKS = new Map<string, never>();
-
 /** What waits on the reader, from workspace state alone, so the sidebar never asks a forge. */
 export function useNeedsYouCount(): number {
   const threads = useWorkspaceSelector((s) => s.threads);
@@ -22,7 +20,7 @@ export function useNeedsYouCount(): number {
     issues,
     pulls: [],
     reviews: [],
-    asks: NO_ASKS,
+    asks: sources.asks,
     sources,
     nowMs,
   }).filter((item) => item.lane === "priority" && !isHidden(item, hidden, nowMs)).length;

@@ -18,6 +18,7 @@ import {
 import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
 import { NewThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
 import { HomeHero } from "@/components/home/HomeHero.tsx";
+import { InboxSourcesProvider } from "@/components/inbox/InboxSourcesProvider.tsx";
 import { NeedsYouInbox } from "@/components/inbox/NeedsYouInbox.tsx";
 import { useNewThreadCheckout } from "@/components/home/NewThreadCheckout.tsx";
 import {
@@ -407,7 +408,9 @@ export function HomePage() {
                 </Button>
               </div>
             )}
-            <NeedsYouInbox onEmptied={() => returnFocusToComposer(COMPOSER_ID)} />
+            <InboxSourcesProvider>
+              <NeedsYouInbox onEmptied={() => returnFocusToComposer(COMPOSER_ID)} />
+            </InboxSourcesProvider>
           </motion.div>
         </motion.div>
         <LazyMount when={addProjectOpen} onDismiss={() => setAddProjectOpen(false)}>

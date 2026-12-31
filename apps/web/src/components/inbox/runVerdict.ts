@@ -96,7 +96,8 @@ const approve = async (item: InboxItem, deps: VerdictDeps): Promise<VerdictOutco
       await mergePull(item, deps);
       return "hidden";
     case "budget":
-      await deps.sources.budget?.raise(item.thread.id, item.pause.nextCapUsd);
+      if (deps.sources.budget === null) return unsupported();
+      await deps.sources.budget.resume(item.pause);
       return "settled";
     default:
       return unsupported();
@@ -135,8 +136,12 @@ const reject = async (item: InboxItem, deps: VerdictDeps): Promise<VerdictOutcom
     case "issue":
       await deps.actions.updateIssue(item.issue.agentId, item.issue.id, { state: "canceled" });
       return "settled";
-    case "failed":
     case "budget":
+      await deps.actions.respondApproval(item.thread.id, item.pause.approval.id, {
+        dismissed: true,
+      });
+      return "settled";
+    case "failed":
       await deps.actions.settleThread(item.thread.id, true);
       return "settled";
     default:
@@ -152,11 +157,13 @@ const steer = async (item: InboxItem, text: string, deps: VerdictDeps): Promise<
       await respondWith(item, "deny", deps);
       await deps.actions.sendTurn(item.thread.id, { prompt, mode: "steer" });
       return "settled";
-    case "question": {
-      const [question] = normalizeApprovalQuestions(item.approval);
+    case "question":
+    case "budget": {
+      const approval = item.kind === "budget" ? item.pause.approval : item.approval;
+      const [question] = normalizeApprovalQuestions(approval);
       if (question === undefined) return unsupported();
-      const input = answerWithText(item.approval, question, prompt);
-      await deps.actions.respondApproval(item.thread.id, item.approval.id, input);
+      const input = answerWithText(approval, question, prompt);
+      await deps.actions.respondApproval(item.thread.id, approval.id, input);
       return "settled";
     }
     case "issue": {
@@ -167,7 +174,6 @@ const steer = async (item: InboxItem, text: string, deps: VerdictDeps): Promise<
       return "settled";
     }
     case "failed":
-    case "budget":
       await deps.actions.sendTurn(item.thread.id, { prompt });
       return "settled";
     case "pull":

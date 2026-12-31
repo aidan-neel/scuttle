@@ -1,5 +1,4 @@
 import { approvalActions } from "@/components/thread/approvalOptions.ts";
-import { formatUsd } from "@/components/settings/usage/usageFormat.ts";
 import type { InboxItem } from "./inboxModel.ts";
 import { recommendedAnswer } from "./questionAnswer.ts";
 
@@ -116,11 +115,7 @@ const actionsFor = (item: InboxItem): ReadonlyArray<VerdictAction> => {
       ];
     case "budget":
       return [
-        {
-          verdict: "approve",
-          label: `Raise to ${formatUsd(item.pause.nextCapUsd)}`,
-          confirm: null,
-        },
+        { verdict: "approve", label: "Continue", confirm: null },
         { verdict: "reject", label: "Stop", confirm: null },
         STEER,
       ];

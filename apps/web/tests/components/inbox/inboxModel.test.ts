@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ThreadId } from "@scuttle/shared/ids";
+import { budgetPauses, policyRisk } from "../../../src/components/inbox/approvalFacts.ts";
 import { inboxContext, splitInbox } from "../../../src/components/inbox/inboxModel.ts";
 import { isHidden } from "../../../src/components/inbox/hiddenItems.ts";
 import { NO_INBOX_SOURCES } from "../../../src/components/inbox/inboxSources.ts";
@@ -12,6 +13,7 @@ import {
   inboxOf,
   makeAsk,
   makeInboxIssue,
+  makePause,
   makeQuestion,
   makeReview,
   minutesAgo,
@@ -156,23 +158,48 @@ describe("Priority and Other", () => {
 });
 
 describe("budget pauses", () => {
-  test("replace the thread's own failure with one row that can raise the cap", () => {
-    const pause = {
-      threadId: "capped",
-      spentUsd: 5,
-      capUsd: 5,
-      nextCapUsd: 10,
-      pausedAt: minutesAgo(2),
-    };
+  const paused = makePause("capped");
+  const facts = {
+    threads: [askingThread(paused.approval)],
+    asks: asksOf(paused.approval),
+  };
+  const sources = {
+    ...NO_INBOX_SOURCES,
+    budget: { pauses: budgetPauses(facts.asks), resume: () => Promise.resolve() },
+  };
+
+  test("take the place of the question that carries them", () => {
+    expect(inboxOf({ ...facts, sources }).map((item) => item.kind)).toEqual(["budget"]);
+  });
+
+  test("keep the id the sidebar count sees, so hiding one hides both", () => {
+    const [seen] = inboxOf({ threads: facts.threads });
+    const [item] = inboxOf({ ...facts, sources });
+
+    expect([item?.id, item?.stamp]).toEqual([seen?.id, seen?.stamp]);
+  });
+
+  test("are gone once the thread waits on something else", () => {
+    const next = makeAsk("next", "bun install", { threadId: paused.approval.threadId });
     const items = inboxOf({
-      threads: [failedThread("capped", "Budget reached")],
-      sources: {
-        ...NO_INBOX_SOURCES,
-        budget: { pauses: [pause], raise: () => Promise.resolve() },
-      },
+      threads: [askingThread(next)],
+      asks: asksOf(paused.approval, next),
+      sources,
     });
 
-    expect(items.map((item) => item.kind)).toEqual(["budget"]);
+    expect(items.map((item) => item.kind)).toEqual(["approval"]);
+  });
+});
+
+describe("risk from the server's policy", () => {
+  const ask = (layer: "floor" | "builtin", ruleId: string) =>
+    makeAsk("a", "ls", { policy: { verdict: "ask", layer, ruleId, reason: "" } });
+
+  test("a floor rule or a known risk is high, and the rest is left to the command", () => {
+    expect(policyRisk(ask("floor", "floor.merge"))).toBe("high");
+    expect(policyRisk(ask("builtin", "builtin.risk"))).toBe("high");
+    expect(policyRisk(ask("builtin", "builtin.unknown-command"))).toBeUndefined();
+    expect(policyRisk(makeAsk("b", "ls"))).toBeUndefined();
   });
 });
 

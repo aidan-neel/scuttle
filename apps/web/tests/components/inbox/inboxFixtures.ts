@@ -1,4 +1,11 @@
-import type { AgentIssue, PendingApproval, ReviewSummary, Thread } from "@scuttle/contracts";
+import {
+  type AgentIssue,
+  DEFAULT_RUN_CAPS,
+  type PendingApproval,
+  type ReviewSummary,
+  type RunBudgetPause,
+  type Thread,
+} from "@scuttle/contracts";
 import {
   AgentId,
   AgentIssueId,
@@ -10,7 +17,7 @@ import {
 } from "@scuttle/shared/ids";
 import { buildInbox, type InboxFacts } from "../../../src/components/inbox/buildInbox.ts";
 import type { InboxItem } from "../../../src/components/inbox/inboxModel.ts";
-import { NO_INBOX_SOURCES } from "../../../src/components/inbox/inboxSources.ts";
+import { type BudgetPause, NO_INBOX_SOURCES } from "../../../src/components/inbox/inboxSources.ts";
 import { makeThread } from "../../support/workspaceFixtures.ts";
 
 export const NOW_MS = Date.parse("2026-12-31T12:00:00.000Z");
@@ -46,6 +53,27 @@ export const makeQuestion = (id: string, overrides: Partial<PendingApproval> = {
     ],
     ...overrides,
   });
+
+export const makePause = (id: string, overrides: Partial<RunBudgetPause> = {}): BudgetPause => {
+  const budget: RunBudgetPause = {
+    kind: "budget_paused",
+    cap: "spend",
+    used: 25.4,
+    limit: 25,
+    pausedAt: minutesAgo(2),
+    usage: { spendUsd: 25.4, turns: 12, reviewRounds: 1, activeWorkers: 0 },
+    caps: DEFAULT_RUN_CAPS,
+    ...overrides,
+  };
+  const options = ["Continue", "Stop"].map((label) => ({ id: label, label }));
+  const approval = makeQuestion(id, {
+    title: "Run paused",
+    options,
+    questions: [{ id: "continue", question: "Continue?", options, allowCustom: true }],
+    budget,
+  });
+  return { approval, budget };
+};
 
 export const askingThread = (approval: PendingApproval, overrides: Partial<Thread> = {}) =>
   makeThread(approval.threadId, {

@@ -1,3 +1,4 @@
+import type { RunBudgetPause } from "@scuttle/contracts";
 import { statusSummary } from "@/components/pulls/pullRequestGroups.ts";
 import { repoName } from "@/components/pulls/pullRequestSearch.ts";
 import { severityCountsLabel, targetTitle } from "@/components/reviews/reviewModel.ts";
@@ -13,6 +14,17 @@ const RISK_TONE: Record<RiskTier, string> = {
 };
 
 const NOTE = "mt-0.5 text-label break-words text-fg-muted";
+
+const capLabel = ({ cap, used, limit }: RunBudgetPause): string => {
+  switch (cap) {
+    case "spend":
+      return `Spent ${formatUsd(used)} of ${formatUsd(limit)}`;
+    case "turns":
+      return `Used ${used} of ${limit} turns`;
+    case "review_rounds":
+      return `Used ${used} of ${limit} review rounds`;
+  }
+};
 
 const PULL_TONE: Record<PullItem["readiness"], string> = {
   mergeable: "text-fg-muted",
@@ -101,11 +113,7 @@ export function InboxRowDetail({
         </p>
       );
     case "budget":
-      return (
-        <p className={NOTE}>
-          Spent {formatUsd(item.pause.spentUsd)} of {formatUsd(item.pause.capUsd)}
-        </p>
-      );
+      return <p className={cn(NOTE, "tabular-nums")}>{capLabel(item.pause.budget)}</p>;
     case "issue": {
       const text = item.issue.description.trim();
       return text.length === 0 ? null : (

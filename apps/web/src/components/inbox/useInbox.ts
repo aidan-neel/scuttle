@@ -7,7 +7,6 @@ import { buildInbox } from "./buildInbox.ts";
 import { isHidden, useHiddenItems } from "./hiddenItems.ts";
 import type { InboxItem } from "./inboxModel.ts";
 import { InboxSourcesContext } from "./inboxSources.ts";
-import { usePendingAsks } from "./usePendingAsks.ts";
 
 const PULLS_GLANCE_MS = 5 * 60_000;
 
@@ -19,7 +18,6 @@ export function useInbox(): ReadonlyArray<InboxItem> {
   const projects = useWorkspaceSelector((s) => s.projects);
   const pulls = usePullRequestList(projects, { glanceMs: PULLS_GLANCE_MS });
   const reviews = useReviews();
-  const asks = usePendingAsks(threads);
   const sources = use(InboxSourcesContext);
   const hidden = useHiddenItems();
   const nowMs = useMinuteNow();
@@ -30,7 +28,7 @@ export function useInbox(): ReadonlyArray<InboxItem> {
     issues,
     pulls: pulls.state.kind === "ready" ? pulls.state.entries : [],
     reviews: reviews.kind === "ready" ? reviews.value : [],
-    asks,
+    asks: sources.asks,
     sources,
     nowMs,
   }).filter((item) => !isHidden(item, hidden, nowMs));

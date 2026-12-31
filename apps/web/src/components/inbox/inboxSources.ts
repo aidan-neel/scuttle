@@ -1,36 +1,31 @@
+import type { HandledApprovals, PendingApproval, RunBudgetPause } from "@scuttle/contracts";
 import { createContext } from "react";
 import type { RiskTier } from "./commandRisk.ts";
 
-/** A thread stopped by a spend cap. */
+/** A run stopped at one of its caps, and the request that asks whether to go on. */
 export interface BudgetPause {
-  readonly threadId: string;
-  readonly spentUsd: number;
-  readonly capUsd: number;
-  /** The cap that one press of Raise sets. */
-  readonly nextCapUsd: number;
-  readonly pausedAt: string;
-}
-
-/** What auto-approval rules answered since the reader last looked. */
-export interface HandledByRules {
-  readonly count: number;
-  readonly rules: ReadonlyArray<{ readonly label: string; readonly count: number }>;
+  readonly approval: PendingApproval;
+  readonly budget: RunBudgetPause;
 }
 
 export interface BudgetControl {
   readonly pauses: ReadonlyArray<BudgetPause>;
-  /** Lifts the cap and resumes the thread. */
-  readonly raise: (threadId: string, capUsd: number) => Promise<unknown>;
+  /** Lets the run go on with a fresh budget under the same caps. */
+  readonly resume: (pause: BudgetPause) => Promise<unknown>;
 }
 
 export interface InboxSources {
+  /** Requests already read, by approval id. */
+  readonly asks: ReadonlyMap<string, PendingApproval>;
   readonly budget: BudgetControl | null;
-  readonly handledByRules: HandledByRules | null;
+  /** What auto mode answered by itself in the last day. */
+  readonly handledByRules: HandledApprovals | null;
   /** The server's own tier for a request, when it reports one. */
   readonly riskOf: ((approvalId: string) => RiskTier | undefined) | null;
 }
 
 export const NO_INBOX_SOURCES: InboxSources = {
+  asks: new Map(),
   budget: null,
   handledByRules: null,
   riskOf: null,
