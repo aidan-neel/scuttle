@@ -4,7 +4,7 @@ import {
   type UsageLimitWindow,
 } from "@scuttle/contracts";
 import {
-  formatRemaining,
+  formatQuotaPercent,
   groupProviderLimits,
   settleProviderLimits,
 } from "@/components/settings/limits/limitsModel.ts";
@@ -12,19 +12,7 @@ import {
 export interface QuotaAccount {
   readonly snapshot: ProviderUsageLimitSnapshot;
   readonly tightest: UsageLimitWindow;
-  /** The bars that fit in the trigger: the fullest 5-hour window, then the fullest weekly one. */
-  readonly bars: ReadonlyArray<UsageLimitWindow>;
 }
-
-const triggerBars = (
-  windows: ReadonlyArray<UsageLimitWindow>,
-  tightest: UsageLimitWindow,
-): ReadonlyArray<UsageLimitWindow> => {
-  const bars = (["session", "weekly"] as const).flatMap(
-    (kind) => mostConstrainedWindow(windows.filter((window) => window.kind === kind)) ?? [],
-  );
-  return bars.length > 0 ? bars : [tightest];
-};
 
 /** Accounts that report limits, the one closest to its cap first. */
 export const quotaAccounts = (
@@ -36,9 +24,9 @@ export const quotaAccounts = (
       const snapshot = settleProviderLimits(report, nowMs);
       const tightest = mostConstrainedWindow(snapshot.windows);
       if (tightest === undefined) return [];
-      return [{ snapshot, tightest, bars: triggerBars(snapshot.windows, tightest) }];
+      return [{ snapshot, tightest }];
     })
     .toSorted((a, b) => b.tightest.usedPercent - a.tightest.usedPercent);
 
 export const quotaSummary = ({ snapshot, tightest }: QuotaAccount): string =>
-  `Plan limits: ${snapshot.providerName} ${tightest.label}, ${formatRemaining(tightest)}`;
+  `Plan limits: ${snapshot.providerName} ${tightest.label}, ${formatQuotaPercent(tightest.usedPercent)} used`;

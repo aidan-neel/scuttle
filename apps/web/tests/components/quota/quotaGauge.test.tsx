@@ -3,7 +3,7 @@ import type { ProviderUsageLimitSnapshot, UsageLimitWindow } from "@scuttle/cont
 import { ProviderId } from "@scuttle/shared/ids";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QuotaAccountList } from "../../../src/components/quota/QuotaAccountList.tsx";
-import { QuotaGaugeBarView } from "../../../src/components/quota/QuotaGaugeBar.tsx";
+import { QuotaPillView } from "../../../src/components/quota/QuotaPill.tsx";
 import { quotaAccounts, quotaSummary } from "../../../src/components/quota/quotaGauge.ts";
 
 const NOW_MS = Date.parse("2026-12-07T18:00:00.000Z");
@@ -55,27 +55,7 @@ describe("quotaAccounts", () => {
     );
 
     expect(accounts.map(({ snapshot }) => snapshot.providerName)).toEqual(["codex", "claude-work"]);
-    expect(accounts.map(quotaSummary)[0]).toBe("Plan limits: codex 7d, 9% left");
-  });
-
-  test("shows the fullest 5-hour and weekly windows in the trigger", () => {
-    const [first] = quotaAccounts(
-      [
-        account("claude", [
-          window("session", "5h", 20),
-          window("weekly", "7d", 40),
-          window("weekly", "7d · Opus", 60),
-        ]),
-      ],
-      NOW_MS,
-    );
-
-    expect(first?.bars.map(({ label }) => label)).toEqual(["5h", "7d · Opus"]);
-  });
-
-  test("falls back to whatever window an account has", () => {
-    const [first] = quotaAccounts([account("claude", [window("monthly", "Month", 20)])], NOW_MS);
-    expect(first?.bars.map(({ label }) => label)).toEqual(["Month"]);
+    expect(accounts.map(quotaSummary)[0]).toBe("Plan limits: codex 7d, 91% used");
   });
 
   test("ranks a window that has since reset as unused", () => {
@@ -111,19 +91,25 @@ describe("quota rows", () => {
   });
 });
 
-describe("QuotaGaugeBar", () => {
+describe("QuotaPill", () => {
   const view = (...providers: ReadonlyArray<ProviderUsageLimitSnapshot>) =>
-    renderToStaticMarkup(<QuotaGaugeBarView providers={providers} nowMs={NOW_MS} />);
+    renderToStaticMarkup(<QuotaPillView providers={providers} nowMs={NOW_MS} />);
 
-  test("names the tightest account and shows at most three", () => {
+  test("shows only the tightest window of every account", () => {
     const html = view(
-      ...["claude-a", "claude-b", "codex-a", "codex-b"].map((id, index) =>
-        account(id, [window("session", "5h", index * 10), window("weekly", "7d", index * 20)]),
-      ),
+      account("claude", [window("session", "5h", 10), window("weekly", "7d", 20)]),
+      account("codex", [window("session", "5h", 30), window("weekly", "7d", 60)]),
     );
-    expect(html).toContain('aria-label="Plan limits: codex-b 7d, 40% left"');
-    expect(html.match(/role="meter"/g)).toHaveLength(6);
-    expect(html).not.toContain("claude-a");
+    expect(html).toContain('aria-label="Plan limits: codex 7d, 60% used"');
+    expect(html.match(/\d+%/g)).toEqual(["60%", "60%"]);
+  });
+
+  test("changes tone only near a limit", () => {
+    const at = (usedPercent: number) =>
+      view(account("claude", [window("weekly", "7d", usedPercent)]));
+    expect(at(60)).toContain("text-fg-muted");
+    expect(at(85)).toContain("text-warning");
+    expect(at(100)).toContain("text-danger");
   });
 
   test("stays out of the way when no account reports limits", () => {

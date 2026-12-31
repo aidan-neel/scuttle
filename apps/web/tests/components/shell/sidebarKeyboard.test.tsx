@@ -202,10 +202,9 @@ const unsettleFromKeyboard = async (title: string) => {
 };
 
 describe("Sidebar destinations from the keyboard", () => {
-  test("the four destinations and Settings are in the WebKit Tab order", async () => {
+  test("the destinations and Settings are in the WebKit Tab order", async () => {
     const host = await renderSidebar([OPEN]);
     const destinations = [
-      ["Home", "/"],
       ["Work", "/work"],
       ["Agents", "/agents"],
       ["Reviews", "/reviews"],
@@ -217,7 +216,7 @@ describe("Sidebar destinations from the keyboard", () => {
     for (const label of [...destinations.map(([name]) => name), "Settings"]) {
       expect(byLabel(label).getAttribute("tabindex")).toBe("0");
     }
-    for (const moved of ["Automations", "Issues", "Pull requests", "Skills"]) {
+    for (const moved of ["Home", "Automations", "Issues", "Pull requests", "Skills"]) {
       expect(host.querySelector(`a[aria-label="${moved}"]`)).toBeNull();
     }
   });

@@ -1,7 +1,7 @@
-export type PrimaryDestination = "home" | "work" | "agents" | "reviews";
+export type PrimaryDestination = "new-thread" | "work" | "agents" | "reviews";
 
 const DESTINATION_BY_PATH: Readonly<Record<string, PrimaryDestination>> = {
-  "/": "home",
+  "/": "new-thread",
   "/work": "work",
   "/issues": "work",
   "/agents": "agents",

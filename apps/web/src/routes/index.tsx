@@ -1,4 +1,3 @@
-import { Plus as PlusIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import {
   type Agent,
@@ -18,8 +17,6 @@ import {
 import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
 import { NewThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
 import { HomeHero } from "@/components/home/HomeHero.tsx";
-import { InboxSourcesProvider } from "@/components/inbox/InboxSourcesProvider.tsx";
-import { NeedsYouInbox } from "@/components/inbox/NeedsYouInbox.tsx";
 import { useNewThreadCheckout } from "@/components/home/NewThreadCheckout.tsx";
 import {
   type EnvironmentPick,
@@ -38,7 +35,6 @@ import { warmHomeListing } from "@/components/home/useFolderListings.ts";
 import { useWarmListings } from "@/components/home/useWarmListings.ts";
 import { readCompactAtOverride, usePreferences } from "@/components/settings/preferences.ts";
 import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
-import { useOpenCreateAgent } from "@/components/shell/openCreateAgent.ts";
 import { LazyAddProjectDialog } from "@/components/shell/lazyDialogs.ts";
 import { markNewThreadArrival, offerComposerHandoff } from "@/components/thread/composerHandoff.ts";
 import {
@@ -47,10 +43,7 @@ import {
   failPendingThread,
   startPendingThread,
 } from "@/components/thread/pendingThread.ts";
-import { returnFocusToComposer } from "@/components/thread/approvalFocus.ts";
 import { COMPOSER_SURFACE } from "@/components/thread/threadArrival.ts";
-import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { registerHomeComposer } from "@/lens/homeDraftBridge.ts";
 import { useHiddenAgentIds } from "@/lib/hiddenAgents.ts";
@@ -70,7 +63,7 @@ export function HomePage() {
     select: (s) => s.location.state.newThread === true,
   });
   const [choice, setChoice] = useState<HomeTargetChoice>(AUTO_TARGET);
-  // Re-selecting Home or New thread can reuse the same history key.
+  // Re-selecting New thread can reuse the same history key.
   useEffect(
     () =>
       router.subscribe("onBeforeNavigate", ({ toLocation }) => {
@@ -79,7 +72,6 @@ export function HomePage() {
     [router],
   );
   const fleetAgents = useUnifiedAgents();
-  const openCreateAgent = useOpenCreateAgent();
   const orchestrators = orderedOrchestrators(fleetAgents.rows);
   const hiddenIds = useHiddenAgentIds();
   const orchestratorRow = resolveHomeOrchestrator(
@@ -323,7 +315,6 @@ export function HomePage() {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      {/* The top offset never depends on what loads below, so the composer can't move under a click. */}
       <section
         ref={canvasRef}
         className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 pt-[max(3rem,18dvh)] pb-12 [scrollbar-gutter:stable_both-edges]"
@@ -400,19 +391,6 @@ export function HomePage() {
               filesRoot={filesRoot}
             />
           </WorkspaceBoundary>
-          <motion.div {...leavingFade}>
-            {!fleetAgents.loading && fleetAgents.rows.length === 0 && (
-              <div className="mt-4 flex justify-center">
-                <Button variant="ghost" onClick={openCreateAgent}>
-                  <Icon icon={PlusIcon} />
-                  Create an agent
-                </Button>
-              </div>
-            )}
-            <InboxSourcesProvider>
-              <NeedsYouInbox onEmptied={() => returnFocusToComposer(COMPOSER_ID)} />
-            </InboxSourcesProvider>
-          </motion.div>
         </motion.div>
         <LazyMount when={addProjectOpen} onDismiss={() => setAddProjectOpen(false)}>
           <LazyAddProjectDialog

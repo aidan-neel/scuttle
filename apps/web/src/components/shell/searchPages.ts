@@ -2,9 +2,9 @@ import {
   Aperture as LensIcon,
   Cloud as ConnectIcon,
   Cog as CogIcon,
+  EditOne as NewThreadIcon,
   LayersThree as ModelStackIcon,
   GitPullRequest as PullRequestIcon,
-  Home as HomeIcon,
   Kanban as WorkIcon,
   Mobile as DevicesIcon,
   ListCheck as ListCheckIcon,
@@ -45,17 +45,17 @@ export interface SearchPage {
 
 const PRIMARY_PAGES: ReadonlyArray<SearchPage> = [
   {
-    id: "home",
-    label: "Home",
-    icon: HomeIcon,
-    terms: ["home", "inbox", "needs you"],
+    id: "new-thread",
+    label: "New thread",
+    icon: NewThreadIcon,
+    terms: ["new thread", "home"],
     target: { kind: "page", to: "/" },
   },
   {
     id: "work",
     label: "Work",
     icon: WorkIcon,
-    terms: ["work", "board", "crew"],
+    terms: ["work", "board", "crew", "inbox", "needs you", "blocked"],
     target: { kind: "page", to: "/work" },
   },
   {

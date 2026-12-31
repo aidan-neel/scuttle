@@ -1,6 +1,5 @@
 import {
   EditOne as EditOneIcon,
-  Home as HomeIcon,
   Kanban as KanbanIcon,
   Search as SearchIcon,
   Users as UsersIcon,
@@ -23,7 +22,7 @@ interface SidebarQuickLinksProps {
 }
 
 interface DestinationLinkProps {
-  readonly to: "/" | "/work" | "/agents";
+  readonly to: "/work" | "/agents";
   readonly label: string;
   readonly icon: UiIcon;
   readonly active: boolean;
@@ -62,10 +61,11 @@ export function SidebarQuickLinks({ onNewThread, onSearch, newThreadRef }: Sideb
           type="button"
           tabIndex={0}
           aria-label="New thread"
+          aria-current={current === "new-thread" ? "page" : undefined}
           onClick={onNewThread}
-          className={navRowClass(false)}
+          className={navRowClass(current === "new-thread")}
         >
-          <NavRowLabel icon={EditOneIcon} label="New thread" />
+          <NavRowLabel icon={EditOneIcon} label="New thread" active={current === "new-thread"} />
         </button>
         <button
           type="button"
@@ -82,13 +82,12 @@ export function SidebarQuickLinks({ onNewThread, onSearch, newThreadRef }: Sideb
       </div>
       <nav aria-label="Pages" className="mt-3 flex flex-col">
         <DestinationLink
-          to="/"
-          label="Home"
-          icon={HomeIcon}
-          active={current === "home"}
+          to="/work"
+          label="Work"
+          icon={KanbanIcon}
+          active={current === "work"}
           waiting={waiting}
         />
-        <DestinationLink to="/work" label="Work" icon={KanbanIcon} active={current === "work"} />
         <DestinationLink
           to="/agents"
           label="Agents"

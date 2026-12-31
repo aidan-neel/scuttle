@@ -155,7 +155,7 @@ export function ShellLayout({
         if (otherDialogOpen()) break;
         setDrawerOpen(false);
         requestNeedsYouJump();
-        if (location.pathname !== "/") void navigate(homeLocation());
+        if (location.pathname !== "/work") void navigate({ to: "/work" });
         break;
       case "toggle-settings":
         if (isSettings) {

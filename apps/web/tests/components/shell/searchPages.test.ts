@@ -16,7 +16,7 @@ describe("matchSearchPages", () => {
   });
 
   test.each([
-    ["home", "home"],
+    ["home", "new-thread"],
     ["work", "work"],
     ["agents", "agents"],
     ["reviews", "reviews"],
@@ -104,7 +104,7 @@ describe("stepInToolGrid", () => {
 describe("primaryDestinationOf", () => {
   test("lights one of four destinations, and keeps the old routes under theirs", () => {
     expect(["/", "/work", "/agents", "/reviews"].map(primaryDestinationOf)).toEqual([
-      "home",
+      "new-thread",
       "work",
       "agents",
       "reviews",
