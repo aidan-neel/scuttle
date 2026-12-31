@@ -15,12 +15,12 @@
 
 </div>
 
-Scuttle runs coding agents — **Claude Code**, **Codex**, **Antigravity**, **OpenCode**, **Muse Code**, **Grok Build**, **Devin**, and **Mistral Vibe** — directly on your own machine. Give an agent a task in plain words; it delegates work to specialized workers by default, routing simple tasks to lighter models and complex ones to stronger models. The server, its SQLite database, and every Git checkout stay local, and the same interface runs in a browser, inside the native desktop app, over SSH ([docs/ssh.md](docs/ssh.md)), or via [Scuttle Connect](docs/connect.md).
+Scuttle runs coding agents — **Claude Code**, **Codex**, **Antigravity**, **OpenCode**, **Muse Code**, **Grok Build**, **Devin**, and **Mistral Vibe** — directly on your own machine. Give an agent a task in plain words; it does focused work itself and brings in specialized workers for parallel work, routing simple tasks to lighter models and complex ones to stronger models. The server, its SQLite database, and every Git checkout stay local, and the same interface runs in a browser, inside the native desktop app, over SSH ([docs/ssh.md](docs/ssh.md)), or via [Scuttle Connect](docs/connect.md).
 
 ## Features
 
 - **Agents and coding threads.** Chat with persistent **Agents** (conversational bots with their own instructions, memory, issue backlog, and multi-worker crews) or open focused **Threads**. Pick a project in the sidebar to see only its agents and threads. Settled threads tuck neatly at the bottom of the sidebar.
-- **Visible multi-worker crews.** Give an agent a task in plain words. It hands the whole request to one worker by default. Say "across 3 models" (or any number) and it splits the work evenly between that many workers, each on a different model, with related work kept together. Each worker gets a short key (for example `RELA-1`), reports progress inline and in the right-hand **Crew** rail, hands off messages directly in the conversation, and lets you inspect diffs or answer approvals in place.
+- **Visible multi-worker crews.** Give an agent a task in plain words. It does a single task itself and starts workers for independent tasks, reviews, or when you ask. Say "across 3 models" (or any number) and it splits the work evenly between that many workers, each on a different model, with related work kept together. Each worker gets a short key (for example `RELA-1`), reports progress inline and in the right-hand **Crew** rail, hands off messages directly in the conversation, and lets you inspect diffs or answer approvals in place.
 - **Issues, Pull requests, and Skills.** Manage agent issues (with optional GitHub issue sync), review diffs and pull requests side by side, and browse, edit, or ask an agent to update shared skills across every installed harness.
 - **Unified model picker & Model stack.** Search across every connected provider, pin favorites, tune reasoning effort per model, or configure task-role routing, multi-model **Review** panels, and **Council** seats in **Settings → Model stack**.
 - **Context, Memory, Cost & Voice.** Track per-provider spend and token usage in **Settings → Usage**, manage instructions and agent memory in **Settings → Context & Memory**, inspect context compaction from the composer, jump anywhere with `Ctrl+K` / `Cmd+K`, and dictate prompts inline with live waveform transcription.
@@ -155,7 +155,18 @@ The server reads these environment variables once at startup (set to `0` to disa
 | `SCUTTLE_MAX_ACTIVE_WORKERS` | `12`    | Delegated workers active simultaneously across all projects. Additional spawns wait until one settles.    |
 | `SCUTTLE_MAX_TURN_MINUTES`   | `240`   | Maximum active minutes per turn before Scuttle stops it (time waiting on you or a parent does not count). |
 
-Scuttle puts no cap on worker spend, turns, or review rounds. Stopping a parent thread cancels all child workers under it. When a worker reports PR work complete, Scuttle verifies a real diff, an open pull request, and passing checks (waiting up to 10 minutes for in-flight checks); otherwise the worker ends as `needs_review`. After a server restart, interrupted workers re-queue automatically (canceled if interrupted more than 3 times).
+Each run also has its own limits. A run is a thread and every worker under it, counted from your last message:
+
+| Limit           | Default | At the limit                                                |
+| :-------------- | :------ | :---------------------------------------------------------- |
+| Spend           | `$25`   | Running turns stop and Scuttle asks whether to continue.    |
+| Turns           | `60`    | Nothing new starts and Scuttle asks whether to continue.    |
+| Review rounds   | `3`     | The next review waits and Scuttle asks whether to continue. |
+| Workers at once | `4`     | Extra workers wait in the queue.                            |
+
+Spend is priced at API rates, even on a subscription. Change the limits with `PATCH /api/governance`. **Continue** gives the run a fresh budget. A worker limit above `4` in **Settings → Providers** also raises the per-run worker limit, unless you set that one yourself.
+
+Stopping a parent thread cancels all child workers under it. When a worker reports PR work complete, Scuttle verifies a real diff, an open pull request, and passing checks (waiting up to 10 minutes for in-flight checks); otherwise the worker ends as `needs_review`. After a server restart, interrupted workers re-queue automatically (canceled if interrupted more than 3 times).
 
 Scuttle budgets four logical cores and 6 GiB of memory per worker, automatically sizing the concurrent worker limit between 2 and 6 (override in **Settings → Providers** or via `SCUTTLE_MAX_ACTIVE_WORKERS`). Queued tasks start in order when capacity opens and CPU/memory pressure is below critical.
 

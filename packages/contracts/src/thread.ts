@@ -7,7 +7,7 @@ import {
   EnvironmentHandoff,
   PendingEnvironmentMove,
 } from "./environment.ts";
-import { PolicyDecision } from "./governance.ts";
+import { PolicyDecision, RunBudgetPause } from "./governance.ts";
 import { PromptChips } from "./promptChips.ts";
 import { InteractionMode, ModelSelection, RuntimeMode } from "./provider.ts";
 import { AssistantAttachment, ThreadAttachment } from "./threadAttachments.ts";
@@ -172,6 +172,7 @@ export const PendingApproval = Schema.Struct({
   dismissed: Schema.optionalKey(Schema.Boolean),
   createdAt: Schema.String,
   policy: Schema.optionalKey(PolicyDecision),
+  budget: Schema.optionalKey(RunBudgetPause),
 });
 export type PendingApproval = typeof PendingApproval.Type;
 

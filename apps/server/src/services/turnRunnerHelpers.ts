@@ -101,8 +101,8 @@ export const insertApprovalRow = (
   followUpOwed = false,
 ): void => {
   db.query(
-    `INSERT INTO approvals (id, thread_id, turn_id, kind, title, description, command, options_json, questions_json, status, selected_option_id, answers_json, dismissed, created_at, resolved_at, assistant_message_offset, follow_up_owed, policy_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, ?, ?, ?, ?)`,
+    `INSERT INTO approvals (id, thread_id, turn_id, kind, title, description, command, options_json, questions_json, status, selected_option_id, answers_json, dismissed, created_at, resolved_at, assistant_message_offset, follow_up_owed, policy_json, budget_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, ?, ?, ?, ?, ?)`,
   ).run(
     approval.id,
     approval.threadId,
@@ -120,6 +120,7 @@ export const insertApprovalRow = (
     approval.assistantMessageOffset ?? null,
     followUpOwed ? 1 : 0,
     approval.policy ? JSON.stringify(approval.policy) : null,
+    approval.budget ? JSON.stringify(approval.budget) : null,
   );
 };
 

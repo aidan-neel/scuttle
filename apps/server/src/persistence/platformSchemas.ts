@@ -83,6 +83,7 @@ export const ensurePlatformSchemas = (db: Database): void => {
   // 1 while a question that outlives its turn is open, or answered with the answers not yet sent.
   ensureColumn(db, "approvals", "follow_up_owed", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(db, "approvals", "policy_json", "TEXT");
+  ensureColumn(db, "approvals", "budget_json", "TEXT");
   ensureEnvironmentSchemas(db);
   db.run(`
     CREATE TABLE IF NOT EXISTS scuttle_worktrees (

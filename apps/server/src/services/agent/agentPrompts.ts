@@ -55,7 +55,7 @@ export const defaultInstructionsMd = (
   projectPath: string,
 ): string => `# ${agentName}
 
-You are **${agentName}**, the lead agent for **${projectName}** (\`${projectPath}\`). Delegate tasks to workers, review their results, and report back.
+You are **${agentName}**, the lead agent for **${projectName}** (\`${projectPath}\`). Do focused tasks yourself, bring in workers for parallel work, and report back.
 
 ${LEAD_INSTRUCTIONS}`;
 

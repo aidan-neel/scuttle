@@ -229,6 +229,7 @@ export const startPreparedTurn = (input: {
   const { db, existing, turnInput } = input;
   const blocked = remoteTurnBlockReason(readThreadById(db, existing.id) ?? existing);
   if (blocked !== null) throw new Error(blocked);
+  input.runnerDeps.governor?.admitTurn(existing.id, input.origin);
   const nextSelection = turnInput.modelSelection ?? existing.modelSelection;
   const sessionSelection = readSessionModelSelection(db, existing) ?? existing.modelSelection;
   const selectionChanged =
@@ -296,6 +297,7 @@ export const buildTurnRunnerDeps = (deps: {
   readonly worktrees: WorktreeService.WorktreeService["Service"];
   readonly activeRuns: Map<string, ActiveRun>;
   readonly pendingApprovals: Map<string, PendingApprovalResolver>;
+  readonly governor: TurnRunnerDeps["governor"];
   readonly liveTurnBuffer: LiveTurnBuffer;
   readonly liveActivityBuffer: LiveActivityBuffer;
   readonly recordLiveOutput: LiveTracker["recordOutput"];
@@ -381,6 +383,7 @@ export const buildTurnRunnerDeps = (deps: {
     eventBus: deps.eventBus,
     activeRuns: deps.activeRuns,
     pendingApprovals: deps.pendingApprovals,
+    ...omitUndefined({ governor: deps.governor }),
     liveTurnBuffer: deps.liveTurnBuffer,
     liveActivityBuffer: deps.liveActivityBuffer,
     recordLiveOutput: deps.recordLiveOutput,

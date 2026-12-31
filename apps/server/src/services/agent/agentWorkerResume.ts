@@ -138,7 +138,7 @@ export const makeWorkerResume = (deps: {
     for (const queued of listQueuedDelegations(db)) {
       const latest = readDelegationByDelegationId(db, queued.id);
       if (latest?.status !== "queued" || !latest.queue) continue;
-      const reason = slots.admission();
+      const reason = slots.admission(latest.parentThreadId);
       if (!reason || reason === "fallback") {
         yield* resumeOne(latest, reason === "fallback");
         continue;

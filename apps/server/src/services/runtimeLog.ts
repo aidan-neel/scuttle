@@ -1,4 +1,4 @@
-import { PolicyLayer, PolicyVerdict } from "@scuttle/contracts";
+import { PolicyLayer, PolicyVerdict, RunCapKind } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 
 const Id = Schema.String.check(Schema.isUUID());
@@ -22,10 +22,18 @@ const RuntimeEvent = Schema.Union([
       "superseded",
       "provider_interrupted",
       "time_limit",
+      "run_limit",
       "turn_error",
       "restart",
     ]),
     durationMs: Count,
+  }),
+  Schema.Struct({
+    event: Schema.Literal("run.paused"),
+    threadId: Id,
+    cap: RunCapKind,
+    used: Schema.Number,
+    limit: Schema.Number,
   }),
   Schema.Struct({
     event: Schema.Literal("workers.stopped"),

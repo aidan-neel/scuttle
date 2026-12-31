@@ -3,6 +3,7 @@ import {
   ApprovalOption,
   type PendingApproval,
   PolicyDecision,
+  RunBudgetPause,
   UserInputAnswers,
   UserInputQuestion,
 } from "@scuttle/contracts";
@@ -27,12 +28,14 @@ export interface ApprovalRow {
   readonly dismissed?: number | null;
   readonly created_at: string;
   readonly policy_json?: string | null;
+  readonly budget_json?: string | null;
 }
 
 const decodeApprovalOptions = Schema.decodeUnknownOption(Schema.Array(ApprovalOption));
 const decodeUserInputQuestions = Schema.decodeUnknownOption(Schema.Array(UserInputQuestion));
 const decodeUserInputAnswers = Schema.decodeUnknownOption(UserInputAnswers);
 const decodePolicy = Schema.decodeUnknownOption(Schema.fromJsonString(PolicyDecision));
+export const decodeBudget = Schema.decodeUnknownOption(Schema.fromJsonString(RunBudgetPause));
 
 export const rowToApproval = (row: ApprovalRow): PendingApproval => {
   const optionsOpt = decodeApprovalOptions(safeJsonParse(row.options_json));
@@ -43,6 +46,7 @@ export const rowToApproval = (row: ApprovalRow): PendingApproval => {
     ? decodeUserInputAnswers(safeJsonParse(row.answers_json))
     : null;
   const policy = decodePolicy(row.policy_json);
+  const budget = decodeBudget(row.budget_json);
   return {
     id: ApprovalId.make(row.id),
     threadId: ThreadId.make(row.thread_id),
@@ -62,5 +66,6 @@ export const rowToApproval = (row: ApprovalRow): PendingApproval => {
     ...(row.dismissed === 1 ? { dismissed: true } : {}),
     createdAt: row.created_at,
     ...(policy._tag === "Some" ? { policy: policy.value } : {}),
+    ...(budget._tag === "Some" ? { budget: budget.value } : {}),
   };
 };

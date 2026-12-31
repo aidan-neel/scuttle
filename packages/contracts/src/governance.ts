@@ -74,16 +74,19 @@ export type RunUsage = typeof RunUsage.Type;
 export const RunCapKind = Schema.Literals(["spend", "turns", "review_rounds"]);
 export type RunCapKind = typeof RunCapKind.Type;
 
+export const RunBudgetPause = Schema.Struct({
+  kind: Schema.Literal("budget_paused"),
+  cap: RunCapKind,
+  used: Schema.Number,
+  limit: Schema.Number,
+  pausedAt: Schema.String,
+  usage: RunUsage,
+  caps: RunCaps,
+});
+export type RunBudgetPause = typeof RunBudgetPause.Type;
+
 export const RunBudgetStatus = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("within"), usage: RunUsage, caps: RunCaps }),
-  Schema.Struct({
-    kind: Schema.Literal("budget_paused"),
-    cap: RunCapKind,
-    used: Schema.Number,
-    limit: Schema.Number,
-    pausedAt: Schema.String,
-    usage: RunUsage,
-    caps: RunCaps,
-  }),
+  RunBudgetPause,
 ]);
 export type RunBudgetStatus = typeof RunBudgetStatus.Type;

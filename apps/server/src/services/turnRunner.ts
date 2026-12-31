@@ -14,12 +14,7 @@ import { retryWhileBusy } from "../persistence/sqliteBusy.ts";
 import { ABORTED_RUN_WAIT_MS } from "../providers/processTermination.ts";
 import { getHarnessAdapter, runHarnessTurn } from "../providers/registry.ts";
 import { hydrateShellPath } from "../providers/shellPath.ts";
-import type {
-  ApprovalDecision,
-  HarnessEvent,
-  HarnessTurnInput,
-  HarnessTurnResult,
-} from "../providers/types.ts";
+import type { ApprovalDecision, HarnessTurnInput, HarnessTurnResult } from "../providers/types.ts";
 import type { IngestAssistantImages } from "./assistantImageIngest.ts";
 import { queueCheckpointWork, waitForCheckpointWork } from "./checkpointQueue.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
@@ -31,6 +26,7 @@ import {
   type PendingContextEffects,
 } from "./agent/turnContextEffects.ts";
 import type { LiveTracker } from "./live/liveTracker.ts";
+import type { RunGovernor } from "./governance/runGovernor.ts";
 import { LiveActivityBuffer } from "./liveActivityBuffer.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { noteQuotaFailure } from "./quotaFailures.ts";
@@ -56,6 +52,7 @@ import {
   turnActivitySummary,
 } from "./turnRunnerHelpers.ts";
 import { settledReply, type ToolSpeech } from "./turnThoughts.ts";
+import { showsModelWork } from "./turnModelWork.ts";
 import { runWithTurnTimeout, type TurnTimeoutError } from "./turnTimeout.ts";
 
 const SETTLE_RETRY = { attempts: 6, delayMs: 1_000 };
@@ -67,6 +64,8 @@ export interface ActiveRun {
   readonly donePromise: Promise<void>;
   superseded?: boolean;
   settling?: boolean;
+  /** Why a run cap stopped this turn. */
+  parked?: string;
   /** Set on a lead's turn, whose normal text stays private. False once the turn is over. */
   say?: (message: string) => boolean;
 }
@@ -77,31 +76,12 @@ export interface PendingApprovalResolver {
   readonly resolve: (decision: ApprovalDecision) => void;
 }
 
-/**
- * Whether the model has acted on the prompt: it wrote, thought, or used a tool. Session, usage,
- * compaction, and error events, and replies the CLI wrote itself, come from the CLI around the
- * model, so they don't count.
- */
-const showsModelWork = (event: HarnessEvent): boolean => {
-  switch (event.kind) {
-    case "thinking.delta":
-    case "assistant.delta":
-    case "approval.requested":
-      return true;
-    case "assistant.replace":
-      return event.author === "model";
-    case "activity.started":
-      return event.activityKind !== "compaction" && event.activityKind !== "error";
-    default:
-      return false;
-  }
-};
-
 export interface TurnRunnerDeps {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly activeRuns: Map<string, ActiveRun>;
   readonly pendingApprovals: Map<string, PendingApprovalResolver>;
+  readonly governor?: Pick<RunGovernor, "admitTurn" | "checkSpend">;
   readonly liveTurnBuffer?: LiveTurnBuffer;
   readonly liveActivityBuffer?: LiveActivityBuffer;
   readonly recordLiveOutput?: LiveTracker["recordOutput"];
@@ -182,6 +162,7 @@ export const launchTurnExecution = (
     run: activeRun,
     contextBudget: launchOptions?.contextBudget,
     speaksThroughTools: speech !== undefined,
+    onUsageSaved: () => deps.governor?.checkSpend(thread.id),
     isClosed: () => activeRun.settling === true || isClosed(),
   });
   if (speech !== undefined) activeRun.say = recorder.say;
@@ -217,6 +198,7 @@ export const launchTurnExecution = (
     if (status === "completed") return "completed";
     if (status === "failed") return timeout ? "time_limit" : "turn_error";
     if (activeRun.superseded) return "superseded";
+    if (activeRun.parked !== undefined) return "run_limit";
     return controller.signal.aborted ? "aborted" : "provider_interrupted";
   };
 
@@ -463,7 +445,7 @@ export const launchTurnExecution = (
       const completedStatus = isInterrupted ? "interrupted" : "completed";
       return settleTurn({
         status: timeout ? "failed" : completedStatus,
-        errorMessage: timeout?.message,
+        errorMessage: timeout?.message ?? activeRun.parked,
         finalMessage: settledReply(output, result.finalText, speech, isInterrupted),
         result,
         usage: settledUsage,
@@ -478,7 +460,7 @@ export const launchTurnExecution = (
       return settleTurn({
         status: isInterrupted ? "interrupted" : "failed",
         errorMessage: isInterrupted
-          ? undefined
+          ? activeRun.parked
           : cause instanceof Error
             ? cause.message
             : String(cause),

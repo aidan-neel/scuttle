@@ -4,7 +4,9 @@
 
 ### Agents
 
-- An agent now starts one worker for each request, even when you list several tasks. Say "across 3 models", or any number, and it splits the work evenly between that many workers, each on a different model, with related work kept together.
+- An agent now does a single focused task itself, on its own model. It starts workers for independent tasks, for reviews, or when you ask. Say "across 3 models", or any number, and it splits the work evenly between that many workers, each on a different model, with related work kept together.
+- Each run now has limits: $25 of spend, 60 turns, 3 review rounds, and 4 workers at once. At a limit the run stops and asks whether to continue, and **Continue** gives it a fresh budget. A run is your last message to an agent plus everything it started from it.
+- **Auto** permissions now follow rules: deny, then ask, then allow. Wiping your home folder or the repository, force-pushing a protected branch, merging, deleting cloud resources, and sending secrets over the network always need you. Commands Scuttle doesn't recognize now ask. Every automatic decision keeps its reason.
 - A new install no longer starts with a Scuttle agent. Each project still gets its own project agent automatically, unless you remove it. **New agent** now asks for a type: a project agent works in one project, and an orchestrator works across all your projects and machines. If you already have the Scuttle agent, it stays as an orchestrator with its history, memories and schedules, and you can now remove it for good.
 - Agents now message you only when they choose to. A lead's chat shows its messages, questions, images and workers, with a quiet **Working** line while it's busy; its tool calls and notes to itself stay out of the way. If a lead finishes your request without messaging you, you see its last note. Workers and plain threads still show all of their work.
 - A lead keeps those private notes when its session resets, so long conversations carry on with its reasoning and not just what it told you.

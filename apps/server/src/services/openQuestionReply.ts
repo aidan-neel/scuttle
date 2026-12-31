@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { RespondApprovalInput, Thread, ThreadStatus } from "@scuttle/contracts";
 import type { ApprovalId, ThreadId } from "@scuttle/shared/ids";
 import type * as EventBus from "./EventBus.ts";
+import { stopsRun } from "./governance/runGovernor.ts";
 import { answersFrom, hasOpenQuestion, queueOwedAnswers, restingStatus } from "./openQuestions.ts";
 import { logRuntimeEvent } from "./runtimeLog.ts";
 import { approvalOutcome, DISMISSED_OPTION_ID } from "./threadApprovals.ts";
@@ -35,8 +36,10 @@ export const respondToOpenQuestion = (input: {
     .get(approvalId, threadId);
   if (!row) return false;
 
-  const dismissed = response.dismissed === true;
-  const answers = dismissed ? null : answersFrom(rowToApproval(row), response);
+  const card = rowToApproval(row);
+  const given = response.dismissed === true ? null : answersFrom(card, response);
+  const dismissed = given === null || (card.budget !== undefined && stopsRun(given));
+  const answers = dismissed ? null : given;
   const queued = db.transaction(() => {
     db.query(
       "UPDATE approvals SET status = 'resolved', selected_option_id = ?, answers_json = ?, dismissed = ?, resolved_at = ? WHERE id = ?",
@@ -54,7 +57,7 @@ export const respondToOpenQuestion = (input: {
     threadId,
     approvalId,
     kind: "question",
-    outcome: approvalOutcome("question", response),
+    outcome: approvalOutcome("question", { ...response, dismissed }),
   });
   const approval = readApprovalById(db, approvalId);
   if (approval) eventBus.publishSync({ kind: "approval.updated", approval });

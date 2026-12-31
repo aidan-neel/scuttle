@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { unlimitedRuns } from "./unlimitedRuns.ts";
 import { unusedThreadHost } from "./unusedThreadHost.ts";
 import type {
   CreateThreadInput,
@@ -131,6 +132,7 @@ export const makeScheduleHarness = (initialNow = new Date("2026-06-01T12:00:00.0
   );
   const threadLayer = Layer.succeed(ThreadService.ThreadService, {
     localThreadHost: unusedThreadHost,
+    runs: unlimitedRuns,
     settleHandoffs: () => Effect.die("unused"),
     list: () => Effect.succeed([...storedThreads.values()]),
     listPage: (options) =>

@@ -27,6 +27,7 @@ import { RemoteEnvironmentClient } from "./environment/remote/RemoteEnvironmentC
 import { makeThreadMoves } from "./environment/threadMoves.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
+import { makeRunGovernor } from "./governance/runGovernor.ts";
 import { makeLiveTracker } from "./live/liveTracker.ts";
 import { LiveActivityBuffer } from "./liveActivityBuffer.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
@@ -147,9 +148,19 @@ const make = Effect.gen(function* () {
   });
   yield* Effect.addFinalizer(() => Effect.sync(rollovers.dispose));
 
+  const runs = makeRunGovernor({
+    db,
+    eventBus,
+    activeRuns,
+    pendingApprovals,
+    updateThreadStatus,
+    startQueue: (threadId) => boundary.requestDrain(threadId),
+  });
+
   const { runnerDeps, drainQueue, boundary } = buildTurnRunnerDeps({
     db,
     eventBus,
+    governor: runs,
     git,
     worktrees,
     activeRuns,
@@ -479,6 +490,7 @@ const make = Effect.gen(function* () {
     ...cleanup,
     respondApproval,
     askUser,
+    runs,
     sendToUser: (threadId, message) =>
       Effect.sync(() => activeRuns.get(threadId)?.say?.(message) ?? false),
   });
