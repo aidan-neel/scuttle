@@ -6,6 +6,7 @@ import {
   usageLimitsStub,
 } from "./controlPlaneSeed.ts";
 import { getThreadDetail, turnsOf } from "./fixtures.ts";
+import { getString, records } from "./json.ts";
 import { bodyIncludes, js, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit.ts";
 
 const DESTINATIONS = ["/", "/work", "/agents", "/reviews"];
@@ -38,18 +39,27 @@ const homeInbox = async (ctx: ScenarioContext, seed: ControlPlaneSeed) => {
   check("K moves back", (await activeRow()) === first, await activeRow());
   await ctx.shot("home-focused");
 
-  const before = await page.count(INBOX_ROW);
+  const approvals = async () => {
+    const details = await Promise.all(seed.asking.map((id) => getThreadDetail(h, id)));
+    return details.flatMap(turnsOf).flatMap((turn) => records(turn.approvals ?? [], "approvals"));
+  };
+  const seeded = (await approvals()).map((approval) => `ask:${getString(approval, "id")}`);
+  // Other scenarios can leave requests above the seeded ones.
+  const rows = await page.count("[data-inbox-row]");
+  for (let step = 0; step < rows && !seeded.includes(String(await activeRow())); step += 1) {
+    await page.press("j");
+  }
+  const target = String(await activeRow());
+  check("J reaches a seeded request", seeded.includes(target), { target, seeded });
+
   await page.press("a");
-  const answered = await succeeds(
-    page.waitFor(`document.querySelectorAll(${js(INBOX_ROW)}).length < ${before}`, 8_000),
-  );
-  check("A allows the focused request", answered, { before });
-  const details = await Promise.all(seed.asking.map((id) => getThreadDetail(h, id)));
-  const chosen = details.flatMap(turnsOf).flatMap((turn) => JSON.stringify(turn.approvals ?? []));
+  const answered = await succeeds(page.waitForGone(`[data-inbox-row=${js(target)}]`, 8_000));
+  check("A allows the focused request", answered, { target });
+  const allowed = (await approvals()).filter((approval) => approval.selectedOptionId === "allow");
   check(
-    "Exactly one request was allowed",
-    chosen.filter((text) => text.includes('"selectedOptionId":"allow"')).length === 1,
-    chosen,
+    "Only the focused request was allowed",
+    allowed.length === 1 && `ask:${getString(allowed[0] ?? {}, "id")}` === target,
+    { target, allowed },
   );
 
   await page.click("aside [data-quota-gauge]");
