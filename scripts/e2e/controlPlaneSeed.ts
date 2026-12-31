@@ -57,6 +57,10 @@ const RETRY_AFTER = RETRY_BEFORE.replace(
   "    if (response.ok) return response;\n    await Bun.sleep(250 * 2 ** attempt);\n",
 ).replace("JITTER_MS = 40", "JITTER_MS = 120");
 
+const PASSING_TITLE = "Back off between delivery retries";
+const FAILING_TITLE = "Rename the delivery states";
+export const SEEDED_TITLES = [PASSING_TITLE, FAILING_TITLE] as const;
+
 const write = (root: string, files: Readonly<Record<string, string>>) => {
   for (const [path, content] of Object.entries(files)) {
     const file = NodePath.join(root, path);
@@ -122,8 +126,8 @@ export interface ControlPlaneSeed {
 export const seedControlPlane = async (h: Harness, base: Fixture): Promise<ControlPlaneSeed> => {
   const projectId = await seedProject(h);
   const fx: Fixture = { ...base, projectId };
-  const passing = await worktreeThread(h, fx, "Back off between delivery retries");
-  const failing = await worktreeThread(h, fx, "Rename the delivery states");
+  const passing = await worktreeThread(h, fx, PASSING_TITLE);
+  const failing = await worktreeThread(h, fx, FAILING_TITLE);
 
   write(passing.path, {
     "src/retry.ts": RETRY_AFTER,

@@ -1,6 +1,7 @@
 import {
   type ControlPlaneSeed,
   planApprovalStub,
+  SEEDED_TITLES,
   seedControlPlane,
   usageLimitsStub,
 } from "./controlPlaneSeed.ts";
@@ -62,7 +63,13 @@ const workBoard = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
   await open(ctx, "/work", "[data-work-card]");
   await page.waitForSelector("[data-worktree-slot]", 10_000);
-  check("Both worktrees show a slot", (await page.count("[data-worktree-slot]")) === 2);
+  const slots = await page.eval(
+    `${js(SEEDED_TITLES)}.map((title) => [...document.querySelectorAll("[data-work-card]")]
+      .find((card) => card.textContent.includes(title))
+      ?.querySelector("[data-worktree-slot]")?.textContent ?? null)`,
+  );
+  const [first, second] = Array.isArray(slots) ? slots : [];
+  check("Each worktree shows its own slot", !!first && !!second && first !== second, { slots });
   check("A passing proof shows", await succeeds(bodyIncludes(page, "Checks passed")));
   check("A failing proof names its check", await succeeds(bodyIncludes(page, "Lint failed")));
   await ctx.shot("work");
