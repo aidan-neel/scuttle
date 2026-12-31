@@ -159,12 +159,14 @@ describe("WorkProgress reveal delay", () => {
     expect(reveal()).toBe("instant");
   });
 
-  test("shows only the clock while collapsed, with no status line under it", async () => {
+  test("names the current step beside the clock while collapsed", async () => {
     await render(makeTurn({ activities: [runningStep] }));
     await advance(WORK_REVEAL_DELAY_MS);
 
     const row = document.querySelector("[data-work-row]");
-    expect(row?.textContent).toMatch(/^Working for/);
-    expect(row?.textContent).not.toContain("Checking disk, main CI and open PRs");
+    expect(row?.querySelector("button")?.textContent).toMatch(/^Working for \d+s$/);
+    expect(row?.querySelector("[data-contract-step]")?.textContent).toBe(
+      "Checking disk, main CI and open PRs",
+    );
   });
 });
