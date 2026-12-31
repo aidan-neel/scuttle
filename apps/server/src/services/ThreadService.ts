@@ -67,6 +67,7 @@ import {
 import { scuttleMcpServerFor } from "./scuttleMcpRegistry.ts";
 import { insertThreadWithProject } from "./threadInsert.ts";
 import { makeThreadTurnSend } from "./threadTurnSend.ts";
+import { turnLaunchConfig } from "./turnLaunchConfig.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 import * as VisualizationStore from "./VisualizationStore.ts";
 import * as WorktreeService from "./WorktreeService.ts";
@@ -142,6 +143,7 @@ const make = Effect.gen(function* () {
       ),
     mcpServerFor: (claims) => scuttleMcpServerFor(config.apiBaseUrlRef, claims),
     apiBaseUrl: () => config.apiBaseUrlRef.url,
+    authToken: config.authToken,
     skillsRoot: config.skillsRoot,
     dataDir: config.dataDir,
     isDisposed: () => disposed,
@@ -174,8 +176,7 @@ const make = Effect.gen(function* () {
     providers,
     deletingThreads,
     apiBaseUrlRef: config.apiBaseUrlRef,
-    skillsRoot: config.skillsRoot,
-    personalSkillsDir: config.personalSkillsDir,
+    ...turnLaunchConfig(config),
     dataDir: config.dataDir,
     workerContext: (yield* ResourceWatcherService).workerContext,
     maxTurnMs: config.limits.maxTurnMs,
@@ -218,8 +219,7 @@ const make = Effect.gen(function* () {
         origin: turnInput.origin ?? "user",
         providerConfig,
         apiBaseUrl: config.apiBaseUrlRef.url,
-        skillsRoot: config.skillsRoot,
-        personalSkillsDir: config.personalSkillsDir,
+        ...turnLaunchConfig(config),
         supersede,
         claim,
       });
@@ -273,8 +273,7 @@ const make = Effect.gen(function* () {
       environment,
       providerConfig,
       apiBaseUrl: config.apiBaseUrlRef.url,
-      skillsRoot: config.skillsRoot,
-      personalSkillsDir: config.personalSkillsDir,
+      ...turnLaunchConfig(config),
     }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
   });
 
@@ -286,8 +285,7 @@ const make = Effect.gen(function* () {
     runnerDeps,
     locationDeps: { db, eventBus, git, worktrees, projects, updateThreadStatus },
     apiBaseUrl: () => config.apiBaseUrlRef.url,
-    skillsRoot: config.skillsRoot,
-    personalSkillsDir: config.personalSkillsDir,
+    ...turnLaunchConfig(config),
     rolloverInProgress: rollovers.inProgress,
     boundary,
     requireThread,

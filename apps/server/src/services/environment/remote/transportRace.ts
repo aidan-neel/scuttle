@@ -8,6 +8,7 @@ import {
   resolveDirect,
   type ResolveAddresses,
 } from "./reachabilityGuard.ts";
+import { makePeerTokens } from "./peerTokens.ts";
 import type { RemoteAccess } from "./remoteAccess.ts";
 
 export const DIRECT_TIMEOUT_MS = 800;
@@ -63,6 +64,8 @@ export const makeTransportRace = (options: {
 }) => {
   const { access, fetch, now = Date.now } = options;
   const failures = new Map<string, number>();
+  const peerTokens = makePeerTokens({ access, fetch });
+  const directKey = (env: LinkedEnvironment, base: string | undefined) => `${env.id}:${base}`;
 
   const probe = (
     env: LinkedEnvironment,
@@ -73,9 +76,9 @@ export const makeTransportRace = (options: {
     Effect.tryPromise({
       try: async (signal): Promise<RemoteRoute | Unavailable> => {
         const started = now();
-        const endpoint =
+        const address =
           route === "direct" ? await resolveDirect(baseUrl, options.resolveAddresses) : { baseUrl };
-        if (!endpoint) {
+        if (!address) {
           return unavailable(
             "rejected",
             "The advertised address is not a private network address.",
@@ -83,6 +86,8 @@ export const makeTransportRace = (options: {
         }
 
         signal.throwIfAborted();
+        const token = route === "direct" ? peerTokens.get(env.id) : undefined;
+        const endpoint: Endpoint = { ...address, ...(token === undefined ? {} : { token }) };
         const url = `${endpoint.baseUrl}/api/health`;
         const response = await fetch(url, {
           method: "GET",
@@ -100,6 +105,11 @@ export const makeTransportRace = (options: {
         if (!response.ok && !(allowLegacyRelay && response.status === 404)) {
           if (route === "relay" && response.status === 401) {
             return unavailable("rejected", "The relay rejected the health check.");
+          }
+
+          if (route === "direct" && response.status === 401) {
+            peerTokens.renew(env.id, () => failures.delete(directKey(env, baseUrl)));
+            return unavailable("rejected", "The direct address needs a new sign-in.");
           }
 
           if (response.status === 404)
@@ -133,7 +143,7 @@ export const makeTransportRace = (options: {
     allowLegacyRelay = false,
   ): Effect.fn.Return<RemoteRoute | Unavailable> {
     const base = env.reachability?.replace(/\/+$/, "");
-    const key = `${env.id}:${base}`;
+    const key = directKey(env, base);
     const direct = base && exclude !== "direct" && (failures.get(key) ?? 0) <= now();
     const relay =
       exclude !== "relay" && access.hasSession() && (env.relayConnected || env.status === "online");
@@ -155,6 +165,7 @@ export const makeTransportRace = (options: {
     );
     if (!direct || !base) return yield* relayProbe;
 
+    const tokenBefore = peerTokens.get(env.id);
     const directProbe = probe(env, "direct", base);
     let result: RemoteRoute | Unavailable;
     if (relay) {
@@ -179,7 +190,9 @@ export const makeTransportRace = (options: {
       result = yield* directProbe;
     }
 
-    if (result.route === "direct") failures.delete(key);
+    const token = peerTokens.get(env.id);
+    const gotToken = token !== undefined && token !== tokenBefore;
+    if (result.route === "direct" || gotToken) failures.delete(key);
     else failures.set(key, now() + DIRECT_NEGATIVE_CACHE_MS);
 
     return result;

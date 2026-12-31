@@ -24,6 +24,7 @@ export function realDeps(signal: AbortSignal): CliDeps {
     homeDir: homedir(),
     stdin: process.stdin,
     stdout: (text) => void process.stdout.write(text),
+    interactive: process.stdout.isTTY === true,
     stderr: (text) => void process.stderr.write(text),
     sleep: (ms, abort) =>
       new Promise((resolve) => {
@@ -88,6 +89,7 @@ async function startServer(
 
   return {
     port: server.port,
+    authToken: server.authToken,
     handlesHeartbeats: true,
     isBusy: server.isBusy,
     stop: server.stop,

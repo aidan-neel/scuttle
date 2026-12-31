@@ -8,6 +8,7 @@ import { ProjectService } from "../../src/services/ProjectService.ts";
 import { ThreadService } from "../../src/services/ThreadService.ts";
 import { SONNET_4_5 } from "../support/appRun.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
+import { signedInFetch } from "../support/signedIn.ts";
 import { bId, twoServerHarness } from "./twoServerHarness.ts";
 
 const setup = async () => {
@@ -36,7 +37,7 @@ const setup = async () => {
     /** Adds a project to the linked machine and returns its folder there. */
     addRemoteProject: async () => {
       const path = makeTempGitRepo(root, "remote-widgets");
-      const response = await fetch(`${harness.b.url}/api/projects`, {
+      const response = await signedInFetch(harness.b)(`${harness.b.url}/api/projects`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ path, name: "remote-widgets" }),

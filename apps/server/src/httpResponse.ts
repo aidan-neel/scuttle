@@ -12,29 +12,6 @@ const appendVaryHeader = (headers: Headers, token: string): void => {
   }
 };
 
-export const isAllowedLocalOrigin = (origin: string | null): origin is string => {
-  if (origin === null) return false;
-  return (
-    origin.startsWith("views://") ||
-    origin.startsWith("http://127.0.0.1:") ||
-    origin.startsWith("http://localhost:")
-  );
-};
-
-export const withCors = (response: Response, origin: string | null): Response => {
-  if (!isAllowedLocalOrigin(origin)) {
-    return response;
-  }
-  const headers = new Headers(response.headers);
-  headers.set("Access-Control-Allow-Origin", origin);
-  appendVaryHeader(headers, "Origin");
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-};
-
 const isLoopbackHost = (hostname: string): boolean =>
   hostname === "127.0.0.1" ||
   hostname === "localhost" ||

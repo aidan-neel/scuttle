@@ -103,8 +103,8 @@ const buildStableContext = (input: {
     ...(includeRestBridge
       ? [
           "",
-          `Scuttle Agent REST Bridge (also exported as SCUTTLE_API_URL, SCUTTLE_AGENT_ID${skillsEnabled ? ", SCUTTLE_SKILLS_DIR" : ""}):`,
-          "- Prefer the Scuttle MCP tools for issues and memories: scuttle_issue_list, scuttle_issue_create, scuttle_issue_update (also comments and escalation: state needs_you, assignee user), scuttle_memory_list (with query to search), scuttle_memory_save, scuttle_memory_delete, and your working scratchpad: scuttle_scratchpad_read, scuttle_scratchpad_write. Tools not loaded up front run through scuttle_tool_call; get their input schemas from scuttle_tool_search. Use REST only when MCP is unavailable.",
+          `Scuttle Agent REST Bridge (env: SCUTTLE_API_URL, SCUTTLE_AGENT_ID${skillsEnabled ? ", SCUTTLE_SKILLS_DIR" : ""}). Send -H "$SCUTTLE_API_AUTH":`,
+          "- Prefer the Scuttle MCP tools for issues and memories: scuttle_issue_list, scuttle_issue_create, scuttle_issue_update (also comments and escalation: state needs_you, assignee user), scuttle_memory_list (with query to search), scuttle_memory_save, scuttle_memory_delete, and your working scratchpad: scuttle_scratchpad_read, scuttle_scratchpad_write. Tools not loaded up front run through scuttle_tool_call; get their input schemas from scuttle_tool_search. Use REST only without MCP.",
           `- Update agent profile (name, purpose, instructionsMd, modelStack): curl -sS -X PATCH "${agentBase}" -H "Content-Type: application/json" -d '{"purpose":"...","instructionsMd":"..."}'`,
           `- List available providers and models: curl -sS "${apiBaseUrl}/api/providers"`,
           ...(skillsEnabled
@@ -149,7 +149,7 @@ const formatChildDelegationContext = (
     Autonomy.WORKER_SCOPE,
     ...(delegation.maxBounces > 0
       ? [
-          `Bounce-back to parent thread (budget ${delegation.maxBounces}): POST $SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/ask (poll GET $SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/questions).`,
+          `Bounce-back to parent thread (budget ${delegation.maxBounces}): POST $SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/ask (poll GET $SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/questions). Send -H "$SCUTTLE_API_AUTH" with both.`,
         ]
       : []),
     `Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_team_list, scuttle_peer_message, scuttle_findings, scuttle_issue_update, scuttle_memory_save, ${perfTrackingEnabled ? "scuttle_perf_query, " : ""}scuttle_viz_render, scuttle_send_image. Get the schema of any you don't see listed from scuttle_tool_search, then run it with scuttle_tool_call.`,

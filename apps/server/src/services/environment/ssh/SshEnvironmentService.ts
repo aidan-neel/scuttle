@@ -48,6 +48,7 @@ const NEEDS_USER: ReadonlySet<SshEnvironmentFailureReason | "not_found"> = new S
 
 export interface SshEndpoint {
   readonly baseUrl: string;
+  readonly token?: string | undefined;
   readonly rttMs: number;
 }
 
@@ -157,11 +158,11 @@ export const layer = (options: SshEnvironmentServiceOptions = {}) =>
         record: SshEnvironmentRecord,
       ) {
         const session = yield* openSshSession(record.ssh, { runner, spawnSsh });
-        const { baseUrl, rttMs, host } = session;
+        const { baseUrl, token, rttMs, host } = session;
         saveSshEnvironment(db, { ...record, host, lastSeenAt: new Date().toISOString() });
         connections.set(record.id, {
           state: { kind: "connected", rttMs },
-          endpoint: { baseUrl, rttMs },
+          endpoint: { baseUrl, token, rttMs },
         });
         markUsed(record.id);
 

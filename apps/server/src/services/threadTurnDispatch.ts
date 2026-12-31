@@ -14,6 +14,7 @@ import type {
 import { type ThreadId, TurnId } from "@scuttle/shared/ids";
 import { isPartialWakeup } from "@scuttle/shared/partialWakeup";
 import * as Effect from "effect/Effect";
+import { agentBridgeEnv } from "../auth/serverToken.ts";
 import { helperModelEnv } from "../providers/claudeEnv.ts";
 import { ingestAssistantImages } from "./assistantImageIngest.ts";
 import type { AttachmentService } from "./AttachmentService.ts";
@@ -67,6 +68,7 @@ import {
   readSessionModelSelection,
   readThreadById,
 } from "./threadStore.ts";
+import { type TurnLaunchConfig, turnLaunchConfig } from "./turnLaunchConfig.ts";
 import {
   type ActiveRun,
   launchTurnExecution,
@@ -77,21 +79,21 @@ import {
 const ATTACHMENT_ONLY_PROMPT = "(This message has no text, only the attachments.)";
 
 /** Writes what the turn's start needs. `launch` runs it, once the caller has committed those writes. */
-const stageThreadTurn = (input: {
-  readonly db: Database;
-  readonly eventBus: EventBus.EventBus["Service"];
-  readonly runnerDeps: TurnRunnerDeps;
-  readonly thread: Thread;
-  readonly startedAt: string;
-  readonly prompt: string;
-  readonly attachments: ReadonlyArray<ThreadAttachment> | undefined;
-  readonly promptChips: PromptChips | undefined;
-  readonly origin: TurnOrigin;
-  readonly providerConfig: ProviderConfig;
-  readonly apiBaseUrl: string;
-  readonly skillsRoot?: string | undefined;
-  readonly personalSkillsDir?: string | undefined;
-}): {
+const stageThreadTurn = (
+  input: {
+    readonly db: Database;
+    readonly eventBus: EventBus.EventBus["Service"];
+    readonly runnerDeps: TurnRunnerDeps;
+    readonly thread: Thread;
+    readonly startedAt: string;
+    readonly prompt: string;
+    readonly attachments: ReadonlyArray<ThreadAttachment> | undefined;
+    readonly promptChips: PromptChips | undefined;
+    readonly origin: TurnOrigin;
+    readonly providerConfig: ProviderConfig;
+    readonly apiBaseUrl: string;
+  } & TurnLaunchConfig,
+): {
   readonly turn: ThreadTurn;
   readonly launch: (supersede: SupersedeRun | undefined) => void;
 } => {
@@ -147,7 +149,7 @@ const stageThreadTurn = (input: {
     ? formatPromptWithAttachments(wrapped.freshSessionPrompt, attachments.textOnly)
     : undefined;
   const extraEnv: Record<string, string> = {
-    SCUTTLE_API_URL: apiBaseUrl,
+    ...agentBridgeEnv(apiBaseUrl, input.authToken),
     ...omitUndefined({
       SCUTTLE_SKILLS_DIR: skillsRoot || undefined,
       SCUTTLE_AGENT_ID: wrapped.agentId || undefined,
@@ -212,20 +214,20 @@ const stageThreadTurn = (input: {
  * Starts a turn, or throws and leaves the thread, its queue, and its running turn as they were.
  * `claim` takes the message off the queue, and `supersede` stops the run this turn replaces.
  */
-export const startPreparedTurn = (input: {
-  readonly db: Database;
-  readonly eventBus: EventBus.EventBus["Service"];
-  readonly runnerDeps: TurnRunnerDeps;
-  readonly existing: Thread;
-  readonly turnInput: TurnMessageInput;
-  readonly origin: TurnOrigin;
-  readonly providerConfig: ProviderConfig;
-  readonly apiBaseUrl: string;
-  readonly skillsRoot?: string | undefined;
-  readonly personalSkillsDir?: string | undefined;
-  readonly claim?: ClaimQueuedTurn | undefined;
-  readonly supersede?: SupersedeRun | undefined;
-}): ThreadTurn => {
+export const startPreparedTurn = (
+  input: {
+    readonly db: Database;
+    readonly eventBus: EventBus.EventBus["Service"];
+    readonly runnerDeps: TurnRunnerDeps;
+    readonly existing: Thread;
+    readonly turnInput: TurnMessageInput;
+    readonly origin: TurnOrigin;
+    readonly providerConfig: ProviderConfig;
+    readonly apiBaseUrl: string;
+    readonly claim?: ClaimQueuedTurn | undefined;
+    readonly supersede?: SupersedeRun | undefined;
+  } & TurnLaunchConfig,
+): ThreadTurn => {
   const { db, existing, turnInput } = input;
   const blocked = remoteTurnBlockReason(readThreadById(db, existing.id) ?? existing);
   if (blocked !== null) throw new Error(blocked);
@@ -281,8 +283,7 @@ export const startPreparedTurn = (input: {
       origin: input.origin,
       providerConfig: input.providerConfig,
       apiBaseUrl: input.apiBaseUrl,
-      skillsRoot: input.skillsRoot,
-      personalSkillsDir: input.personalSkillsDir,
+      ...turnLaunchConfig(input),
     });
   })();
 
@@ -290,40 +291,40 @@ export const startPreparedTurn = (input: {
   return staged.turn;
 };
 
-export const buildTurnRunnerDeps = (deps: {
-  readonly db: Database;
-  readonly eventBus: EventBus.EventBus["Service"];
-  readonly git: GitService.GitService["Service"];
-  readonly worktrees: WorktreeService.WorktreeService["Service"];
-  readonly activeRuns: Map<string, ActiveRun>;
-  readonly pendingApprovals: Map<string, PendingApprovalResolver>;
-  readonly governor: TurnRunnerDeps["governor"];
-  readonly liveTurnBuffer: LiveTurnBuffer;
-  readonly liveActivityBuffer: LiveActivityBuffer;
-  readonly recordLiveOutput: LiveTracker["recordOutput"];
-  readonly checkpointService: CheckpointService.CheckpointService["Service"];
-  readonly attachments: AttachmentService["Service"];
-  readonly projects: ProjectService.ProjectService["Service"];
-  readonly providers: ProviderService.ProviderService["Service"];
-  readonly deletingThreads: ReadonlySet<string>;
-  readonly apiBaseUrlRef: { readonly url: string };
-  readonly skillsRoot?: string | undefined;
-  readonly personalSkillsDir?: string | undefined;
-  readonly dataDir?: string | undefined;
-  readonly workerContext?: () => string;
-  readonly maxTurnMs: number | null;
-  readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
-  readonly isDisposed: () => boolean;
-  /** Applies the thread's waiting machine move. The caller holds the thread's turn boundary. */
-  readonly applyPendingEnvironmentMove?: (
-    threadId: ThreadId,
-    after: AfterPendingMove,
-  ) => Promise<PendingMoveOutcome>;
-  readonly rollovers?: Pick<
-    SessionRollovers,
-    "afterTurnSettled" | "afterTurnFailed" | "inProgress"
-  >;
-}): {
+export const buildTurnRunnerDeps = (
+  deps: {
+    readonly db: Database;
+    readonly eventBus: EventBus.EventBus["Service"];
+    readonly git: GitService.GitService["Service"];
+    readonly worktrees: WorktreeService.WorktreeService["Service"];
+    readonly activeRuns: Map<string, ActiveRun>;
+    readonly pendingApprovals: Map<string, PendingApprovalResolver>;
+    readonly governor: TurnRunnerDeps["governor"];
+    readonly liveTurnBuffer: LiveTurnBuffer;
+    readonly liveActivityBuffer: LiveActivityBuffer;
+    readonly recordLiveOutput: LiveTracker["recordOutput"];
+    readonly checkpointService: CheckpointService.CheckpointService["Service"];
+    readonly attachments: AttachmentService["Service"];
+    readonly projects: ProjectService.ProjectService["Service"];
+    readonly providers: ProviderService.ProviderService["Service"];
+    readonly deletingThreads: ReadonlySet<string>;
+    readonly apiBaseUrlRef: { readonly url: string };
+    readonly dataDir?: string | undefined;
+    readonly workerContext?: () => string;
+    readonly maxTurnMs: number | null;
+    readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
+    readonly isDisposed: () => boolean;
+    /** Applies the thread's waiting machine move. The caller holds the thread's turn boundary. */
+    readonly applyPendingEnvironmentMove?: (
+      threadId: ThreadId,
+      after: AfterPendingMove,
+    ) => Promise<PendingMoveOutcome>;
+    readonly rollovers?: Pick<
+      SessionRollovers,
+      "afterTurnSettled" | "afterTurnFailed" | "inProgress"
+    >;
+  } & TurnLaunchConfig,
+): {
   readonly runnerDeps: TurnRunnerDeps;
   readonly drainQueue: (threadId: ThreadId, queuedId?: string) => Promise<QueueDrainOutcome>;
   readonly boundary: ThreadTurnBoundary;
@@ -372,8 +373,7 @@ export const buildTurnRunnerDeps = (deps: {
             origin: turnInput.origin ?? "user",
             providerConfig,
             apiBaseUrl: deps.apiBaseUrlRef.url,
-            skillsRoot: deps.skillsRoot,
-            personalSkillsDir: deps.personalSkillsDir,
+            ...turnLaunchConfig(deps),
           }),
       });
     });
@@ -423,19 +423,19 @@ export const buildTurnRunnerDeps = (deps: {
   return { runnerDeps, drainQueue, boundary };
 };
 
-export const createThreadAndStartTurn = (deps: {
-  readonly db: Database;
-  readonly eventBus: EventBus.EventBus["Service"];
-  readonly worktrees: WorktreeService.WorktreeService["Service"];
-  readonly projects: ProjectService.ProjectService["Service"];
-  readonly runnerDeps: TurnRunnerDeps;
-  readonly input: CreateThreadInput;
-  readonly environment: EnvironmentBinding | null | undefined;
-  readonly providerConfig: ProviderConfig;
-  readonly apiBaseUrl: string;
-  readonly skillsRoot?: string | undefined;
-  readonly personalSkillsDir?: string | undefined;
-}) =>
+export const createThreadAndStartTurn = (
+  deps: {
+    readonly db: Database;
+    readonly eventBus: EventBus.EventBus["Service"];
+    readonly worktrees: WorktreeService.WorktreeService["Service"];
+    readonly projects: ProjectService.ProjectService["Service"];
+    readonly runnerDeps: TurnRunnerDeps;
+    readonly input: CreateThreadInput;
+    readonly environment: EnvironmentBinding | null | undefined;
+    readonly providerConfig: ProviderConfig;
+    readonly apiBaseUrl: string;
+  } & TurnLaunchConfig,
+) =>
   insertThreadWithProject({
     db: deps.db,
     eventBus: deps.eventBus,
@@ -476,8 +476,7 @@ export const createThreadAndStartTurn = (deps: {
           origin: "user",
           providerConfig: deps.providerConfig,
           apiBaseUrl: deps.apiBaseUrl,
-          skillsRoot: deps.skillsRoot,
-          personalSkillsDir: deps.personalSkillsDir,
+          ...turnLaunchConfig(deps),
         }),
       ).pipe(
         Effect.mapError((error) => error.detail),

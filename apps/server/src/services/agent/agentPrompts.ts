@@ -158,13 +158,13 @@ export const buildDelegationBrief = (input: {
       ASK_PARENT_TOOL_HINT,
       "```bash",
       'curl -sS --max-time 300 -X POST "$SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID/delegations/$SCUTTLE_DELEGATION_ID/ask" \\',
-      '  -H "Content-Type: application/json" \\',
+      '  -H "$SCUTTLE_API_AUTH" -H "Content-Type: application/json" \\',
       '  -d \'{"kind":"missing_context","question":"...","attempted":"...","context":"..."}\'',
       "```",
       "Valid `kind` values: `missing_context`, `test_failure`, `unexpected_error`, `plan_conflict`, `other`. This request blocks until the parent Agent replies in its primary thread and returns JSON with `status` and `answer`.",
       "Rules for handling the response:",
       '- Only follow `answer` when the JSON response has `"status": "answered"`.',
-      '- If `curl` times out or disconnects before the parent finishes, poll `GET "$SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID/delegations/$SCUTTLE_DELEGATION_ID/questions"` to read the answer once settled instead of re-asking.',
+      '- If `curl` times out or disconnects before the parent finishes, poll `GET "$SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID/delegations/$SCUTTLE_DELEGATION_ID/questions"` with the same `$SCUTTLE_API_AUTH` header to read the answer once settled instead of re-asking.',
       '- If the response returns `"status": "canceled"`, `"status": "failed"`, or HTTP `422` (`{"error": "..."}`, e.g. bounce budget exhausted), stop retrying and report the blocker cleanly in your final response.',
     );
   }

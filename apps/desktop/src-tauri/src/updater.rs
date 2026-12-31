@@ -138,15 +138,9 @@ impl UpdateController {
     }
 
     async fn fetch_auto_install_status(&self) -> Option<AutoInstallStatus> {
-        let runtime = self.runtime.as_ref()?;
-        let base = runtime.server_url();
-        if base.is_empty() {
-            return None;
-        }
-        let url = format!("{}/api/updates/auto-install", base.trim_end_matches('/'));
-        let response = self
-            .loopback_http
-            .get(url)
+        let server = self.runtime.as_ref()?.server()?;
+        let response = server
+            .get(&self.loopback_http, "/api/updates/auto-install")
             .timeout(AUTO_STATUS_TIMEOUT)
             .send()
             .await

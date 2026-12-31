@@ -12,6 +12,10 @@
       "types": "./src/server.ts",
       "default": "./src/server.ts"
     },
+    "./serverToken": {
+      "types": "./src/auth/serverToken.ts",
+      "default": "./src/auth/serverToken.ts"
+    },
     "./botsMcp": {
       "types": "./src/mcp/botsMcpAuth.ts",
       "default": "./src/mcp/botsMcpAuth.ts"

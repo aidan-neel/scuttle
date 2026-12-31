@@ -2,6 +2,8 @@ import type { OsPlatform, SshEnvironmentInput } from "@scuttle/contracts";
 import { SshEnvironmentFailureReason } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { parseToken } from "../../../auth/secretToken.ts";
+import { SERVER_TOKEN_FILE } from "../../../auth/serverToken.ts";
 import type { DeviceCommandResult, DeviceCommandRunner } from "../../device/DeviceHost.ts";
 import {
   findConnectFailure,
@@ -19,6 +21,7 @@ const COMMAND_TIMEOUT_MS = 30_000;
 /** A login can wake an on-demand host, which takes a minute or two. */
 const WAKE_TIMEOUT_SECONDS = 150;
 const FACTS_MARKER = "scuttle-host-facts";
+const TOKEN_MARKER = "scuttle-server-token";
 const MISSING_MARKER = "scuttle-not-installed";
 const START_LOG = "$HOME/.scuttle/ssh-serve.log";
 export const INSTALL_COMMAND = "curl -fsSL https://api.usescuttle.com/install.sh | sh";
@@ -45,6 +48,15 @@ printf '%s\\n' ${FACTS_MARKER} "$(uname -s)" "$(uname -m)" "$(uname -n)" "$versi
 
 const START_SCRIPT = `mkdir -p "$HOME/.scuttle" && cd "$HOME" || exit 1
 nohup scuttle serve --port ${REMOTE_SCUTTLE_PORT} >"${START_LOG}" 2>&1 </dev/null &`;
+
+/** Covers `scuttle serve`, then the desktop app on macOS and Linux, then the app's WSL server. */
+const TOKENS_SCRIPT = `for dir in "\${SCUTTLE_HOME:-$HOME/.scuttle}" \\
+  "$HOME/Library/Application Support/dev.scuttle.app" \\
+  "\${XDG_DATA_HOME:-$HOME/.local/share}/dev.scuttle.app" \\
+  "$HOME/.local/share/scuttle"; do
+  [ -r "$dir/${SERVER_TOKEN_FILE}" ] && printf '%s %s\\n' ${TOKEN_MARKER} "$(cat "$dir/${SERVER_TOKEN_FILE}")"
+done
+true`;
 
 const START_LOG_SCRIPT = `tail -n 5 "${START_LOG}"`;
 
@@ -134,11 +146,20 @@ export const makeRemoteScuttle = (
     yield* runChecked(START_SCRIPT);
   });
 
+  /** Tokens of Scuttle servers the ssh user has run there. A stopped server may leave its own. */
+  const readServerTokens = Effect.fn("RemoteScuttle.readServerTokens")(function* () {
+    return outputLines(yield* runChecked(TOKENS_SCRIPT)).flatMap((line) => {
+      const [marker, text] = line.split(" ");
+      const token = marker === TOKEN_MARKER ? parseToken(text ?? null) : null;
+      return token === null ? [] : [token];
+    });
+  });
+
   const lastStartLogLine = Effect.fn("RemoteScuttle.lastStartLogLine")(function* () {
     const { stdout } = yield* run(START_LOG_SCRIPT);
 
     return outputLines(stdout).at(-1) ?? null;
   });
 
-  return { readFacts, start, lastStartLogLine };
+  return { readFacts, readServerTokens, start, lastStartLogLine };
 };

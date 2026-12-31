@@ -110,7 +110,7 @@ describe("a lead that comes back", () => {
     await using t = await movedDutiesHarness();
     const { lead, task } = await leadWithDuties(t);
     await t.moveTo(t.laptop, lead.id, bId);
-    await fetch(`${t.workstation.url()}/api/schedules/${task.id}`, { method: "DELETE" });
+    await t.workstation.remove(`/api/schedules/${task.id}`);
 
     await t.moveTo(t.laptop, lead.id, null);
 

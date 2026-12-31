@@ -3,7 +3,15 @@ import { join } from "node:path";
 
 import { runCli } from "../src/cli.ts";
 import { REVOKED_RETRY_MS } from "../src/daemon.ts";
-import { creds, type Harness, json, makeHarness, saveCreds, TOKEN } from "./harness.ts";
+import {
+  creds,
+  type Harness,
+  json,
+  makeHarness,
+  saveCreds,
+  SERVER_TOKEN,
+  TOKEN,
+} from "./harness.ts";
 
 const FRESH = "mt_fresh_token_after_pair_force_000";
 
@@ -113,7 +121,7 @@ describe("scuttle service run", () => {
 
           if (attempts === 1) throw Object.assign(new Error("in use"), { code: "EADDRINUSE" });
 
-          return { port: 4310, stop: async () => {} };
+          return { port: 4310, authToken: SERVER_TOKEN, stop: async () => {} };
         },
       },
     );
@@ -177,7 +185,12 @@ describe("scuttle service run", () => {
       startServer: async () => {
         setTimeout(() => h.controller.abort(), 10);
 
-        return { port: 4310, handlesHeartbeats: true, stop: async () => {} };
+        return {
+          port: 4310,
+          authToken: SERVER_TOKEN,
+          handlesHeartbeats: true,
+          stop: async () => {},
+        };
       },
     });
 
@@ -196,6 +209,7 @@ describe("scuttle service run", () => {
 
         return {
           port: 4310,
+          authToken: SERVER_TOKEN,
           handlesHeartbeats: true,
           isBusy: async () => {
             busyChecks += 1;

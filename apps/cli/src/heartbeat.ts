@@ -4,6 +4,7 @@ import type { LocalServerState } from "@scuttle/contracts";
 import { describeFailure, heartbeat, retryDelayMs } from "./cloud.ts";
 import type { Creds } from "./creds.ts";
 import { type CliDeps, say, warn } from "./deps.ts";
+import { authHeaders } from "./localServer.ts";
 
 export const WAKE_CHECK_MS = 5000;
 
@@ -114,11 +115,12 @@ async function probeLocal(
 ): Promise<LocalServerState> {
   try {
     const response = await deps.fetch(`${localUrl.replace(/\/+$/, "")}/api/health`, {
+      headers: authHeaders(deps, localUrl),
       signal: AbortSignal.any([deps.signal, AbortSignal.timeout(2000)]),
     });
 
     onProbe?.(response.ok ? await response.text() : "");
-    return response.ok ? "up" : "down";
+    return response.ok || response.status === 401 ? "up" : "down";
   } catch {
     onProbe?.("");
     return "down";
@@ -133,7 +135,7 @@ async function forwardUpdateRequest(
   try {
     const response = await deps.fetch(`${localUrl.replace(/\/+$/, "")}/api/updates/local-apply`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...authHeaders(deps, localUrl) },
       body: JSON.stringify({ requestId }),
       signal: AbortSignal.any([deps.signal, AbortSignal.timeout(5000)]),
     });

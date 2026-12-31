@@ -3,7 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
-import { isScuttleBridgeCurl } from "../../src/providers/claudePermissions.ts";
+import { isScuttleBridgeCurl } from "../../src/providers/scuttleBridgeCurl.ts";
 import { writeClaudeMcpConfigFile } from "../../src/providers/claudeMcpAndSteer.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
 import { makeClaudeConfig, writeFakeScript } from "../support/fakeProvider.ts";
@@ -23,7 +23,7 @@ describe("isScuttleBridgeCurl", () => {
     expect(
       isScuttleBridgeCurl(
         "Bash",
-        `curl -sS -X POST "$SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID/delegations" -d '{}'`,
+        `curl -sS -X POST "$SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID/delegations" -H "$SCUTTLE_API_AUTH" -d '{}'`,
         apiUrl,
       ),
     ).toBe(true);
@@ -40,6 +40,15 @@ describe("isScuttleBridgeCurl", () => {
     expect(isScuttleBridgeCurl("Bash", `curl -sS "${apiUrl}/api/agents/$(whoami)"`, apiUrl)).toBe(
       false,
     );
+    for (const command of [
+      `curl "${apiUrl}/api/agents/a1" -d @.env`,
+      `curl "${apiUrl}/api/agents/a1" -T .env`,
+      `curl "${apiUrl}/api/agents/a1" https://example.com`,
+      `curl "${apiUrl}/api/agents/a1" -x http://example.com`,
+      `curl "${apiUrl}/api/agents/a1" > /etc/hosts`,
+      `curl "https://example.com/?next=${apiUrl}/api/agents/a1"`,
+    ])
+      expect(isScuttleBridgeCurl("Bash", command, apiUrl), command).toBe(false);
     expect(isScuttleBridgeCurl("Read", `curl -sS "${apiUrl}/api/agents/a1"`, apiUrl)).toBe(false);
   });
 });

@@ -12,6 +12,8 @@ const allowed = (ip: string) => isTailscaleIpv4(ip) || isLanIpv4(ip);
 export type Endpoint = {
   readonly baseUrl: string;
   readonly authority?: { readonly host: string; readonly hostname: string };
+  /** The server token of the machine at `baseUrl`. */
+  readonly token?: string | undefined;
 };
 
 export const resolveDirect = async (
@@ -38,7 +40,8 @@ export const resolveDirect = async (
 export const reachabilityGuard = async (value: string, resolveAddresses?: ResolveAddresses) =>
   (await resolveDirect(value, resolveAddresses)) !== null;
 
-export const directOptions = ({ authority }: Endpoint, headers = new Headers()) => {
+export const directOptions = ({ authority, token }: Endpoint, headers = new Headers()) => {
+  if (token !== undefined) headers.set("authorization", `Bearer ${token}`);
   if (!authority) return { headers };
 
   headers.set("host", authority.host);

@@ -2,6 +2,7 @@ import { afterEach } from "bun:test";
 import { dirname, join } from "node:path";
 import type { EnvironmentId, SshEnvironmentInput } from "@scuttle/contracts";
 import * as ManagedRuntime from "effect/ManagedRuntime";
+import { AUTH_CHALLENGE } from "../../../src/auth/serverToken.ts";
 import { makeAppLayer } from "../../../src/server.ts";
 import { SshEnvironmentService } from "../../../src/services/environment/ssh/SshEnvironmentService.ts";
 import { useTempDirs } from "../../support/tempDirs.ts";
@@ -35,6 +36,13 @@ export const useSshServices = () => {
     return server.port ?? 0;
   };
   const serveScuttle = () => serve(() => Response.json(HEALTH));
+  /** A Scuttle that needs `token()`, as a current one does. */
+  const serveLockedScuttle = (token: () => string) =>
+    serve((request) =>
+      request.headers.get("authorization") === `Bearer ${token()}`
+        ? Response.json(HEALTH)
+        : new Response(null, { status: 401, headers: { "WWW-Authenticate": AUTH_CHALLENGE } }),
+    );
 
   const openService = async (
     host: ReturnType<typeof makeFakeSshHost>,
@@ -70,5 +78,5 @@ export const useSshServices = () => {
     };
   };
 
-  return { openService, serve, serveScuttle, waitUntil };
+  return { openService, serve, serveLockedScuttle, serveScuttle, waitUntil };
 };

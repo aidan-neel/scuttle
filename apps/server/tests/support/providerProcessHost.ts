@@ -5,6 +5,7 @@ import * as NodePath from "node:path";
 import { AgentDelegation, Agent, ThreadDetail } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import { writeFakeScript } from "./fakeProvider.ts";
+import { signedInFetch } from "./signedIn.ts";
 import { waitUntil } from "./wait.ts";
 
 export const FINISH = "FINISH_THIS_TURN";
@@ -74,7 +75,7 @@ const decodeStart = Schema.decodeUnknownSync(
   ),
 );
 const decodeReady = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Struct({ url: Schema.String })),
+  Schema.fromJsonString(Schema.Struct({ url: Schema.String, token: Schema.String })),
 );
 const decodeAgents = Schema.decodeUnknownSync(Schema.Array(Agent));
 const decodeDelegation = Schema.decodeUnknownSync(AgentDelegation);
@@ -88,6 +89,7 @@ const isolatedEnv = (root: string): Record<string, string | undefined> => {
     USERPROFILE: root,
     SCUTTLE_HOST: "127.0.0.1",
     SCUTTLE_PORT: "0",
+    SCUTTLE_READY_TOKEN: "1",
     SCUTTLE_DATA_DIR: root,
     SCUTTLE_DB_PATH: NodePath.join(root, "state.sqlite"),
     SCUTTLE_SEED_CWD_PROJECT: "0",
@@ -97,7 +99,7 @@ const isolatedEnv = (root: string): Record<string, string | undefined> => {
   };
 };
 
-const readReadyUrl = async (stdout: ReadableStream<Uint8Array>): Promise<string> => {
+const readReady = async (stdout: ReadableStream<Uint8Array>) => {
   const reader = stdout.getReader();
   const decoder = new TextDecoder();
   let output = "";
@@ -112,7 +114,7 @@ const readReadyUrl = async (stdout: ReadableStream<Uint8Array>): Promise<string>
     void (async () => {
       while (!(await reader.read()).done);
     })();
-    return decodeReady(line.slice(READY_PREFIX.length)).url;
+    return decodeReady(line.slice(READY_PREFIX.length));
   }
 };
 
@@ -145,10 +147,10 @@ export const makeProviderProcessHost = async () => {
       windowsHide: true,
     });
   let server = spawnServer();
-  let url = await readReadyUrl(server.stdout);
+  let ready = await readReady(server.stdout);
 
   const request = async (path: string, method = "GET", body?: unknown): Promise<unknown> => {
-    const response = await fetch(`${url}${path}`, {
+    const response = await signedInFetch({ authToken: ready.token })(`${ready.url}${path}`, {
       method,
       ...(body === undefined
         ? {}
@@ -207,7 +209,7 @@ export const makeProviderProcessHost = async () => {
     },
     startServer: async () => {
       server = spawnServer();
-      url = await readReadyUrl(server.stdout);
+      ready = await readReady(server.stdout);
     },
     recordedProcesses: () => {
       using db = new Database(NodePath.join(root, "state.sqlite"), { readonly: true });

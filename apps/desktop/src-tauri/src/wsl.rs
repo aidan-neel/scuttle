@@ -192,6 +192,7 @@ pub fn launch_script(options: &LaunchScript<'_>) -> String {
         format!(r#"export SCUTTLE_DB_PATH="$HOME/.local/share/{folder}/state.sqlite""#),
         r#"export SCUTTLE_SEED_CWD_PROJECT="0""#.to_owned(),
         r#"export SCUTTLE_EXIT_ON_STDIN_EOF="1""#.to_owned(),
+        r#"export SCUTTLE_READY_TOKEN="1""#.to_owned(),
         r#"export SCUTTLE_HYDRATE_SHELL_PATH="1""#.to_owned(),
     ]);
     if options.web_dist_win.is_some() {
@@ -404,6 +405,7 @@ mod tests {
             script.contains(r#"export SCUTTLE_DB_PATH="$HOME/.local/share/scuttle/state.sqlite""#)
         );
         assert!(script.contains(r#"export SCUTTLE_EXIT_ON_STDIN_EOF="1""#));
+        assert!(script.contains(r#"export SCUTTLE_READY_TOKEN="1""#));
         assert!(script.contains(r#"export SCUTTLE_HYDRATE_SHELL_PATH="1""#));
         assert!(script.contains("scuttle/runtime/scuttle"));
         assert!(script.contains("export DO_NOT_TRACK='1'"));

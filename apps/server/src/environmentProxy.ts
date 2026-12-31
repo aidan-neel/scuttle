@@ -228,7 +228,8 @@ const requestHeaders = (incoming: Headers): Headers => {
   const headers = new Headers();
   for (const [name, value] of incoming) {
     const lower = name.toLowerCase();
-    if (FORBIDDEN_REQUEST_HEADERS.has(lower) || lower.startsWith("access-control-")) continue;
+    if (FORBIDDEN_REQUEST_HEADERS.has(lower) || /^(?:access-control|sec-fetch)-/.test(lower))
+      continue;
     headers.set(name, value);
   }
   return headers;

@@ -11,6 +11,7 @@ export interface ServeCallbacks {
 
 export interface RunningServer {
   port: number;
+  authToken: string;
   handlesHeartbeats?: boolean;
   isBusy?: () => Promise<boolean>;
   stop: () => Promise<void>;
@@ -28,6 +29,8 @@ export interface CliDeps {
   homeDir: string;
   stdin: AsyncIterable<string | Uint8Array>;
   stdout: (text: string) => void;
+  /** Whether stdout is a terminal, so a secret printed there does not end up in a log. */
+  interactive: boolean;
   stderr: (text: string) => void;
   sleep: (ms: number, signal: AbortSignal) => Promise<void>;
   now: () => number;

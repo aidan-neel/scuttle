@@ -12,44 +12,55 @@ import * as Schema from "effect/Schema";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
-import { startScuttleServer } from "../../src/server.ts";
+import { type ScuttleServerHandle, startScuttleServer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as ProviderService from "../../src/services/ProviderService.ts";
 import { listDelegations } from "../../src/services/agent/agentWorkStore.ts";
 import { awaitDelegation, createProjectAgent, runApp } from "../support/appRun.ts";
+import { agentHeaders, signedInFetch } from "../support/signedIn.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 import { makeWaitUntil } from "../support/wait.ts";
 
 const waitUntil = makeWaitUntil(4_000);
 
-const jsonPost = (body: unknown): RequestInit => ({
+const jsonPost = (body: unknown, headers: Record<string, string> = {}): RequestInit => ({
   method: "POST",
-  headers: { "Content-Type": "application/json" },
+  headers: { ...headers, "Content-Type": "application/json" },
   body: JSON.stringify(body),
 });
 
-const fetchDecoded = async <A>(url: string, schema: Schema.Decoder<A>, init?: RequestInit) => {
-  const res = await fetch(url, init);
+const fetchDecoded = async <A>(
+  server: ScuttleServerHandle,
+  path: string,
+  schema: Schema.Decoder<A>,
+  init?: RequestInit,
+) => {
+  const res = await signedInFetch(server)(server.url + path, init);
   return { status: res.status, data: Schema.decodeUnknownSync(schema)(await res.json()) };
 };
 
-const createHttpProjectAgent = async (baseUrl: string, repo: string, name: string) => {
+const createHttpProjectAgent = async (server: ScuttleServerHandle, repo: string, name: string) => {
   const { status, data: proj } = await fetchDecoded(
-    `${baseUrl}/api/projects`,
+    server,
+    `/api/projects`,
     Project,
     jsonPost({ path: repo, name }),
   );
   expect(status).toBe(201);
-  const { data: agents } = await fetchDecoded(`${baseUrl}/api/agents`, Schema.Array(Agent));
+  const { data: agents } = await fetchDecoded(server, `/api/agents`, Schema.Array(Agent));
   return agents.find((a) => a.projectId === proj.id)!;
 };
 
-const createHttpDelegation = (baseUrl: string, agentId: string, body: unknown) =>
-  fetchDecoded(`${baseUrl}/api/agents/${agentId}/delegations`, AgentDelegation, jsonPost(body));
+const createHttpDelegation = (server: ScuttleServerHandle, agentId: string, body: unknown) =>
+  fetchDecoded(server, `/api/agents/${agentId}/delegations`, AgentDelegation, jsonPost(body));
 
-const waitHttpDelegationDone = (baseUrl: string, agentId: string, delegationId: string) =>
+const waitHttpDelegationDone = (
+  server: ScuttleServerHandle,
+  agentId: string,
+  delegationId: string,
+) =>
   waitUntil(async () => {
-    const { data } = await fetchDecoded(`${baseUrl}/api/agents/${agentId}`, AgentDetail);
+    const { data } = await fetchDecoded(server, `/api/agents/${agentId}`, AgentDetail);
     return data.delegations.find((d) => d.id === delegationId)?.status === "completed";
   });
 
@@ -149,7 +160,9 @@ describe("Agent delegation bounce-back", () => {
           const apiUrl = input.extraEnv!.SCUTTLE_API_URL!;
           const agentId = input.extraEnv!.SCUTTLE_AGENT_ID!;
           const delegationId = input.extraEnv!.SCUTTLE_DELEGATION_ID!;
-          const askUrl = `${apiUrl}/api/agents/${agentId}/delegations/${delegationId}/ask`;
+          const askPath = `/api/agents/${agentId}/delegations/${delegationId}/ask`;
+          const ask = (payload: unknown) =>
+            fetch(apiUrl + askPath, jsonPost(payload, agentHeaders(input.extraEnv)));
 
           const invalidPayloads = [
             { question: "   \n\t " },
@@ -158,32 +171,32 @@ describe("Agent delegation bounce-back", () => {
             { question: "Valid?", context: "x".repeat(8_001) },
           ];
           for (const payload of invalidPayloads) {
-            expect((await fetch(askUrl, jsonPost(payload))).status).toBe(400);
+            expect((await ask(payload)).status).toBe(400);
           }
 
           const { data: before } = await fetchDecoded(
-            `${apiUrl}/api/agents/${agentId}`,
+            server,
+            `/api/agents/${agentId}`,
             AgentDetail,
           );
           expect(before.delegations.find((d) => d.id === delegationId)?.bounceCount).toBe(0);
           expect(parentTurnCount).toBe(0);
 
-          const { status, data: settledQuestion } = await fetchDecoded(
-            askUrl,
-            AgentDelegationQuestion,
-            jsonPost({
-              kind: "missing_context",
-              question: "Which config file defines the port?",
-              attempted: "Checked src/index.ts and env.ts",
-              context: "Need port constant for test fixture",
-            }),
+          const asked = await ask({
+            kind: "missing_context",
+            question: "Which config file defines the port?",
+            attempted: "Checked src/index.ts and env.ts",
+            context: "Need port constant for test fixture",
+          });
+          const settledQuestion = Schema.decodeUnknownSync(AgentDelegationQuestion)(
+            await asked.json(),
           );
-          expect(status).toBe(200);
+          expect(asked.status).toBe(200);
           expect(settledQuestion.status).toBe("answered");
           expect(settledQuestion.answer).toBe("Use src/config.ts DEFAULT_PORT.");
           expect(settledQuestion.bounceNumber).toBe(1);
 
-          expect((await fetch(askUrl, jsonPost({ question: "One more?" }))).status).toBe(422);
+          expect((await ask({ question: "One more?" })).status).toBe(422);
 
           return { finalText: `Resolved using: ${settledQuestion.answer}` };
         }
@@ -193,7 +206,7 @@ describe("Agent delegation bounce-back", () => {
           capturedParentPrompt = input.prompt;
           const agentId = input.extraEnv?.SCUTTLE_AGENT_ID;
           if (agentId) {
-            const { data } = await fetchDecoded(`${server.url}/api/agents/${agentId}`, AgentDetail);
+            const { data } = await fetchDecoded(server, `/api/agents/${agentId}`, AgentDetail);
             for (const d of data.delegations) observedStatusesDuringAsk.push(d.status);
           }
           await Bun.sleep(20);
@@ -205,22 +218,18 @@ describe("Agent delegation bounce-back", () => {
     );
 
     try {
-      const agent = await createHttpProjectAgent(server.url, repo, "http-bounce");
-      const { status: delStatus, data: delegation } = await createHttpDelegation(
-        server.url,
-        agent.id,
-        {
-          role: "workhorse",
-          kind: "task",
-          title: "Wire port config",
-          brief: "Update fixture",
-          runtime: "local",
-          maxBounces: 1,
-        },
-      );
+      const agent = await createHttpProjectAgent(server, repo, "http-bounce");
+      const { status: delStatus, data: delegation } = await createHttpDelegation(server, agent.id, {
+        role: "workhorse",
+        kind: "task",
+        title: "Wire port config",
+        brief: "Update fixture",
+        runtime: "local",
+        maxBounces: 1,
+      });
       expect(delStatus).toBe(201);
 
-      await waitHttpDelegationDone(server.url, agent.id, delegation.id);
+      await waitHttpDelegationDone(server, agent.id, delegation.id);
 
       expect(observedStatusesDuringAsk).toContain("waiting_parent");
       expect(capturedParentPrompt).toContain("Which config file defines the port?");
@@ -230,7 +239,8 @@ describe("Agent delegation bounce-back", () => {
       expect(capturedParentPrompt).toContain("Do not call `POST .../cancel`");
 
       const { status: qStatus, data: questions } = await fetchDecoded(
-        `${server.url}/api/agents/${agent.id}/delegations/${delegation.id}/questions`,
+        server,
+        `/api/agents/${agent.id}/delegations/${delegation.id}/questions`,
         Schema.Array(AgentDelegationQuestion),
       );
       expect(qStatus).toBe(200);
@@ -239,7 +249,7 @@ describe("Agent delegation bounce-back", () => {
       expect(questions[0]?.answer).toBe("Use src/config.ts DEFAULT_PORT.");
       expect(questions[0]?.parentTurnId).toBeDefined();
 
-      const notFoundRes = await fetch(
+      const notFoundRes = await signedInFetch(server)(
         `${server.url}/api/agents/${agent.id}/delegations/missing-del/ask`,
         jsonPost({ question: "Hello?" }),
       );
@@ -361,7 +371,10 @@ describe("Agent delegation bounce-back", () => {
           const askPromise = fetch(
             `${apiUrl}/api/agents/${agentId}/delegations/${delegationId}/ask`,
             {
-              ...jsonPost({ question: "Will this survive curl disconnect?" }),
+              ...jsonPost(
+                { question: "Will this survive curl disconnect?" },
+                agentHeaders(input.extraEnv),
+              ),
               signal: controller.signal,
             },
           );
@@ -381,8 +394,8 @@ describe("Agent delegation bounce-back", () => {
     );
 
     try {
-      const agent = await createHttpProjectAgent(server.url, repo, "disconnect-bounce");
-      const { data: delegation } = await createHttpDelegation(server.url, agent.id, {
+      const agent = await createHttpProjectAgent(server, repo, "disconnect-bounce");
+      const { data: delegation } = await createHttpDelegation(server, agent.id, {
         role: "workhorse",
         kind: "task",
         title: "Disconnect resilience",
@@ -392,29 +405,30 @@ describe("Agent delegation bounce-back", () => {
 
       await parentStarted.promise;
       await Bun.sleep(25);
-      const questionsUrl = `${server.url}/api/agents/${agent.id}/delegations/${delegation.id}/questions`;
+      const questionsPath = `/api/agents/${agent.id}/delegations/${delegation.id}/questions`;
       const QuestionsSchema = Schema.Array(AgentDelegationQuestion);
-      const { data: midQuestions } = await fetchDecoded(questionsUrl, QuestionsSchema);
+      const { data: midQuestions } = await fetchDecoded(server, questionsPath, QuestionsSchema);
       expect(midQuestions).toHaveLength(1);
       expect(midQuestions[0]?.status).toBe("pending");
 
       parentGate.resolve();
       let settledQuestions: ReadonlyArray<AgentDelegationQuestion> = [];
       await waitUntil(async () => {
-        const { data } = await fetchDecoded(questionsUrl, QuestionsSchema);
+        const { data } = await fetchDecoded(server, questionsPath, QuestionsSchema);
         settledQuestions = data;
         return data[0]?.status === "answered";
       });
       expect(settledQuestions[0]?.answer).toBe("Answer persisted after disconnect.");
 
       const { data: afterDetail } = await fetchDecoded(
-        `${server.url}/api/agents/${agent.id}`,
+        server,
+        `/api/agents/${agent.id}`,
         AgentDetail,
       );
       expect(afterDetail.delegations.find((d) => d.id === delegation.id)?.status).toBe("running");
 
       childGate.resolve();
-      await waitHttpDelegationDone(server.url, agent.id, delegation.id);
+      await waitHttpDelegationDone(server, agent.id, delegation.id);
     } finally {
       await server.stop();
     }

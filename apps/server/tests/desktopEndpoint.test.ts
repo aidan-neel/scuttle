@@ -24,6 +24,7 @@ test("the endpoint records the bound port and shutdown only removes its own inst
     version: "1",
     dbPath,
     instance: crypto.randomUUID(),
+    token: "server-token",
   };
   const withdraw = publishDesktopEndpoint(path, endpoint);
   expect(JSON.parse(FS.readFileSync(path, "utf8"))).toEqual({ ...endpoint, pid: process.pid });

@@ -12,6 +12,7 @@ import { RESUME_PROMPT } from "../../src/services/agent/agentWorkerResume.ts";
 import * as completionCheck from "../../src/services/agent/completionCheck.ts";
 import type { CompletionProbe } from "../../src/services/agent/completionCheck.ts";
 import { removeDir } from "./removeDir.ts";
+import { signedInFetch } from "./signedIn.ts";
 
 const decodeAgents = Schema.decodeUnknownSync(Schema.Array(Agent));
 const decodeDelegation = Schema.decodeUnknownSync(AgentDelegation);
@@ -56,7 +57,7 @@ export const makeRestartHost = (options: { readonly completionProbe?: Completion
     server = null;
   };
   const request = async (path: string, method = "GET", body?: unknown): Promise<unknown> => {
-    const response = await fetch(`${server!.url}${path}`, {
+    const response = await signedInFetch(server!)(`${server!.url}${path}`, {
       method,
       ...(body !== undefined
         ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }

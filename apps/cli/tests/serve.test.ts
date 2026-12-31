@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
 import { runCli } from "../src/cli.ts";
-import { makeHarness } from "./harness.ts";
+import { json, makeHarness, SERVER_TOKEN } from "./harness.ts";
 
 const offline = () => new Error("offline");
 
@@ -37,7 +37,7 @@ describe("scuttle serve", () => {
 
   test("prints the port the server picked for --port 0", async () => {
     const h = makeHarness(offline, {
-      startServer: async () => ({ port: 41234, stop: async () => {} }),
+      startServer: async () => ({ port: 41234, authToken: SERVER_TOKEN, stop: async () => {} }),
     });
     const { code } = await serveUntilStopped(["--port", "0"], h);
 
@@ -77,14 +77,14 @@ describe("scuttle serve", () => {
     });
   }
 
-  test("warns that a non-loopback --host has no login and prints a URL this machine can open", async () => {
+  test("warns that a non-loopback --host is not encrypted and prints a URL this machine can open", async () => {
     const { h, code } = await serveUntilStopped(["--host", "0.0.0.0"]);
 
     expect(code).toBe(0);
     expect(h.served[0]?.host).toBe("0.0.0.0");
     expect(h.out()).toContain("Scuttle is running at http://127.0.0.1:4310\n");
     expect(h.err()).toContain("Warning: listening on 0.0.0.0, so other machines can reach");
-    expect(h.err()).toContain("Scuttle has no login.");
+    expect(h.err()).toContain("the connection is not encrypted");
   });
 
   for (const [host, url] of [
@@ -101,16 +101,44 @@ describe("scuttle serve", () => {
     });
   }
 
-  test("--open opens the URL, and says so when no browser opens", async () => {
-    const opened = await serveUntilStopped(["--open"]);
-    const failed = makeHarness(offline, { openUrl: async () => false });
+  test("--open opens a one-time link, and keeps it and the token out of a log", async () => {
+    const h = makeHarness(() => json(200, { code: "one-time-code" }));
 
-    await serveUntilStopped(["--open"], failed);
+    await serveUntilStopped(["--open"], h);
 
-    expect(opened.h.opened).toEqual(["http://127.0.0.1:4310"]);
-    expect(failed.err()).toContain(
-      "Could not open a browser. Open http://127.0.0.1:4310 yourself.",
-    );
+    expect(h.calls).toEqual([
+      {
+        method: "POST",
+        url: "http://127.0.0.1:4310/api/auth/login-code",
+        authorization: `Bearer ${SERVER_TOKEN}`,
+        body: undefined,
+      },
+    ]);
+    expect(h.opened).toEqual(["http://127.0.0.1:4310/auth/login?token=one-time-code"]);
+    expect(h.out() + h.err()).not.toContain("one-time-code");
+    expect(h.out() + h.err()).not.toContain(SERVER_TOKEN);
+  });
+
+  test("prints a sign-in link in a terminal", async () => {
+    const h = makeHarness(() => json(200, { code: "one-time-code" }), { interactive: true });
+
+    await serveUntilStopped([], h);
+
+    expect(h.out()).toContain("Sign in: http://127.0.0.1:4310/auth/login?token=one-time-code\n");
+    expect(h.out()).not.toContain(SERVER_TOKEN);
+    expect(h.opened).toEqual([]);
+  });
+
+  test("--open says so when no browser opens", async () => {
+    const noBrowser = makeHarness(() => json(200, { code: "c" }), { openUrl: async () => false });
+    const noLink = makeHarness(offline);
+
+    await serveUntilStopped(["--open"], noBrowser);
+    await serveUntilStopped(["--open"], noLink);
+
+    for (const h of [noBrowser, noLink])
+      expect(h.err()).toContain("Could not open a browser. Run `scuttle open` for a link.");
+    expect(noLink.opened).toEqual([]);
   });
 
   test("explains a port that is already in use with exit 1", async () => {

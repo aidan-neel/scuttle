@@ -19,6 +19,7 @@ import { githubAccount } from "../support/githubPrHttpHarness.ts";
 import { removeDir } from "../support/removeDir.ts";
 import { waitUntil } from "../support/wait.ts";
 import { aId, bId, fakeRelay, machineToken, serverConfig, setSession } from "./twoServerHarness.ts";
+import { signedInFetch } from "../support/signedIn.ts";
 
 interface RunningTurn {
   readonly input: HarnessTurnInput;
@@ -108,11 +109,14 @@ const startMachine = async (
   const start = async () => {
     const server = await startScuttleServer({ ...serverConfig(dataDir, relay.url) });
     // Only a machine that stays reachable has a tunnel. The other one can only dial out.
-    const closeTunnel = machine.reachable ? startTunnel(creds, server.url) : null;
+    const closeTunnel = machine.reachable
+      ? startTunnel(creds, server.url, () => server.authToken)
+      : null;
     if (closeTunnel) await waitUntil(() => relay.connected(machine.id));
 
     return {
       url: server.url,
+      authToken: server.authToken,
       stop: async () => {
         closeTunnel?.();
         await server.stop();
@@ -127,7 +131,7 @@ const startMachine = async (
   };
   const post = async (path: string, body: unknown) => {
     if (!server) throw new Error(`${machine.name} is stopped.`);
-    const response = await fetch(server.url + path, {
+    const response = await signedInFetch(server)(server.url + path, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
@@ -140,7 +144,15 @@ const startMachine = async (
   return {
     db,
     post,
-    get: async (path: string) => (await (await fetch(`${server?.url}${path}`)).json()) as unknown,
+    get: async (path: string): Promise<unknown> => {
+      if (!server) throw new Error(`${machine.name} is stopped.`);
+      return (await signedInFetch(server)(server.url + path)).json();
+    },
+    remove: async (path: string) => {
+      if (!server) throw new Error(`${machine.name} is stopped.`);
+      const response = await signedInFetch(server)(server.url + path, { method: "DELETE" });
+      if (!response.ok) throw new Error(await response.text());
+    },
     url: () => server?.url ?? "",
     thread: (id: ThreadId) => readThreadById(db, id),
     stop,

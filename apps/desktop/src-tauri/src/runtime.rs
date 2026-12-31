@@ -134,12 +134,12 @@ impl RuntimeController {
         self.lock().state.clone()
     }
 
+    pub fn server(&self) -> Option<ServerHandle> {
+        self.lock().active.clone()
+    }
+
     pub fn server_url(&self) -> String {
-        self.lock()
-            .active
-            .as_ref()
-            .map(|server| server.url.clone())
-            .unwrap_or_default()
+        self.server().map(|server| server.url).unwrap_or_default()
     }
 
     pub(crate) fn update(&self, change: impl FnOnce(&mut RuntimeState)) -> RuntimeState {
@@ -302,7 +302,7 @@ impl RuntimeController {
         }
 
         let server = started.verified(self);
-        let url = server.url.clone();
+        let entry_url = server.entry_url();
         self.attach(server, target.clone());
         let state = self.update(|state| {
             requested.apply(state);
@@ -312,7 +312,7 @@ impl RuntimeController {
         });
         self.emit_service();
         if navigate {
-            (self.sink)(RuntimeEvent::Navigate(url));
+            (self.sink)(RuntimeEvent::Navigate(entry_url));
         }
 
         state

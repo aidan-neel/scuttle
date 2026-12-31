@@ -377,7 +377,7 @@ export const twoServerHarness = async () => {
       });
       cleanup.push(peer.stop);
       const creds = { server: relay.url, environmentId: id, environmentName: name, machineToken };
-      const closeTunnel = startTunnel(creds, peer.url);
+      const closeTunnel = startTunnel(creds, peer.url, () => peer.authToken);
       if (!closeTunnel) throw new Error("Could not start the test tunnel.");
       cleanup.push(closeTunnel);
       await waitUntil(() => relay.connected(id));

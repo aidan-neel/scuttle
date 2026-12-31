@@ -8,6 +8,7 @@ import {
   isScuttleSpeechTool,
 } from "./scuttleToolApproval.ts";
 import { type ApprovalRequestKind, approvalDisposition } from "./runtimePolicy.ts";
+import { isScuttleBridgeCurl } from "./scuttleBridgeCurl.ts";
 import type { ApprovalDecision, HarnessTurnInput } from "./types.ts";
 
 const parseClaudeQuestions = (raw: unknown): ReadonlyArray<UserInputQuestion> => {
@@ -46,53 +47,6 @@ const formatClaudeAnswers = (
     answers[questions[0].id] = fallback;
   }
   return answers;
-};
-
-const hasShellMetacharacters = (command: string): boolean => {
-  let inSingle = false;
-  let inDouble = false;
-  let escaped = false;
-  for (let i = 0; i < command.length; i += 1) {
-    const ch = command[i]!;
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-    if (!inSingle && ch === "\\") {
-      escaped = true;
-      continue;
-    }
-    if (!inDouble && ch === "'") {
-      inSingle = !inSingle;
-      continue;
-    }
-    if (!inSingle && ch === '"') {
-      inDouble = !inDouble;
-      continue;
-    }
-    if (!inSingle) {
-      if (ch === "`" || (ch === "$" && command[i + 1] === "(")) return true;
-      if (!inDouble && ";|&><\n\r".includes(ch)) return true;
-    }
-  }
-  return inSingle || inDouble;
-};
-
-export const isScuttleBridgeCurl = (
-  toolName: string,
-  command: string | undefined,
-  apiBaseUrl: string | undefined,
-): boolean => {
-  if (toolName !== "Bash" || !command || !apiBaseUrl) return false;
-  const trimmed = command.trim();
-  if (!/^curl(?:\s|$)/.test(trimmed)) return false;
-  if (hasShellMetacharacters(trimmed)) return false;
-  const base = apiBaseUrl.replace(/\/+$/, "");
-  return (
-    trimmed.includes(`${base}/api/`) ||
-    trimmed.includes("$SCUTTLE_API_URL/api/") ||
-    trimmed.includes("${SCUTTLE_API_URL}/api/")
-  );
 };
 
 const CLAUDE_EDIT_TOOLS: ReadonlySet<string> = new Set([

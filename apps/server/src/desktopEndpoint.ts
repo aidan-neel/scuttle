@@ -19,7 +19,7 @@ export const lockDesktopDatabase = (dbPath: string) => {
 
 export const publishDesktopEndpoint = (
   path: string,
-  endpoint: { url: string; dbPath: string; version: string; instance: string },
+  endpoint: { url: string; dbPath: string; version: string; instance: string; token: string },
 ) => {
   const content = JSON.stringify({ ...endpoint, pid: process.pid });
   const temp = `${path}.${endpoint.instance}.tmp`;

@@ -14,6 +14,7 @@ import type {
 import { ActivityId, type ProviderId } from "@scuttle/shared/ids";
 import { omitUndefined } from "@scuttle/shared/object";
 import * as Effect from "effect/Effect";
+import { agentBridgeEnv } from "../auth/serverToken.ts";
 import { checkAntigravityOrchestrationPolicy } from "../providers/antigravityPolicy.ts";
 import { runOneShotTurn } from "../providers/oneShotTurn.ts";
 import { getHarnessAdapter } from "../providers/registry.ts";
@@ -66,6 +67,7 @@ export interface SessionRolloverDeps {
     readonly providerId: string;
   }) => HarnessTurnInput["mcpServer"];
   readonly apiBaseUrl: () => string;
+  readonly authToken: string;
   readonly skillsRoot?: string | undefined;
   readonly dataDir?: string | undefined;
   readonly isDisposed: () => boolean;
@@ -133,7 +135,7 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
         providerSessionId: sessionId,
         onProviderStarted: trackSessionProcess(db, thread.id),
         extraEnv: {
-          SCUTTLE_API_URL: deps.apiBaseUrl(),
+          ...agentBridgeEnv(deps.apiBaseUrl(), deps.authToken),
           SCUTTLE_AGENT_ID: agent.id,
           // Scuttle is about to replace this session immediately after the flush turn.
           DISABLE_AUTO_COMPACT: "1",
