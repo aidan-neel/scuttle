@@ -12,6 +12,16 @@ import { bodyIncludes, js, type Scenario, type ScenarioContext, succeeds } from 
 const DESTINATIONS = ["/", "/work", "/agents", "/reviews"];
 const INBOX_ROW = '[data-inbox-row][data-inbox-kind="approval"]';
 const HUNK = "[data-hunk-state]";
+const PROJECT_BUTTON_TRACK = `(() => {
+  const seen = (window.__projectButtonAt = []);
+  const sample = () => {
+    const rect = document.querySelector('[aria-label^="Project:"]')?.getBoundingClientRect();
+    const at = rect && [Math.round(rect.left), Math.round(rect.top)].join();
+    if (at && seen.at(-1) !== at) seen.push(at);
+    requestAnimationFrame(sample);
+  };
+  sample();
+})()`;
 
 const open = async ({ page, url }: ScenarioContext, path: string, ready: string) => {
   await page.goto(url(path));
@@ -21,7 +31,14 @@ const open = async ({ page, url }: ScenarioContext, path: string, ready: string)
 
 const homeInbox = async (ctx: ScenarioContext, seed: ControlPlaneSeed) => {
   const { h, page, check } = ctx;
+  await page.addInitScript(PROJECT_BUTTON_TRACK);
   await open(ctx, "/", INBOX_ROW);
+  const projectButtonAt = await page.eval("window.__projectButtonAt");
+  check(
+    "The composer holds still while the inbox loads",
+    Array.isArray(projectButtonAt) && projectButtonAt.length === 1,
+    { projectButtonAt },
+  );
   for (const path of DESTINATIONS) {
     check(`The sidebar links to ${path}`, await page.exists(`aside a[href="${path}"]`));
   }

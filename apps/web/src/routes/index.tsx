@@ -323,9 +323,10 @@ export function HomePage() {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      {/* The top offset never depends on what loads below, so the composer can't move under a click. */}
       <section
         ref={canvasRef}
-        className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-12"
+        className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 pt-[max(3rem,18dvh)] pb-12 [scrollbar-gutter:stable_both-edges]"
       >
         <motion.div
           data-home-hero=""
@@ -334,7 +335,7 @@ export function HomePage() {
           transition={
             software ? { duration: 0 } : { duration: reducedMotion ? 0.16 : 0.36, ease: easeOut }
           }
-          className="my-auto w-full max-w-home shrink-0"
+          className="w-full max-w-home shrink-0"
         >
           {submitError && (
             <div className="mb-3 rounded-card bg-danger/12 px-3.5 py-2.5 text-label text-danger">
