@@ -60,6 +60,7 @@ export * from "./cloudLocal.ts";
 export * from "./cloudTelemetry.ts";
 export * from "./gitRemoteUrl.ts";
 export * from "./usageLimits.ts";
+export * from "./verification.ts";
 export * from "./checkoutFile.ts";
 export * from "./threadContext.ts";
 export * from "./turnUsage.ts";
