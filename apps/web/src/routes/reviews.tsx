@@ -24,6 +24,7 @@ import {
 } from "@/components/reviews/ReviewStates.tsx";
 import { ReviewTabStrip, type TabOption } from "@/components/reviews/ReviewTabStrip.tsx";
 import { useReviews, useReviewSettings } from "@/components/reviews/useReviews.ts";
+import { ReviewSurfaceTabs } from "@/components/shell/ReviewSurfaceTabs.tsx";
 import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
 import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
@@ -134,9 +135,7 @@ function ReviewsPage() {
         contentClassName="pr-1"
         buttonClassName="-mr-0.5 ml-[max(-0.375rem,calc(var(--desktop-mac-canvas-inset)-1rem))]"
       />
-      <h1 className="mr-1 shrink-0 whitespace-nowrap text-[0.9375rem] font-medium tracking-[-0.01em] text-fg">
-        Reviews
-      </h1>
+      <ReviewSurfaceTabs current="reviews" />
       <div className="desktop-no-drag hidden @min-[36rem]/reviews:block">
         <ReviewTabStrip label="Review filters" tabs={TABS} value={tab} onChange={setTab} />
       </div>

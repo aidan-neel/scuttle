@@ -1,9 +1,5 @@
-import {
-  ClockCircle as ClockCircleIcon,
-  Cog as CogIcon,
-  Puzzle as PuzzleIcon,
-} from "@mynaui/icons-react";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Cog as CogIcon } from "@mynaui/icons-react";
+import { Link } from "@tanstack/react-router";
 import { SidebarAccount } from "@/components/account/SidebarAccount.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
@@ -24,36 +20,10 @@ interface SidebarFooterProps {
 }
 
 export function SidebarFooter({ isSettings, onPrefetchSettings }: SidebarFooterProps) {
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const isAutomations = pathname === "/automations";
-  const isSkills = pathname === "/skills";
-
   return (
     <SidebarAccount
       actions={
         <>
-          <Tooltip content="Automations">
-            <Link
-              to="/automations"
-              aria-label="Automations"
-              aria-current={isAutomations ? "page" : undefined}
-              tabIndex={0}
-              className={footerLinkClass(isAutomations)}
-            >
-              <Icon icon={ClockCircleIcon} strokeWidth={ICON_STROKE} className="size-4.5" />
-            </Link>
-          </Tooltip>
-          <Tooltip content="Skills">
-            <Link
-              to="/skills"
-              aria-label="Skills"
-              aria-current={isSkills ? "page" : undefined}
-              tabIndex={0}
-              className={footerLinkClass(isSkills)}
-            >
-              <Icon icon={PuzzleIcon} strokeWidth={ICON_STROKE} className="size-4.5" />
-            </Link>
-          </Tooltip>
           <Tooltip content="Settings">
             <Link
               to="/settings/$section"

@@ -6,7 +6,8 @@ import { STUB_PR_LIST } from "./scenariosPrWatch.ts";
 
 const ACTIVE = "document.activeElement?.outerHTML.slice(0, 160)";
 const SEARCH_INPUT = 'input[aria-label="Search agents, threads, messages, and projects"]';
-const FOOTER_LINKS = 'a[aria-label="Issues"], a[aria-label="Settings"]';
+const NAV_LINKS =
+  'aside a[href="/work"], aside a[href="/agents"], aside a[href="/reviews"], aside a[aria-label="Settings"]';
 const LOGO_LINK = "aside a[data-sidebar-logo]";
 
 const focusSettlesOn = (page: Page, expression: string, timeoutMs = 3_000) =>
@@ -68,7 +69,7 @@ const keepOnlyThreads = async ({ h }: ScenarioContext, keep: ReadonlyArray<strin
 };
 
 const footerLinks = async ({ page, check }: ScenarioContext) => {
-  await checkTabbable(page, check, "Issues and Settings are tabbable", FOOTER_LINKS, 2);
+  await checkTabbable(page, check, "The destinations and Settings are tabbable", NAV_LINKS, 4);
   await checkTabbable(page, check, "The Scuttle logo link is tabbable", LOGO_LINK, 1);
 };
 

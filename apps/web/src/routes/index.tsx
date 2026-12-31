@@ -18,7 +18,7 @@ import {
 import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
 import { NewThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
 import { HomeHero } from "@/components/home/HomeHero.tsx";
-import { HomeWaitingList } from "@/components/home/HomeWaitingList.tsx";
+import { NeedsYouInbox } from "@/components/inbox/NeedsYouInbox.tsx";
 import { useNewThreadCheckout } from "@/components/home/NewThreadCheckout.tsx";
 import {
   type EnvironmentPick,
@@ -46,6 +46,7 @@ import {
   failPendingThread,
   startPendingThread,
 } from "@/components/thread/pendingThread.ts";
+import { returnFocusToComposer } from "@/components/thread/approvalFocus.ts";
 import { COMPOSER_SURFACE } from "@/components/thread/threadArrival.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -406,7 +407,7 @@ export function HomePage() {
                 </Button>
               </div>
             )}
-            <HomeWaitingList leadAgent={leadAgent} />
+            <NeedsYouInbox onEmptied={() => returnFocusToComposer(COMPOSER_ID)} />
           </motion.div>
         </motion.div>
         <LazyMount when={addProjectOpen} onDismiss={() => setAddProjectOpen(false)}>
