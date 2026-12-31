@@ -127,7 +127,7 @@ export function SidebarAccount({ actions }: { readonly actions: ReactNode }) {
             )}
           </MenuPopup>
         </Menu.Root>
-        {actions}
+        <div className="flex items-center gap-1">{actions}</div>
       </div>
       <LazyMount when={signInOpen} onDismiss={() => setSignInOpen(false)}>
         <LazySignInDialog open={signInOpen} onOpenChange={setSignInOpen} />

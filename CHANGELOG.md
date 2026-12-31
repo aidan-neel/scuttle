@@ -95,7 +95,7 @@
 - Agents take one line each. Point at one to see what it's doing.
 - Threads are one list with the newest first. Each row shows its project's icon and how long ago it was active, or a mark when it's working, needs you, failed or finished.
 - Click a section's name to fold it away. It stays folded the next time you open Scuttle.
-- Your account, Automations, Skills and Settings are now icons along the bottom.
+- Your account is at the bottom left, with Automations, Skills and Settings together as icons on the right.
 - Renamed Scuttleheads to Agents and matched the Threads heading color to Agents.
 
 - When there are no open threads, the sidebar keeps just the Threads heading and its controls.
