@@ -1,4 +1,5 @@
-import type { ServerPushEvent } from "@scuttle/contracts";
+import type { ServerPushEvent, WorktreeSlot } from "@scuttle/contracts";
+import { slotEnv } from "../worktree/slotStore.ts";
 import { createLineSplitter, parseLocalUrl, pushLogLine } from "./devServerOutput.ts";
 import {
   sleepMs,
@@ -16,6 +17,7 @@ import {
   validateCwd,
 } from "./devServerRecord.ts";
 import { isHealthy } from "./devServerRegistry.ts";
+import { describeDrift, isOtherCheckout } from "./devServerSlot.ts";
 import { planRestart, type RestartPolicy } from "./devServerRestart.ts";
 import type { DevServerStore } from "./devServerStore.ts";
 import type { LocalHost } from "./portProbe.ts";
@@ -35,6 +37,8 @@ export interface DevServerSupervisorInput {
   readonly spawn: typeof spawnShell;
   readonly findHost: (port: number) => Promise<LocalHost | null>;
   readonly now: () => number;
+  /** The slot of the worktree that holds a folder. Left out, no folder has one. */
+  readonly findSlot?: (cwd: string) => WorktreeSlot | null;
 }
 
 const POLL_MS = 250;
@@ -42,7 +46,10 @@ const LAST_OUTPUT_WAIT_MS = 500;
 
 /** Runs the process behind each record: launch, readiness, crash restarts, and stop. */
 export const createDevServerSupervisor = (
-  input: DevServerSupervisorInput & { readonly onFinished: () => void },
+  input: DevServerSupervisorInput & {
+    readonly onFinished: () => void;
+    readonly healthyRecords: () => ReadonlyArray<ServerRecord>;
+  },
 ) => {
   const { options, baseEnv, publish, store, findHost, now, onFinished } = input;
   let closing = false;
@@ -66,6 +73,11 @@ export const createDevServerSupervisor = (
     if (record.lastPort !== null && record.lastPort !== port) {
       record.notice = `Came back on port ${port}. It was on port ${record.lastPort} before.`;
     }
+    const drift = describeDrift(record.requestedPort, port);
+    if (drift !== null) {
+      const crash = record.crashRestarts > 0 ? record.notice : null;
+      record.notice = crash === null ? drift : `${drift} ${crash}`;
+    }
     record.status = "running";
     record.port = port;
     record.url = (record.url ?? `http://127.0.0.1:${port}`).replace("127.0.0.1", host);
@@ -81,6 +93,23 @@ export const createDevServerSupervisor = (
     const host = await findHost(port);
     if (host === null) return;
     if (record.run !== run || record.status !== "starting" || record.port !== port) return;
+    const holder = input
+      .healthyRecords()
+      .find(
+        (other) =>
+          other !== record &&
+          other.status === "running" &&
+          other.port === port &&
+          isOtherCheckout(other.cwd, record.cwd),
+      );
+    if (holder !== undefined) {
+      const notice = `Port ${port} answers, but that is dev server "${holder.name}" in another checkout, ${holder.cwd}.`;
+      if (record.notice !== notice) {
+        record.notice = notice;
+        announce(record);
+      }
+      return;
+    }
     markRunning(record, port, host);
   };
 
@@ -153,7 +182,12 @@ export const createDevServerSupervisor = (
       stdout: createLineSplitter((line) => route("stdout", line)),
       stderr: createLineSplitter((line) => route("stderr", line)),
     };
-    const env: Record<string, string | undefined> = { ...baseEnv, ...record.env };
+    const slot = input.findSlot?.(record.cwd) ?? null;
+    const env: Record<string, string | undefined> = {
+      ...baseEnv,
+      ...(slot === null ? {} : slotEnv(slot)),
+      ...record.env,
+    };
     if (record.requestedPort !== null) env.PORT = String(record.requestedPort);
 
     let proc: ShellProcess;
