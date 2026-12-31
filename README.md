@@ -89,12 +89,12 @@ Run Scuttle with one self-contained binary — no Bun, Node, or repository check
 
 ```bash
 curl -fsSL https://api.usescuttle.com/install.sh | sh
-scuttle serve
+scuttle serve --open
 ```
 
-`scuttle serve` runs the server with the web app embedded and prints its URL (`http://127.0.0.1:4310` by default). State is stored in `~/.scuttle` and stops cleanly on Ctrl-C. To reach a machine over SSH without an account, see [docs/ssh.md](docs/ssh.md).
+`scuttle serve --open` runs the server with the web app embedded and opens it in your browser, signed in (`http://127.0.0.1:4310` by default). To sign in another browser, run `scuttle open`. State is stored in `~/.scuttle` and stops cleanly on Ctrl-C. To reach a machine over SSH without an account, see [docs/ssh.md](docs/ssh.md).
 
-- Pass `--port 0` for an ephemeral port, `--state-dir <dir>` for another data directory, `--open` to open a browser, or `--host` to bind another interface (Scuttle has no built-in login, so only expose non-loopback addresses on trusted networks).
+- Pass `--port 0` for an ephemeral port, `--state-dir <dir>` for another data directory, or `--host` to bind another interface (the connection is plain HTTP, so only do this on a network you trust). To use a host name of your own, such as a reverse proxy, set `SCUTTLE_ALLOWED_HOSTS`.
 - Run `scuttle update` to update the binary on demand and restart any background service.
 - Run `scuttle pair` once to link the machine in Scuttle Connect and install an auto-updating background service (see [docs/connect.md](docs/connect.md)).
 - Run `scuttle mcp` to connect external MCP clients to your running Scuttle agents (see [docs/mcp.md](docs/mcp.md)).

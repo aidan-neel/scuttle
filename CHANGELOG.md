@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Security
+
+- The Scuttle server now needs a sign-in, so other users and programs on your machine can't use it. The desktop app, `scuttle` commands, SSH hosts and linked machines sign in by themselves. In a browser, use `scuttle serve --open` or the new `scuttle open`, which gives you a link that works once. The browser stays signed in for 90 days.
+- Other websites can no longer reach the server through your browser. To use a host name of your own, such as a reverse proxy, set `SCUTTLE_ALLOWED_HOSTS`.
+- A script that calls the Scuttle API must send the token from `server-token` in Scuttle's data folder. The token changes each time the server starts.
+
 ### Agents
 
 - An agent now does a single focused task itself, on its own model. It starts workers for independent tasks, for reviews, or when you ask. Say "across 3 models", or any number, and it splits the work evenly between that many workers, each on a different model, with related work kept together.
