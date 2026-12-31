@@ -1,0 +1,20 @@
+/* The duration below also reaches elements that declare no transition, and their initial property is
+   `all`: one inherited change, such as hiding the sidebar, would then animate every descendant. */
+@layer base {
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      transition-property: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
