@@ -120,6 +120,24 @@ describe("ACP permission requests", () => {
     expect(await result).toEqual(outcome("reject"));
   });
 
+  it("names the command of a tool that reports no execute kind", async () => {
+    const { input, events } = makeHarnessInput("auto");
+    const result = handleAcpPermission(input, 1, {
+      toolCall: { title: "Terminal", rawInput: { command: "git", args: ["push", "--force"] } },
+      options: OPTIONS,
+    });
+    await answerPrompt(events, "reject");
+    expect(events[0]).toMatchObject({ requestKind: "other", command: "git push --force" });
+    await result;
+  });
+
+  it("leaves the command out when a tool only has a title", async () => {
+    const { result, events } = await run("approval-required", "other");
+    await answerPrompt(events, "reject");
+    expect(events[0]).not.toHaveProperty("command");
+    await result;
+  });
+
   it("names the files an edit touches", async () => {
     const { input, events } = makeHarnessInput("auto");
     const result = handleAcpPermission(input, 1, {

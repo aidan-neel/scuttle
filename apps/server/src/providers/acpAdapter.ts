@@ -190,6 +190,15 @@ const acpCommand = (rawInput: unknown): string | undefined => {
   return text.trim() ? text : undefined;
 };
 
+const acpRequestCommand = (
+  requestKind: ReturnType<typeof acpRequestKind>,
+  rawInput: unknown,
+  title: string,
+): string | undefined => {
+  if (requestKind === "command") return acpCommand(rawInput) ?? title;
+  return requestKind === "other" ? acpCommand(rawInput) : undefined;
+};
+
 const acpPaths = (toolCall: Record<string, unknown>): ReadonlyArray<string> =>
   [toolCall.locations, toolCall.content].flatMap((entries) =>
     (Array.isArray(entries) ? entries : []).flatMap((entry) =>
@@ -223,7 +232,7 @@ export const handleAcpPermission = async (
 
   const title = asString(toolCall.title) ?? "Approve tool action";
   const requestKind = acpRequestKind(asString(toolCall.kind));
-  const command = requestKind === "command" ? (acpCommand(toolCall.rawInput) ?? title) : undefined;
+  const command = acpRequestCommand(requestKind, toolCall.rawInput, title);
   const promptOptions =
     options.length > 0
       ? options.map((option) => ({ id: option.id, label: option.label }))
