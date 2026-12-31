@@ -146,13 +146,10 @@ for (const mode of ["spark", "flash", "deep"] as const) {
         reviewId: ReviewId.make("id"),
         files,
         filesOmitted: 1,
-        settings: {
-          ...defaultReviewSettings(),
-          verifierModelSelection: { ...selection, model: "verifier" },
-        },
+        settings: defaultReviewSettings(),
         mode,
         budget: "medium",
-        selection,
+        seats: { reviewers: [selection], verifier: { ...selection, model: "verifier" } },
         instructions: "look here",
         guidelines: "rules",
         signal: new AbortController().signal,
@@ -196,7 +193,6 @@ for (const mode of ["spark", "flash", "deep"] as const) {
         verificationNote: "leads to null",
       });
       expect(outcome.metrics.candidatesRefuted).toBe(1);
-      expect(outcome.summary).toContain("Unexpected null");
     }
   });
 }

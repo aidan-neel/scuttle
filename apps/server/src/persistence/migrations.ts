@@ -23,6 +23,7 @@ import {
   ensureThreadTriageSchemas,
   markSpawnedThreads,
 } from "./threadSchemas.ts";
+import { ensureVerificationSchemas } from "./verificationSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
 const CURRENT_SCHEMA_VERSION = 25;
@@ -406,6 +407,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       ensurePerformanceSchema(db);
       ensurePlatformSchemas(db);
       ensureReviewSchemas(db);
+      ensureVerificationSchemas(db);
       ensureDelegationColumns(db);
       ensureRemoteOrchestrationSchemas(db);
       ensureThreadTriageSchemas(db);
@@ -447,6 +449,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       ensurePerformanceSchema(db);
       ensurePlatformSchemas(db);
       ensureReviewSchemas(db);
+      ensureVerificationSchemas(db);
       if (wasExisting) {
         migrateV0ColumnsAndBackfill(db, migrateDelegations, migrateQuestions);
         removeRegistryProviders(db);

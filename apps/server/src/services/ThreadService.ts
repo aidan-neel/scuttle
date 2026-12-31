@@ -39,6 +39,7 @@ import { updateThreadState } from "./threadLocationUpdate.ts";
 import { makeThreadCleanup } from "./threadCleanup.ts";
 import { makeThreadQueueOps } from "./threadQueueOps.ts";
 import { makeThreadContextOps } from "./threadCompaction.ts";
+import { makeQuotaFailover, withQuotaFailover } from "./quotaFailover.ts";
 import { makeSessionRollovers } from "./sessionRollover.ts";
 import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
 import {
@@ -69,6 +70,7 @@ import { insertThreadWithProject } from "./threadInsert.ts";
 import { makeThreadTurnSend } from "./threadTurnSend.ts";
 import { turnLaunchConfig } from "./turnLaunchConfig.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
+import { UsageLimitService } from "./UsageLimitService.ts";
 import * as VisualizationStore from "./VisualizationStore.ts";
 import * as WorktreeService from "./WorktreeService.ts";
 
@@ -149,6 +151,14 @@ const make = Effect.gen(function* () {
     isDisposed: () => disposed,
   });
   yield* Effect.addFinalizer(() => Effect.sync(rollovers.dispose));
+  const usageLimits = Option.getOrUndefined(yield* Effect.serviceOption(UsageLimitService));
+  const failover = makeQuotaFailover({
+    db,
+    eventBus,
+    providers: () => Effect.runSync(providers.listSnapshots()),
+    limits: () => (usageLimits ? Effect.runSync(usageLimits.cached()) : []),
+    isDisposed: () => disposed,
+  });
 
   const runs = makeRunGovernor({
     db,
@@ -183,7 +193,7 @@ const make = Effect.gen(function* () {
     updateThreadStatus,
     isDisposed: () => disposed,
     applyPendingEnvironmentMove: (threadId, after) => moves.pending.applyPending(threadId, after),
-    rollovers,
+    rollovers: withQuotaFailover(rollovers, failover),
   });
 
   const requireThread = Effect.fn("ThreadService.requireThread")(function* (threadId: ThreadId) {

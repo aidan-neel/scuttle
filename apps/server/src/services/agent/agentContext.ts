@@ -37,6 +37,7 @@ import type { PendingContextEffects } from "./turnContextEffects.ts";
 import { formatMemoryLine, matchMemories } from "./memoryMatching.ts";
 import { addRepoTokens, composeContextHash, planRepoDelivery } from "./repoDelivery.ts";
 import { hashContext } from "./turnContextItems.ts";
+import { policyLines } from "../modelStack/policyText.ts";
 import { formatPreviousTurnInterruption } from "./previousTurnContext.ts";
 import { formatSkillPreamble } from "./skillPreamble.ts";
 import { assembleTurnNotes } from "./turnNotes.ts";
@@ -99,6 +100,7 @@ const buildStableContext = (input: {
     "",
     "Model Stack (Head -> Project -> Global; nothing is set by default):",
     formatModelStack(agent, resolvedTiers),
+    ...policyLines(db),
     ...(pinned === null ? [] : ["", "Pinned Invariants:", formatPinnedInvariants(pinned)]),
     ...(includeRestBridge
       ? [

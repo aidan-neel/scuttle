@@ -221,7 +221,7 @@ export const makeAgentDelegationOps = (
       continueRun(turn.threadId);
       return;
     }
-    const outOfQuota = takeQuotaFailure(db, turn.id) && turn.status === "failed";
+    const outOfQuota = takeQuotaFailure(db, turn.id, "worker") && turn.status === "failed";
     wakeup.parentTurnSettled(turn);
     const answersWorker = bounceOps.handlePrimaryOrParentTurnSettled(turn);
     const delegation = readActiveDelegationByChildThread(db, turn.threadId);
