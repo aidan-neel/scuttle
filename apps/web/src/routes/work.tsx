@@ -11,6 +11,7 @@ import {
 import { ToolbarSearch } from "@/components/ui/ToolbarSearch.tsx";
 import { WorkBoard } from "@/components/work/WorkBoard.tsx";
 import { buildWorkBoard, type WorkCard } from "@/components/work/workBoardModel.ts";
+import { WorkSourcesProvider } from "@/components/work/WorkSourcesProvider.tsx";
 import { useMinuteNow } from "@/lib/liveClock.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { homeLocation, threadDestination } from "@/lib/workspaceScope.ts";
@@ -70,7 +71,9 @@ function WorkPage() {
           Nothing matches “{query.trim()}”.
         </p>
       ) : (
-        <WorkBoard lanes={lanes} onOpen={open} />
+        <WorkSourcesProvider>
+          <WorkBoard lanes={lanes} onOpen={open} />
+        </WorkSourcesProvider>
       )}
     </section>
   );
