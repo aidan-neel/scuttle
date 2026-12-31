@@ -34,8 +34,6 @@ import {
   type ModelPerfQueryInput,
   ModelPerfRun,
   ModelPerformanceSummary,
-  type ModelTierConfig,
-  type ModelTierScope,
   PerformanceSettings,
   Project,
   type ProviderConfigPatch,
@@ -47,7 +45,6 @@ import {
   RewindPreflight,
   type RewindThreadInput,
   RewindThreadResult,
-  ScopedModelTierConfigs,
   ScuttleSkill,
   ScuttleSkillDetail,
   type SendTurnInput,
@@ -98,7 +95,6 @@ import {
   decodeGithubSync,
   decodeGithubSyncs,
   decodeLocalImageStatus,
-  decodeModelTiers,
   decodePerfRun,
   decodePerformanceSettings,
   decodePerformanceSummary,
@@ -139,12 +135,6 @@ export interface ScuttleApiClient {
   readonly listSkills: () => Promise<ReadonlyArray<ScuttleSkill>>;
   readonly getSkillDetail: (id: string, file?: string) => Promise<ScuttleSkillDetail>;
   readonly updateSkillSettings: (input: UpdateSkillSettingsInput) => Promise<SkillSettings>;
-  readonly getModelTiers: () => Promise<ScopedModelTierConfigs>;
-  readonly updateModelTiers: (
-    scope: ModelTierScope,
-    config: ModelTierConfig,
-  ) => Promise<ScopedModelTierConfigs>;
-  readonly setModelStackEnabled: (enabled: boolean) => Promise<ScopedModelTierConfigs>;
   readonly createProject: (input: CreateProjectInput) => Promise<Project>;
   readonly ensureScratchProject: (input: EnsureScratchProjectInput) => Promise<Project>;
   readonly deleteProject: (projectId: string) => Promise<void>;
@@ -326,11 +316,6 @@ export const createScuttleApiClient = (
     },
     updateSkillSettings: (input) =>
       json("/api/skill-settings", patchJson(input), decodeSkillSettings),
-    getModelTiers: () => json("/api/model-tiers", undefined, decodeModelTiers),
-    updateModelTiers: (scope, config) =>
-      json("/api/model-tiers", putJson({ scope, config }), decodeModelTiers),
-    setModelStackEnabled: (enabled) =>
-      json("/api/model-tiers/enabled", putJson({ enabled }), decodeModelTiers),
     createProject: (input) => json("/api/projects", postJson(input), decodeProject),
     ensureScratchProject: (input) => json("/api/projects/scratch", postJson(input), decodeProject),
     deleteProject: (projectId) =>
