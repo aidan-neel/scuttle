@@ -11,6 +11,7 @@ import type {
   ReviewFinding,
   ReviewMessage,
   ReviewMode,
+  ReviewProof,
   ReviewSettings,
   ReviewSummary,
   ServerPushEvent,
@@ -50,6 +51,11 @@ const createReviewStore = (target: WorkspaceTarget) => {
   const details = createResourceCache<ReviewDetail>({
     fetch: async (reviewId) => (await getApi()).getReview(reviewId),
     describeError: (error) => describeApiError(error, "Could not load this review."),
+    maxEntries: 24,
+  });
+  const proofs = createResourceCache<ReviewProof>({
+    fetch: async (reviewId) => (await getApi()).getReviewProof(reviewId),
+    describeError: (error) => describeApiError(error, "Could not load the proof."),
     maxEntries: 24,
   });
   const settings = createResourceCache<ReviewSettings>({
@@ -110,6 +116,9 @@ const createReviewStore = (target: WorkspaceTarget) => {
         applyReview(event.review);
         refetchLoaded(details, event.review.id);
         return;
+      case "reviewProof.updated":
+        proofs.patch(event.reviewId, () => event.proof);
+        return;
       case "review.deleted":
         forgetReview(event.reviewId);
         return;
@@ -127,6 +136,7 @@ const createReviewStore = (target: WorkspaceTarget) => {
   return {
     list,
     details,
+    proofs,
     settings,
     saveSettings,
     create: async (input: CreateReviewInput) => {
@@ -154,6 +164,10 @@ const createReviewStore = (target: WorkspaceTarget) => {
     },
     updateFinding: async (reviewId: string, findingId: string, input: UpdateFindingInput) =>
       applyFinding(await withApi((api) => api.updateFinding(reviewId, findingId, input))),
+    runProof: async (reviewId: string) => {
+      const proof = await withApi((api) => api.runReviewProof(reviewId));
+      proofs.patch(reviewId, () => proof);
+    },
     postToPr: async (reviewId: string) => {
       const result = await withApi((api) => api.postReviewToPr(reviewId));
       const posted = <R extends ReviewSummary>(review: R): R =>

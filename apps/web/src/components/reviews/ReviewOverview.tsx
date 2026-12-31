@@ -7,6 +7,8 @@ import { FindingsList } from "./FindingsList.tsx";
 import { isReviewActive, reviewOutcome } from "./reviewModel.ts";
 import { ReviewMetricsStrip } from "./ReviewMetricsStrip.tsx";
 import { ReviewPipeline } from "./ReviewPipeline.tsx";
+import { ReviewProofCard } from "./ReviewProofCard.tsx";
+import { ReviewVerdictLine } from "./ReviewVerdictLine.tsx";
 
 function ReviewError({ review }: { readonly review: ReviewSummary }) {
   return (
@@ -37,6 +39,7 @@ export function ReviewOverview({
     <div className="flex w-full max-w-[52rem] flex-col gap-6 px-6 pt-3 pb-10">
       {active && <ReviewPipeline review={review} />}
       {outcome === "error" && <ReviewError review={review} />}
+      {!active && <ReviewVerdictLine review={review} />}
       {review.summary !== undefined && (
         <section aria-label="Summary" className="text-body">
           <MarkdownView content={review.summary} />
@@ -47,7 +50,7 @@ export function ReviewOverview({
           <span className="font-medium text-fg-secondary">Focus:</span> {review.instructions}
         </p>
       )}
-      <ReviewMetricsStrip metrics={review.metrics} running={active} />
+      <ReviewProofCard key={review.id} reviewId={review.id} />
       {nothingFound && (
         <p className="flex items-center justify-center gap-2 py-8 text-body text-fg-secondary">
           <Icon icon={CheckCircleIcon} className="size-4 text-success" />
@@ -62,6 +65,7 @@ export function ReviewOverview({
           onOpenLocation={onOpenLocation}
         />
       )}
+      <ReviewMetricsStrip metrics={review.metrics} running={active} />
     </div>
   );
 }

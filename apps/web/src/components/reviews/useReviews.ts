@@ -1,6 +1,7 @@
 import { describeApiError, resourceError, resourceValue } from "@scuttle/client-runtime";
 import type {
   ReviewDetail,
+  ReviewProof,
   ReviewSettings,
   ReviewSummary,
   UpdateReviewSettingsInput,
@@ -14,6 +15,9 @@ import { type ReviewStore, REVIEWS_KEY, reviewStoreFor, SETTINGS_KEY } from "./r
 /** Push events carry progress; polling covers a dropped socket while a review runs. */
 const RUNNING_POLL_MS = 5_000;
 const FRESH_MS = 30_000;
+const PROOF_RUNNING_POLL_MS = 2_000;
+/** Edits in the checkout send no event, so an open review looks for them itself. */
+const PROOF_FRESHNESS_POLL_MS = 15_000;
 
 export type Loadable<V> =
   | { readonly kind: "loading" }
@@ -48,6 +52,23 @@ export function useReviewDetail(reviewId: string): Loadable<ReviewDetail> {
   if (detail !== undefined) return { kind: "ready", value: detail };
   if (error === null) return { kind: "loading" };
   return { kind: "error", message: error, retry: () => details.refresh(reviewId) };
+}
+
+const isProofRunning = (proof: ReviewProof | undefined): boolean =>
+  proof?.kind === "ready" && proof.bundle.status === "running";
+
+export function useReviewProof(reviewId: string): Loadable<ReviewProof> {
+  const { proofs } = useReviewStore();
+  const running = isProofRunning(resourceValue(proofs.get(reviewId)));
+  const state = useResource(proofs, reviewId, {
+    refreshMs: running ? PROOF_RUNNING_POLL_MS : PROOF_FRESHNESS_POLL_MS,
+  });
+  const proof = resourceValue(state);
+  const error = resourceError(state);
+
+  if (proof !== undefined) return { kind: "ready", value: proof };
+  if (error === null) return { kind: "loading" };
+  return { kind: "error", message: error, retry: () => proofs.refresh(reviewId) };
 }
 
 export interface ReviewSettingsControl {

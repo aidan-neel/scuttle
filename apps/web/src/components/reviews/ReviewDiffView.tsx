@@ -1,5 +1,16 @@
-import type { ReviewDiffFile, ReviewFinding } from "@scuttle/contracts";
-import { useLayoutEffect, useRef } from "react";
+import { ChevronRight as ChevronRightIcon } from "@mynaui/icons-react";
+import type { DiffChapter, ReviewDiffFile, ReviewFinding } from "@scuttle/contracts";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/Button.tsx";
+import { Icon } from "@/components/ui/Icon.tsx";
+import { cn } from "@/lib/utils.ts";
+import {
+  CHAPTER_LABEL,
+  chapterFiles,
+  type DiffOrder,
+  filesByPath,
+  findingsInChapter,
+} from "./diffChapters.ts";
 import { DiffFileSection, type OpenFinding } from "./DiffFileSection.tsx";
 import { filterFindings } from "./reviewModel.ts";
 
@@ -15,12 +26,19 @@ const scrollToFinding = (container: HTMLElement, finding: ReviewFinding) => {
 
 export function ReviewDiffView({
   files,
+  chapters,
+  order,
+  onOrderChange,
   findings,
   running,
   target,
   onOpenFinding,
 }: {
   readonly files: ReadonlyArray<ReviewDiffFile>;
+  /** Empty when the server does not group the diff. */
+  readonly chapters: ReadonlyArray<DiffChapter>;
+  readonly order: DiffOrder;
+  readonly onOrderChange: (order: DiffOrder) => void;
   readonly findings: ReadonlyArray<ReviewFinding>;
   readonly running: boolean;
   /** The finding whose lines to show first. */
@@ -46,17 +64,90 @@ export function ReviewDiffView({
     );
   }
 
+  const chaptered = order === "chapters" && chapters.length > 0;
+  const section = (file: ReviewDiffFile) => (
+    <DiffFileSection
+      key={file.path}
+      file={file}
+      findings={shown.filter((finding) => finding.filePath === file.path)}
+      targeted={target?.filePath === file.path}
+      onOpenFinding={onOpenFinding}
+    />
+  );
+
   return (
     <div ref={ref} className="flex flex-col gap-3 px-6 pb-10">
-      {files.map((file) => (
-        <DiffFileSection
-          key={file.path}
-          file={file}
-          findings={shown.filter((finding) => finding.filePath === file.path)}
-          targeted={target?.filePath === file.path}
-          onOpenFinding={onOpenFinding}
-        />
-      ))}
+      {chapters.length > 0 && (
+        <div className="-mb-1 flex justify-end">
+          <Button
+            tabIndex={0}
+            variant="ghost"
+            size="sm"
+            onClick={() => onOrderChange(chaptered ? "files" : "chapters")}
+          >
+            {chaptered ? "Sort by file name" : "Group by chapter"}
+          </Button>
+        </div>
+      )}
+      {chaptered
+        ? chapters.map((chapter) => (
+            <ChapterSection
+              key={chapter.kind}
+              chapter={chapter}
+              findingCount={findingsInChapter(chapter, open)}
+              targeted={target !== null && chapter.files.includes(target.filePath)}
+            >
+              {chapterFiles(chapter, files).map(section)}
+            </ChapterSection>
+          ))
+        : filesByPath(files).map(section)}
     </div>
+  );
+}
+
+function ChapterSection({
+  chapter,
+  findingCount,
+  targeted,
+  children,
+}: {
+  readonly chapter: DiffChapter;
+  readonly findingCount: number;
+  readonly targeted: boolean;
+  readonly children: ReactNode;
+}) {
+  const [open, setOpen] = useState(targeted || !chapter.folded);
+  const label = CHAPTER_LABEL[chapter.kind];
+  const count = chapter.files.length;
+
+  return (
+    <section aria-label={label} data-diff-chapter={chapter.kind} className="flex flex-col gap-2">
+      <button
+        type="button"
+        tabIndex={0}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="group -ml-2 flex h-8 cursor-pointer items-center gap-2 rounded-control px-2 text-left text-label text-fg-muted outline-none focus-visible:shadow-focus"
+      >
+        <Icon
+          icon={ChevronRightIcon}
+          className={cn(
+            "size-3.5 shrink-0 transition-[rotate,color] duration-150 ease-out group-hover:text-fg",
+            open && "rotate-90",
+          )}
+        />
+        <span className="text-body font-medium text-fg">{label}</span>
+        <span className="tabular-nums">{count === 1 ? "1 file" : `${count} files`}</span>
+        {findingCount > 0 && (
+          <span className="text-fg-secondary tabular-nums">
+            {findingCount === 1 ? "1 finding" : `${findingCount} findings`}
+          </span>
+        )}
+        <span className="ml-auto shrink-0 font-mono text-meta tabular-nums">
+          +{chapter.additions} −{chapter.deletions}
+        </span>
+      </button>
+      {open && <div className="flex flex-col gap-3">{children}</div>}
+    </section>
   );
 }

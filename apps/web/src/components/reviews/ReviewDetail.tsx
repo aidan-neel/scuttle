@@ -11,6 +11,7 @@ import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { TargetMark } from "./ReviewBadges.tsx";
 import { ReviewChat } from "./ReviewChat.tsx";
 import { ReviewDetailHeader } from "./ReviewDetailHeader.tsx";
+import type { DiffOrder } from "./diffChapters.ts";
 import { ReviewDiffView } from "./ReviewDiffView.tsx";
 import { isReviewActive, MODE_LABEL, triggerLabel } from "./reviewModel.ts";
 import { ReviewOverview } from "./ReviewOverview.tsx";
@@ -94,6 +95,7 @@ export function ReviewDetail({
   const chat = useReviewChat(reviewId);
   const panelId = useId();
   const [tab, setTab] = useState<DetailTab>("overview");
+  const [diffOrder, setDiffOrder] = useState<DiffOrder>("chapters");
   const [linked, setLinked] = useState<ReviewFinding | null>(null);
   const review = state.kind === "ready" ? state.value.review : summary;
 
@@ -168,6 +170,9 @@ export function ReviewDetail({
         {state.kind === "ready" && tab === "diff" && (
           <ReviewDiffView
             files={state.value.diffFiles}
+            chapters={state.value.chapters ?? []}
+            order={diffOrder}
+            onOrderChange={setDiffOrder}
             findings={state.value.findings}
             running={isReviewActive(review)}
             target={linked}

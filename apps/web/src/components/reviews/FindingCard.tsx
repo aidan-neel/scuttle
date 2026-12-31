@@ -14,6 +14,7 @@ import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils.ts";
 import { FindingActions } from "./FindingActions.tsx";
+import { AgreementTag, FindingVotes } from "./FindingVotes.tsx";
 import { SeverityPill, Tag } from "./ReviewBadges.tsx";
 import {
   CATEGORY_LABEL,
@@ -56,6 +57,7 @@ function FindingBody({ finding }: { readonly finding: ReviewFinding }) {
           </p>
         )}
       </section>
+      {finding.adjudication !== undefined && <FindingVotes votes={finding.adjudication.votes} />}
       {finding.suggestedPatch !== undefined && (
         <section aria-label="Suggested patch" className="min-w-0">
           <h4 className="mb-1.5 text-label font-medium text-fg-secondary">Suggested patch</h4>
@@ -115,6 +117,7 @@ export function FindingCard({
         <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-muted">
           <span className="shrink-0">{CATEGORY_LABEL[finding.category]}</span>
           <VerificationMark status={finding.verificationStatus} />
+          <AgreementTag agreement={finding.adjudication?.agreement} />
           {onOpenLocation === null ? (
             <span title={location} className="min-w-0 truncate font-mono">
               {location}

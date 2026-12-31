@@ -1,0 +1,84 @@
+import { describe, expect, test } from "bun:test";
+import type { DiffChapter, ReviewDiffFile } from "@scuttle/contracts";
+import { renderToStaticMarkup } from "react-dom/server";
+import { chapterFiles, filesByPath } from "../../src/components/reviews/diffChapters.ts";
+import { ReviewDiffView } from "../../src/components/reviews/ReviewDiffView.tsx";
+import { makeFinding } from "./reviewFixtures.ts";
+
+const file = (path: string): ReviewDiffFile => ({
+  path,
+  status: "modified",
+  additions: 1,
+  deletions: 0,
+  patch: "",
+});
+
+const FILES = [
+  file("apps/web/src/Save.tsx"),
+  file("bun.lock"),
+  file("packages/contracts/src/save.ts"),
+];
+const chapter = (
+  kind: DiffChapter["kind"],
+  files: ReadonlyArray<string>,
+  folded = false,
+): DiffChapter => ({ kind, files, additions: files.length, deletions: 0, folded });
+const CHAPTERS = [
+  chapter("contracts", ["packages/contracts/src/save.ts"]),
+  chapter("interface", ["apps/web/src/Save.tsx"]),
+  chapter("mechanical", ["bun.lock"], true),
+];
+
+const render = (over: Partial<Parameters<typeof ReviewDiffView>[0]> = {}) =>
+  renderToStaticMarkup(
+    <ReviewDiffView
+      files={FILES}
+      chapters={CHAPTERS}
+      order="chapters"
+      onOrderChange={() => undefined}
+      findings={[]}
+      running={false}
+      target={null}
+      onOpenFinding={() => undefined}
+      {...over}
+    />,
+  );
+
+const shownFiles = (html: string) =>
+  [...html.matchAll(/data-diff-file="([^"]+)"/g)].map((match) => match[1]);
+
+describe("diff chapters", () => {
+  test("lists a chapter's files in the chapter's order", () => {
+    const both = chapter("core", ["bun.lock", "apps/web/src/Save.tsx", "gone.ts"]);
+    expect(chapterFiles(both, FILES).map(({ path }) => path)).toEqual([
+      "bun.lock",
+      "apps/web/src/Save.tsx",
+    ]);
+    expect(filesByPath(FILES).map(({ path }) => path)).toEqual([
+      "apps/web/src/Save.tsx",
+      "bun.lock",
+      "packages/contracts/src/save.ts",
+    ]);
+  });
+
+  test("reads contracts first and keeps generated files folded", () => {
+    const html = render();
+    expect(shownFiles(html)).toEqual(["packages/contracts/src/save.ts", "apps/web/src/Save.tsx"]);
+    expect(html).toContain("Generated and lockfiles");
+    expect(html).toContain("Sort by file name");
+  });
+
+  test("opens a folded chapter that holds the linked finding", () => {
+    const finding = makeFinding("f1", { filePath: "bun.lock" });
+    const html = render({ findings: [finding], target: finding });
+    expect(shownFiles(html)).toContain("bun.lock");
+    expect(html).toContain("1 finding");
+  });
+
+  test("falls back to every file by name", () => {
+    expect(shownFiles(render({ order: "files" }))).toHaveLength(3);
+    const ungrouped = render({ chapters: [] });
+    expect(shownFiles(ungrouped)).toHaveLength(3);
+    expect(ungrouped).not.toContain("Group by chapter");
+  });
+});
