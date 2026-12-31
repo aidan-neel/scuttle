@@ -131,7 +131,11 @@ export const authenticateAcpIfNeeded = async (
   await rpc.request("authenticate", { methodId }, ANTIGRAVITY_STARTUP_MS);
 };
 
-const antigravitySessionMeta = (kind: ProviderKind, append: string | undefined) => {
+// Without this, `permission_mode = "always-approve"` in the user's Grok config skips approvals.
+const GROK_SESSION_META = { _meta: { yoloMode: false, autoMode: false } };
+
+const sessionMeta = (kind: ProviderKind, append: string | undefined) => {
+  if (kind === "cursor") return GROK_SESSION_META;
   const trimmed = append?.trim();
   if (kind !== "antigravity" || !trimmed) return {};
   return { _meta: { antigravity: { systemPrompt: { append: trimmed } } } };
@@ -150,11 +154,14 @@ export const openAcpSession = async (
       sessionId,
       cwd: input.cwd,
       mcpServers,
-      ...antigravitySessionMeta(input.config.kind, input.systemPromptAppend),
+      ...sessionMeta(input.config.kind, input.systemPromptAppend),
     };
-    sessionResult = await rpc
-      .request("session/resume", resumeParams, 20_000)
-      .catch(() => rpc.request("session/load", resumeParams, 20_000).catch(() => null));
+    sessionResult = await rpc.request("session/resume", resumeParams, 20_000).catch(() =>
+      // Grok replays the whole history on load, which would repeat it in the reply.
+      input.config.kind === "cursor"
+        ? null
+        : rpc.request("session/load", resumeParams, 20_000).catch(() => null),
+    );
     if (sessionResult === null) {
       sessionId = undefined;
       turnPrompt = input.freshSessionPrompt ?? input.prompt;
@@ -166,7 +173,7 @@ export const openAcpSession = async (
       {
         cwd: input.cwd,
         mcpServers,
-        ...antigravitySessionMeta(input.config.kind, input.systemPromptAppend),
+        ...sessionMeta(input.config.kind, input.systemPromptAppend),
       },
       30_000,
     );

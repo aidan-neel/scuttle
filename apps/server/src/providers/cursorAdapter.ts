@@ -1,9 +1,6 @@
-import * as os from "node:os";
-import * as path from "node:path";
 import type { ProviderSnapshot } from "@scuttle/contracts";
 import { omitUndefined } from "@scuttle/shared/object";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import {
   buildProviderRuntime,
   type ProbeableAdapter,
@@ -17,8 +14,9 @@ import {
   resolveExecutable,
   tokenizeLaunchArgs,
 } from "./catalog.ts";
-import { cursorModels, fetchGrokModels } from "./cursorModels.ts";
+import { cursorModels } from "./cursorModels.ts";
 import { cursorStream } from "./cursorStream.ts";
+import { probeGrok, runGrokTurn } from "./grokAcp.ts";
 import { safeErrorLine, stripAnsi } from "./loginOutput.ts";
 import { superviseProvider } from "./providerTree.ts";
 import { readLines } from "./stdioJsonRpc.ts";
@@ -27,23 +25,6 @@ import { resolveSpawnTarget } from "./windowsSpawn.ts";
 import { trackWorker } from "./workerProcesses.ts";
 
 const spec = getBuiltInProviderSpec("cursor");
-const decodeAuth = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
-);
-
-const hasGrokLogin = async (env: Record<string, string>) => {
-  const home = env.GROK_HOME || path.join(env.HOME || env.USERPROFILE || os.homedir(), ".grok");
-  const file = Bun.file(path.join(home, "auth.json"));
-  if (!file.size || file.size > 1024 * 1024) return false;
-
-  const auth = decodeAuth(await file.text().catch(() => ""));
-  if (auth._tag === "None") return false;
-
-  return ["access_token", "accessToken", "refresh_token", "refreshToken", "token"].some((name) => {
-    const value = auth.value[name];
-    return typeof value === "string" && value.trim().length > 0;
-  });
-};
 
 const isLegacy = (binary: string, version: string) =>
   !!cursorAlias(binary) && !/\bgrok\b/i.test(version);
@@ -86,61 +67,39 @@ export const makeCursorAdapter = (request: typeof fetch): ProbeableAdapter => ({
         resolvedPath,
         ...omitUndefined({ version: parseVersionNumber(versionText) }),
       };
-      const legacy = isLegacy(resolvedPath, versionText);
-      const key = legacy ? undefined : env.XAI_API_KEY?.trim();
-      const signedIn = legacy
-        ? hasCursorLogin(await run("status"))
-        : key || (await hasGrokLogin(env));
-      if (!signedIn) {
-        const binary = cursorAlias(resolvedPath) ?? "grok";
+      if (!isLegacy(resolvedPath, versionText))
+        return probeGrok(resolvedPath, env, installed, request);
+
+      if (!hasCursorLogin(await run("status"))) {
         return {
           ...installed,
           status: "unauthenticated",
-          message: `Run \`${binary} login\` to sign in.`,
+          message: `Run \`${cursorAlias(resolvedPath)} login\` to sign in.`,
         };
       }
-
-      const [cli, api] = await Promise.all([
-        run("models"),
-        key ? fetchGrokModels(key, request) : undefined,
-      ]);
-      if (api?.rejected)
-        return {
-          ...installed,
-          status: "unauthenticated",
-          message: "xAI rejected the key. Check XAI_API_KEY or sign in again.",
-        };
-
-      return {
-        ...installed,
-        status: "ready",
-        models: cursorModels(cli.ok ? cli.stdout : "", api?.body ?? ""),
-      };
+      const cli = await run("models");
+      return { ...installed, status: "ready", models: cursorModels(cli.ok ? cli.stdout : "") };
     }),
 });
 
-const turnArgs = (input: HarnessTurnInput, legacy: boolean) => {
+const legacyTurnArgs = (input: HarnessTurnInput) => {
   const files = input.resolvedAttachments?.map((item) => "Attached file: " + item.path) ?? [];
   const prompt = [input.prompt, ...files].join("\n\n");
   const auto =
     input.interactionMode !== "plan" &&
     (input.runtimeMode === "auto" || input.runtimeMode === "full-access");
-  const args = [...tokenizeLaunchArgs(input.config.launchArgs)];
-  if (legacy) {
-    args.push("-p", "--output-format", "stream-json", "--model", input.model);
-    if (input.providerSessionId) args.push("--resume", input.providerSessionId);
-    if (auto) args.push("--force");
-    return [...args, "--", prompt];
-  }
-
-  args.push("--no-auto-update");
-  if (prompt.startsWith("-")) args.push(`--single=${prompt}`);
-  else args.push("-p", prompt);
-  args.push("--output-format", "streaming-json", "-m", input.model);
-  if (input.providerSessionId) args.push("-r", input.providerSessionId);
-  if (auto) args.push("--always-approve");
-
-  return args;
+  return [
+    ...tokenizeLaunchArgs(input.config.launchArgs),
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--model",
+    input.model,
+    ...(input.providerSessionId ? ["--resume", input.providerSessionId] : []),
+    ...(auto ? ["--force"] : []),
+    "--",
+    prompt,
+  ];
 };
 
 const runTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
@@ -150,19 +109,18 @@ const runTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
   if (!executable) throw new Error(spec.setupHint);
 
   const { env } = buildProviderRuntime("cursor", input.config, input.dataDir);
-  let legacy = false;
-  if (cursorAlias(executable)) {
-    const version = await runCliProbe(
-      executable,
-      [...tokenizeLaunchArgs(input.config.launchArgs), "--version"],
-      env,
-    );
-    if (input.signal.aborted) return stream.finish();
-    if (!version.ok) throw new Error(safeErrorLine(version.stderr) || spec.setupHint);
-    legacy = isLegacy(executable, version.stdout || version.stderr);
-  }
+  if (!cursorAlias(executable)) return runGrokTurn(input, executable, env);
+  const version = await runCliProbe(
+    executable,
+    [...tokenizeLaunchArgs(input.config.launchArgs), "--version"],
+    env,
+  );
+  if (input.signal.aborted) return stream.finish();
+  if (!version.ok) throw new Error(safeErrorLine(version.stderr) || spec.setupHint);
+  if (!isLegacy(executable, version.stdout || version.stderr))
+    return runGrokTurn(input, executable, env);
 
-  const target = resolveSpawnTarget(executable, turnArgs(input, legacy));
+  const target = resolveSpawnTarget(executable, legacyTurnArgs(input));
   const proc = Bun.spawn([target.command, ...target.args], {
     env: { ...env, ...input.extraEnv },
     cwd: input.cwd,

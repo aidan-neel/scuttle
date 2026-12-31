@@ -173,13 +173,16 @@ export const makeAgentDelegationCore = (deps: {
     });
 
     if (input.shareWorktreeWith)
-      yield* deps.startup.waitForWorker(input.parentThreadId, input.shareWorktreeWith);
+      yield* deps.startup.waitForWorker(input.parentThreadId, input.shareWorktreeWith, {
+        allowProjectMismatch: true,
+      });
     const shared =
       input.shareWorktreeWith === undefined
         ? null
         : resolveSharedWorktree(db, {
             callerThreadId: input.parentThreadId,
             projectId: input.project.id,
+            projectName: input.project.name,
             target: input.shareWorktreeWith,
             headBranch: input.headBranch,
             runtime: input.runtime,

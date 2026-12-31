@@ -146,7 +146,7 @@ describe("projects and bots on linked environments", () => {
     );
   });
 
-  it("starts a bot on the environment its project lives on", async () => {
+  it("sends a bot for a linked project to its machine and saves nothing here", async () => {
     await runLinked(() =>
       Effect.gen(function* () {
         const project = asProject(
@@ -156,16 +156,17 @@ describe("projects and bots on linked environments", () => {
           })).body,
         );
         const created = yield* call("POST", "/api/agents", { projectId: project.id, name: "Ada" });
-        expect(created.status).toBe(201);
-        const agent = created.body as Agent;
-        expect(agent.environment).toMatchObject({ id: "env-ws", name: "workstation" });
-        expect(agent.runtime).toBe("local");
-
-        const detail = yield* call("GET", `/api/threads/${agent.primaryThreadId}`);
-        expect(asThread(detail.body)).toMatchObject({
-          cwd: "/home/ada/repo",
-          environment: { id: "env-ws", name: "workstation" },
+        expect(created.status).toBe(422);
+        expect(created.body).toEqual({
+          error: "Update Scuttle on workstation to create agents on it.",
         });
+
+        const workspace = (yield* call("GET", "/api/workspace")).body as {
+          readonly agents: ReadonlyArray<Agent>;
+          readonly threads: ReadonlyArray<Thread>;
+        };
+        expect(workspace.agents.filter((entry) => entry.projectId === project.id)).toEqual([]);
+        expect(workspace.threads.filter((entry) => entry.projectId === project.id)).toEqual([]);
       }),
     );
   });

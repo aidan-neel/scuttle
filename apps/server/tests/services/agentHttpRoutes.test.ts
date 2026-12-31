@@ -12,6 +12,7 @@ import {
   ThreadTurn,
   WorkspaceSnapshot,
 } from "@scuttle/contracts";
+import { ProviderId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { startScuttleServer } from "../../src/server.ts";
@@ -138,15 +139,40 @@ describe("Agent HTTP routes", () => {
         title: "Quick check",
         brief: "Inspect status",
         runtime: "local",
+        providerId: "claude",
+        model: "claude-sonnet-5-5",
       });
       expect(delegationRes.status).toBe(201);
       const delegation = Schema.decodeUnknownSync(AgentDelegation)(delegationRes.raw);
+      expect(delegation.modelSelection.providerId).toBe(ProviderId.make("claude"));
+      expect(delegation.modelSelection.model).toBe("claude-sonnet-5-5");
       const canceledRes = await req(
         "POST",
         `/api/agents/${created.id}/delegations/${delegation.id}/cancel`,
       );
       expect(canceledRes.status).toBe(200);
       expect(Schema.decodeUnknownSync(AgentDelegation)(canceledRes.raw).status).toBe("canceled");
+
+      const nestedRes = await req("POST", `/api/agents/${created.id}/delegations`, {
+        role: "fast",
+        kind: "task",
+        title: "Nested selection",
+        brief: "Prefer nested model",
+        runtime: "local",
+        providerId: "claude",
+        model: "claude-sonnet-5-5",
+        modelSelection: {
+          providerId: "claude",
+          providerKind: "claude",
+          model: "claude-opus-5-6",
+        },
+      });
+      expect(nestedRes.status).toBe(201);
+      const nested = Schema.decodeUnknownSync(AgentDelegation)(nestedRes.raw);
+      expect(nested.modelSelection.model).toBe("claude-opus-5-6");
+      expect(
+        (await req("POST", `/api/agents/${created.id}/delegations/${nested.id}/cancel`)).status,
+      ).toBe(200);
 
       const checkInRes = await req("POST", `/api/agents/${created.id}/checkins`, {
         focus: "API health",

@@ -38,7 +38,13 @@ import {
 
 export class RemoteTransportError extends Schema.TaggedError<RemoteTransportError>()(
   "RemoteTransportError",
-  { reason: RemoteFailureReason, detail: Schema.String, status: Schema.optionalKey(Schema.Number) },
+  {
+    reason: RemoteFailureReason,
+    detail: Schema.String,
+    status: Schema.optionalKey(Schema.Number),
+    /** An earlier attempt got no clear answer, so the target may still have handled the request. */
+    retried: Schema.optionalKey(Schema.Boolean),
+  },
 ) {
   override get message() {
     return this.detail;
@@ -119,6 +125,14 @@ const networkFailure = (error: unknown) =>
   error instanceof Error && error.name === "TimeoutError"
     ? failure("timeout", "The remote request timed out.")
     : failure("offline", "Could not reach the remote environment.");
+
+const afterRetry = ({ reason, detail, status }: RemoteTransportError) =>
+  new RemoteTransportError({
+    reason,
+    detail,
+    retried: true,
+    ...(status === undefined ? {} : { status }),
+  });
 
 const prepareBody = (init: RemoteRequestInit) =>
   Effect.try({
@@ -384,7 +398,7 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
 
             return pickRoute(route.route, init.allowLegacyRelay).pipe(
               Effect.mapError(() => error),
-              Effect.flatMap(attempt),
+              Effect.flatMap((next) => attempt(next).pipe(Effect.mapError(afterRetry))),
             );
           }),
         );

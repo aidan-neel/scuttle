@@ -58,6 +58,7 @@
 
 ### Workers
 
+- When a worker's provider session is lost and Scuttle starts a fresh one, the fresh session now includes the worker's original brief. Before, a resumed Claude worker got only the resume prompt and had to recover its task from thread history.
 - When a model's quota runs out before a worker has started its work, the worker switches to another model in your model stack. A worker whose model you chose by name fails with a clear message instead. This covers Claude, Codex and OpenCode.
 - Agents no longer start the same worker twice, or a second worker on an issue that already has one, unless they ask for it on purpose.
 - Starting a worker from a branch that doesn't exist now fails and names the branch. Before, the worker started from another branch.
@@ -67,6 +68,7 @@
 - A worker that opened a pull request counts as finished once its checks end, for up to 30 minutes. A failed check or merge conflict is reported at once. If the worker's report leaves out the link, Scuttle finds the pull request by its branch.
 - Pull request updates now say when checks are green but the base is behind, or when there are conflicts.
 - Worker threads no longer show up in the sidebar's thread list. Open them from their agent.
+- A worker whose Git command was cut off by a restart can commit again when it resumes. Before, a leftover `index.lock` in its worktree made every commit fail until you deleted it. Scuttle removes the file only when it's empty, older than the restart and no longer in use.
 
 ### Dev servers and previews
 

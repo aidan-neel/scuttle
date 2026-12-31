@@ -99,6 +99,7 @@ describe("GET /api/capabilities", () => {
             "project-resolve",
             "orchestrate",
             "delegate",
+            "agent-create",
             "handoff",
             "lead-handoff",
             "ws-subscribe",

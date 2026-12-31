@@ -292,6 +292,7 @@ export const makeAppLayer = (
     Layer.provide(resourceLayer),
     Layer.provide(worktreeLayer),
     Layer.provide(supervisorLayer),
+    Layer.provide(remoteClientLayer),
     Layer.provide(environmentDirectoryLayer),
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),

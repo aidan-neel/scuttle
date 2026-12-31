@@ -107,6 +107,7 @@ export function CreateAgentDialog({
         avatar: draft.avatar,
         modelSelection: draft.modelSelection,
         startOnboarding: true,
+        requestId: draft.requestId,
       });
       setPhase({ kind: "created", agentId: agent.id });
     } catch (cause) {

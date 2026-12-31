@@ -255,6 +255,27 @@ describe("remote transport", () => {
     },
   );
 
+  it("marks a refusal that follows an unanswered attempt as retried", async () => {
+    const layer = await app(async (url, init) => {
+      if (init.method === "GET" && url.endsWith("/api/health")) return health();
+      if (url.startsWith(direct)) throw new Error("Connection dropped");
+
+      return new Response(null, { status: 429 });
+    }, direct);
+
+    const error = await Effect.runPromise(
+      Effect.gen(function* () {
+        const transport = yield* EnvironmentTransport;
+
+        return yield* transport
+          .request(bId, { method: "POST", path: "/api/task", body: {}, requestId: "unique" })
+          .pipe(Effect.flip);
+      }).pipe(Effect.provide(layer)),
+    );
+
+    expect(error).toMatchObject({ reason: "rejected", status: 429, retried: true });
+  });
+
   it.each([200, 401, 503])(
     "clears the session after a proxy 401 only when /me rejects it (status %i)",
     async (status) => {

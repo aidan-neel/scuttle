@@ -229,16 +229,24 @@ const make = Effect.gen(function* () {
     };
   });
 
-  const createIdle = Effect.fn("ThreadService.createIdle")(
-    (input: Parameters<ThreadServiceShape["createIdle"]>[0]) =>
-      insertThreadWithProject({
-        db,
-        eventBus,
-        worktrees,
-        projects,
-        input: { ...input, initialStatus: { kind: "idle" } },
-      }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail }))),
-  );
+  const createIdle = Effect.fn("ThreadService.createIdle")(function* (
+    input: Parameters<ThreadServiceShape["createIdle"]>[0],
+  ) {
+    const project = yield* projects
+      .get(input.projectId)
+      .pipe(Effect.mapError((error) => new ThreadServiceError({ detail: error.message })));
+    const environment =
+      input.environment === undefined ? (project.environment ?? null) : input.environment;
+    const blocked = remoteStartBlockReason(environment);
+    if (blocked !== null) return yield* new ThreadServiceError({ detail: blocked });
+    return yield* insertThreadWithProject({
+      db,
+      eventBus,
+      worktrees,
+      projects,
+      input: { ...input, initialStatus: { kind: "idle" } },
+    }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
+  });
 
   const create = Effect.fn("ThreadService.create")(function* (input: CreateThreadInput) {
     const providerConfig = yield* requireEnabledProvider(input.modelSelection.providerId);
