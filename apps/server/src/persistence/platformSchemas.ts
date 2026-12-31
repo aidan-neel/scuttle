@@ -86,6 +86,7 @@ export const ensurePlatformSchemas = (db: Database): void => {
   ensureColumn(db, "approvals", "budget_json", "TEXT");
   ensureEnvironmentSchemas(db);
   db.run(`
+    CREATE INDEX IF NOT EXISTS idx_approvals_policy ON approvals(created_at) WHERE policy_json IS NOT NULL;
     CREATE TABLE IF NOT EXISTS scuttle_worktrees (
       path TEXT PRIMARY KEY NOT NULL,
       project_id TEXT NOT NULL,
