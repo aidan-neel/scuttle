@@ -57,7 +57,6 @@ public final class PushNotificationService: NSObject {
         guard let store, case .signedIn = store.auth else { return }
         let granted = await requestAuthorization()
         guard granted else { return }
-        registerForRemoteNotifications()
         guard store.pushNotificationsEnabled else { return }
         if let token = deviceTokenHex ?? store.pushDeviceTokenHex {
             try? await registerDeviceTokenHex(token)
@@ -71,7 +70,6 @@ public final class PushNotificationService: NSObject {
         guard store.pushNotificationsEnabled else { return }
         let granted = await requestAuthorization()
         guard granted else { return }
-        registerForRemoteNotifications()
         if let token = deviceTokenHex ?? store.pushDeviceTokenHex {
             try? await registerDeviceTokenHex(token)
         }
@@ -87,7 +85,6 @@ public final class PushNotificationService: NSObject {
             return
         }
         store.pushRegistrationError = nil
-        registerForRemoteNotifications()
         if let token = deviceTokenHex ?? store.pushDeviceTokenHex {
             do {
                 try await registerDeviceTokenHex(token)
@@ -256,12 +253,6 @@ public final class PushNotificationService: NSObject {
         }
         #else
         return false
-        #endif
-    }
-
-    private func registerForRemoteNotifications() {
-        #if os(iOS)
-        UIApplication.shared.registerForRemoteNotifications()
         #endif
     }
 }
