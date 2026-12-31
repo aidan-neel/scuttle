@@ -25,14 +25,23 @@ const hasDescriptorFor = async (pid: string, name: string, file: BigIntStats) =>
   return false;
 };
 
+/** The name and state letter in `/proc/<pid>/stat`, whose name may hold spaces and parentheses. */
+const readProcess = async (pid: string) => {
+  const stat = await unlessGone(NodeFS.readFile(`/proc/${pid}/stat`, "utf8"));
+  if (stat === null) return null;
+  const nameEnd = stat.lastIndexOf(")");
+  return { name: stat.slice(stat.indexOf("(") + 1, nameEnd), state: stat.charAt(nameEnd + 2) };
+};
+
 const mayHoldFile = async (pid: string, name: string, file: BigIntStats): Promise<boolean> => {
   try {
     return await hasDescriptorFor(pid, name, file);
   } catch (error) {
     // Other users' processes, and a few of our own such as ssh-agent, hide their open files.
     if (!hasCode(error, ["EACCES", "EPERM"])) throw error;
-    const command = await unlessGone(NodeFS.readFile(`/proc/${pid}/comm`, "utf8"));
-    return command?.startsWith("git") ?? false;
+    const owner = await readProcess(pid);
+    // A zombie has already closed its files, but Linux hides them all the same.
+    return owner !== null && owner.state !== "Z" && owner.name.startsWith("git");
   }
 };
 
