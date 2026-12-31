@@ -6,6 +6,7 @@ import {
   readGovernanceSettings,
   updateGovernanceSettings,
 } from "./services/governance/governanceStore.ts";
+import { readHandledApprovals } from "./services/governance/handledApprovals.ts";
 import { readRunStatus } from "./services/governance/runBudget.ts";
 import { readThreadById } from "./services/threadStore.ts";
 
@@ -20,6 +21,9 @@ export const handleGovernance = (request: Request, url: URL) =>
       const thread = readThreadById(db, runId);
       if (!thread) return jsonError(`Thread "${runId}" was not found.`, 404);
       return Response.json(readRunStatus(db, thread.id));
+    }
+    if (url.pathname === "/api/governance/handled") {
+      return request.method === "GET" ? Response.json(readHandledApprovals(db)) : null;
     }
     if (url.pathname !== "/api/governance") return null;
     if (request.method === "GET") return Response.json(readGovernanceSettings(db));

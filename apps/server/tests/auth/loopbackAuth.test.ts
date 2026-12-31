@@ -66,6 +66,11 @@ describe("server token", () => {
       "/api/health",
       "/api/capabilities",
       "/api/governance",
+      "/api/governance/handled",
+      "/api/model-stack/presets",
+      "/api/projects/p/worktrees/slots",
+      "/api/projects/p/worktree-config",
+      "/api/reviews/r/proof",
       "/api/nothing",
     ]) {
       const response = await get(path);

@@ -90,3 +90,10 @@ export const RunBudgetStatus = Schema.Union([
   RunBudgetPause,
 ]);
 export type RunBudgetStatus = typeof RunBudgetStatus.Type;
+
+/** Requests auto mode answered by itself in the last day. */
+export const HandledApprovals = Schema.Struct({
+  count: Schema.Number,
+  rules: Schema.Array(Schema.Struct({ label: Schema.String, count: Schema.Number })),
+});
+export type HandledApprovals = typeof HandledApprovals.Type;
