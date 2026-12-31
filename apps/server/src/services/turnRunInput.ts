@@ -15,6 +15,7 @@ import { findStoredAttachment, tryReadStoredAttachment } from "./AttachmentServi
 import { trackSessionProcess } from "./sessionProcesses.ts";
 import { readTurnsForThread } from "./threadStore.ts";
 import type { TurnLaunchOptions } from "./turnRunner.ts";
+import { findSlotForCwd, slotEnv } from "./worktree/slotStore.ts";
 
 export const buildHarnessTurnInput = (input: {
   readonly db: Database;
@@ -34,6 +35,7 @@ export const buildHarnessTurnInput = (input: {
     turns,
   );
   const compactAtTokens = effectiveCompactAtTokens(thread.compactAtTokens, contextWindowTokens);
+  const slot = findSlotForCwd(db, thread.cwd);
   return {
     config: input.providerConfig,
     cwd: thread.cwd,
@@ -51,7 +53,7 @@ export const buildHarnessTurnInput = (input: {
     resolvedAttachments: launchOptions?.resolvedAttachments,
     mcpServer: launchOptions?.mcpServer,
     externalMcpServers: launchOptions?.externalMcpServers,
-    extraEnv: input.extraEnv,
+    extraEnv: slot === null ? input.extraEnv : { ...slotEnv(slot), ...input.extraEnv },
     dataDir: input.dataDir,
     onProviderStarted: trackSessionProcess(db, thread.id),
   };

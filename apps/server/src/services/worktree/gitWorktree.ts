@@ -343,6 +343,7 @@ export const runSetupScript = Effect.fn("gitWorktree.runSetupScript")(function* 
   readonly projectRoot: string;
   readonly worktreePath: string;
   readonly script: string;
+  readonly env?: Readonly<Record<string, string>>;
 }) {
   const { script } = input;
   const shell = yield* findPosixShell();
@@ -361,6 +362,7 @@ export const runSetupScript = Effect.fn("gitWorktree.runSetupScript")(function* 
     cwd: input.worktreePath,
     timeoutMs: SETUP_TIMEOUT_MS,
     env: {
+      ...input.env,
       SCUTTLE_PROJECT_ROOT: input.projectRoot,
       SCUTTLE_WORKTREE_PATH: input.worktreePath,
       FORCE_COLOR: "0",
@@ -385,3 +387,11 @@ export const describeSetupFailure = (setup: WorktreeSetupResult): string | null 
   const how = setup.exitCode === null ? "could not start" : `exited with code ${setup.exitCode}`;
   return `The worktree setup script ${how}; dependencies or build output may be missing. See setup.output.`;
 };
+
+export const readGitDir = Effect.fn("gitWorktree.readGitDir")(function* (path: string) {
+  const result = yield* runGit(path, ["rev-parse", "--absolute-git-dir"]);
+  return result.exitCode === 0 ? result.stdout.trim() : null;
+});
+
+export const isLockedGitDir = (gitDir: string): boolean =>
+  NodeFS.existsSync(NodePath.join(gitDir, "locked"));

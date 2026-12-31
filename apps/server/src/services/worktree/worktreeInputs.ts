@@ -1,7 +1,7 @@
 import type { ThreadId, ProjectId } from "@scuttle/shared/ids";
 import type * as Effect from "effect/Effect";
 import type { ChangedFile } from "./gitWorktree.ts";
-import type { WorktreeServiceError } from "../WorktreeService.ts";
+import type { WorktreeServiceError } from "./worktreeError.ts";
 import type {
   Project,
   WorktreeSetupResult,
@@ -9,6 +9,15 @@ import type {
   UpdateWorktreeSettingsInput,
   WorktreeInfo,
   WorktreeSettings,
+  CleanupWorktreesInput,
+  CleanupWorktreesResult,
+  ImportConductorInput,
+  StaleWorktree,
+  WorktreeDiskReport,
+  WorktreeIsolation,
+  WorktreeOverlapReport,
+  WorktreeProjectConfig,
+  WorktreeSlot,
 } from "@scuttle/contracts";
 
 export interface PlannedLocation {
@@ -36,6 +45,7 @@ export interface ProvisionedWorktree {
   readonly branch: string;
   readonly startedFromOrigin: boolean;
   readonly carriedChanges: boolean;
+  readonly isolation: WorktreeIsolation;
   readonly setup?: WorktreeSetupResult;
 }
 
@@ -59,7 +69,25 @@ export interface WorktreePlan {
   readonly checkout: Effect.Effect<ProvisionedWorktree, WorktreeServiceError>;
 }
 
-export interface WorktreeServiceShape {
+type ProjectCall<A, Rest extends ReadonlyArray<unknown> = []> = (
+  projectId: ProjectId,
+  ...rest: Rest
+) => Effect.Effect<A, WorktreeServiceError>;
+
+export interface WorktreeFleetShape {
+  readonly projectSlots: ProjectCall<ReadonlyArray<WorktreeSlot>>;
+  readonly diskUsage: ProjectCall<WorktreeDiskReport>;
+  readonly staleWorktrees: ProjectCall<ReadonlyArray<StaleWorktree>, [idleDays?: number]>;
+  /** Removes stale worktrees, rechecking each one first. It never forces a removal. */
+  readonly cleanupWorktrees: ProjectCall<CleanupWorktreesResult, [input: CleanupWorktreesInput]>;
+  readonly overlaps: ProjectCall<WorktreeOverlapReport>;
+  readonly projectConfig: ProjectCall<WorktreeProjectConfig>;
+  /** Saves the repository's Conductor scripts to the project, which is what lets them run. */
+  readonly importConductor: ProjectCall<WorktreeProjectConfig, [input: ImportConductorInput]>;
+}
+
+export interface WorktreeServiceShape extends WorktreeFleetShape {
+  readonly slotFor: (path: string) => WorktreeSlot | null;
   readonly planWorker: (
     input: ProvisionWorktreeInput,
   ) => Effect.Effect<WorktreePlan | null, WorktreeServiceError>;

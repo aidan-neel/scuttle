@@ -91,6 +91,18 @@ export const ensurePlatformSchemas = (db: Database): void => {
       project_id TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS worktree_slots (
+      path TEXT PRIMARY KEY NOT NULL,
+      slot INTEGER NOT NULL UNIQUE,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      root_path TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_worktree_slots_project ON worktree_slots(project_id);
+    CREATE TABLE IF NOT EXISTS project_worktree_hooks (
+      project_id TEXT PRIMARY KEY NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      hooks_json TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS dev_servers (
       id TEXT PRIMARY KEY NOT NULL,
       spec_json TEXT NOT NULL,
