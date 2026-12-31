@@ -39,6 +39,7 @@
 - A worker that opened a pull request counts as finished once its checks end, for up to 30 minutes. A failed check or merge conflict is reported at once. If the worker's report leaves out the link, Scuttle finds the pull request by its branch.
 - Pull request updates now say when checks are green but the base is behind, or when there are conflicts.
 - Worker threads no longer show up in the sidebar's thread list. Open them from their agent.
+- A worker whose Git command was cut off by a restart can commit again when it resumes. Before, a leftover `index.lock` in its worktree made every commit fail until you deleted it. Scuttle removes the file only when it's empty, older than the restart and no longer in use.
 
 ### Dev servers and previews
 
