@@ -3,6 +3,7 @@ import type { DiffChapter, ReviewDiffFile } from "@scuttle/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { chapterFiles, filesByPath } from "../../src/components/reviews/diffChapters.ts";
 import { ReviewDiffView } from "../../src/components/reviews/ReviewDiffView.tsx";
+import type { HunkVerdicts } from "../../src/components/supervision/useHunkVerdicts.ts";
 import { makeFinding } from "./reviewFixtures.ts";
 
 const file = (path: string): ReviewDiffFile => ({
@@ -39,6 +40,7 @@ const render = (over: Partial<Parameters<typeof ReviewDiffView>[0]> = {}) =>
       findings={[]}
       running={false}
       target={null}
+      verdicts={null}
       onOpenFinding={() => undefined}
       {...over}
     />,
@@ -83,6 +85,30 @@ describe("diff chapters", () => {
     });
     expect(render({ findings: [noise] })).not.toContain("Prefer a named constant");
     expect(render({ findings: [noise], target: noise })).toContain("Prefer a named constant");
+  });
+
+  test("offers hunk actions only when a thread can act on them", () => {
+    const patch = "@@ -1 +1 @@ save()\n-old\n+new\n@@ -9 +9 @@\n-x\n+y\n";
+    const files = [{ ...file("src/a.ts"), patch }];
+    const verdicts: HunkVerdicts = {
+      entryOf: ({ newStart }) => ({
+        state: newStart === 9 ? "kept" : "open",
+        busy: false,
+        error: null,
+      }),
+      keep: () => undefined,
+      reopen: () => undefined,
+      send: () => undefined,
+    };
+    const html = render({ files, chapters: [], verdicts });
+
+    expect([...html.matchAll(/data-hunk-state="(\w+)"/g)].map(([, state]) => state)).toEqual([
+      "open",
+      "kept",
+    ]);
+    expect(html).toContain('aria-label="src/a.ts, line 9"');
+    expect(html).toContain("save()");
+    expect(render({ files, chapters: [] })).not.toContain("data-hunk-state");
   });
 
   test("falls back to every file by name", () => {

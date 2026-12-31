@@ -215,19 +215,21 @@ describe("HunkActions", () => {
         hunk={firstHunk()}
         state={state}
         onKeep={() => calls.push("keep")}
-        onReject={() => calls.push("reject")}
         onReopen={() => calls.push("reopen")}
-        onReroll={(_, prompt) => calls.push(prompt.split("\n")[0] ?? "")}
+        onSend={(_, prompt) => calls.push(prompt.split("\n")[0] ?? "")}
       />,
     );
     return { host, calls };
   };
 
-  test("keeps and rejects in one press", async () => {
+  test("keeps in one press and asks the agent to revert a rejected hunk", async () => {
     const { host, calls } = await mount("open");
     await click(host, "Keep");
     await click(host, "Reject");
-    expect(calls).toEqual(["keep", "reject"]);
+    expect(calls).toEqual([
+      "keep",
+      "Revert only this hunk in src/a.ts, lines 1-4. Leave the rest of the diff as it is.",
+    ]);
   });
 
   test("a comment re-rolls the hunk", async () => {
@@ -242,10 +244,13 @@ describe("HunkActions", () => {
     expect(host.querySelector("textarea")).toBeNull();
   });
 
-  test("a settled hunk shows its verdict and can be undone", async () => {
-    const { host, calls } = await mount("rejected");
-    expect(host.textContent).toContain("Rejected");
+  test("a kept hunk can be reopened, and one the agent has cannot", async () => {
+    const { host, calls } = await mount("kept");
+    expect(host.textContent).toContain("Kept");
     await click(host, "Undo");
     expect(calls).toEqual(["reopen"]);
+
+    const sent = await mount("sent");
+    expect(sent.host.textContent).toBe("Sent to agent");
   });
 });

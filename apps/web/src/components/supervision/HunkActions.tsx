@@ -1,38 +1,38 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { InlineReply } from "@/components/inbox/InlineReply.tsx";
 import { Button } from "@/components/ui/Button.tsx";
-import { type DiffHunk, hunkRerollPrompt } from "./diffHunks.ts";
+import { type DiffHunk, hunkRejectPrompt, hunkRerollPrompt } from "./diffHunks.ts";
 
-export type HunkState = "open" | "kept" | "rejected" | "rerolling";
+export type HunkState = "open" | "kept" | "sent";
 
 interface HunkActionsProps {
   readonly hunk: DiffHunk;
   readonly state: HunkState;
+  /** Where the hunk sits, shown at the start of the row. */
+  readonly heading?: ReactNode;
   readonly busy?: boolean;
   readonly error?: string | null;
   readonly onKeep: (hunk: DiffHunk) => void;
-  readonly onReject: (hunk: DiffHunk) => void;
   /** Clears a verdict, so a mistaken one can be taken back. */
   readonly onReopen: (hunk: DiffHunk) => void;
-  /** Sends a message that asks the agent to redo this hunk alone. */
-  readonly onReroll: (hunk: DiffHunk, prompt: string) => void;
+  /** Asks the agent to take this hunk out or redo it. Nothing here edits the files. */
+  readonly onSend: (hunk: DiffHunk, prompt: string) => void;
 }
 
 const SETTLED_LABEL: Record<Exclude<HunkState, "open">, string> = {
   kept: "Kept",
-  rejected: "Rejected",
-  rerolling: "Sent to agent",
+  sent: "Sent to agent",
 };
 
 export function HunkActions({
   hunk,
   state,
+  heading,
   busy = false,
   error = null,
   onKeep,
-  onReject,
   onReopen,
-  onReroll,
+  onSend,
 }: HunkActionsProps) {
   const [writing, setWriting] = useState(false);
 
@@ -43,7 +43,8 @@ export function HunkActions({
       data-hunk-state={state}
       className="flex flex-col px-2 py-1.5 font-sans"
     >
-      <div className="flex h-7 items-center justify-end gap-1">
+      <div className="flex h-7 items-center gap-1">
+        <span className="min-w-0 flex-1 truncate font-mono text-fg-muted">{heading}</span>
         {state === "open" ? (
           <>
             <Button
@@ -54,7 +55,11 @@ export function HunkActions({
             >
               Comment
             </Button>
-            <Button variant="ghost" disabled={busy} onClick={() => onReject(hunk)}>
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => onSend(hunk, hunkRejectPrompt(hunk))}
+            >
               Reject
             </Button>
             <Button variant="keycap" disabled={busy} onClick={() => onKeep(hunk)}>
@@ -64,7 +69,7 @@ export function HunkActions({
         ) : (
           <>
             <span className="px-1 text-label text-fg-muted">{SETTLED_LABEL[state]}</span>
-            {state !== "rerolling" && (
+            {state === "kept" && (
               <Button variant="ghost" disabled={busy} onClick={() => onReopen(hunk)}>
                 Undo
               </Button>
@@ -78,7 +83,7 @@ export function HunkActions({
           busy={busy}
           onSend={(text) => {
             setWriting(false);
-            onReroll(hunk, hunkRerollPrompt(hunk, text));
+            onSend(hunk, hunkRerollPrompt(hunk, text));
           }}
           onCancel={() => setWriting(false)}
         />

@@ -3,6 +3,7 @@ import type { DiffChapter, ReviewDiffFile, ReviewFinding } from "@scuttle/contra
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import type { HunkVerdicts } from "@/components/supervision/useHunkVerdicts.ts";
 import { cn } from "@/lib/utils.ts";
 import {
   CHAPTER_LABEL,
@@ -32,6 +33,7 @@ export function ReviewDiffView({
   findings,
   running,
   target,
+  verdicts,
   onOpenFinding,
 }: {
   readonly files: ReadonlyArray<ReviewDiffFile>;
@@ -43,6 +45,7 @@ export function ReviewDiffView({
   readonly running: boolean;
   /** The finding whose lines to show first. */
   readonly target: ReviewFinding | null;
+  readonly verdicts: HunkVerdicts | null;
   readonly onOpenFinding: OpenFinding;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -72,6 +75,7 @@ export function ReviewDiffView({
       file={file}
       findings={shown.filter((finding) => finding.filePath === file.path)}
       targeted={target?.filePath === file.path}
+      verdicts={verdicts}
       onOpenFinding={onOpenFinding}
     />
   );

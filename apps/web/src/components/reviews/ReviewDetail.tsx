@@ -5,6 +5,7 @@ import { Skeleton } from "skullet/react";
 import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
+import { useHunkVerdicts } from "@/components/supervision/useHunkVerdicts.ts";
 import { EFFORT_LABELS } from "@/lib/format.ts";
 import { modelLabel } from "@/lib/modelName.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -16,6 +17,7 @@ import { ReviewDiffView } from "./ReviewDiffView.tsx";
 import { isReviewActive, MODE_LABEL, triggerLabel } from "./reviewModel.ts";
 import { ReviewOverview } from "./ReviewOverview.tsx";
 import { LoadFailure } from "./ReviewStates.tsx";
+import { reviewThread } from "./reviewThread.ts";
 import { ReviewTabStrip } from "./ReviewTabStrip.tsx";
 import { useReviewChat } from "./useReviewChat.ts";
 import { useReviewDetail } from "./useReviews.ts";
@@ -98,6 +100,9 @@ export function ReviewDetail({
   const [diffOrder, setDiffOrder] = useState<DiffOrder>("chapters");
   const [linked, setLinked] = useState<ReviewFinding | null>(null);
   const review = state.kind === "ready" ? state.value.review : summary;
+  const threads = useWorkspaceSelector((workspace) => workspace.threads);
+  const author = review === undefined ? null : reviewThread(threads, review);
+  const verdicts = useHunkVerdicts(reviewId, author?.id ?? null);
 
   const openTab = (next: DetailTab, finding: ReviewFinding | null) => {
     setLinked(finding);
@@ -176,6 +181,7 @@ export function ReviewDetail({
             findings={state.value.findings}
             running={isReviewActive(review)}
             target={linked}
+            verdicts={verdicts}
             onOpenFinding={(finding) => openTab("overview", finding)}
           />
         )}

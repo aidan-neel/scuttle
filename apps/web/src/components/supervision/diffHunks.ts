@@ -44,17 +44,25 @@ export const splitHunks = (path: string, patch: string): ReadonlyArray<DiffHunk>
 const longestFence = (text: string) =>
   Math.max(2, ...[...text.matchAll(/`+/g)].map(([ticks]) => ticks.length));
 
-/** The message that asks the agent to redo one hunk and nothing else. */
-export const hunkRerollPrompt = (hunk: DiffHunk, comment: string): string => {
-  const fence = "`".repeat(longestFence(hunk.patch) + 1);
-  const lines =
-    hunk.newStart === hunk.newEnd
-      ? `line ${hunk.newStart}`
-      : `lines ${hunk.newStart}-${hunk.newEnd}`;
-
-  return [
-    comment.trim(),
-    `Change only this hunk in ${hunk.path}, ${lines}. Leave the rest of the diff as it is.`,
-    `${fence}diff\n${hunk.patch}${fence}`,
-  ].join("\n\n");
+const quoteHunk = ({ patch }: DiffHunk) => {
+  const fence = "`".repeat(longestFence(patch) + 1);
+  return `${fence}diff\n${patch}${fence}`;
 };
+
+const hunkPlace = ({ path, newStart, newEnd }: DiffHunk) =>
+  `${path}, ${newStart === newEnd ? `line ${newStart}` : `lines ${newStart}-${newEnd}`}`;
+
+/** The message that asks the agent to redo one hunk and nothing else. */
+export const hunkRerollPrompt = (hunk: DiffHunk, comment: string): string =>
+  [
+    comment.trim(),
+    `Change only this hunk in ${hunkPlace(hunk)}. Leave the rest of the diff as it is.`,
+    quoteHunk(hunk),
+  ].join("\n\n");
+
+/** The message that asks the agent to take one hunk back out. */
+export const hunkRejectPrompt = (hunk: DiffHunk): string =>
+  [
+    `Revert only this hunk in ${hunkPlace(hunk)}. Leave the rest of the diff as it is.`,
+    quoteHunk(hunk),
+  ].join("\n\n");
