@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ThreadId } from "@scuttle/shared/ids";
 import { budgetPauses, policyRisk } from "../../../src/components/inbox/approvalFacts.ts";
-import { inboxContext, splitInbox } from "../../../src/components/inbox/inboxModel.ts";
+import { inboxContext, inboxTitle, splitInbox } from "../../../src/components/inbox/inboxModel.ts";
 import { isHidden } from "../../../src/components/inbox/hiddenItems.ts";
 import { NO_INBOX_SOURCES } from "../../../src/components/inbox/inboxSources.ts";
 import { makeEntry } from "../../support/pullRequestFixtures.ts";
@@ -32,6 +32,18 @@ const READY = {
 
 const idsIn = (facts: Parameters<typeof inboxOf>[0], lane: "priority" | "other" = "priority") =>
   splitInbox(inboxOf(facts))[lane].map((entry) => entry.id);
+
+describe("inboxTitle", () => {
+  const titleOf = (title: string) => {
+    const ask = makeAsk("a", "bun test", { title });
+    return inboxOf({ threads: [askingThread(ask)], asks: asksOf(ask) }).map(inboxTitle);
+  };
+
+  test("does not repeat the command a request is titled with", () => {
+    expect(titleOf("bun test")).toEqual(["Run command"]);
+    expect(titleOf("Install packages")).toEqual(["Install packages"]);
+  });
+});
 
 describe("inbox order", () => {
   test("ranks the four classes by what a delay costs", () => {

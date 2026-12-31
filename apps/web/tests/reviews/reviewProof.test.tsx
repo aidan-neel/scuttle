@@ -63,7 +63,7 @@ describe("review proof", () => {
     expect(html).toContain("Exit 1, 1m 5s");
     expect(html).toContain("1 fail: saves the draft");
     expect(html).not.toContain("11 projects ok");
-    expect(html).toContain("Re-run proof");
+    expect(html).toContain("Rerun proof");
     expect(html).not.toContain('role="status"');
   });
 

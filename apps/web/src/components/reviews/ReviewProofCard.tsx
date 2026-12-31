@@ -73,7 +73,7 @@ export function ReviewProofView({
               onClick={onRun}
             >
               <Icon icon={RefreshIcon} />
-              {running ? "Running" : proof.kind === "ready" ? "Re-run proof" : "Run proof"}
+              {running ? "Running" : proof.kind === "ready" ? "Rerun proof" : "Run proof"}
             </Button>
           )
         )}

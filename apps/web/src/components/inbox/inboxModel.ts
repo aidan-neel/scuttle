@@ -146,10 +146,16 @@ export const threadOf = (item: InboxItem): Thread | null => {
   }
 };
 
+/** Some agents title a request with its command, which the row already prints in full. */
+const approvalTitle = ({ title, command }: PendingApproval): string => {
+  if (title === "Approve ExitPlanMode") return "Approve plan";
+  return title.trim() === command?.trim() ? "Run command" : title;
+};
+
 export const inboxTitle = (item: InboxItem): string => {
   switch (item.kind) {
     case "approval":
-      return item.approval.title === "Approve ExitPlanMode" ? "Approve plan" : item.approval.title;
+      return approvalTitle(item.approval);
     case "question":
     case "unread":
       return item.subject;
