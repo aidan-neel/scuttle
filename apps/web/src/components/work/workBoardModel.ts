@@ -6,8 +6,15 @@ import {
   type Thread,
 } from "@scuttle/contracts";
 import { isOpenWorker, workerRing } from "@/components/agents/crewStatus.ts";
+import type { InboxEntry } from "@/components/inbox/inboxModel.ts";
 import type { RingStatus } from "@/components/ui/StatusRing.tsx";
 import { compareIsoDesc } from "@/lib/collections.ts";
+import {
+  decisionProject,
+  decisionThreadIds,
+  decisionTitle,
+  isReviewDecision,
+} from "./workDecisions.ts";
 
 export type WorkLane = "queued" | "building" | "review" | "blocked" | "done";
 
@@ -42,6 +49,8 @@ interface WorkCardBase {
   readonly projectName: string | null;
   readonly owner: Agent | null;
   readonly crew: ReadonlyArray<WorkCrewMember>;
+  /** What the reader can settle right here, most costly delay first. */
+  readonly decisions: ReadonlyArray<InboxEntry>;
   readonly updatedAt: string;
 }
 
@@ -49,6 +58,7 @@ export type WorkCard = WorkCardBase &
   (
     | { readonly kind: "issue"; readonly issue: AgentIssue; readonly thread: Thread | null }
     | { readonly kind: "thread"; readonly thread: Thread }
+    | { readonly kind: "decision"; readonly thread: null }
   );
 
 export interface WorkFacts {
@@ -56,6 +66,7 @@ export interface WorkFacts {
   readonly issues: ReadonlyArray<AgentIssue>;
   readonly threads: ReadonlyArray<Thread>;
   readonly links: ReadonlyArray<DelegationLink>;
+  readonly decisions: ReadonlyArray<InboxEntry>;
   readonly nowMs: number;
 }
 
@@ -147,6 +158,7 @@ const issueCard = (issue: AgentIssue, facts: WorkFacts): WorkCard | null => {
     projectName: thread?.projectName ?? lead?.projectName ?? null,
     owner: owner ?? lead ?? null,
     crew,
+    decisions: [],
     updatedAt: issue.updatedAt,
   };
 };
@@ -175,14 +187,62 @@ const threadCard = (thread: Thread, facts: WorkFacts): WorkCard | null => {
     projectName: thread.projectName,
     owner,
     crew,
+    decisions: [],
     updatedAt: thread.updatedAt,
   };
 };
 
-const matches = (card: WorkCard, query: string) =>
-  [card.title, card.projectName, card.owner?.name, card.thread?.branch].some((text) =>
-    text?.toLowerCase().includes(query),
+const decidesOn = (card: WorkCard, entry: InboxEntry): boolean => {
+  if (entry.item.kind === "issue") {
+    return card.kind === "issue" && card.issue.id === entry.item.issue.id;
+  }
+  const threadIds = decisionThreadIds(entry);
+  return threadIds.some(
+    (id) => id === card.thread?.id || card.crew.some(({ threadId }) => threadId === id),
   );
+};
+
+/** A stopped agent blocks its change. A finished change goes back to review until it is settled. */
+const decidedLane = (lane: WorkLane, decisions: ReadonlyArray<InboxEntry>): WorkLane => {
+  const stops = decisions.filter((entry) => !isReviewDecision(entry));
+  // A lead that is still running deals with its own failed workers first.
+  if (stops.some(({ item }) => item.kind !== "failed" || lane !== "building")) return "blocked";
+  return decisions.length > 0 && lane === "done" ? "review" : lane;
+};
+
+const withDecisions = (card: WorkCard, all: ReadonlyArray<InboxEntry>): WorkCard => {
+  const decisions = all.filter((entry) => decidesOn(card, entry));
+  return { ...card, decisions, lane: decidedLane(card.lane, decisions) };
+};
+
+const decisionCard = (entry: InboxEntry): WorkCard => ({
+  kind: "decision",
+  id: `decision:${entry.id}`,
+  title: decisionTitle(entry.item),
+  thread: null,
+  lane: isReviewDecision(entry) ? "review" : "blocked",
+  reason: null,
+  projectName: decisionProject(entry.item),
+  owner: null,
+  crew: [],
+  decisions: [entry],
+  updatedAt: entry.item.since,
+});
+
+const matches = (card: WorkCard, query: string) =>
+  [
+    card.title,
+    card.projectName,
+    card.owner?.name,
+    card.thread?.branch,
+    ...card.decisions.map(({ item }) => decisionTitle(item)),
+  ].some((text) => text?.toLowerCase().includes(query));
+
+/** What the reader can settle comes first, in the order the decisions are worth taking. */
+const compareCards = (rank: ReadonlyMap<string, number>) => (a: WorkCard, b: WorkCard) => {
+  const rankOf = (card: WorkCard) => rank.get(card.decisions[0]?.id ?? "") ?? rank.size;
+  return rankOf(a) - rankOf(b) || compareIsoDesc(a.updatedAt, b.updatedAt);
+};
 
 /** One card per change: an issue takes in its thread, and a thread takes in its crew. */
 export const buildWorkBoard = (
@@ -197,9 +257,13 @@ export const buildWorkBoard = (
     )
     .flatMap((thread) => threadCard(thread, facts) ?? []);
   const wanted = query.trim().toLowerCase();
-  const cards = [...issues, ...threads]
+  const owned = [...issues, ...threads].map((card) => withDecisions(card, facts.decisions));
+  const placed = new Set(owned.flatMap((card) => card.decisions.map(({ id }) => id)));
+  const loose = facts.decisions.filter(({ id }) => !placed.has(id)).map(decisionCard);
+  const rank = new Map(facts.decisions.map(({ id }, index) => [id, index]));
+  const cards = [...owned, ...loose]
     .filter((card) => wanted.length === 0 || matches(card, wanted))
-    .toSorted((a, b) => compareIsoDesc(a.updatedAt, b.updatedAt));
+    .toSorted(compareCards(rank));
   const inLane = (lane: WorkLane) => cards.filter((card) => card.lane === lane);
 
   return {

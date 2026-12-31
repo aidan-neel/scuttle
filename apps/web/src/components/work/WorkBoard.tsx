@@ -25,6 +25,14 @@ export function WorkBoard({
           <h2 className="flex h-9 shrink-0 items-center gap-2 px-2 text-label font-medium text-fg-secondary">
             <StatusRing status={LANE_RING[id]} label="" />
             {label}
+            {id === "blocked" && lanes.blocked.length > 0 && (
+              <span
+                data-blocked-count=""
+                className="grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full bg-attention/14 px-1.5 text-meta leading-none text-attention tabular-nums"
+              >
+                {lanes.blocked.length}
+              </span>
+            )}
           </h2>
           <div className="scrollbar-none flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pb-4">
             {lanes[id].map((card) => (

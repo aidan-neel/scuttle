@@ -1,9 +1,7 @@
-import { ArrowUp as ArrowUpIcon } from "@mynaui/icons-react";
 import { type KeyboardEvent, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 
-/** One line to the agent, sent with Enter. Escape gives the row its keys back. */
+/** A short note to the agent. Enter sends it, and Escape puts it away. */
 export function InlineReply({
   label,
   busy,
@@ -32,7 +30,7 @@ export function InlineReply({
   };
 
   return (
-    <div className="mt-2 flex items-end gap-1.5 rounded-control bg-fg/6 py-1 pr-1 pl-2.5 focus-within:bg-fg/8">
+    <div className="flex flex-col gap-1 rounded-control bg-fg/3 p-1.5 shadow-[inset_0_0_0_0.5px_var(--color-edge-strong)] focus-within:bg-fg/4">
       <textarea
         autoFocus
         rows={1}
@@ -42,17 +40,16 @@ export function InlineReply({
         disabled={busy}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}
-        className="field-sizing-content max-h-32 min-h-6 min-w-0 flex-1 resize-none bg-transparent py-[0.1875rem] text-label text-fg outline-none placeholder:text-fg-faint"
+        className="field-sizing-content max-h-32 min-h-6 w-full resize-none bg-transparent px-1.5 pt-1 text-label text-fg outline-none placeholder:text-fg-faint"
       />
-      <Button
-        variant="keycap"
-        size="icon-sm"
-        aria-label="Send"
-        disabled={!ready}
-        onClick={() => onSend(text)}
-      >
-        <Icon icon={ArrowUpIcon} />
-      </Button>
+      <div className="flex justify-end gap-1">
+        <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button variant="secondary" size="sm" disabled={!ready} onClick={() => onSend(text)}>
+          Send
+        </Button>
+      </div>
     </div>
   );
 }

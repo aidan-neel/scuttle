@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { InboxSourcesProvider } from "@/components/inbox/InboxSourcesProvider.tsx";
 import { issueSearchParam } from "@/components/issues/issueSheetModel.ts";
 import { PageHeader } from "@/components/shell/PageHeader.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -10,13 +11,22 @@ import {
 } from "@/components/ui/PixelArtEmpty.tsx";
 import { ToolbarSearch } from "@/components/ui/ToolbarSearch.tsx";
 import { WorkBoard } from "@/components/work/WorkBoard.tsx";
+import { useWorkDecisions } from "@/components/work/useWorkDecisions.tsx";
 import { buildWorkBoard, type WorkCard } from "@/components/work/workBoardModel.ts";
 import { WorkSourcesProvider } from "@/components/work/WorkSourcesProvider.tsx";
 import { useMinuteNow } from "@/lib/liveClock.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { homeLocation, threadDestination } from "@/lib/workspaceScope.ts";
 
-export const Route = createFileRoute("/work")({ component: WorkPage });
+export const Route = createFileRoute("/work")({ component: WorkRoute });
+
+function WorkRoute() {
+  return (
+    <InboxSourcesProvider>
+      <WorkPage />
+    </InboxSourcesProvider>
+  );
+}
 
 function WorkPage() {
   const navigate = useNavigate();
@@ -27,11 +37,18 @@ function WorkPage() {
   const loading = useWorkspaceSelector((s) => s.loading);
   const nowMs = useMinuteNow();
   const [query, setQuery] = useState("");
-  const lanes = buildWorkBoard({ agents, issues, threads, links, nowMs }, query);
+  const { decisions, review, status, dialog } = useWorkDecisions();
+  const lanes = buildWorkBoard({ agents, issues, threads, links, decisions, nowMs }, query);
   const empty = Object.values(lanes).every((cards) => cards.length === 0);
   const searching = query.trim().length > 0;
 
   const open = (card: WorkCard) => {
+    const [decision] = card.decisions;
+    if (decision !== undefined) {
+      review(decision.id);
+      return;
+    }
+    if (card.kind === "decision") return;
     if (card.kind === "issue") {
       void navigate({ to: "/issues", search: { issue: issueSearchParam(card.issue, issues) } });
       return;
@@ -46,6 +63,7 @@ function WorkPage() {
   return (
     <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <PageHeader title="Work">
+        {status}
         <ToolbarSearch label="Search work" value={query} onChange={setQuery} />
         <Button
           variant="ghost"
@@ -75,6 +93,7 @@ function WorkPage() {
           <WorkBoard lanes={lanes} onOpen={open} />
         </WorkSourcesProvider>
       )}
+      {dialog}
     </section>
   );
 }

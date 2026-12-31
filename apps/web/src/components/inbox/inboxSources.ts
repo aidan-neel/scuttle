@@ -31,5 +31,5 @@ export const NO_INBOX_SOURCES: InboxSources = {
   riskOf: null,
 };
 
-/** Facts the workspace state does not carry. Provide it above Home to feed the inbox. */
+/** Facts the workspace state does not carry. Provide it above the board to feed its decisions. */
 export const InboxSourcesContext = createContext<InboxSources>(NO_INBOX_SOURCES);

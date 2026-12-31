@@ -6,11 +6,23 @@ import {
   type WorkFacts,
 } from "../../../src/components/work/workBoardModel.ts";
 import { linkOf, makeAgent, makeDelegation, makeThread } from "../../support/workspaceFixtures.ts";
-import { failedThread, makeInboxIssue, minutesAgo, NOW_MS } from "../inbox/inboxFixtures.ts";
+import { boardDecisions, decisionBadge } from "../../../src/components/work/workDecisions.ts";
+import { makeEntry } from "../../support/pullRequestFixtures.ts";
+import {
+  asksOf,
+  askingThread,
+  failedThread,
+  inboxOf,
+  makeAsk,
+  makeInboxIssue,
+  makeReview,
+  minutesAgo,
+  NOW_MS,
+} from "../inbox/inboxFixtures.ts";
 
 const board = (facts: Partial<WorkFacts>, query = "") => {
   const lanes = buildWorkBoard(
-    { agents: [], issues: [], threads: [], links: [], nowMs: NOW_MS, ...facts },
+    { agents: [], issues: [], threads: [], links: [], decisions: [], nowMs: NOW_MS, ...facts },
     query,
   );
   return Object.fromEntries(
@@ -101,7 +113,7 @@ describe("buildWorkBoard", () => {
       ],
       links: [crew("w1", "running"), crew("w2", "running")],
     } as const;
-    const lanes = buildWorkBoard({ issues: [], nowMs: NOW_MS, ...facts });
+    const lanes = buildWorkBoard({ issues: [], decisions: [], nowMs: NOW_MS, ...facts });
 
     expect(lanes.building).toEqual([]);
     expect(lanes.blocked.map((card) => [card.id, card.reason])).toEqual([
@@ -113,5 +125,75 @@ describe("buildWorkBoard", () => {
   test("filters by title and branch", () => {
     const threads = [worktree("alpha"), worktree("beta")];
     expect(board({ threads }, "scuttle/be")).toEqual({ review: ["thread:beta"] });
+  });
+});
+
+describe("decisions on the board", () => {
+  const MERGEABLE = {
+    kind: "known",
+    checks: { passed: 4, failed: 0, pending: 0 },
+    mergeable: "mergeable",
+    review: "approved",
+    additions: 5,
+    deletions: 1,
+    changedFiles: 2,
+  } as const;
+
+  const placed = (facts: Parameters<typeof inboxOf>[0], links: WorkFacts["links"] = []) => {
+    const decisions = boardDecisions(inboxOf({ ...facts, links }));
+    const lanes = buildWorkBoard({
+      agents: [],
+      issues: facts.issues ?? [],
+      threads: facts.threads ?? [],
+      links,
+      decisions,
+      nowMs: NOW_MS,
+    });
+    return WORK_LANES.flatMap(({ id }) =>
+      lanes[id].map((card) => [
+        id,
+        card.id,
+        card.decisions.map((entry) => decisionBadge(entry).label),
+      ]),
+    );
+  };
+
+  test("a request sits on the card of the thread that asked", () => {
+    const ask = makeAsk("a", "bun install");
+    expect(placed({ threads: [askingThread(ask)], asks: asksOf(ask) })).toEqual([
+      ["blocked", `thread:${ask.threadId}`, ["Approval"]],
+    ]);
+  });
+
+  test("a worker's request sits on its lead's card", () => {
+    const ask = makeAsk("a", "bun install", { threadId: ThreadId.make("w1") });
+    const threads = [makeThread("lead", { status: RUNNING }), askingThread(ask, { spawned: true })];
+    expect(placed({ threads, asks: asksOf(ask) }, [crew("w1", "running")])).toEqual([
+      ["blocked", "thread:lead", ["Approval"]],
+    ]);
+  });
+
+  test("a failed worker leaves a running lead where it is", () => {
+    const threads = [
+      makeThread("lead", { status: RUNNING }),
+      { ...failedThread("w1", "Exited"), spawned: true },
+    ];
+    expect(placed({ threads }, [crew("w1", "running")])).toEqual([
+      ["building", "thread:lead", ["Failed"]],
+    ]);
+  });
+
+  test("a merge-ready pull request brings its finished thread back to review", () => {
+    const entry = makeEntry(7, { status: MERGEABLE, headBranch: "scuttle/x" });
+    const origin = worktree("x", { projectId: entry.projectId, settledAt: minutesAgo(5) });
+    expect(placed({ threads: [origin], pulls: [entry] })).toEqual([
+      ["review", "thread:x", ["Ready to merge"]],
+    ]);
+  });
+
+  test("findings get their own card, and a pull request from elsewhere gets none", () => {
+    expect(
+      placed({ reviews: [makeReview(2)], pulls: [makeEntry(9, { status: MERGEABLE })] }),
+    ).toEqual([["review", "decision:review:review-1", ["2 findings"]]]);
   });
 });

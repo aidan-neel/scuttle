@@ -11,7 +11,7 @@ export const RING_LABEL: Record<RingStatus, string> = {
   done: "Done",
 };
 
-const RING_TONE: Record<RingStatus, string> = {
+export const RING_TONE: Record<RingStatus, string> = {
   queued: "text-fg-faint",
   working: "text-primary",
   "needs-input": "text-attention",

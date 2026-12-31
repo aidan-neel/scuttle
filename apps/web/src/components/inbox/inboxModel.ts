@@ -78,7 +78,7 @@ export type InboxItem =
   | FailedItem
   | BudgetItem;
 
-/** One row: the item shown, and every item its verdict applies to. */
+/** One decision: the item shown, and every item its verdict applies to. */
 export interface InboxEntry {
   readonly id: string;
   readonly item: InboxItem;
@@ -127,13 +127,6 @@ export const groupInboxItems = (items: ReadonlyArray<InboxItem>): ReadonlyArray<
   });
 };
 
-export const splitInbox = (
-  items: ReadonlyArray<InboxItem>,
-): Record<InboxLane, ReadonlyArray<InboxEntry>> => ({
-  priority: groupInboxItems(items.filter((item) => item.lane === "priority")),
-  other: groupInboxItems(items.filter((item) => item.lane === "other")),
-});
-
 export const threadOf = (item: InboxItem): Thread | null => {
   switch (item.kind) {
     case "issue":
@@ -170,12 +163,6 @@ export const inboxTitle = (item: InboxItem): string => {
     case "budget":
       return item.subject;
   }
-};
-
-/** Beside the title: how many agents share the ask, or which work a lone approval belongs to. */
-export const inboxContext = ({ item, members }: InboxEntry): string | null => {
-  if (members.length > 1) return `${members.length} agents`;
-  return item.kind === "approval" ? item.subject : null;
 };
 
 const EXACT_SPACE = /\s+/g;

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ThreadId } from "@scuttle/shared/ids";
 import { budgetPauses, policyRisk } from "../../../src/components/inbox/approvalFacts.ts";
-import { inboxContext, inboxTitle, splitInbox } from "../../../src/components/inbox/inboxModel.ts";
+import { groupInboxItems, inboxTitle } from "../../../src/components/inbox/inboxModel.ts";
 import { isHidden } from "../../../src/components/inbox/hiddenItems.ts";
 import { NO_INBOX_SOURCES } from "../../../src/components/inbox/inboxSources.ts";
 import { makeEntry } from "../../support/pullRequestFixtures.ts";
@@ -31,7 +31,7 @@ const READY = {
 } as const;
 
 const idsIn = (facts: Parameters<typeof inboxOf>[0], lane: "priority" | "other" = "priority") =>
-  splitInbox(inboxOf(facts))[lane].map((entry) => entry.id);
+  groupInboxItems(inboxOf(facts).filter((item) => item.lane === lane)).map((entry) => entry.id);
 
 describe("inboxTitle", () => {
   const titleOf = (title: string) => {
@@ -88,31 +88,18 @@ describe("inbox order", () => {
   });
 });
 
-describe("what a row names", () => {
-  test("a worker goes by its task, and a lone approval says which work it belongs to", () => {
-    const ask = makeAsk("1", "bun install");
-    const link = linkOf(makeDelegation("d1", { childThreadId: ask.threadId, title: "Ferry feed" }));
-    const { priority } = splitInbox(
-      inboxOf({ threads: [askingThread(ask)], links: [link], asks: asksOf(ask) }),
-    );
-
-    expect(priority.map(inboxContext)).toEqual(["Ferry feed"]);
-  });
-});
-
 describe("identical asks", () => {
-  test("share one row that answers for every agent", () => {
+  test("share one decision that answers for every agent", () => {
     const asks = ["1", "2", "3"].map((id) => makeAsk(id, "bun  install"));
     const other = makeAsk("4", "bun run build");
-    const { priority } = splitInbox(
+    const entries = groupInboxItems(
       inboxOf({
         threads: [...asks, other].map((ask) => askingThread(ask)),
         asks: asksOf(...asks, other),
       }),
     );
 
-    expect(priority.map((entry) => entry.members.length)).toEqual([3, 1]);
-    expect(priority.map(inboxContext)).toEqual(["3 agents", askingThread(other).title]);
+    expect(entries.map((entry) => entry.members.length)).toEqual([3, 1]);
   });
 
   test("stay apart when the choices differ or the command is unknown", () => {

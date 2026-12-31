@@ -4,7 +4,7 @@ import { useWorkspaceActions } from "@/lib/workspace.tsx";
 
 const MAX_KEPT = 200;
 
-/** Requests already read. An approval id never changes meaning, so a return to Home is instant. */
+/** Requests already read. An approval id never changes meaning, so a return to Work is instant. */
 const known = new Map<string, PendingApproval>();
 
 const keep = (approval: PendingApproval) => {

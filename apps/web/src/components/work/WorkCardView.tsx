@@ -1,11 +1,12 @@
-import { GitBranch as BranchIcon } from "@mynaui/icons-react";
+import { ChevronRight as ReviewIcon, GitBranch as BranchIcon } from "@mynaui/icons-react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { use } from "react";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { RING_LABEL, type RingStatus, StatusRing } from "@/components/ui/StatusRing.tsx";
+import { RING_LABEL, RING_TONE, type RingStatus, StatusRing } from "@/components/ui/StatusRing.tsx";
 import { cn } from "@/lib/utils.ts";
 import type { WorkCard, WorkCrewMember } from "./workBoardModel.ts";
+import { decisionBadge } from "./workDecisions.ts";
 import { type WorkProof, WorkSourcesContext, type WorktreeSlot } from "./workSources.ts";
 
 const MAX_RINGS = 6;
@@ -36,6 +37,28 @@ function CrewRings({ crew }: { readonly crew: ReadonlyArray<WorkCrewMember> }) {
   );
 }
 
+/** What the card is waiting for, and that a click settles it. */
+function DecisionLine({ decisions }: Pick<WorkCard, "decisions">) {
+  const [first] = decisions;
+  if (first === undefined) return null;
+  const { label, ring } = decisionBadge(first);
+
+  return (
+    <span
+      data-work-decision={first.item.kind}
+      className={cn("flex min-w-0 items-center gap-1.5 text-meta", RING_TONE[ring])}
+    >
+      <StatusRing status={ring} label="" />
+      <span className="truncate font-medium">{label}</span>
+      {decisions.length > 1 && <span className="tabular-nums">+{decisions.length - 1}</span>}
+      <span className="ml-auto flex items-center gap-0.5 text-fg-faint transition-colors duration-(--dur-hover) group-hover/card:text-fg-secondary">
+        Review
+        <Icon icon={ReviewIcon} className="size-3.5" />
+      </span>
+    </span>
+  );
+}
+
 export function WorkCardView({
   card,
   showProject,
@@ -50,7 +73,8 @@ export function WorkCardView({
   const slot = thread === null ? null : slotOf(thread.id);
   const proof = thread === null ? null : proofOf(thread.id);
   const branch = thread !== null && thread.runtime === "worktree" ? thread.branch : null;
-  const failed = card.reason === "Failed" || card.reason === "Crew failed";
+  const reason = card.decisions.length > 0 ? null : card.reason;
+  const failed = reason === "Failed" || reason === "Crew failed";
 
   return (
     <button
@@ -58,7 +82,7 @@ export function WorkCardView({
       tabIndex={0}
       data-work-card={card.id}
       onClick={() => onOpen(card)}
-      className="flex w-full shrink-0 cursor-pointer flex-col gap-2 rounded-[0.75rem] bg-panel p-3 text-left outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-raised focus-visible:shadow-focus"
+      className="group/card flex w-full shrink-0 cursor-pointer flex-col gap-2 rounded-[0.75rem] bg-panel p-3 text-left outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-raised focus-visible:shadow-focus"
     >
       <span className="flex items-start gap-2">
         <span className="line-clamp-2 min-w-0 flex-1 text-body leading-[1.35] font-medium text-fg">
@@ -90,17 +114,18 @@ export function WorkCardView({
           <span className="truncate">{proof.label}</span>
         </span>
       )}
-      {(showProject || card.reason !== null || card.crew.length > 0) && (
+      {(showProject || reason !== null || card.crew.length > 0) && (
         <span className="flex min-w-0 items-center gap-2 text-meta text-fg-muted">
           {showProject && <span className="min-w-0 flex-1 truncate">{card.projectName}</span>}
-          {card.reason !== null && (
+          {reason !== null && (
             <span className={cn("shrink-0", failed ? "text-danger" : "text-attention")}>
-              {card.reason}
+              {reason}
             </span>
           )}
           {card.crew.length > 0 && <CrewRings crew={card.crew} />}
         </span>
       )}
+      <DecisionLine decisions={card.decisions} />
     </button>
   );
 }
