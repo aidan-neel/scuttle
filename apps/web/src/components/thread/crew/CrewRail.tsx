@@ -1,8 +1,6 @@
 import type { Thread } from "@scuttle/contracts";
 import { botAvatarFor, deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { AnimatePresence } from "motion/react";
-import { useState } from "react";
-import { isMemberActive } from "@/lib/livePresence.ts";
 import { useLiveState, useThreadLive } from "@/lib/liveStore.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CrewRailRow } from "./CrewRailRow.tsx";
@@ -29,28 +27,16 @@ function EmptyCrew({ leadName }: { readonly leadName: string }) {
 }
 
 function Roster({ members }: { readonly members: ReadonlyArray<CrewMember> }) {
-  const [picked, setPicked] = useState<{ readonly threadId: string | null } | null>(null);
-  const firstActive = members.find(isMemberActive)?.childThreadId ?? null;
-  const openId = picked === null ? firstActive : picked.threadId;
-
   return (
     <div
       data-crew-roster=""
-      className="scrollbar-none scroll-fade-y max-h-[60%] shrink-0 overflow-y-auto px-2 pt-0.5 pb-4 [mask-repeat:no-repeat] [mask-size:100%_calc(100%-0.75rem)]"
+      className="scrollbar-none scroll-fade-y max-h-[60%] shrink-0 overflow-y-auto px-2 pb-5 [mask-repeat:no-repeat] [mask-size:100%_calc(100%-0.75rem)]"
     >
-      <ul aria-label="Workers" className="flex flex-col">
+      <ul aria-label="Workers" className="flex flex-col gap-0.5">
         <AnimatePresence initial={false}>
-          {members.map((member) => {
-            const open = member.childThreadId === openId;
-            return (
-              <CrewRailRow
-                key={member.delegationId}
-                member={member}
-                open={open}
-                onToggle={() => setPicked({ threadId: open ? null : member.childThreadId })}
-              />
-            );
-          })}
+          {members.map((member) => (
+            <CrewRailRow key={member.delegationId} member={member} />
+          ))}
         </AnimatePresence>
       </ul>
     </div>

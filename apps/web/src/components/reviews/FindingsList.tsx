@@ -14,7 +14,7 @@ import {
   SEVERITY_ORDER,
   type SeverityFilter,
 } from "./reviewModel.ts";
-import { ReviewTabStrip } from "./ReviewTabStrip.tsx";
+import { HairlineTabs } from "@/components/ui/HairlineTabs.tsx";
 
 const STATE_TABS = (["open", "fixed", "dismissed"] as const).map((id) => ({
   id,
@@ -104,7 +104,7 @@ export function FindingsList({
   return (
     <section ref={sectionRef} aria-label="Findings" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
-        <ReviewTabStrip label="Finding state" tabs={STATE_TABS} value={state} onChange={setState} />
+        <HairlineTabs label="Finding state" tabs={STATE_TABS} value={state} onChange={setState} />
         <Picker
           label="Severity"
           value={severity}

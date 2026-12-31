@@ -104,11 +104,11 @@ const workBoard = async (ctx: ScenarioContext) => {
 
 const reviewDetail = async (ctx: ScenarioContext, seed: ControlPlaneSeed) => {
   const { h, page, check } = ctx;
-  await open(ctx, `/reviews?review=${seed.reviewId}`, '[data-review-tab="diff"]');
+  await open(ctx, `/reviews?review=${seed.reviewId}`, '[data-tab="diff"]');
   check("The proof card shows", await page.exists('section[aria-label="Proof"] li'));
   await ctx.shot("review");
 
-  await page.click('[data-review-tab="diff"]');
+  await page.click('[data-tab="diff"]');
   await page.waitForSelector(HUNK, 10_000);
   await Bun.sleep(400);
   const chapters = await page.eval(

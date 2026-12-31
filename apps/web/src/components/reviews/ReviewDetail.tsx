@@ -18,7 +18,7 @@ import { isReviewActive, MODE_LABEL, triggerLabel } from "./reviewModel.ts";
 import { ReviewOverview } from "./ReviewOverview.tsx";
 import { LoadFailure } from "./ReviewStates.tsx";
 import { reviewThread } from "./reviewThread.ts";
-import { ReviewTabStrip } from "./ReviewTabStrip.tsx";
+import { HairlineTabs } from "@/components/ui/HairlineTabs.tsx";
 import { useReviewChat } from "./useReviewChat.ts";
 import { useReviewDetail } from "./useReviews.ts";
 
@@ -141,7 +141,7 @@ export function ReviewDetail({
         </h2>
         <ReviewMeta review={review} />
         <div className="mt-4 -ml-2.5">
-          <ReviewTabStrip
+          <HairlineTabs
             label="Review"
             tabs={TABS}
             value={tab}

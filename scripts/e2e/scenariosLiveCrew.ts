@@ -89,8 +89,8 @@ const noOverflow = async (ctx: ScenarioContext) => {
   return Array.isArray(widths) && widths[0] === widths[1];
 };
 
-const railPeekButton = (seed: CrewSeed) =>
-  `[...document.querySelectorAll(${js(`${RAIL} li`)})].find((li) => li.innerText.includes(${js(seed.title)}))?.querySelector("button[aria-expanded]")`;
+const railRowLink = (seed: CrewSeed) =>
+  `[...document.querySelectorAll(${js(`${RAIL} li`)})].find((li) => li.innerText.includes(${js(seed.title)}))?.querySelector("a[href]")`;
 
 const focusInComposer = (ctx: ScenarioContext) =>
   ctx.page.eval(`document.activeElement?.closest(${js(COMPOSER)}) != null`);
@@ -248,20 +248,27 @@ const liveCrewTail: Scenario = {
       glides(overlay, 50),
       overlay,
     );
-    const peek = await succeeds(page.waitFor(`Boolean(${railPeekButton(shell)})`, 15_000));
-    check("The rail lists the worker running a shell call", peek);
-    if (peek) {
-      await page.eval(
-        `(() => { const row = ${railPeekButton(shell)}; if (row.getAttribute("aria-expanded") === "false") row.click(); })()`,
-      );
-    }
-    const tail = await succeeds(
-      page.waitFor(
-        `document.querySelector(${js(`${RAIL} [role="log"]`)})?.innerText.includes("recoder case")`,
-        10_000,
-      ),
+    const listed = await succeeds(page.waitFor(`Boolean(${railRowLink(shell)})`, 15_000));
+    check("The rail lists the worker running a shell call", listed);
+    const line = asRecord(
+      await page.eval(`(() => {
+        const row = ${railRowLink(shell)};
+        const phrase = row?.querySelector("[data-worker-line]");
+        return {
+          href: row?.getAttribute("href") ?? null,
+          phrase: phrase?.textContent ?? null,
+          lines: phrase ? phrase.getClientRects().length : 0,
+        };
+      })()`),
+      "worker row",
     );
-    check("Peek shows the worker's real output tail", tail);
+    check(
+      "The worker's row links to its thread and says what it is on in one line",
+      String(line.href).startsWith("/threads/") &&
+        String(line.phrase ?? "").length > 0 &&
+        line.lines === 1,
+      line,
+    );
     for (const [width, height] of [
       [1440, 940],
       [1440, 900],
@@ -394,7 +401,7 @@ const liveCrewTail: Scenario = {
     );
     await Bun.sleep(600);
     await ctx.shot("obsidian-rail-open");
-    await page.focus(`${RAIL} [aria-label="Filter activity"] [aria-checked="true"]`);
+    await page.focus(`${RAIL} [aria-label="Filter activity"] [aria-selected="true"]`);
     await page.press("Escape");
     await page.waitForGone(RAIL, 5_000);
     check(

@@ -22,7 +22,7 @@ import {
   ReviewsEmpty,
   ReviewsFilteredEmpty,
 } from "@/components/reviews/ReviewStates.tsx";
-import { ReviewTabStrip, type TabOption } from "@/components/reviews/ReviewTabStrip.tsx";
+import { HairlineTabs, type TabOption } from "@/components/ui/HairlineTabs.tsx";
 import { useReviews, useReviewSettings } from "@/components/reviews/useReviews.ts";
 import { ReviewSurfaceTabs } from "@/components/shell/ReviewSurfaceTabs.tsx";
 import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
@@ -137,7 +137,7 @@ function ReviewsPage() {
       />
       <ReviewSurfaceTabs current="reviews" />
       <div className="desktop-no-drag hidden @min-[36rem]/reviews:block">
-        <ReviewTabStrip label="Review filters" tabs={TABS} value={tab} onChange={setTab} />
+        <HairlineTabs label="Review filters" tabs={TABS} value={tab} onChange={setTab} />
       </div>
       <div className="flex-1" />
       {reviewSettings !== null && <AutoReviewPill settings={reviewSettings} />}
@@ -213,7 +213,7 @@ function ReviewsPage() {
           <div className="@container/reviews flex min-h-0 min-w-0 flex-1 flex-col">
             {listHeader}
             <div className="shrink-0 px-3 pb-1.5 @min-[36rem]/reviews:hidden">
-              <ReviewTabStrip label="Review filters" tabs={TABS} value={tab} onChange={setTab} />
+              <HairlineTabs label="Review filters" tabs={TABS} value={tab} onChange={setTab} />
             </div>
             <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
               {reviewSettings !== null && (

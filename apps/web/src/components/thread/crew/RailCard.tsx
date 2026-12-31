@@ -27,7 +27,7 @@ export function RailCard({
       data-crew-rail=""
       className={cn("flex min-h-0 w-[23.5rem] max-w-full shrink-0 flex-col bg-canvas", className)}
     >
-      <div className="desktop-drag flex h-12 shrink-0 items-center gap-3 pr-2 pl-4 md:pr-[max(0.5rem,var(--desktop-controls-inset))]">
+      <div className="desktop-drag flex h-12 shrink-0 items-center gap-2 pr-2 pl-5 md:pr-[max(0.5rem,var(--desktop-controls-inset))]">
         <h2 className="min-w-0 text-body font-medium text-fg">{title}</h2>
         {summary}
         <Button
