@@ -1,6 +1,13 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import type { Agent, ServerPushEvent } from "@scuttle/contracts";
-import { AgentCheckInId, AgentId, ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
+import {
+  AgentCheckInId,
+  AgentDelegationId,
+  AgentId,
+  ProjectId,
+  ProviderId,
+  ThreadId,
+} from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
@@ -14,10 +21,14 @@ import * as EventBus from "../../src/services/EventBus.ts";
 import { wrapPromptForThread } from "../../src/services/agent/agentContext.ts";
 import { isCheckInDue, runDueCheckIns } from "../../src/services/agent/agentCheckInScheduler.ts";
 import { listMemories } from "../../src/services/agent/agentStore.ts";
-import { readThreadById } from "../../src/services/threadStore.ts";
+import { insertDelegation } from "../../src/services/agent/agentWorkStore.ts";
+import { insertThreadRow, readThreadById } from "../../src/services/threadStore.ts";
+import { setup as setupAgentContext } from "../contextScan/agentFixture.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 import { makeWaitUntil } from "../support/wait.ts";
 import { awaitDelegation, createProjectAgent } from "../support/appRun.ts";
+
+const occurrences = (text: string, needle: string): number => text.split(needle).length - 1;
 
 const waitUntil = makeWaitUntil(2_000);
 
@@ -228,6 +239,60 @@ describe("agentContext & check-in scheduler", () => {
       await runtime.dispose();
     }
   });
+
+  it.each(["claude", "antigravity"] as const)(
+    "keeps a worker's brief for a fresh %s session without repeating it on the first dispatch or a resumed turn",
+    (kind) => {
+      const env = setupAgentContext(kind, { plain: true });
+      const parent = ThreadId.make("parent");
+      insertThreadRow(env.db, {
+        ...env.thread,
+        id: parent,
+        title: "Parent",
+        now: env.thread.createdAt,
+      });
+      const brief = "Keep the original worker brief when the session is replaced.";
+      insertDelegation(env.db, {
+        id: AgentDelegationId.make("assignment"),
+        parentThreadId: parent,
+        childThreadId: env.thread.id,
+        role: "medium",
+        kind: "pr",
+        title: "Fix session recovery",
+        brief,
+        modelSelection: env.thread.modelSelection,
+        status: "running",
+        starting: false,
+        bounceCount: 0,
+        maxBounces: 2,
+        createdAt: env.thread.createdAt,
+      });
+
+      const first = wrapPromptForThread({
+        db: env.db,
+        thread: env.thread,
+        userPrompt: `Delegation brief:\n${brief}`,
+        apiBaseUrl: "http://127.0.0.1:4310",
+        providerKind: kind,
+      });
+      expect(first.freshSessionPrompt).toBeUndefined();
+      expect(occurrences(first.prompt, brief)).toBe(1);
+
+      const resumed = wrapPromptForThread({
+        db: env.db,
+        thread: { ...env.thread, providerSessionId: "session-1" },
+        userPrompt: "Continue where you left off.",
+        apiBaseUrl: "http://127.0.0.1:4310",
+        providerKind: kind,
+      });
+      expect(resumed.prompt).toBe("Continue where you left off.");
+      expect(occurrences(resumed.prompt, brief)).toBe(0);
+      expect(occurrences(resumed.freshSessionPrompt ?? "", brief)).toBe(1);
+      expect(resumed.freshSessionPrompt).toContain("<scuttle_worker_brief");
+      expect(resumed.freshSessionPrompt).toContain("Task (pr): Fix session recovery");
+      env.db.close();
+    },
+  );
 
   it("evaluates check-in intervals accurately and only runs due agents", async () => {
     const baseAgent: Agent = {

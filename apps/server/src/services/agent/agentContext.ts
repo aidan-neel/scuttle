@@ -140,6 +140,16 @@ const formatPinnedContext = (pinned: ReadonlyArray<AgentMemory>): string =>
     "</scuttle_pinned_invariants>",
   ].join("\n");
 
+const formatWorkerBrief = (delegation: AgentDelegation): string =>
+  [
+    `<scuttle_worker_brief delegationId="${delegation.id}">`,
+    `Task (${delegation.kind}): ${delegation.title}`,
+    "",
+    "## Brief",
+    delegation.brief,
+    "</scuttle_worker_brief>",
+  ].join("\n");
+
 const formatChildDelegationContext = (
   delegation: AgentDelegation,
   perfTrackingEnabled: boolean,
@@ -285,6 +295,7 @@ export const wrapPromptForThread = (input: {
     const freshCtxSections = [
       ...ifPresent(planNotice),
       ...intro,
+      ...ifPresent(activeDelegation ? formatWorkerBrief(activeDelegation) : ""),
       ...repo.sections,
       ...notes.fresh,
       ...ifPresent(threadDelta.header),
