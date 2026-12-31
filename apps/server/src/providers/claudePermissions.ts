@@ -49,6 +49,9 @@ const formatClaudeAnswers = (
   return answers;
 };
 
+/** Long enough for a real plan, since the reader edits and returns the whole text. */
+const PLAN_LIMIT = 16_000;
+
 const CLAUDE_EDIT_TOOLS: ReadonlySet<string> = new Set([
   "Edit",
   "Write",
@@ -87,7 +90,8 @@ export const handleClaudeControlRequest = async (deps: {
   const description = asString(request.description) ?? asString(request.decision_reason);
   const isPlanApproval = toolName === "ExitPlanMode";
   const plan = isPlanApproval ? asString(toolInput.plan)?.trim() : undefined;
-  const planPreview = plan && (plan.length > 1600 ? `${plan.slice(0, 1599)}…` : plan);
+  const planPreview =
+    plan && (plan.length > PLAN_LIMIT ? `${plan.slice(0, PLAN_LIMIT - 1)}…` : plan);
   const command = toolName === "Bash" ? asString(toolInput.command) : undefined;
   const isAskUserQuestion = toolName === "AskUserQuestion";
 
@@ -183,13 +187,17 @@ export const handleClaudeControlRequest = async (deps: {
   }
 
   const allow = decision.optionId === "allow" && !input.signal.aborted;
+  const rewritten = isPlanApproval ? decision.customText?.trim() : undefined;
   writeStdin({
     type: "control_response",
     response: {
       subtype: "success",
       request_id: requestId,
       response: allow
-        ? { behavior: "allow", updatedInput: toolInput }
+        ? {
+            behavior: "allow",
+            updatedInput: rewritten ? { ...toolInput, plan: rewritten } : toolInput,
+          }
         : { behavior: "deny", message: decision.customText ?? "Denied by user." },
     },
   });
