@@ -46,13 +46,13 @@ const createOrchestrator = async (page: Page, name: string) => {
 test.beforeEach(({ request, scuttle }) => removeAllAgents(request, scuttle.serverUrl));
 test.afterEach(({ request, scuttle }) => removeAllAgents(request, scuttle.serverUrl));
 
-test("with no agents, home and Automations each offer to create one", async ({ page }) => {
+test("with no agents, the sidebar and Automations each offer to create one", async ({ page }) => {
   await openHome(page);
   const main = page.getByRole("main");
   const rail = page.locator("[data-sidebar-rail]");
-  await expect(rail.getByRole("button", { name: "Create an agent" })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Create an agent" })).toHaveCount(0);
 
-  await main.getByRole("button", { name: "Create an agent" }).click();
+  await rail.getByRole("button", { name: "Create an agent" }).click();
   await expect(createDialog(page).getByRole("radio", { name: /^Project agent/ })).toBeChecked();
   await page.keyboard.press("Escape");
   await expect(createDialog(page)).toBeHidden();
@@ -63,13 +63,16 @@ test("with no agents, home and Automations each offer to create one", async ({ p
   await expect(createDialog(page)).toBeVisible();
 });
 
-test("several orchestrators can be created, picked on home and removed for good", async ({
+test("several orchestrators can be created, picked on New thread and removed for good", async ({
   page,
   request,
   scuttle,
 }) => {
   await openHome(page);
-  await page.getByRole("main").getByRole("button", { name: "Create an agent" }).click();
+  await page
+    .locator("[data-sidebar-rail]")
+    .getByRole("button", { name: "Create an agent" })
+    .click();
   await createOrchestrator(page, "Harbor");
   await page.getByRole("button", { name: "New agent" }).click();
   await createOrchestrator(page, "Beacon");
