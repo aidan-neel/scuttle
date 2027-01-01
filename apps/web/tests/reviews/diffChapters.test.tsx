@@ -97,8 +97,9 @@ describe("diff chapters", () => {
         error: null,
       }),
       keep: () => undefined,
-      reopen: () => undefined,
-      send: () => undefined,
+      reject: () => undefined,
+      comment: () => undefined,
+      undo: () => undefined,
     };
     const html = render({ files, chapters: [], verdicts });
 

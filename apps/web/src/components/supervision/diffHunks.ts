@@ -2,6 +2,8 @@ export interface DiffHunk {
   readonly id: string;
   readonly path: string;
   readonly header: string;
+  /** The `@@` marker without the code git prints after it. */
+  readonly range: string;
   readonly newStart: number;
   readonly newEnd: number;
   readonly additions: number;
@@ -31,6 +33,7 @@ export const splitHunks = (path: string, patch: string): ReadonlyArray<DiffHunk>
         id: `${path}:${header}`,
         path,
         header,
+        range: match[0],
         newStart,
         newEnd: Math.max(newStart, newStart + length - 1),
         additions: lines.filter((line) => line.startsWith("+")).length,
@@ -57,6 +60,13 @@ export const hunkRerollPrompt = (hunk: DiffHunk, comment: string): string =>
   [
     comment.trim(),
     `Change only this hunk in ${hunkPlace(hunk)}. Leave the rest of the diff as it is.`,
+    quoteHunk(hunk),
+  ].join("\n\n");
+
+/** The message that takes a rejection back after the agent was asked to revert the hunk. */
+export const hunkRestorePrompt = (hunk: DiffHunk): string =>
+  [
+    `Put this hunk in ${hunkPlace(hunk)} back as it was. Leave the rest of the diff as it is.`,
     quoteHunk(hunk),
   ].join("\n\n");
 

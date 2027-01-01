@@ -10,7 +10,7 @@ import { type DiffHunk, splitHunks } from "@/components/supervision/diffHunks.ts
 import { HunkActions } from "@/components/supervision/HunkActions.tsx";
 import type { HunkVerdicts } from "@/components/supervision/useHunkVerdicts.ts";
 import { cn } from "@/lib/utils.ts";
-import { SeverityPill } from "./ReviewBadges.tsx";
+import { SeverityText } from "./ReviewBadges.tsx";
 import {
   annotateDiff,
   type AnnotatedRow,
@@ -69,10 +69,9 @@ function DiffFinding({
       onClick={() => onOpen(finding)}
       className="flex w-full scroll-m-24 cursor-pointer items-start gap-2.5 rounded-row bg-raised px-3 py-2.5 text-left font-sans outline-none transition-colors duration-(--dur-hover) hover:bg-hover focus-visible:shadow-focus"
     >
-      <SeverityPill severity={finding.severity} />
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="text-body leading-5 font-medium text-pretty wrap-anywhere text-fg">
-          <InlineCodeText text={finding.title} />
+          <SeverityText severity={finding.severity} /> <InlineCodeText text={finding.title} />
         </span>
         <span className="line-clamp-3 text-label leading-5 text-pretty wrap-anywhere text-fg-secondary">
           <InlineCodeText text={finding.summary} />
@@ -137,23 +136,25 @@ function HunkRow({
 }) {
   if (hunk === undefined || verdicts === null) {
     return first && text === "" ? null : (
-      <div className={cn(GRID, "bg-fg/4 text-fg-muted")}>
+      <div className={cn(GRID, "h-8 items-center bg-fg/4 text-meta text-fg-muted")}>
         <span className="col-start-4 truncate pr-4">{text === "" ? "…" : text}</span>
       </div>
     );
   }
   const { state, busy, error } = verdicts.entryOf(hunk);
   return (
-    <div className="bg-fg/4 pl-[6.25rem]">
+    <div className="bg-fg/4">
       <HunkActions
         hunk={hunk}
         state={state}
         busy={busy}
         error={error}
-        heading={text}
+        heading={`${hunk.range} ${text}`.trimEnd()}
+        inset="pl-[6.75rem]"
         onKeep={verdicts.keep}
-        onReopen={verdicts.reopen}
-        onSend={verdicts.send}
+        onReject={verdicts.reject}
+        onComment={verdicts.comment}
+        onUndo={verdicts.undo}
       />
     </div>
   );

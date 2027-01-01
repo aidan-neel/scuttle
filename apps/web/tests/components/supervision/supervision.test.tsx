@@ -5,16 +5,12 @@ import type { Root } from "react-dom/client";
 import {
   type DiffHunk,
   hunkRerollPrompt,
+  hunkRestorePrompt,
   splitHunks,
 } from "../../../src/components/supervision/diffHunks.ts";
 import type { HunkState } from "../../../src/components/supervision/HunkActions.tsx";
-import {
-  finalPlan,
-  needsPlanCheckpoint,
-  PLAN_LINE_LIMIT,
-  planScopeLabel,
-  type PlanStep,
-} from "../../../src/components/supervision/planCheckpoint.ts";
+import { finalPlan, planScopeLabel } from "../../../src/components/supervision/planCheckpoint.ts";
+import { parsePlan } from "../../../src/components/supervision/planText.ts";
 
 let client: typeof import("react-dom/client");
 let plan: typeof import("../../../src/components/supervision/PlanCheckpointCard.tsx");
@@ -72,20 +68,7 @@ const press = async (field: HTMLElement, key: string) => {
   await act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
 };
 
-const stepsOf = (count: number): ReadonlyArray<PlanStep> =>
-  Array.from({ length: count }, (_, index) => ({
-    id: `s${index}`,
-    kind: "step",
-    text: `Step ${index + 1}`,
-  }));
-
-describe("plan checkpoint scale", () => {
-  test("stops only wide runs", () => {
-    expect(needsPlanCheckpoint({ files: 3, workers: 1 })).toBe(false);
-    expect(needsPlanCheckpoint({ files: 8, workers: 0 })).toBe(true);
-    expect(needsPlanCheckpoint({ files: 0, workers: 2 })).toBe(true);
-  });
-
+describe("plan checkpoint model", () => {
   test("names the scope it knows", () => {
     expect(planScopeLabel({ files: 12, workers: 1 })).toBe("12 files, 1 worker");
     expect(planScopeLabel({ files: 0, workers: 3 })).toBe("3 workers");
@@ -102,23 +85,27 @@ describe("plan checkpoint scale", () => {
 });
 
 describe("PlanCheckpointCard", () => {
-  const mount = async (count: number) => {
-    const onStart = mock((_steps: ReadonlyArray<PlanStep>) => {});
-    const onCancel = mock(() => {});
+  const mount = async (text: string) => {
+    const onStart = mock((_edited: string | null) => {});
     const host = await render(
-      <plan.PlanCheckpointCard
-        steps={stepsOf(count)}
-        scope={{ files: 12, workers: 3 }}
-        onStart={onStart}
-        onCancel={onCancel}
-      />,
+      <plan.PlanCheckpointCard plan={parsePlan(text)} onStart={onStart} onCancel={() => {}} />,
     );
     const lines = () => [...host.querySelectorAll<HTMLTextAreaElement>("[data-plan-step]")];
-    return { host, onStart, onCancel, lines };
+    return { host, onStart, lines };
   };
 
-  test("starts the plan as edited", async () => {
-    const { host, onStart, lines } = await mount(2);
+  test("reads as rendered Markdown and starts unchanged", async () => {
+    const { host, onStart, lines } = await mount("## Move retries\n\n1. Port the parser");
+    expect(lines()).toHaveLength(0);
+    expect(host.querySelector("[data-plan-text]")?.textContent).not.toContain("##");
+
+    await click(host, "Start");
+    expect(onStart.mock.calls).toEqual([[null]]);
+  });
+
+  test("starts the plan as edited, and shows the edit once done", async () => {
+    const { host, onStart, lines } = await mount("1. One\n2. Two");
+    await click(host, "Edit");
     const [first] = lines();
     if (first === undefined) throw new Error("No plan lines.");
     await type(first, "Port the parser");
@@ -126,15 +113,15 @@ describe("PlanCheckpointCard", () => {
     expect(lines()).toHaveLength(3);
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Step 2");
 
+    await click(host, "Done");
+    expect(host.querySelector("[data-plan-text]")?.textContent).toContain("Port the parser");
     await click(host, "Start");
-    expect(onStart.mock.calls[0]?.[0].map((step) => step.text)).toEqual([
-      "Port the parser",
-      "Step 2",
-    ]);
+    expect(onStart.mock.calls).toEqual([["1. Port the parser\n2. Two"]]);
   });
 
   test("Backspace on an empty line removes it, and the last line stays", async () => {
-    const { lines } = await mount(2);
+    const { host, lines } = await mount("1. One\n2. Two");
+    await click(host, "Edit");
     const second = lines()[1];
     if (second === undefined) throw new Error("No second line.");
     await type(second, "");
@@ -146,16 +133,6 @@ describe("PlanCheckpointCard", () => {
     await type(last, "");
     await press(last, "Backspace");
     expect(lines()).toHaveLength(1);
-  });
-
-  test("folds a long plan at fifteen lines but starts all of it", async () => {
-    const { host, onStart, lines } = await mount(20);
-    expect(lines()).toHaveLength(PLAN_LINE_LIMIT);
-
-    await click(host, "Start");
-    expect(onStart.mock.calls[0]?.[0]).toHaveLength(20);
-    await click(host, "Show 5 more");
-    expect(lines()).toHaveLength(20);
   });
 });
 
@@ -195,6 +172,7 @@ describe("splitHunks", () => {
       { newStart: 21, newEnd: 21, additions: 1, deletions: 1 },
     ]);
     expect(firstHunk().patch).toEndWith(" four\n");
+    expect(firstHunk().range).toBe("@@ -1,3 +1,4 @@");
   });
 
   test("finds nothing in a binary or empty patch", () => {
@@ -209,6 +187,10 @@ describe("splitHunks", () => {
     expect(prompt).toStartWith("Keep the name\n\nChange only this hunk in src/a.ts, lines 1-4.");
     expect(prompt).toContain("````diff\n@@ -1 +1 @@\n+```ts\n````");
   });
+
+  test("a rejection taken back names the same lines", () => {
+    expect(hunkRestorePrompt(firstHunk())).toStartWith("Put this hunk in src/a.ts, lines 1-4 back");
+  });
 });
 
 describe("HunkActions", () => {
@@ -219,25 +201,24 @@ describe("HunkActions", () => {
         hunk={firstHunk()}
         state={state}
         onKeep={() => calls.push("keep")}
-        onReopen={() => calls.push("reopen")}
-        onSend={(_, prompt) => calls.push(prompt.split("\n")[0] ?? "")}
+        onReject={() => calls.push("reject")}
+        onComment={(_, text) => calls.push(text)}
+        onUndo={() => calls.push("undo")}
       />,
     );
     return { host, calls };
   };
 
-  test("keeps in one press and asks the agent to revert a rejected hunk", async () => {
+  test("keeps and rejects in one press", async () => {
     const { host, calls } = await mount("open");
     await click(host, "Keep");
     await click(host, "Reject");
-    expect(calls).toEqual([
-      "keep",
-      "Revert only this hunk in src/a.ts, lines 1-4. Leave the rest of the diff as it is.",
-    ]);
+    expect(calls).toEqual(["keep", "reject"]);
   });
 
-  test("a comment re-rolls the hunk", async () => {
+  test("asks what to change only once Comment is pressed", async () => {
     const { host, calls } = await mount("open");
+    expect(host.querySelector("textarea")).toBeNull();
     await click(host, "Comment");
     const field = host.querySelector("textarea");
     if (field === null) throw new Error("No comment field.");
@@ -248,11 +229,16 @@ describe("HunkActions", () => {
     expect(host.querySelector("textarea")).toBeNull();
   });
 
-  test("a kept hunk can be reopened, and one the agent has cannot", async () => {
-    const { host, calls } = await mount("kept");
-    expect(host.textContent).toContain("Kept");
-    await click(host, "Undo");
-    expect(calls).toEqual(["reopen"]);
+  test("a kept or rejected hunk can be undone, and one the agent is redoing cannot", async () => {
+    for (const [state, label] of [
+      ["kept", "Kept"],
+      ["rejected", "Rejected"],
+    ] as const) {
+      const { host, calls } = await mount(state);
+      expect(host.textContent).toContain(label);
+      await click(host, "Undo");
+      expect(calls).toEqual(["undo"]);
+    }
 
     const sent = await mount("sent");
     expect(sent.host.textContent).toBe("Sent to agent");
