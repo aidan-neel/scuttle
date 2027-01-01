@@ -37,6 +37,7 @@ export function SectionHeader({
           variant="ghost"
           size="icon-sm"
           aria-label={action.label}
+          tooltip={action.label}
           onClick={action.onClick}
           className="text-fg-muted"
         >

@@ -1,4 +1,4 @@
-import { Check } from "@mynaui/icons-react";
+import { Check, Undo } from "@mynaui/icons-react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 
@@ -10,21 +10,24 @@ export const SETTLE_ROW = {
 
 export function SettleButton({
   title,
+  reopen = false,
   onSettle,
 }: {
+  readonly reopen?: boolean;
   readonly title: string;
-  readonly onSettle: () => void;
+  readonly onSettle: React.MouseEventHandler<HTMLButtonElement>;
 }) {
+  const label = reopen ? "Reopen" : "Settle";
   return (
     <Button
       variant="ghost"
       size="icon-sm"
-      aria-label={`Settle ${title}`}
-      tooltip="Settle"
+      aria-label={`${label} ${title}`}
+      tooltip={label}
       onClick={onSettle}
       className="absolute top-1/2 right-0.5 -translate-y-1/2 text-fg-muted opacity-0 group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100 pointer-coarse:opacity-100"
     >
-      <Icon icon={Check} />
+      <Icon icon={reopen ? Undo : Check} />
     </Button>
   );
 }

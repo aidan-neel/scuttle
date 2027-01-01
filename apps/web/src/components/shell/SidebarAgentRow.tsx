@@ -3,6 +3,8 @@ import type { Agent, CloudAgent, Thread } from "@scuttle/contracts";
 import { type BotAvatar, botAvatarFor, resolveBotAvatar } from "@scuttle/shared/botAvatar";
 import { Link } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
+import type { CaptainItem } from "@/components/captains/sidebar/sidebarModel.ts";
+import { CaptainFace } from "@/components/captains/stream/CaptainFace.tsx";
 import { CaptainListRow } from "@/components/captains/primitives/index.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -29,7 +31,10 @@ export const cloudAgentStatus = ({
 }: Pick<CloudAgent, "needsAttention">): AgentActivityStatus =>
   needsAttention ? { kind: "needs-input", needsYou: 1 } : { kind: "idle" };
 
-type RowProps = Omit<ComponentProps<typeof CaptainListRow>, "name" | "glyph" | "meta" | "signals">;
+type RowProps = { readonly captain?: CaptainItem | undefined } & Omit<
+  ComponentProps<typeof CaptainListRow>,
+  "name" | "glyph" | "meta" | "signals"
+>;
 
 interface SidebarAgentRowProps extends RowProps {
   readonly row: UnifiedAgentRow;
@@ -90,6 +95,7 @@ function LiveRow({
 }
 
 function RowLayout({
+  captain,
   agent,
   avatar,
   mood,
@@ -99,14 +105,28 @@ function RowLayout({
   className,
   ...props
 }: RowLayoutProps) {
-  const needsYou = status.kind === "needs-input" ? status.needsYou : 0;
-  const working = status.kind === "working";
+  const needsYou = Math.max(
+    captain?.needsYou ?? 0,
+    status.kind === "needs-input" ? status.needsYou : 0,
+  );
+  const working = status.kind === "working" || captain?.working === true;
 
   return (
     <CaptainListRow
       density="sidebar"
-      name={agent.name}
-      glyph={<BotIdenticon avatar={avatar} size="row" mood={mood} className="size-[1.125rem]" />}
+      name={captain?.name ?? agent.name}
+      glyph={
+        captain && captain.avatar.kind !== "preset" ? (
+          <CaptainFace avatar={captain.avatar} size="sidebar" />
+        ) : (
+          <BotIdenticon
+            avatar={captain?.avatar.kind === "preset" ? captain.avatar : avatar}
+            size="row"
+            mood={mood}
+            className="size-[1.125rem]"
+          />
+        )
+      }
       meta={
         <span className="flex items-center gap-1.5">
           {agent.pinned && <Icon icon={PinIcon} label="Pinned" className="size-3" />}

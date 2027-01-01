@@ -175,9 +175,11 @@ export const mergeRemote = (
 /** The agents the Captain list already shows, by agent id or by their own thread. */
 export const captainAgentKeys = (input: SidebarInput): ReadonlySet<string> =>
   new Set(
-    captainFacets(input).flatMap(({ threadId, captain }) =>
-      captain.legacyAgentId === null ? [threadId] : [threadId, captain.legacyAgentId],
-    ),
+    captainFacets(input)
+      .filter(({ threadId }) => !input.spawned.agentThreadIds.has(threadId))
+      .flatMap(({ threadId, captain }) =>
+        captain.legacyAgentId === null ? [threadId] : [threadId, captain.legacyAgentId],
+      ),
   );
 
 const captainFacets = (input: SidebarInput) =>

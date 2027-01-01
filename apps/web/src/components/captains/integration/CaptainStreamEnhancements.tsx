@@ -4,6 +4,7 @@ import { isThreadBusy } from "@scuttle/shared/threadBusy";
 import { type RefObject, useState } from "react";
 import type { ComposerHandle } from "@/components/home/Composer.tsx";
 import { formatModelSlug } from "@/lib/modelName.ts";
+import { isAgentStarted } from "@/lib/sidebarThreads.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useQuietRuns } from "../api.ts";
 import { crewOf } from "../sidebar/sidebarModel.ts";
@@ -157,8 +158,10 @@ export function CaptainStreamEnhancements({
   const quietRuns = resourceValue(useQuietRuns(isCaptain ? thread.id : null)) ?? [];
   const threads = useWorkspaceSelector((state) => state.threads);
   const crew = isCaptain ? crewOf(threads, thread.id) : [];
-  const startedAt = firstStart(crew);
-  const working = crew.filter(({ status }) => status.kind === "running").length;
+  // BotLiveTail already renders delegated workers.
+  const standalone = crew.filter((thread) => !isAgentStarted(thread));
+  const startedAt = firstStart(standalone);
+  const working = standalone.filter(({ status }) => status.kind === "running").length;
   const load = useCaptainSwarms(isCaptain ? thread.id : null);
   const swarms =
     load.kind === "ready" ? load.value.filter(({ status }) => ACTIVE_SWARM.has(status)) : [];

@@ -57,7 +57,7 @@ export interface SidebarShellProps {
   readonly onNewThread: () => void;
   readonly onCollapse: () => void;
   readonly onNewCaptain?: () => void;
-  /** Draws the agents that are not Captains yet, below the Captains. */
+  /** Draws agent-backed Captains and agents without a Captain facet. */
   readonly renderAgents?: (view: SidebarAgentsView) => ReactNode;
   readonly onOpenCaptainSettings?: (captainId: ThreadId) => void;
   readonly rowExtras?: ThreadRowExtras;
@@ -107,7 +107,7 @@ export function SidebarView({
   const sidebarRef = useRef<HTMLDivElement | null>(null);
   const newThreadRef = useRef<HTMLButtonElement | null>(null);
   const newCaptainRef = useRef<HTMLButtonElement | null>(null);
-  const { notice, settle, undo, dismiss } = useSettle(sidebarRef, newThreadRef);
+  const { notice, settle, undo, dismiss, onMenuClosed } = useSettle(sidebarRef, newThreadRef);
 
   const model = buildSidebar(input, prefs.groupBy, filters);
   const unfiltered = isFiltering(filters) ? buildSidebar(input, prefs.groupBy, NO_FILTERS) : model;
@@ -133,6 +133,7 @@ export function SidebarView({
         density: prefs.density,
         prStates,
         captains: unfiltered.captains,
+        visibleCaptains: new Map(model.captains.map((item) => [item.threadId, item])),
         folders: input.folders,
         tags: model.tags,
         selection,
@@ -209,6 +210,7 @@ export function SidebarView({
         </header>
 
         <RowMenu
+          onClosed={onMenuClosed}
           model={model}
           className={cn(
             "-mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2 pl-2 [scrollbar-gutter:stable]",
@@ -216,7 +218,13 @@ export function SidebarView({
           )}
         >
           <CaptainSection
-            captains={model.captains}
+            captains={
+              renderAgents === undefined
+                ? model.captains
+                : model.captains.filter(
+                    ({ threadId }) => !input.spawned.agentThreadIds.has(threadId),
+                  )
+            }
             onNewCaptain={onNewCaptain}
             newCaptainRef={newCaptainRef}
           >

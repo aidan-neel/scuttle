@@ -94,13 +94,13 @@ export const removeAgentFromProfile = async (page: Page, agentName: string) => {
   await waitForRemoval(page, agentName);
 };
 
-/** Opens a dialog from the sidebar's New agent and closes it, so focus returns to New agent. */
+/** Opens a dialog from the sidebar's New Captain and closes it, so focus returns to New Captain. */
 export const openAndCloseNewBot = async (page: Page) => {
-  await page.click('button[aria-label="New agent"]');
+  await page.click('button[aria-label="New Captain"]');
   await page.waitFor(`document.querySelector(${js(DIALOG)}) !== null`, 5_000);
   await Bun.sleep(300);
   await closeDialog(page);
-  await page.waitFor(`document.activeElement?.getAttribute("aria-label") === "New agent"`, 3_000);
+  await page.waitFor(`document.activeElement?.getAttribute("aria-label") === "New Captain"`, 3_000);
 };
 
 /** Picks Remove agent from the bot's own tab menu, confirms it, and waits until it is done. */
@@ -126,4 +126,19 @@ export const openTabLabels = async (page: Page): Promise<ReadonlyArray<string>> 
     `[...document.querySelectorAll(${js(TAB)})].map((tab) => (tab.textContent ?? "").trim())`,
   );
   return Array.isArray(value) ? value.map(String) : [];
+};
+
+export const agentSummary = async (page: Page, name: string) => {
+  const row = await page.pick("[data-agent-row]", { text: name });
+  if (row === null) throw new Error(`Missing Captain ${name}`);
+  await page.moveAway();
+  await page.waitForGone("[data-tooltip-popup]", 3000);
+  await page.hover(row);
+  await page.waitFor(
+    `document.querySelector("[data-tooltip-popup]")?.textContent.includes(${js(name)})`,
+    5000,
+  );
+  const text = (await page.text("[data-tooltip-popup]")) ?? "";
+  await page.moveAway();
+  return text;
 };

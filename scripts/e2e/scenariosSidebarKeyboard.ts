@@ -6,8 +6,7 @@ import { STUB_PR_LIST } from "./scenariosPrWatch.ts";
 
 const ACTIVE = "document.activeElement?.outerHTML.slice(0, 160)";
 const SEARCH_INPUT = 'input[aria-label="Search agents, threads, messages, and projects"]';
-const NAV_LINKS =
-  'aside a[href="/work"], aside a[href="/agents"], aside a[href="/reviews"], aside a[aria-label="Settings"]';
+const NAV_LINKS = 'nav[aria-label="Pages"] a';
 const LOGO_LINK = "aside a[data-sidebar-logo]";
 
 const focusSettlesOn = (page: Page, expression: string, timeoutMs = 3_000) =>
@@ -69,15 +68,15 @@ const keepOnlyThreads = async ({ h }: ScenarioContext, keep: ReadonlyArray<strin
 };
 
 const footerLinks = async ({ page, check }: ScenarioContext) => {
-  await checkTabbable(page, check, "The destinations and Settings are tabbable", NAV_LINKS, 4);
+  await checkTabbable(page, check, "The page icons are tabbable", NAV_LINKS, 6);
   await checkTabbable(page, check, "The Scuttle logo link is tabbable", LOGO_LINK, 1);
 };
 
 const settleFromMenu = async ({ page, check }: ScenarioContext) => {
   const [, middle = "", last = ""] = await idsOf(page, "data-thread-row");
-  await page.focus(`li[data-thread-id=${js(middle)}] button[aria-label$=" options"]`);
-  await page.press("Enter");
-  await chooseMenuItem(page, "Settle thread");
+  await page.focus(`[data-thread-row=${js(middle)}]`);
+  await page.press("F10", ["Shift"]);
+  await chooseMenuItem(page, "Settle");
   check(
     "Settle from a row's options menu moves focus to the next thread row",
     await focusSettlesOn(page, activeMatches(`[data-thread-row=${js(last)}]`)),
@@ -91,7 +90,7 @@ const settleFromMenu = async ({ page, check }: ScenarioContext) => {
   );
 };
 
-const SETTLED_TOGGLE = `[...document.querySelectorAll("button[aria-expanded]")].find((el) => /^Settled\\d/.test(el.textContent ?? ""))`;
+const SETTLED_TOGGLE = `document.querySelector('section[aria-label="Settled"] button[aria-expanded]')`;
 
 const unsettleFromKeyboard = async ({ page, check }: ScenarioContext) => {
   const toggleTabIndex = await page.eval(`${SETTLED_TOGGLE}?.getAttribute("tabindex")`);
@@ -109,10 +108,10 @@ const unsettleFromKeyboard = async ({ page, check }: ScenarioContext) => {
   );
 
   const [first = "", second = ""] = settled;
-  await page.focus(`li[data-thread-id=${js(first)}] button[aria-label^="Unsettle "]`);
+  await page.focus(`li[data-thread-id=${js(first)}] button[aria-label^="Reopen "]`);
   await page.press("Enter");
   check(
-    "Unsettle from the keyboard moves focus to the next settled row",
+    "Reopen from the keyboard moves focus to the next settled row",
     await focusSettlesOn(page, activeMatches(`[data-settled-row=${js(second)}]`)),
     await page.eval(ACTIVE),
   );
@@ -134,7 +133,7 @@ const unsettleLastFromKeyboard = async (ctx: ScenarioContext) => {
     if (id !== last) await h.apiOk("POST", `/api/threads/${id}/settle`, { settled: false });
   }
   await page.waitFor(`document.querySelectorAll("[data-settled-row]").length === 1`, 10_000);
-  await page.focus(`li[data-thread-id=${js(last)}] button[aria-label^="Unsettle "]`);
+  await page.focus(`li[data-thread-id=${js(last)}] button[aria-label^="Reopen "]`);
   await page.press("Enter");
   check(
     "Unsettling the only settled thread moves focus to its restored thread row",
@@ -190,7 +189,7 @@ const filterFromBotMenu = async (ctx: ScenarioContext, agentId: string) => {
 
 const sidebarKeyboard: Scenario = {
   id: 72,
-  name: "Sidebar keyboard: footer, Settled list, menu Settle, Unsettle focus, ⌘K pages, bot project filter",
+  name: "Sidebar keyboard: footer, Settled list, menu Settle, Reopen focus, ⌘K pages, bot project filter",
   run: async (ctx) => {
     const { h, fx, page } = ctx;
     const ids: Array<string> = [];

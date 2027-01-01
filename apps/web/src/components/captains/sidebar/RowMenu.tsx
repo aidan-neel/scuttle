@@ -75,10 +75,12 @@ const targetAt = (element: EventTarget | null, model: SidebarModel): MenuTarget 
 
 /** One context menu for every row under it. */
 export function RowMenu({
+  onClosed,
   model,
   className,
   children,
 }: {
+  readonly onClosed: () => void;
   readonly model: SidebarModel;
   readonly className?: string;
   readonly children: ReactNode;
@@ -91,6 +93,9 @@ export function RowMenu({
 
   return (
     <ContextMenu.Root
+      onOpenChangeComplete={(open) => {
+        if (!open) onClosed();
+      }}
       onOpenChange={(open, details) => {
         if (!open) return;
         const next = targetAt(details.event.target, model) ?? pressed.current;
@@ -246,7 +251,7 @@ function ThreadMenuItems({ item }: { readonly item: ThreadItem }) {
   );
 }
 
-function CaptainMenuItems({ captain }: { readonly captain: CaptainItem }) {
+export function CaptainMenuItems({ captain }: { readonly captain: CaptainItem }) {
   const { confirm, onOpenCaptainSettings } = useSidebar();
 
   return (

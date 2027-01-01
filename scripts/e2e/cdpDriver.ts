@@ -13,7 +13,6 @@ import type { Harness } from "./harness.ts";
 import { MOUSE_POINTER_ARGS } from "./gpuProbeStub.ts";
 
 type MouseButton = "left" | "right" | "middle";
-
 interface RectSamples {
   readonly samples: number;
   readonly minY: number;
@@ -31,6 +30,7 @@ const KEYS: Readonly<Record<string, { code: string; keyCode: number; text?: stri
   ArrowDown: { code: "ArrowDown", keyCode: 40 },
   ArrowLeft: { code: "ArrowLeft", keyCode: 37 },
   ArrowRight: { code: "ArrowRight", keyCode: 39 },
+  F10: { code: "F10", keyCode: 121 },
   Enter: { code: "Enter", keyCode: 13, text: "\r" },
   Escape: { code: "Escape", keyCode: 27 },
   Backspace: { code: "Backspace", keyCode: 8 },

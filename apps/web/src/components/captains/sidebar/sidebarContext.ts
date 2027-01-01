@@ -47,6 +47,7 @@ export interface SidebarContextValue {
   readonly activeThreadId: string | null;
   readonly density: SidebarPrefs["density"];
   readonly prStates: Readonly<Record<string, PrChipState>>;
+  readonly visibleCaptains: ReadonlyMap<string, CaptainItem>;
   readonly captains: ReadonlyArray<CaptainItem>;
   readonly folders: ReadonlyArray<Folder>;
   readonly tags: ReadonlyArray<string>;

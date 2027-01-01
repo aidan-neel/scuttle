@@ -46,6 +46,7 @@ export function useDrivePane(
   if (entries.kind !== "ready") return entries;
 
   const { scope, id } = drive;
+  const prefix = scope === "global" ? "global/" : `${scope}s/${id}/`;
   const write = (written: string, content: string) =>
     mutate((api) => api.writeFile(scope, id, { path: written, content }));
 
@@ -58,7 +59,12 @@ export function useDrivePane(
       onRetryFile: open.kind === "failed" ? open.onRetry : undefined,
       revisions:
         revisions.kind === "ready"
-          ? revisions.value.map(({ author: _author, ...revision }) => revision)
+          ? revisions.value.map(({ author: _author, changedPaths, ...revision }) => ({
+              ...revision,
+              changedPaths: changedPaths.map((path) =>
+                path.startsWith(prefix) ? path.slice(prefix.length) : path,
+              ),
+            }))
           : [],
       readers:
         path !== undefined && TURN_FILES[scope]?.includes(path)

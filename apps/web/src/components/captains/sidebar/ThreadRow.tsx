@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { WorkerMotifMark } from "@/components/ui/WorkerMotifMark.tsx";
+import { focusFirstAvailable, removalNeighbors } from "@/lib/removalFocus.ts";
 import { threadDestination } from "@/lib/workspaceScope.ts";
 import { cn } from "@/lib/utils";
 import {
@@ -66,12 +67,25 @@ export function ThreadRow({
   readonly nested?: boolean;
   readonly glyph?: ReactNode;
 }) {
-  const { activeThreadId, density, prStates, selection, settle } = useSidebar();
+  const { activeThreadId, density, prStates, selection, settle, actions } = useSidebar();
   const { thread } = item;
   const picked = selection.ids.has(thread.id);
   const pr = prStates[thread.id];
   const isCrew = glyph !== undefined;
-  const canSettle = thread.settledAt === undefined;
+  const settled = thread.settledAt !== undefined;
+  const reopen = async (button: HTMLButtonElement) => {
+    const list = button.closest("ul");
+    const rows = [...(list?.querySelectorAll<HTMLElement>("[data-settled-row]") ?? [])];
+    const neighbors = removalNeighbors(rows, (row) => row.dataset.settledRow === thread.id);
+    if (!(await actions.reopenThread(thread.id))) return;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body && document.activeElement !== button) return;
+      const restored = document.querySelector<HTMLElement>(
+        `[data-thread-row="${CSS.escape(thread.id)}"]`,
+      );
+      focusFirstAvailable([...neighbors, restored]);
+    });
+  };
 
   return (
     <li data-thread-id={thread.id} className="group/row relative">
@@ -94,21 +108,26 @@ export function ThreadRow({
                 brand: density === "compact" ? undefined : thread.modelSelection.providerKind,
               }
         }
-        {...(canSettle ? { trailingClassName: SETTLE_ROW.trailing } : {})}
+        trailingClassName={SETTLE_ROW.trailing}
         className={cn(
           rowDensityClass(density),
-          canSettle && SETTLE_ROW.row,
+          SETTLE_ROW.row,
           item.unread && "font-medium text-fg",
           picked && "bg-(--wash-strong) text-fg hover:bg-(--wash-strong)",
         )}
         data-sidebar-target={`thread:${thread.id}`}
-        data-thread-row={thread.id}
+        data-thread-row={settled ? undefined : thread.id}
+        data-settled-row={settled ? thread.id : undefined}
         draggable
         onDragStart={(event) => startThreadDrag(event, picked ? [...selection.ids] : [thread.id])}
         onClick={(event) => selection.onRowClick(event, thread.id)}
         render={<Link {...threadDestination(thread)} tabIndex={0} />}
       />
-      {canSettle && <SettleButton title={thread.title} onSettle={() => settle(thread)} />}
+      <SettleButton
+        title={thread.title}
+        reopen={settled}
+        onSettle={(event) => (settled ? void reopen(event.currentTarget) : settle(thread))}
+      />
     </li>
   );
 }

@@ -79,7 +79,7 @@ const switchAndWatchFill = async (ctx: ScenarioContext, thread: SeededTurns, scr
   const { h, page } = ctx;
   const lastTurnId = thread.turnIds.at(-1) ?? "";
   const title = getString(threadOf(await getThreadDetail(h, thread.id)), "title", "thread");
-  const row = `li[data-thread-id=${js(thread.id)}] button`;
+  const row = `li[data-thread-id=${js(thread.id)}] a`;
   await page.waitForSelector(row, 10_000);
   await page.eval(watchFill(lastTurnId, scrollUpPx));
   const lastTurn = await page.sampleRect(turnArticle(lastTurnId), FILL_WATCH_MS, () =>

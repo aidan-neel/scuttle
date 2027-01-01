@@ -79,7 +79,9 @@ const contextOf = (
 ): ReadonlyArray<string> => {
   const who = members.length > 1 ? `${members.length} agents` : owner?.name;
   const subject = item.kind === "approval" && members.length === 1 ? item.subject : null;
-  return [who, projectOf(item, owner), subject].flatMap((part) => (part ? [part] : []));
+  return [
+    ...new Set([who, projectOf(item, owner), subject].flatMap((part) => (part ? [part] : []))),
+  ];
 };
 
 function useArmed(slidIn: boolean): boolean {

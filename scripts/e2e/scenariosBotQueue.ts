@@ -26,7 +26,7 @@ const PAUSES = "⏸".repeat(6);
 const PARTIAL_LINK = `I'm going to steer [SCUT-4](scuttle-thread://missing${PAUSES}-thread) next.`;
 const TURN_TEXT = `[...document.querySelectorAll("article[data-turn-id]")].map((el) => el.innerText).join("\\n")`;
 const LAST_TURN_TEXT = `[...document.querySelectorAll("article[data-turn-id]")].at(-1)?.innerText ?? ""`;
-const STEER_NOW = `document.querySelector('[data-reading-column] button[aria-label="Steer now"]') !== null`;
+const WAITING = 'ul[aria-label="Waiting"]';
 
 const turnRows = (detail: Parameters<typeof turnsOf>[0]) =>
   turnsOf(detail).map((turn) => ({
@@ -53,7 +53,7 @@ const botMidTurnQueue: Scenario = {
     await waitForRunning(h, thread);
     await typeInComposer(page, QUEUED);
     await page.press("Enter", ["Alt"]);
-    await page.waitFor(STEER_NOW, 10_000);
+    await page.waitForSelector(WAITING, 10_000);
     const midTurn = turnRows(await getThreadDetail(h, thread));
     check(
       "A message queued mid-turn waits in the queue instead of stopping the bot",
@@ -61,8 +61,9 @@ const botMidTurnQueue: Scenario = {
       midTurn,
     );
     check(
-      "The queued message shows below the sent turn in the transcript",
-      (await page.eval(`document.querySelector("[data-queued-bubble]")?.innerText`)) === QUEUED &&
+      "The Captain dock offers Send now while the queued message waits outside the transcript",
+      (await page.text(`${WAITING} span[title]`)) === QUEUED &&
+        (await page.pick(`${WAITING} button`, { text: "Send now", exact: true })) !== null &&
         !String(await page.eval(TURN_TEXT)).includes("Also check the footer"),
     );
     await ctx.shot("queued-mid-turn");
@@ -77,7 +78,7 @@ const botMidTurnQueue: Scenario = {
         settled[1]?.status === "completed",
       settled,
     );
-    await page.waitFor(`!document.querySelector("[data-queued-bubble]")`, 10_000);
+    await page.waitForGone(WAITING, 10_000);
     await ctx.shot("queued-ran");
 
     const say = (message: string) => mcpDirective("scuttle_send_to_user", { message });
@@ -200,7 +201,7 @@ const botMidTurnSteer: Scenario = {
         settled[1]?.status === "completed",
       settled,
     );
-    check("Nothing waits in the queue", !(await page.eval(STEER_NOW)));
+    check("Nothing waits in the queue", !(await page.exists(WAITING)));
     await ctx.shot("steered-mid-turn");
   },
 };

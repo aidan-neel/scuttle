@@ -1,4 +1,4 @@
-import { type RefObject, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import type { SettledNotice } from "@/components/shell/SettleToast.tsx";
 import { focusIsLost } from "@/lib/editorReturnFocus.ts";
 import { focusFirstAvailable, removalNeighbors } from "@/lib/removalFocus.ts";
@@ -22,6 +22,7 @@ export function useSettle(
 ) {
   const [notice, setNotice] = useState<UndoNotice | null>(null);
 
+  const menuTargets = useRef<ReadonlyArray<HTMLElement | null>>([]);
   const moveFocusPastRow = (id: string) => {
     const rows = [
       ...(sidebarRef.current?.querySelectorAll<HTMLElement>("[data-thread-row]") ?? []),
@@ -32,10 +33,7 @@ export function useSettle(
       focusFirstAvailable(targets);
       return;
     }
-    // A menu hands focus back to the row as it closes, just before the row goes.
-    requestAnimationFrame(() => {
-      if (focusIsLost()) focusFirstAvailable(targets);
-    });
+    menuTargets.current = targets;
   };
 
   const settle = async ({ id, title, settle: run, reopen }: SettleRequest) => {
@@ -46,6 +44,14 @@ export function useSettle(
   };
 
   return {
+    onMenuClosed: () => {
+      const targets = menuTargets.current;
+      if (targets.length === 0) return;
+      menuTargets.current = [];
+      requestAnimationFrame(() => {
+        if (focusIsLost()) focusFirstAvailable(targets);
+      });
+    },
     notice,
     settle,
     undo: () => {

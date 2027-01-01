@@ -22,13 +22,11 @@ const serverThread = async (ctx: ScenarioContext, threadId: string) => {
 };
 
 const sidebarTitle = (page: Page, threadId: string) =>
-  page.eval(
-    `document.querySelector(${js(`${rowOf(threadId)} button`)})?.getAttribute("aria-label")`,
-  );
+  page.eval(`document.querySelector(${js(`${rowOf(threadId)} a`)})?.innerText`);
 
 const sidebarShows = (page: Page, threadId: string, title: string) =>
   page.waitFor(
-    `document.querySelector(${js(`${rowOf(threadId)} button`)})?.getAttribute("aria-label") === ${js(title)}`,
+    `document.querySelector(${js(`${rowOf(threadId)} a`)})?.innerText === ${js(title)}`,
     5_000,
   );
 
@@ -106,7 +104,7 @@ const renameThreads: Scenario = {
     const before = await serverThread(ctx, first);
     const order = await sidebarOrder(page);
 
-    await pressFromLocationChip(page, `${rowOf(first)} button`, "right");
+    await pressFromLocationChip(page, `${rowOf(first)} a`, "right");
     await chooseMenuItem(page, "Rename thread");
     await page.waitForSelector(TITLE_INPUT, 3_000);
     await afterFrames(page, 12);
@@ -121,10 +119,7 @@ const renameThreads: Scenario = {
     await page.type("Renamed from the sidebar");
     await page.press("Enter");
     await page.waitForGone(TITLE_INPUT, 3_000);
-    check(
-      "Enter returns focus to the sidebar row",
-      await focusIsOn(page, `${rowOf(first)} button`),
-    );
+    check("Enter returns focus to the sidebar row", await focusIsOn(page, `${rowOf(first)} a`));
     await sidebarShows(page, first, "Renamed from the sidebar");
     const renamed = await serverThread(ctx, first);
     check(
@@ -141,40 +136,22 @@ const renameThreads: Scenario = {
       JSON.stringify(await sidebarOrder(page)) === JSON.stringify(order),
     );
 
-    await page.click(rowOf(first), "right");
+    await page.click(`${rowOf(first)} a`, "right");
     await chooseMenuItem(page, "Rename thread");
     await page.waitForSelector(TITLE_INPUT, 3_000);
     await afterFrames(page, 12);
     await replaceTitle(page, "Discard this title");
     await page.press("Escape");
     await page.waitForGone(TITLE_INPUT, 3_000);
-    check(
-      "Escape returns focus to the sidebar row",
-      await focusIsOn(page, `${rowOf(first)} button`),
-    );
+    check("Escape returns focus to the sidebar row", await focusIsOn(page, `${rowOf(first)} a`));
     check(
       "Escape cancels without saving",
       (await serverThread(ctx, first)).title === "Renamed from the sidebar" &&
         (await sidebarTitle(page, first)) === "Renamed from the sidebar",
     );
 
-    const options = `[aria-label=${js("Renamed from the sidebar options")}]`;
-    await page.eval(
-      `document.querySelector(${js(options)}).parentElement.style.pointerEvents = "auto"`,
-    );
-    await pressFromLocationChip(page, options, "left");
-    await chooseMenuItem(page, "Rename thread");
-    await page.waitForSelector(TITLE_INPUT, 3_000);
-    check(
-      "Rename from the options menu keeps the field focused after the location chip had focus",
-      await holdsFocus(page),
-      await editorState(page),
-    );
-    await page.press("Escape");
-    await page.waitForGone(TITLE_INPUT, 3_000);
-
-    await page.focus(options);
-    await page.press("Enter");
+    await page.focus(`${rowOf(first)} a`);
+    await page.press("F10", ["Shift"]);
     await chooseMenuItem(page, "Rename thread");
     await page.waitForSelector(TITLE_INPUT, 3_000);
     await afterFrames(page, 12);
@@ -182,7 +159,7 @@ const renameThreads: Scenario = {
     await page.press("Enter");
     await afterFrames(page, 6);
     check(
-      "A blank title from the options menu cannot be saved",
+      "A blank title from the keyboard cannot be saved",
       (await page.exists(TITLE_INPUT)) &&
         (await page.eval(`document.querySelector(${js(SAVE)})?.disabled`)) === true,
     );
@@ -193,7 +170,7 @@ const renameThreads: Scenario = {
       (await serverThread(ctx, first)).title === "Renamed from the sidebar",
     );
 
-    const secondRow = `${rowOf(second)} button`;
+    const secondRow = `${rowOf(second)} a`;
     await pressFromLocationChip(page, secondRow, "right");
     await chooseMenuItem(page, "Rename thread");
     await page.waitForSelector(TITLE_INPUT, 3_000);

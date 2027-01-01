@@ -119,7 +119,7 @@ const agentDeletion: Scenario = {
       db.close();
     }
     await page.goto(ctx.url("/"));
-    await page.waitForSelector('[aria-label="New agent"]', 20_000);
+    await page.waitForSelector('[aria-label="New Captain"]', 20_000);
     await Bun.sleep(500);
     const visible = await page.eval(`document.body.innerText.includes("Doomed Agent")`);
     check("Deleted agent gone from UI", visible === false);
@@ -233,7 +233,7 @@ const inlineLinks: Scenario = {
       await page.click(close);
       await page.waitFor(`!document.querySelector(${js(close)})`, 3_000);
     }
-    const threadLink = `a[href=${js(`/threads/${worker}`)}]`;
+    const threadLink = `[data-turn-id] a[href=${js(`/threads/${worker}`)}]`;
     check("Subagent thread link renders inline", await page.exists(threadLink));
     if (await page.exists(threadLink)) {
       await page.hover(threadLink);

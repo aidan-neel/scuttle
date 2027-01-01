@@ -1,3 +1,4 @@
+import { agentSummary } from "./agentRemovalUi.ts";
 import { waitForIdle } from "./fixtures.ts";
 import { asRecord } from "./json.ts";
 import { js, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit.ts";
@@ -99,13 +100,7 @@ const crewIdentity: Scenario = {
       .catch(() => false);
     check("A legacy /agents link redirects to the bot page", legacy);
     await Bun.sleep(1_200);
-    const captain = asRecord(
-      await page.eval(`(() => ({
-        sidebar: document.querySelector("aside")?.innerText ?? "",
-      }))()`),
-      "captainProbe",
-    );
-    const sidebar = String(captain.sidebar);
+    const sidebar = await agentSummary(page, NAME);
     check(
       "Sidebar subtitle follows the captain's latest reply",
       sidebar.includes("Reply with bold and ticks"),

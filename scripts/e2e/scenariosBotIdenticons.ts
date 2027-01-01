@@ -12,8 +12,8 @@ import { js, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit
 
 const THEME_KEY = "scuttle.preferences.v1";
 const ROW_IDENTICON = (name: string) =>
-  `[...document.querySelectorAll('section[aria-labelledby="agents-heading"] li button')].find((row) => row.textContent.includes(${js(name)}))?.querySelector(".bot-identicon")`;
-const SIDEBAR_IDENTICON = 'section[aria-labelledby="agents-heading"] .bot-identicon';
+  `[...document.querySelectorAll('section[aria-label="Captains"] [data-agent-row]')].find((row) => row.textContent.includes(${js(name)}))?.querySelector(".bot-identicon")`;
+const SIDEBAR_IDENTICON = 'section[aria-label="Captains"] .bot-identicon';
 const HEADER_IDENTICON = `document.querySelector("main header:has(h2) .bot-identicon")`;
 const DIALOG = '[role="dialog"]';
 
@@ -136,7 +136,7 @@ const checkHeaderMood = async (ctx: ScenarioContext, agentId: string, mood: stri
 };
 
 const openCreateBot = async (ctx: ScenarioContext) => {
-  await ctx.page.click('[aria-label="New agent"]');
+  await ctx.page.click('[aria-label="New Captain"]');
   await ctx.page.waitForSelector('[aria-label="Agent color"]', 5_000);
   await Bun.sleep(700);
 };
@@ -220,7 +220,7 @@ const editBotWithPicker = async (ctx: ScenarioContext, agentId: string) => {
 };
 
 const openBotFromSidebar = async (ctx: ScenarioContext, name: string, mood: string) => {
-  await ctx.page.eval(`${ROW_IDENTICON(name)}?.closest("button")?.click()`);
+  await ctx.page.eval(`${ROW_IDENTICON(name)}?.closest("[data-agent-row]")?.click()`);
   await ctx.page.moveAway();
   await ctx.page.waitFor(`${HEADER_IDENTICON}?.dataset.mood === ${js(mood)}`, 20_000);
 };

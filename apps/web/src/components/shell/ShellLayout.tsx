@@ -117,7 +117,6 @@ export function ShellLayout({
   }, []);
 
   const openCreateAgent = useCallback(() => {
-    setDrawerOpen(false);
     setCreateAgentOpen(true);
   }, []);
 

@@ -8,7 +8,7 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import type { ThreadRowExtras } from "../sidebar/index.ts";
 
 const rowOf = (thread: Thread) =>
-  document.querySelector<HTMLElement>(`[data-thread-row="${CSS.escape(thread.id)}"]`);
+  document.querySelector<HTMLElement>(`[data-sidebar-target="thread:${CSS.escape(thread.id)}"]`);
 
 /** The sidebar row menu's Rename and Workers, and the dialogs they open. */
 export function useThreadRowDialogs(): { extras: ThreadRowExtras; dialogs: ReactNode } {

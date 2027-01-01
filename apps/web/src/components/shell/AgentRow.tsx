@@ -19,7 +19,10 @@ import type {
   DelegationLink,
   Thread,
 } from "@scuttle/contracts";
-import { memo, type MouseEvent, useSyncExternalStore } from "react";
+import { CaptainRow } from "@/components/captains/sidebar/CaptainSection.tsx";
+import { CaptainMenuItems } from "@/components/captains/sidebar/RowMenu.tsx";
+import { SidebarContext } from "@/components/captains/sidebar/sidebarContext.ts";
+import { use, memo, type MouseEvent, useSyncExternalStore } from "react";
 import { AgentContextMenuContent } from "@/components/agents/AgentActionsMenu.tsx";
 import { crewKeyLabel } from "@/components/agents/crewModel.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -209,6 +212,11 @@ function AgentRowView({
   const task = tasks.find((t) => t.enabled) ?? tasks[0];
   const target = (row.kind === "live" ? row.controller?.target : undefined) ?? LOCAL;
   const views = useAgentViews(watchedKey, target);
+  const sidebar = use(SidebarContext);
+  const captain =
+    row.kind === "live" && row.location === "local"
+      ? sidebar?.visibleCaptains.get(row.agent.primaryThreadId)
+      : undefined;
   const menu =
     row.kind === "cloud" ? (
       <CloudAgentMenuContent
@@ -226,7 +234,9 @@ function AgentRowView({
           onToggleHidden: () => actions.toggleHidden(row),
           onOpenWorkers: () => actions.openWorkers(row),
         }}
-      />
+      >
+        {captain && <CaptainMenuItems captain={captain} />}
+      </AgentContextMenuContent>
     );
   const contextMenu =
     row.kind === "live" && row.location === "remote" ? (
@@ -242,8 +252,9 @@ function AgentRowView({
     onFocus: () => actions.prefetch(row),
   };
 
-  return (
-    <li className="relative">
+  const Container = captain ? "div" : "li";
+  const content = (
+    <Container className="relative">
       <ContextMenu.Root>
         <Tooltip
           side="right"
@@ -285,6 +296,7 @@ function AgentRowView({
                   thread={thread}
                   showHost={showHost}
                   hasView={views.length > 0}
+                  captain={captain}
                   selected={isCurrent}
                   className={cn(rowDensityClass(density), task && "pr-8")}
                   {...rowProps}
@@ -318,8 +330,9 @@ function AgentRowView({
           <Icon icon={ClockCircle} className="size-3.5" />
         </Link>
       )}
-    </li>
+    </Container>
   );
+  return captain ? <CaptainRow captain={captain}>{content}</CaptainRow> : content;
 }
 
 export const AgentRow = memo(function AgentRow({

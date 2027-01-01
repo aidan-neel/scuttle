@@ -1,3 +1,4 @@
+import { agentSummary } from "./agentRemovalUi.ts";
 import { getThreadDetail, turnsOf, waitForThread } from "./fixtures.ts";
 import { asRecord, getString, type JsonRecord } from "./json.ts";
 import { js, mcpDirective, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
@@ -17,20 +18,20 @@ const INTERNAL_TEXT = ["Worker question from", "Reply directly in this message",
 const bounceTurnsOf = (detail: JsonRecord) =>
   turnsOf(detail).filter((turn) => String(turn.userMessage).includes(INTERNAL_TEXT[0] ?? ""));
 
-const readView = async (ctx: ScenarioContext) =>
-  asRecord(
+const readView = async (ctx: ScenarioContext) => {
+  const subtitle = await agentSummary(ctx.page, CAPTAIN);
+  return asRecord(
     await ctx.page.eval(`(() => {
       const column = document.querySelector("[data-turn-id]")?.closest('[class*="max-w-composer"]');
-      const row = [...document.querySelectorAll('aside li button, nav li button, li button')]
-        .find((el) => el.textContent.includes(${js(CAPTAIN)}));
       return {
         turnIds: [...document.querySelectorAll("[data-turn-id]")].map((el) => el.dataset.turnId),
         transcript: column?.innerText ?? "",
-        subtitle: row?.querySelector("[data-agent-subtitle]")?.textContent.trim() ?? "",
+        subtitle: ${js(subtitle)},
       };
     })()`),
     "agentView",
   );
+};
 
 const appears = (ctx: ScenarioContext, expression: string) =>
   ctx.page

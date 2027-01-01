@@ -26,7 +26,7 @@ const crowdedReloadWarnings = async (ctx: ScenarioContext) => {
   for (let i = 0; i < 11; i++) {
     await waitForIdle(h, await createThread(h, fx, `Crowd thread ${i}`));
   }
-  const row = '[aria-labelledby="agents-heading"] li button';
+  const row = '[aria-label="Captains"] [data-agent-row]';
   await page.goto(ctx.url("/"));
   await page.waitForSelector(row, 10_000);
   await Bun.sleep(800);
@@ -119,7 +119,7 @@ const lightNarrowDeepLink: Scenario = {
       const agentRow = await page.eval(
         `document.querySelector("[data-agent-row]").getBoundingClientRect().height`,
       );
-      check("A sidebar agent row stays one line tall", agentRow === 30, agentRow);
+      check("A sidebar agent row stays one line tall", agentRow === 28, agentRow);
       const gone = 'aside a[href="/threads/00000000-missing"]';
       const threadCard = await hoverText(ctx, gone);
       check(

@@ -18,7 +18,6 @@ export function CaptainSection({
   readonly captains: ReadonlyArray<CaptainItem>;
   readonly onNewCaptain?: (() => void) | undefined;
   readonly newCaptainRef?: Ref<HTMLButtonElement>;
-  /** Agents that are not Captains yet. */
   readonly children?: ReactNode;
 }) {
   if (captains.length === 0 && onNewCaptain === undefined && children === undefined) return null;
@@ -43,7 +42,13 @@ export function CaptainSection({
   );
 }
 
-function CaptainRow({ captain }: { readonly captain: CaptainItem }) {
+export function CaptainRow({
+  captain,
+  children,
+}: {
+  readonly captain: CaptainItem;
+  readonly children?: ReactNode;
+}) {
   const { activeThreadId, density, actions, selection } = useSidebar();
   const { threadId, thread, crew } = captain;
 
@@ -58,23 +63,25 @@ function CaptainRow({ captain }: { readonly captain: CaptainItem }) {
   });
 
   return (
-    <li {...dropProps}>
-      <CaptainListRow
-        density="sidebar"
-        name={captain.name}
-        selected={threadId === activeThreadId}
-        glyph={<CaptainFace avatar={captain.avatar} size="sidebar" />}
-        signals={{ needsYou: captain.needsYou, working: captain.working }}
-        className={cn(rowDensityClass(density), over && "bg-(--wash-strong) text-fg")}
-        data-sidebar-target={`captain:${threadId}`}
-        render={
-          <Link
-            {...(thread === undefined ? threadLocation(threadId) : threadDestination(thread))}
-            tabIndex={0}
-            draggable={false}
-          />
-        }
-      />
+    <li {...dropProps} className={cn(over && "bg-(--wash-strong) text-fg")}>
+      {children ?? (
+        <CaptainListRow
+          density="sidebar"
+          name={captain.name}
+          selected={threadId === activeThreadId}
+          glyph={<CaptainFace avatar={captain.avatar} size="sidebar" />}
+          signals={{ needsYou: captain.needsYou, working: captain.working }}
+          className={rowDensityClass(density)}
+          data-sidebar-target={`captain:${threadId}`}
+          render={
+            <Link
+              {...(thread === undefined ? threadLocation(threadId) : threadDestination(thread))}
+              tabIndex={0}
+              draggable={false}
+            />
+          }
+        />
+      )}
       {crew.length > 0 && (
         <ul aria-label={`${captain.name} Crew`}>
           {crew.map((member) => (
