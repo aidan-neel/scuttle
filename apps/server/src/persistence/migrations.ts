@@ -5,7 +5,8 @@ import {
   migrateV0ColumnsAndBackfill,
 } from "./legacyDelegationMigration.ts";
 import { MEMORY_FTS_SQL } from "./agentMemorySchemas.ts";
-import { finishMigration, schemaIsCurrent } from "./bootSchema.ts";
+import { ensureCaptainSchemas, migrateAgentsToCaptains } from "./captainSchemas.ts";
+import { CURRENT_SCHEMA_VERSION, finishMigration, schemaIsCurrent } from "./bootSchema.ts";
 import { ensurePerformanceSchema } from "./performanceSchema.ts";
 import {
   convertDefaultAgent,
@@ -27,7 +28,7 @@ import { ensureVerificationSchemas } from "./verificationSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
 // 25: approval policy and budget. 26: worktree slots and hooks. 27: proofs, dismissals and quota handoffs. 28: model instructions and external skills.
-const CURRENT_SCHEMA_VERSION = 28;
+// 29: captain facets, crew, folders, asks, goals, swarms and work splits.
 
 const removeRegistryProviders = (db: Database) => {
   db.run("DELETE FROM provider_configs WHERE kind = 'acp-registry'");
@@ -421,6 +422,8 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       if (version < 23) markSpawnedThreads(db);
       ensureTurnCostIndex(db);
       ensureDelegationCorrelationIndexes(db);
+      ensureCaptainSchemas(db);
+      if (version < 29) migrateAgentsToCaptains(db);
     })();
     finishMigration(db, CURRENT_SCHEMA_VERSION);
     return version < CURRENT_SCHEMA_VERSION;
@@ -463,6 +466,8 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       ensureAgentPrimaryThreadUnique(db);
       ensureTurnCostIndex(db);
       ensureDelegationCorrelationIndexes(db);
+      ensureCaptainSchemas(db);
+      if (wasExisting) migrateAgentsToCaptains(db);
     })();
   } finally {
     if (fkEnabled) db.run("PRAGMA foreign_keys = ON;");

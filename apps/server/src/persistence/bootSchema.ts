@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { scopeProjectPathsByEnvironment } from "./environmentSchemas.ts";
 
+export const CURRENT_SCHEMA_VERSION = 29;
+
 export const schemaIsCurrent = (db: Database): boolean => {
   if (!db.query("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='scuttle_meta'").get())
     return false;
