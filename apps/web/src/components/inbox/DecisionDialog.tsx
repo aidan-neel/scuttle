@@ -268,7 +268,7 @@ function DecisionPanel({
         )}
         {error !== undefined && <DialogAlert message={error} wrap />}
       </div>
-      <footer className="flex shrink-0 flex-wrap items-center gap-1.5 pt-1 pr-4 pb-4 pl-3">
+      <footer className="flex shrink-0 flex-wrap items-center gap-1.5 pt-1 pr-5 pb-5 pl-2">
         <Button variant="ghost" size="dialog" onClick={() => onOpen(entry)}>
           {OPEN_LABEL[item.kind] ?? "Open thread"}
         </Button>
