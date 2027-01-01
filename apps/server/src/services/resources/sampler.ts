@@ -4,6 +4,7 @@ import * as os from "node:os";
 import { promisify } from "node:util";
 import * as Schema from "effect/Schema";
 import { workerPids } from "../../providers/workerProcesses.ts";
+import { windowsTreeMetrics } from "../../providers/windowsKernel.ts";
 
 const run = promisify(execFile);
 const options = { timeout: 4000, maxBuffer: 4 * 1024 ** 2, windowsHide: true };
@@ -47,22 +48,10 @@ export const parseProcessTable = (output: string) => {
 };
 
 const processTable = async () => {
-  const result =
-    process.platform === "win32"
-      ? await run(
-          "powershell.exe",
-          [
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            'Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | ForEach-Object { "{0} {1} {2} {3}" -f $_.IDProcess,$_.CreatingProcessID,[long]($_.WorkingSet/1024),$_.PercentProcessorTime }',
-          ],
-          options,
-        )
-      : await run("ps", ["-axo", "pid=,ppid=,rss=,pcpu="], {
-          ...options,
-          env: { ...process.env, LC_ALL: "C" },
-        });
+  const result = await run("ps", ["-axo", "pid=,ppid=,rss=,pcpu="], {
+    ...options,
+    env: { ...process.env, LC_ALL: "C" },
+  });
   return result.stdout;
 };
 
@@ -119,6 +108,32 @@ export const sampleInterval = (sample: ResourceSample | null, interval: number) 
     ? Math.max(interval, 60_000)
     : interval;
 
+const sampleWindowsTrees = (
+  previewRoots: readonly number[],
+  workerRoots: readonly number[],
+  previousCpuTimes: ReadonlyMap<number, number>,
+  elapsedMs: number,
+) => {
+  const currentCpuTimes = new Map<number, number>();
+  const summarize = (roots: readonly number[]): TreeUsage => {
+    const metrics = roots.length === 0 ? [] : windowsTreeMetrics(roots);
+    let rssBytes = 0;
+    let cpuPercent = 0;
+    for (const { pid, rssBytes: rss, cpuTimeMs } of metrics) {
+      rssBytes += rss;
+      currentCpuTimes.set(pid, cpuTimeMs);
+      const before = previousCpuTimes.get(pid);
+      if (before !== undefined && elapsedMs > 0) {
+        cpuPercent += Math.max(0, ((cpuTimeMs - before) / elapsedMs) * 100);
+      }
+    }
+    return { rssBytes, cpuPercent, processes: metrics.length };
+  };
+  const preview = summarize(previewRoots);
+  const workers = summarize(workerRoots);
+  return { preview, workers, cpuTimes: currentCpuTimes };
+};
+
 export const makeSampler = (
   browserPid: () => number | null,
   activeWorkers: () => number,
@@ -126,15 +141,41 @@ export const makeSampler = (
   let previous: ReturnType<typeof cpuTimes> | null = null;
   let server = process.cpuUsage();
   let time = performance.now();
+  const previousCpuTimes = new Map<number, number>();
+  let previousSampledAt: number | null = null;
   return {
     sample: async () => {
       const pid = browserPid();
       const workers = workerPids();
+      const windows = process.platform === "win32";
       const [available, table] = await Promise.all([
         availableRatio(),
-        pid !== null || workers.length ? processTable().catch(() => null) : "",
+        !windows && (pid !== null || workers.length) ? processTable().catch(() => null) : "",
       ]);
-      const trees = table === null ? null : parseProcessTable(table);
+      const sampledAt = Date.now();
+      let preview: TreeUsage | null;
+      let workerTrees: TreeUsage | null;
+      if (windows) {
+        const elapsedMs =
+          previousSampledAt === null ? 0 : Math.max(0, sampledAt - previousSampledAt);
+        const sampled = sampleWindowsTrees(
+          pid === null ? [] : [pid],
+          workers,
+          previousCpuTimes,
+          elapsedMs,
+        );
+        preview = sampled.preview;
+        workerTrees = sampled.workers;
+        previousCpuTimes.clear();
+        for (const [observedPid, cpuTimeMs] of sampled.cpuTimes) {
+          previousCpuTimes.set(observedPid, cpuTimeMs);
+        }
+        previousSampledAt = sampledAt;
+      } else {
+        const trees = table === null ? null : parseProcessTable(table);
+        preview = trees?.(pid === null ? [] : [pid]) ?? null;
+        workerTrees = trees?.(workers) ?? null;
+      }
       const next = cpuTimes();
       const total = previous ? next.total - previous.total : 0;
       const cpuUsed = previous && total > 0 ? 1 - (next.idle - previous.idle) / total : 0;
@@ -146,14 +187,14 @@ export const makeSampler = (
       server = usage;
       time = now;
       return {
-        sampledAt: Date.now(),
+        sampledAt,
         available,
         cpuUsed,
         activeWorkers: activeWorkers(),
         server: { rssBytes: process.memoryUsage.rss(), cpuPercent },
         browserPid: pid,
-        preview: trees?.(pid === null ? [] : [pid]) ?? null,
-        workers: trees?.(workers) ?? null,
+        preview,
+        workers: workerTrees,
       };
     },
   };

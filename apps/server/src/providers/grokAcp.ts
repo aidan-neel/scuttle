@@ -181,6 +181,7 @@ export const runGrokTurn = async (
     // Scuttle's own question tool reaches the user, so Grok's terminal one is turned off.
     env: { ...env, ...input.extraEnv, GROK_ASK_USER_QUESTION: "false" },
     replaceEnv: true,
+    killTreeOnFinish: input.threadRole === "worker",
     onStarted: input.onProviderStarted,
     onNotification: ({ method, params }) => {
       // Subagents stream on this connection too, under session IDs of their own.

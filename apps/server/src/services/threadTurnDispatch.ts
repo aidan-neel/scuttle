@@ -14,13 +14,9 @@ import type {
 import { type ThreadId, TurnId } from "@scuttle/shared/ids";
 import { isPartialWakeup } from "@scuttle/shared/partialWakeup";
 import * as Effect from "effect/Effect";
-import { agentBridgeEnv } from "../auth/serverToken.ts";
-import { helperModelEnv } from "../providers/claudeEnv.ts";
 import { ingestAssistantImages } from "./assistantImageIngest.ts";
 import type { AttachmentService } from "./AttachmentService.ts";
 import { wrapPromptForThread } from "./agent/agentContext.ts";
-import { readDelegationByChildThreadId } from "./agent/agentWorkStore.ts";
-import { agentDeviceEnv } from "./device/agentDeviceEnv.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
 import { listEnabledExternalMcpServers } from "./ExternalMcpService.ts";
 import { remoteTurnBlockReason } from "./environment/remoteTurnGuard.ts";
@@ -68,7 +64,7 @@ import {
   readSessionModelSelection,
   readThreadById,
 } from "./threadStore.ts";
-import { type TurnLaunchConfig, turnLaunchConfig } from "./turnLaunchConfig.ts";
+import { buildTurnExtraEnv, type TurnLaunchConfig, turnLaunchConfig } from "./turnLaunchConfig.ts";
 import {
   type ActiveRun,
   launchTurnExecution,
@@ -148,17 +144,16 @@ const stageThreadTurn = (
   const freshSessionPrompt = wrapped.freshSessionPrompt
     ? formatPromptWithAttachments(wrapped.freshSessionPrompt, attachments.textOnly)
     : undefined;
-  const extraEnv: Record<string, string> = {
-    ...agentBridgeEnv(apiBaseUrl, input.authToken),
-    ...omitUndefined({
-      SCUTTLE_SKILLS_DIR: skillsRoot || undefined,
-      SCUTTLE_AGENT_ID: wrapped.agentId || undefined,
-      SCUTTLE_DELEGATION_ID: wrapped.delegationId || undefined,
-    }),
-    // Read from the delegation so every later turn of the worker keeps the setting.
-    ...helperModelEnv(readDelegationByChildThreadId(db, thread.id)?.modelSelection),
-    ...agentDeviceEnv(db),
-  };
+  const extraEnv = buildTurnExtraEnv({
+    db,
+    threadId: thread.id,
+    apiBaseUrl,
+    authToken: input.authToken,
+    skillsRoot,
+    agentId: wrapped.agentId,
+    delegationId: wrapped.delegationId,
+    providerConfig,
+  });
   const externalMcpServers = listEnabledExternalMcpServers(db, thread.projectId);
   const claims = omitUndefined({
     agentId: wrapped.agentId || undefined,

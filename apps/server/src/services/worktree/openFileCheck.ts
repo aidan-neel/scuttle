@@ -33,15 +33,30 @@ const readProcess = async (pid: string) => {
   return { name: stat.slice(stat.indexOf("(") + 1, nameEnd), state: stat.charAt(nameEnd + 2) };
 };
 
-const mayHoldFile = async (pid: string, name: string, file: BigIntStats): Promise<boolean> => {
+const isDeadState = (state: string) => state === "Z" || state === "X" || state === "x";
+
+const isLiveHiddenGit = async (pid: string): Promise<boolean> => {
+  const owner = await readProcess(pid);
+  // Zombie and dead processes have closed their files, but Linux still hides /proc/<pid>/fd.
+  return owner !== null && !isDeadState(owner.state) && owner.name.startsWith("git");
+};
+
+const mayHoldFile = async (
+  pid: string,
+  name: string,
+  file: BigIntStats,
+  retried = false,
+): Promise<boolean> => {
   try {
     return await hasDescriptorFor(pid, name, file);
   } catch (error) {
     // Other users' processes, and a few of our own such as ssh-agent, hide their open files.
     if (!hasCode(error, ["EACCES", "EPERM"])) throw error;
-    const owner = await readProcess(pid);
-    // A zombie has already closed its files, but Linux hides them all the same.
-    return owner !== null && owner.state !== "Z" && owner.name.startsWith("git");
+    if (!(await isLiveHiddenGit(pid))) return false;
+    // Mid-exit clears mm before state switches to Z/X, hiding /proc/<pid>/fd briefly.
+    if (retried) return true;
+    await Bun.sleep(25);
+    return mayHoldFile(pid, name, file, true);
   }
 };
 

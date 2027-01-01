@@ -70,6 +70,19 @@ export const writeClaudeMcpConfigFile = (
   };
 };
 
+export const claudeMcpCliArgs = (
+  mcpConfigFile: { readonly filePath: string } | null,
+  threadRole: HarnessTurnInput["threadRole"],
+  launchArgs: ReadonlyArray<string>,
+): string[] => {
+  if (mcpConfigFile === null) return [];
+  const args = ["--mcp-config", mcpConfigFile.filePath];
+  if (threadRole === "worker" && !launchArgs.includes("--strict-mcp-config")) {
+    args.push("--strict-mcp-config");
+  }
+  return args;
+};
+
 export const buildClaudeUserContent = (
   prompt: string,
   resolvedAttachments: ReadonlyArray<ResolvedAttachment> | undefined,

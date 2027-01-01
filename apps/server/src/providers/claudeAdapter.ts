@@ -29,6 +29,7 @@ import {
 } from "./claudeHarnessNotice.ts";
 import {
   buildClaudeUserContent,
+  claudeMcpCliArgs,
   hasClaudeAuthHints,
   writeClaudeMcpConfigFile,
 } from "./claudeMcpAndSteer.ts";
@@ -41,6 +42,7 @@ import { claudeDuplicateBuiltIns, mergeDisallowedTools } from "./claudeToolGate.
 import { asString, errorMessage, isObject } from "./guards.ts";
 import { safeErrorLine } from "./loginOutput.ts";
 import { claudeResultError, isClaudeLimitRejection } from "./quotaError.ts";
+import { ABORTED_RUN_WAIT_MS } from "./processTermination.ts";
 import { superviseProvider } from "./providerTree.ts";
 import { readLines } from "./stdioJsonRpc.ts";
 import { presentToolActivity } from "./toolLabel.ts";
@@ -148,9 +150,9 @@ const runClaudeSession = async (input: HarnessTurnInput): Promise<HarnessTurnRes
   const args = buildClaudeArgs(input);
   const mcpConfigFile = writeClaudeMcpConfigFile(input.mcpServer, input.externalMcpServers);
   try {
-    if (mcpConfigFile !== null) args.push("--mcp-config", mcpConfigFile.filePath);
     const runtime = buildProviderRuntime("claude", input.config, input.dataDir);
     const launchArgs = [...runtime.extraLaunchArgs, ...tokenizeLaunchArgs(input.config.launchArgs)];
+    args.push(...claudeMcpCliArgs(mcpConfigFile, input.threadRole, launchArgs));
     args.push(...mergeDisallowedTools(launchArgs, claudeDuplicateBuiltIns(input)));
     const env = buildClaudeTurnEnv(runtime.env, input.extraEnv, input.config.env, {
       compactAtTokens: input.compactAtTokens,
@@ -169,7 +171,7 @@ const runClaudeSession = async (input: HarnessTurnInput): Promise<HarnessTurnRes
       windowsHide: true,
     });
 
-    const tree = superviseProvider(proc);
+    const tree = superviseProvider(proc, { killTreeOnExit: input.threadRole === "worker" });
     input.onProviderStarted?.(tree);
     trackWorker(proc, input.extraEnv?.SCUTTLE_DELEGATION_ID);
     const stdin = makeClaudeStdin(proc.stdin);
@@ -434,6 +436,9 @@ const runClaudeSession = async (input: HarnessTurnInput): Promise<HarnessTurnRes
     }
 
     const exitCode = await proc.exited;
+    if (input.threadRole === "worker") {
+      await Promise.race([tree.ended, Bun.sleep(ABORTED_RUN_WAIT_MS)]);
+    }
     if (input.signal.aborted) {
       return {
         ...omitUndefined({ providerSessionId: providerSessionId || undefined, turnTotals }),
