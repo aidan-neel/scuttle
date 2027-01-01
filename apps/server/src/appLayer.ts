@@ -55,7 +55,7 @@ import * as ResourceWatcher from "./services/ResourceWatcherService.ts";
 import * as ScheduledTaskService from "./services/ScheduledTaskService.ts";
 import * as RepoContextScanService from "./services/contextScan/RepoContextScanService.ts";
 import * as SkillService from "./services/SkillService.ts";
-import * as SkillsHubService from "./services/skills/SkillsHubService.ts";
+import { makeAgentStackLayer } from "./agentStackLayer.ts";
 import * as ThreadService from "./services/ThreadService.ts";
 import * as ThreadTriage from "./services/threadTriage.ts";
 import * as ThreadWorktreeService from "./services/ThreadWorktreeService.ts";
@@ -422,14 +422,11 @@ export const makeAppLayer = (
     Layer.provide(sqliteLayer),
     Layer.provide(speechModelStoreLayer),
   );
-  const skillsHubLayer = SkillsHubService.layer().pipe(
-    Layer.provide(configLayer),
-    Layer.provide(sqliteLayer),
-    Layer.provide(skillLayer),
-    Layer.provide(projectLayer),
-    Layer.provide(providerLayer),
-    Layer.provide(threadLayer),
-    Layer.provide(cloudSyncLayer),
+  const agentStackLayer = makeAgentStackLayer({
+    enableScheduler: platformOptions?.enableTaskScheduler,
+  }).pipe(
+    Layer.provide([configLayer, sqliteLayer, skillLayer, projectLayer]),
+    Layer.provide([providerLayer, threadLayer, cloudSyncLayer]),
   );
 
   const base = Layer.mergeAll(
@@ -449,7 +446,7 @@ export const makeAppLayer = (
     localImageLayer,
     attachmentSweepLayer,
     skillLayer,
-    skillsHubLayer,
+    agentStackLayer,
     RepoContextScanService.layer,
     usageLayer,
     usageLimitLayer,

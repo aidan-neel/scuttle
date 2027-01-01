@@ -26,8 +26,8 @@ import {
 import { ensureVerificationSchemas } from "./verificationSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
-// 25: approval policy and budget. 26: worktree slots and hooks. 27: proofs, dismissals and quota handoffs.
-const CURRENT_SCHEMA_VERSION = 27;
+// 25: approval policy and budget. 26: worktree slots and hooks. 27: proofs, dismissals and quota handoffs. 28: model instructions and external skills.
+const CURRENT_SCHEMA_VERSION = 28;
 
 const removeRegistryProviders = (db: Database) => {
   db.run("DELETE FROM provider_configs WHERE kind = 'acp-registry'");

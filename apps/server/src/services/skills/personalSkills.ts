@@ -101,6 +101,14 @@ const loadSkillSafely = (realRoot: string, root: string, id: string): SkillLoad 
   }
 };
 
+/** Loads the skill in `<root>/<id>`, refusing anything that resolves outside `root`. */
+export const loadSkillFolder = (root: string, id: string): SkillLoad => {
+  const realRoot = realpathOrNull(root);
+  return realRoot === null
+    ? failed(root, "The folder does not exist.")
+    : loadSkillSafely(realRoot, root, id);
+};
+
 /** Scans one personal root: each child folder holding a SKILL.md is a skill. */
 export const scanPersonalSkillRoot = (
   root: string,
@@ -139,15 +147,18 @@ export const scanPersonalSkillRoot = (
 };
 
 /**
- * Personal skills win over bundled ones with the same id. Between personal roots the first root
- * listed wins, and the later copy is reported so the user can see why it is missing.
+ * Personal skills win over external ones, and both win over bundled ones with the same id. Between
+ * personal roots the first root listed wins, and the later copy is reported so the user can see why
+ * it is missing. An external skill hidden by a personal copy is not reported: that copy is how the
+ * user edits it.
  */
 export const mergeSkillCatalog = (
   bundled: ReadonlyArray<ScuttleSkill>,
+  external: SkillCatalog,
   personalScans: ReadonlyArray<SkillCatalog>,
 ): SkillCatalog => {
   const personal = new Map<string, ScuttleSkill>();
-  const errors: SkillLoadError[] = [];
+  const errors: SkillLoadError[] = [...external.errors];
   for (const scan of personalScans) {
     errors.push(...scan.errors);
     for (const skill of scan.skills) {
@@ -164,11 +175,16 @@ export const mergeSkillCatalog = (
     }
   }
 
+  const installed = [
+    ...external.skills.filter((skill) => !personal.has(skill.id.toLowerCase())),
+    ...personal.values(),
+  ];
+  const installedIds = new Set(installed.map((skill) => skill.id.toLowerCase()));
   const bundledIds = new Set(bundled.map((skill) => skill.id.toLowerCase()));
-  const overrides = [...personal.values()].map((skill): ScuttleSkill =>
+  const overrides = installed.map((skill): ScuttleSkill =>
     bundledIds.has(skill.id.toLowerCase()) ? { ...skill, overridesBuiltIn: true } : skill,
   );
-  const kept = bundled.filter((skill) => !personal.has(skill.id.toLowerCase()));
+  const kept = bundled.filter((skill) => !installedIds.has(skill.id.toLowerCase()));
   const skills = [...kept, ...overrides].toSorted((a, b) => a.id.localeCompare(b.id));
 
   return { skills, errors };
@@ -176,6 +192,7 @@ export const mergeSkillCatalog = (
 
 export interface SkillRoots {
   readonly bundled: ReadonlyArray<ScuttleSkill>;
+  readonly external: SkillCatalog;
   readonly personalDir: string;
   readonly extraDirs: ReadonlyArray<string>;
 }
@@ -188,5 +205,5 @@ export const loadSkillCatalog = (roots: SkillRoots): SkillCatalog => {
     ...extras.map((dir) => scanPersonalSkillRoot(dir, { missingIsError: true })),
   ];
 
-  return mergeSkillCatalog(roots.bundled, scans);
+  return mergeSkillCatalog(roots.bundled, roots.external, scans);
 };

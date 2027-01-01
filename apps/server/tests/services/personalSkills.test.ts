@@ -126,6 +126,8 @@ describe("personal skill discovery", () => {
   });
 });
 
+const NO_EXTERNAL_SKILLS = { skills: [], errors: [] };
+
 describe("skill catalog merge", () => {
   const temp = useTempDirs();
 
@@ -135,6 +137,7 @@ describe("skill catalog merge", () => {
 
     const catalog = loadSkillCatalog({
       bundled: [bundledSkill("design"), bundledSkill("go")],
+      external: NO_EXTERNAL_SKILLS,
       personalDir,
       extraDirs: [],
     });
@@ -155,6 +158,7 @@ describe("skill catalog merge", () => {
 
     const catalog = loadSkillCatalog({
       bundled: [],
+      external: NO_EXTERNAL_SKILLS,
       personalDir,
       extraDirs: [extra, personalDir],
     });

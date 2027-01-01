@@ -155,7 +155,7 @@ export const ScuttleSkill = Schema.Struct({
   name: Schema.String,
   description: Schema.String,
   path: Schema.String,
-  source: Schema.Literals(["vendored", "repo", "personal"]),
+  source: Schema.Literals(["vendored", "repo", "personal", "external"]),
   hidden: Schema.Boolean,
   overridesBuiltIn: Schema.optionalKey(Schema.Literals([true])),
 });
