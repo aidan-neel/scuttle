@@ -1,3 +1,4 @@
+import { agentSummary } from "./agentRemovalUi.ts";
 import { createAgent, createThread, waitForIdle, waitForRunning } from "./fixtures.ts";
 import { GPU_PROBE_STUB } from "./gpuProbeStub.ts";
 import { asArray, asRecord } from "./json.ts";
@@ -362,11 +363,7 @@ const liveCrewTail: Scenario = {
     await page.waitForGone(RAIL, 5_000);
     check("The page has no horizontal overflow at 1440px", await noOverflow(ctx));
 
-    const subtitle = String(
-      await page.eval(
-        `document.querySelector('[aria-labelledby="agents-heading"] [data-live-subtitle]')?.textContent ?? ""`,
-      ),
-    );
+    const subtitle = await agentSummary(page, "Scuttle Lead");
     check(
       "The sidebar row says which worker needs you",
       subtitle.includes(`${asking.key} needs your OK`),

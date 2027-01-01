@@ -84,7 +84,7 @@ function FileLines({ file, line }: { readonly file: CheckoutFile; readonly line:
   );
 }
 
-function CheckoutFileBody({
+export function CheckoutFileBody({
   threadId,
   target,
 }: {

@@ -19,7 +19,10 @@ import type {
   DelegationLink,
   Thread,
 } from "@scuttle/contracts";
-import { memo, useSyncExternalStore } from "react";
+import { CaptainRow } from "@/components/captains/sidebar/CaptainSection.tsx";
+import { CaptainMenuItems } from "@/components/captains/sidebar/RowMenu.tsx";
+import { SidebarContext } from "@/components/captains/sidebar/sidebarContext.ts";
+import { use, memo, type MouseEvent, useSyncExternalStore } from "react";
 import { AgentContextMenuContent } from "@/components/agents/AgentActionsMenu.tsx";
 import { crewKeyLabel } from "@/components/agents/crewModel.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -35,11 +38,14 @@ import { useHiddenAgentIds } from "@/lib/hiddenAgents.ts";
 import { memoByRefs } from "@/lib/refMemo.ts";
 import type { UnifiedAgentRow } from "@/lib/useFleetThreads.ts";
 import { cn } from "@/lib/utils";
+import { rowDensityClass } from "@/components/captains/sidebar/ThreadRow.tsx";
+import type { SidebarPrefs } from "@/components/captains/sidebar/sidebarPrefs.ts";
 import { LOCAL } from "@/lib/workspaceScope.ts";
 import { useWorkspaceSelector, WorkspaceBoundary, type WorkspaceState } from "@/lib/workspace.tsx";
 import { AgentRowContent, AgentRowSummary } from "./AgentRowContent.tsx";
 import { AgentViewButton } from "./AgentViewButton.tsx";
 import { useAgentViews, watchedThreadsKey } from "./agentViews.ts";
+import { SidebarAgentRow, sidebarViewOffset } from "./SidebarAgentRow.tsx";
 import { sidebarRowSurface } from "./sidebarRow.ts";
 
 export type LiveAgentRow = Extract<UnifiedAgentRow, { readonly kind: "live" }>;
@@ -98,8 +104,19 @@ const selectWatchedKey = (state: WorkspaceState, agent: Agent): string =>
     agentsByPrimaryThread(state.agents),
   );
 
+/** What an agent and its workers are doing, read from one machine's state. */
+export const agentStatusIn = (state: WorkspaceState, agent: Agent): AgentActivityStatus =>
+  resolveAgentActivityStatus(
+    threadIndex(state.threads).get(agent.primaryThreadId),
+    selectWorkingCount(state, agent),
+    waitingList(selectWaitingWorkers(state, agent)).length,
+  );
+
 const waitingList = (key: string): ReadonlyArray<string> =>
   key === "" ? [] : key.split(WORKER_SEPARATOR);
+
+/** Set when the row is drawn among the Captains. */
+type RowDensity = SidebarPrefs["density"];
 
 export interface AgentRowActions {
   readonly open: (row: UnifiedAgentRow) => void;
@@ -174,6 +191,7 @@ function AgentRowView({
   watchedKey,
   isCurrent,
   showHost,
+  density,
   actions,
 }: {
   readonly row: UnifiedAgentRow;
@@ -183,6 +201,7 @@ function AgentRowView({
   readonly watchedKey: string;
   readonly isCurrent: boolean;
   readonly showHost: boolean;
+  readonly density: RowDensity | undefined;
   readonly actions: AgentRowActions;
 }) {
   const { state } = useAutomations(row.kind === "live" ? row.controller?.target : undefined);
@@ -193,6 +212,11 @@ function AgentRowView({
   const task = tasks.find((t) => t.enabled) ?? tasks[0];
   const target = (row.kind === "live" ? row.controller?.target : undefined) ?? LOCAL;
   const views = useAgentViews(watchedKey, target);
+  const sidebar = use(SidebarContext);
+  const captain =
+    row.kind === "live" && row.location === "local"
+      ? sidebar?.visibleCaptains.get(row.agent.primaryThreadId)
+      : undefined;
   const menu =
     row.kind === "cloud" ? (
       <CloudAgentMenuContent
@@ -210,7 +234,9 @@ function AgentRowView({
           onToggleHidden: () => actions.toggleHidden(row),
           onOpenWorkers: () => actions.openWorkers(row),
         }}
-      />
+      >
+        {captain && <CaptainMenuItems captain={captain} />}
+      </AgentContextMenuContent>
     );
   const contextMenu =
     row.kind === "live" && row.location === "remote" ? (
@@ -219,42 +245,65 @@ function AgentRowView({
       menu
     );
 
-  return (
-    <li className="relative">
+  const rowProps = {
+    "data-agent-row": row.agent.id,
+    onContextMenu: (event: MouseEvent<HTMLElement>) => actions.markMenuRow(event.currentTarget),
+    onMouseEnter: () => actions.prefetch(row),
+    onFocus: () => actions.prefetch(row),
+  };
+
+  const Container = captain ? "div" : "li";
+  const content = (
+    <Container className="relative">
       <ContextMenu.Root>
         <Tooltip
           side="right"
           content={<AgentRowSummary row={row} workersNeedingYou={workersNeedingYou} />}
         >
-          <ContextMenu.Trigger
-            render={
-              <button
-                type="button"
-                tabIndex={0}
-                data-agent-row={row.agent.id}
-                aria-current={isCurrent ? "page" : undefined}
-                onClick={() => actions.open(row)}
-                onContextMenu={(event) => actions.markMenuRow(event.currentTarget)}
-                onMouseEnter={() => actions.prefetch(row)}
-                onFocus={() => actions.prefetch(row)}
-                className={cn(
-                  "flex h-[1.875rem] w-full items-center gap-2 rounded-row pl-2 text-left text-label outline-none focus-visible:shadow-(--shadow-focus)",
-                  task ? "pr-8" : "pr-2.5",
-                  isCurrent ? "text-fg" : "text-fg-secondary hover:text-fg",
-                  sidebarRowSurface(isCurrent),
-                )}
+          {density === undefined ? (
+            <ContextMenu.Trigger
+              render={
+                <button
+                  type="button"
+                  tabIndex={0}
+                  aria-current={isCurrent ? "page" : undefined}
+                  onClick={() => actions.open(row)}
+                  {...rowProps}
+                  className={cn(
+                    "flex h-[1.875rem] w-full items-center gap-2 rounded-row pl-2 text-left text-label outline-none focus-visible:shadow-(--shadow-focus)",
+                    task ? "pr-8" : "pr-2.5",
+                    isCurrent ? "text-fg" : "text-fg-secondary hover:text-fg",
+                    sidebarRowSurface(isCurrent),
+                  )}
+                />
+              }
+            >
+              <AgentRowContent
+                row={row}
+                status={status}
+                thread={thread}
+                workersNeedingYou={workersNeedingYou}
+                showHost={showHost}
+                hasView={views.length > 0}
               />
-            }
-          >
-            <AgentRowContent
-              row={row}
-              status={status}
-              thread={thread}
-              workersNeedingYou={workersNeedingYou}
-              showHost={showHost}
-              hasView={views.length > 0}
+            </ContextMenu.Trigger>
+          ) : (
+            <ContextMenu.Trigger
+              render={
+                <SidebarAgentRow
+                  row={row}
+                  status={status}
+                  thread={thread}
+                  showHost={showHost}
+                  hasView={views.length > 0}
+                  captain={captain}
+                  selected={isCurrent}
+                  className={cn(rowDensityClass(density), task && "pr-8")}
+                  {...rowProps}
+                />
+              }
             />
-          </ContextMenu.Trigger>
+          )}
         </Tooltip>
         {contextMenu}
       </ContextMenu.Root>
@@ -262,7 +311,13 @@ function AgentRowView({
         views={views}
         target={target}
         agentName={row.agent.name}
-        className={task ? "right-13.5" : "right-8"}
+        className={
+          density === undefined
+            ? task
+              ? "right-13.5"
+              : "right-8"
+            : sidebarViewOffset(status, task !== undefined)
+        }
       />
       {task && (
         <Link
@@ -275,19 +330,22 @@ function AgentRowView({
           <Icon icon={ClockCircle} className="size-3.5" />
         </Link>
       )}
-    </li>
+    </Container>
   );
+  return captain ? <CaptainRow captain={captain}>{content}</CaptainRow> : content;
 }
 
 export const AgentRow = memo(function AgentRow({
   row,
   isCurrent,
   showHost,
+  density,
   actions,
 }: {
   readonly row: UnifiedAgentRow;
   readonly isCurrent: boolean;
   readonly showHost: boolean;
+  readonly density: RowDensity | undefined;
   readonly actions: AgentRowActions;
 }) {
   if (row.kind === "cloud") {
@@ -300,15 +358,28 @@ export const AgentRow = memo(function AgentRow({
         watchedKey=""
         isCurrent={isCurrent}
         showHost={showHost}
+        density={density}
         actions={actions}
       />
     );
   }
 
   return row.location === "remote" ? (
-    <RemoteAgentRow row={row} isCurrent={isCurrent} showHost={showHost} actions={actions} />
+    <RemoteAgentRow
+      row={row}
+      isCurrent={isCurrent}
+      showHost={showHost}
+      density={density}
+      actions={actions}
+    />
   ) : (
-    <LocalAgentRow row={row} isCurrent={isCurrent} showHost={showHost} actions={actions} />
+    <LocalAgentRow
+      row={row}
+      isCurrent={isCurrent}
+      showHost={showHost}
+      density={density}
+      actions={actions}
+    />
   );
 });
 
@@ -316,11 +387,13 @@ function LocalAgentRow({
   row,
   isCurrent,
   showHost,
+  density,
   actions,
 }: {
   readonly row: LiveAgentRow;
   readonly isCurrent: boolean;
   readonly showHost: boolean;
+  readonly density: RowDensity | undefined;
   readonly actions: AgentRowActions;
 }) {
   const agent = row.agent;
@@ -340,6 +413,7 @@ function LocalAgentRow({
       watchedKey={watchedKey}
       isCurrent={isCurrent}
       showHost={showHost}
+      density={density}
       actions={actions}
     />
   );
@@ -349,11 +423,13 @@ function RemoteAgentRow({
   row,
   isCurrent,
   showHost,
+  density,
   actions,
 }: {
   readonly row: Extract<LiveAgentRow, { readonly location: "remote" }>;
   readonly isCurrent: boolean;
   readonly showHost: boolean;
+  readonly density: RowDensity | undefined;
   readonly actions: AgentRowActions;
 }) {
   const { controller } = row;
@@ -391,6 +467,7 @@ function RemoteAgentRow({
       watchedKey={watchedKey}
       isCurrent={isCurrent}
       showHost={showHost}
+      density={density}
       actions={actions}
     />
   );

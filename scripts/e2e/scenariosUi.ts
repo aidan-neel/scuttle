@@ -296,7 +296,7 @@ const checkmarkConfirmations: Scenario = {
     check("A 1M window compacts at the 400K default", label === "Compact at 400K of 1M", label);
     await page.moveAway();
     await page.waitForGone(compactAt, 5_000);
-    await page.click('[aria-label="New agent"]');
+    await page.click('[aria-label="New Captain"]');
     await page.waitForSelector('[aria-label="Agent name"]', 5_000);
     await page.focus('[aria-label="Agent name"]');
     await page.type("Checkmark Agent");

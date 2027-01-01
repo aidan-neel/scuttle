@@ -64,7 +64,7 @@ describe("lazy font loading", () => {
   test("mounting Typography loads only the active fonts and never preloads every font", async () => {
     await mount();
     expect(preloadCalls).toBe(0);
-    expect([...new Set(ensured)].sort()).toEqual(["geist-mono", "inter", "same"]);
+    expect([...new Set(ensured)].sort()).toEqual(["inter", "jetbrains-mono", "same"]);
     expect(ensured).not.toContain("lora");
     expect(ensured).not.toContain("iosevka");
   });

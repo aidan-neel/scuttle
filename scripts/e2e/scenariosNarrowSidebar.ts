@@ -164,7 +164,7 @@ const narrowSidebarDrawer: Scenario = {
     await waitFor(page, `!document.querySelector(${js(SEARCH)})`);
 
     await openDrawer(page);
-    await page.click(inDrawer(`li[data-thread-id=${js(second)}] button`), "right");
+    await page.click(inDrawer(`li[data-thread-id=${js(second)}] a`), "right");
     const menuOnTop = await waitFor(
       page,
       `(() => {
@@ -186,7 +186,7 @@ const narrowSidebarDrawer: Scenario = {
     await drawerClosed(page);
 
     await openDrawer(page);
-    await page.click(inDrawer(`li[data-thread-id=${js(second)}] button`), "right");
+    await page.click(inDrawer(`li[data-thread-id=${js(second)}] a`), "right");
     await page.waitFor(`!!document.querySelector('[role="menuitem"]')`, 3_000);
     const rename = await page.pick('[role="menuitem"]', { text: "Rename thread", exact: true });
     if (rename !== null) await page.click(rename);
@@ -217,7 +217,7 @@ const narrowSidebarDrawer: Scenario = {
 
     await openDrawer(page);
     await page.resize(640, 480);
-    await page.click(inDrawer('button[aria-label="New agent"]'));
+    await page.click(inDrawer('button[aria-label="New Captain"]'));
     await page.waitForSelector(BOT_NAME, 3_000);
     await page.focus(BOT_NAME);
     await page.type("Half-typed bot");
@@ -245,16 +245,16 @@ const narrowSidebarDrawer: Scenario = {
     await Bun.sleep(300);
     const restored = await drawerState(page);
     check(
-      "Escape in Create an agent closes only the dialog and returns focus to New agent",
-      restored.open && restored.focus === "New agent",
+      "Escape in Create an agent closes only the dialog and returns focus to New Captain",
+      restored.open && restored.focus === "New Captain",
       restored,
     );
     check("Focus returning from Create an agent opens no tooltip", !(await page.exists(TOOLTIP)));
     await page.press("Tab");
     await page.press("Tab", ["Shift"]);
     check(
-      "Tabbing back to New agent shows its tooltip",
-      await waitFor(page, `document.querySelector(${js(TOOLTIP)})?.textContent === "New agent"`),
+      "Tabbing back to New Captain shows its tooltip",
+      await waitFor(page, `document.querySelector(${js(TOOLTIP)})?.textContent === "New Captain"`),
       await drawerState(page),
     );
     await page.press("Escape");
@@ -264,7 +264,7 @@ const narrowSidebarDrawer: Scenario = {
     );
 
     await openDrawer(page);
-    await page.click(inDrawer(`li[data-thread-id=${js(second)}] button`));
+    await page.click(inDrawer(`li[data-thread-id=${js(second)}] a`));
     const picked = await drawerClosed(page);
     check(
       "Picking a thread navigates and closes the drawer",
@@ -273,7 +273,7 @@ const narrowSidebarDrawer: Scenario = {
     );
 
     await openDrawer(page);
-    await page.click(inDrawer(`li[data-thread-id=${js(second)}] button`));
+    await page.click(inDrawer(`li[data-thread-id=${js(second)}] a`));
     check("Picking the thread already open still closes the drawer", await drawerClosed(page));
 
     await openDrawer(page);

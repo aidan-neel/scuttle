@@ -36,6 +36,7 @@ const makeRecorder = () => {
   const history: Array<PreviewHistoryInput> = [];
   const lifetimes: Array<PreviewLifetime | undefined> = [];
   const service = PreviewService.of({
+    errors: unused,
     reapIdle: unused,
     listTabs: () => Effect.succeed([]),
     getTab: unused,

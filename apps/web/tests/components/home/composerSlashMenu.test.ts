@@ -69,6 +69,7 @@ const OPTIONS: Parameters<typeof buildSlashContent>[0] = {
   drill: noop,
   run: noop,
   embed: noop,
+  insert: noop,
 };
 
 const content = (query: string, view: SlashView = { kind: "root" }) =>
@@ -198,6 +199,42 @@ describe("slash submenu current item", () => {
 
   test("names no current item at the root", () => {
     expect(currentId(SELECTION, { kind: "root" })).toBeUndefined();
+  });
+});
+
+describe("thread commands", () => {
+  const COMMANDS = ["side", "fork", "fork-summary", "goal", "swarm"];
+
+  test("lists all five in a thread and types the chosen one", () => {
+    const inserted: string[] = [];
+    const items = buildSlashContent(
+      { ...OPTIONS, threadCommands: true, insert: (text) => inserted.push(text) },
+      () => false,
+      SKILLS,
+    ).sections.flatMap((section) => section.items);
+    const shown = items.filter(({ id }) => COMMANDS.includes(id));
+
+    expect(shown.map(({ label, hint }) => [hint, label])).toEqual([
+      ["/side", "Open side chat"],
+      ["/fork", "Fork this thread"],
+      ["/fork-summary", "Fork with summary"],
+      ["/goal", "Set a goal"],
+      ["/swarm", "Plan a swarm"],
+    ]);
+    for (const { onSelect } of shown) onSelect();
+    expect(inserted).toEqual(["/side ", "/fork ", "/fork-summary ", "/goal ", "/swarm "]);
+  });
+
+  test("ranks the typed command first", () => {
+    const first = (query: string) =>
+      buildSlashContent({ ...OPTIONS, threadCommands: true, query }, () => false, SKILLS)
+        .sections[0]?.items[0]?.id;
+
+    expect(COMMANDS.map(first)).toEqual(COMMANDS);
+  });
+
+  test("leaves them out where no thread can run them", () => {
+    expect(ids("").filter((id) => COMMANDS.includes(id))).toEqual([]);
   });
 });
 

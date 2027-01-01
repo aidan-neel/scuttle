@@ -122,6 +122,7 @@ export function useComposerPalette({
             clearQuery();
           },
           onEmbed: (embed) => ops.replaceWithEmbed(trigger, embed),
+          onInsert: (text) => ops.replaceWithText(trigger, trigger.start, text),
           onRun: (action) => {
             ops.replaceWithText(trigger, trigger.start, "");
             action();

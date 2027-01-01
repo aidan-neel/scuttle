@@ -224,6 +224,10 @@ export const purgeAgentRows = (db: Database, agentId: string, work: AgentOwnedWo
        WHERE id = (SELECT project_id FROM agents WHERE id = ?1)
          AND NOT EXISTS (SELECT 1 FROM agents WHERE project_id = projects.id AND id != ?1)`,
     ).run(agentId);
+    db.query(
+      "UPDATE threads SET captain_thread_id=NULL WHERE captain_thread_id IN (SELECT thread_id FROM thread_captains WHERE legacy_agent_id=?)",
+    ).run(agentId);
+    db.query("DELETE FROM thread_captains WHERE legacy_agent_id=?").run(agentId);
     db.prepare("DELETE FROM agents WHERE id = ?").run(agentId);
   })();
 };

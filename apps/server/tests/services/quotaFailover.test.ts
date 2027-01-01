@@ -13,7 +13,7 @@ import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import { ProviderQuotaError } from "../../src/providers/quotaError.ts";
 import { buildModelStackPresets } from "../../src/services/modelStack/presets.ts";
 import { writePreset } from "../../src/services/modelStack/presetStore.ts";
-import { makeQuotaFailover } from "../../src/services/quotaFailover.ts";
+import { makeQuotaSessionFailover } from "../../src/services/threadRollovers.ts";
 import { noteQuotaFailure } from "../../src/services/quotaFailures.ts";
 import { listQuotaHandoffs } from "../../src/services/quotaHandoffStore.ts";
 import { readThreadById, readTurnsForThread } from "../../src/services/threadStore.ts";
@@ -65,7 +65,7 @@ describe("quota failover", () => {
       if (found) writePreset(db, found.id, found.config);
     }
     const publishSync = (event: ServerPushEvent) => void events.push(event);
-    return makeQuotaFailover({
+    return makeQuotaSessionFailover({
       db,
       eventBus: {
         publishSync,
@@ -114,6 +114,27 @@ describe("quota failover", () => {
     );
   });
 
+  it("publishes the persisted handoff before retrying with a fresh provider session", () => {
+    db.run("UPDATE threads SET provider_session_id='old', last_context_hash='stale'");
+    limits = [
+      accountLimits(claude, { session: 100, weekly: 100 }),
+      accountLimits(codex, { session: 5, weekly: 5 }),
+    ];
+    const moves = failover([claude, codex], "best-quality");
+    const failed = failedTurn();
+    expect(moves.afterTurnFailed(THREAD, failed)).toBe(true);
+    const summary = listQuotaHandoffs(db, THREAD)[0]?.summary;
+    expect(summary).toContain("Fix the login redirect");
+    expect(thread().activeSummary).toBe(summary);
+    expect(thread().providerSessionId).toBeUndefined();
+    expect(events[0]).toMatchObject({
+      kind: "thread.upserted",
+      thread: { sessionEpoch: 1, activeSummary: summary },
+    });
+    expect(moves.afterTurnFailed(THREAD, failed)).toBe(false);
+    expect(thread().sessionEpoch).toBe(1);
+  });
+
   it("stays put without a preset, and when every other account shares the cap", () => {
     limits = [accountLimits(claude, { session: 30, weekly: 100 })];
     expect(failover([claude, codex]).afterTurnFailed(THREAD, failedTurn())).toBe(false);
@@ -152,6 +173,8 @@ describe("quota failover", () => {
       providerId: "claude-work",
       model: "claude-sonnet-5-6",
     });
+    expect(thread().sessionEpoch).toBe(1);
+    expect(thread().activeSummary).toBe(listQuotaHandoffs(db, THREAD)[0]?.summary);
     expect(listQuotaHandoffs(db, THREAD)[0]).toMatchObject({
       trigger: "approaching",
       relief: "account",

@@ -15,7 +15,7 @@ import {
 } from "@mynaui/icons-react";
 import type { UiIcon } from "@/components/ui/Icon.tsx";
 import type { Agent, Thread } from "@scuttle/contracts";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useFleet } from "@/lib/fleet.tsx";
 import { warmLinkedEnvironments } from "@/components/environment/linkedEnvironments.ts";
 import { buttonClass } from "@/components/ui/Button.tsx";
@@ -150,17 +150,20 @@ function EntryContent({ entry }: { readonly entry: Extract<ActionEntry, { kind: 
 }
 
 export function AgentContextMenuContent({
+  children,
   agent,
   handlers,
   opener,
 }: {
   readonly agent: Agent;
   readonly handlers: AgentMenuHandlers;
+  readonly children?: ReactNode;
   /** The row the menu opened on, which takes focus back from a dialog its items open. */
   readonly opener: () => HTMLElement | null;
 }) {
   return (
     <ContextMenuPopup label={`${agent.name} actions`}>
+      {children}
       <ContextEntries agent={agent} handlers={handlers} opener={opener} />
     </ContextMenuPopup>
   );

@@ -6,7 +6,6 @@ import {
 } from "@mynaui/icons-react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { RefObject } from "react";
-import { useNeedsYouCount } from "@/components/inbox/useNeedsYouCount.ts";
 import { ReviewsNavLink } from "@/components/reviews/ReviewsNavLink.tsx";
 import type { UiIcon } from "@/components/ui/Icon.tsx";
 import { formatShortcut } from "@/lib/shortcutLabels.ts";
@@ -14,6 +13,7 @@ import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { type PrimaryDestination, primaryDestinationOf } from "./destinations.ts";
 import { NavRowLabel } from "./NavRowLabel.tsx";
 import { navRowClass } from "./sidebarRow.ts";
+import { useNeedsYouCount } from "./useNeedsYouCount.ts";
 
 interface SidebarQuickLinksProps {
   readonly onNewThread: () => void;

@@ -14,10 +14,14 @@ export interface ReviewOptions {
   readonly proofRunner?: ProofRunner;
 }
 
-export const reviewLayer = (runner: CommandRunner, options?: ReviewOptions) =>
+export const reviewLayer = (
+  runner: CommandRunner,
+  options?: ReviewOptions,
+  browser?: Parameters<typeof ProofService.layer>[2],
+) =>
   AutoReviewWatcher.layer(runner, options?.enablePrWatchPolling ?? false).pipe(
     Layer.provideMerge(ReviewService.layer(runner, options?.reviewRunner)),
-    Layer.provideMerge(ProofService.layer(runner, options?.proofRunner)),
+    Layer.provideMerge(ProofService.layer(runner, options?.proofRunner, browser)),
     Layer.provideMerge(ReviewSettingsStore.layer),
     Layer.provideMerge(ModelStackPresetService.layer),
   );

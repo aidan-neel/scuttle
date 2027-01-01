@@ -21,7 +21,7 @@ import {
 
 const NAME = "Purge Captain";
 const HOME_COMPOSER = "#composer-prompt";
-const SIDEBAR_FOCUS = '[data-agent-row], button[aria-label="New agent"]';
+const SIDEBAR_FOCUS = '[data-agent-row], button[aria-label="New Captain"]';
 
 const focusSettlesOn = (page: ScenarioContext["page"], selector: string) =>
   page.waitFor(`document.activeElement?.matches(${js(selector)}) === true`, 3_000).then(
@@ -131,7 +131,7 @@ const removeFromSidebar = async ({ h, fx, page, check, url }: ScenarioContext) =
 };
 
 // Base UI returns a dialog's focus to the last control any dialog returned to when the opener is
-// gone, so New agent closing a dialog first is what made this path land on New agent.
+// gone, so New Captain closing a dialog first is what made this path land on New Captain.
 const removeFromTabMenu = async ({ h, fx, page, check, url }: ScenarioContext) => {
   const name = "Tab Captain";
   const { agentId } = await createAgent(h, fx, name, { runtime: "local" });

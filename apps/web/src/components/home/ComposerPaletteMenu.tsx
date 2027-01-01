@@ -30,6 +30,7 @@ export interface PaletteMenuProps extends ListboxProps {
   readonly onDrill: (nav: Partial<PaletteNav>) => void;
   readonly onEmbed: (embed: ComposerEmbed) => void;
   readonly onRun: (action: () => void) => void;
+  readonly onInsert: (text: string) => void;
 }
 
 const NO_INDEX = { key: "", index: 0 };
@@ -45,6 +46,7 @@ export function ComposerPaletteMenu({
   onDrill,
   onEmbed,
   onRun,
+  onInsert,
   ...listbox
 }: PaletteMenuProps) {
   if (listbox.trigger.kind === "mention") {
@@ -68,6 +70,7 @@ export function ComposerPaletteMenu({
       onDrill={(view) => onDrill({ slash: view })}
       onEmbed={onEmbed}
       onRun={onRun}
+      onInsert={onInsert}
     />
   );
 }
@@ -103,6 +106,7 @@ function SlashPaletteMenu({
   onDrill,
   onEmbed,
   onRun,
+  onInsert,
 }: {
   readonly listbox: ListboxProps;
   readonly view: SlashView;
@@ -110,12 +114,14 @@ function SlashPaletteMenu({
   readonly onDrill: (view: SlashView) => void;
   readonly onEmbed: (embed: ComposerEmbed) => void;
   readonly onRun: (action: () => void) => void;
+  readonly onInsert: (text: string) => void;
 }) {
   const content = useSlashContent({
     ...slash,
     view,
     query: listbox.trigger.query,
     drill: onDrill,
+    insert: onInsert,
     run: onRun,
     embed: onEmbed,
   });

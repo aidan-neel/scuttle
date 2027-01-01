@@ -1,3 +1,4 @@
+import { CaptainHeaderControls } from "@/components/captains/integration/CaptainThreadHeader.tsx";
 import { OfflineConversation } from "@/components/environment/OfflineConversation.tsx";
 
 import { useFleet } from "@/lib/fleet.tsx";
@@ -206,15 +207,20 @@ function AgentView({ agentId }: { readonly agentId: string }) {
         thread={thread}
         turns={detail?.turns}
         headerMenu={
-          <AgentHeaderMenu
-            agent={agent}
-            primaryThread={thread}
-            handlers={{
-              onOpenProfile: openProfile,
-              onRequestRemove: requestRemove,
-              onOpenWorkers: () => setWorkersOpen(true),
-              onToggleHidden: () => toggleAgentHidden(agentId),
-            }}
+          <CaptainHeaderControls
+            thread={thread}
+            menu={
+              <AgentHeaderMenu
+                agent={agent}
+                primaryThread={thread}
+                handlers={{
+                  onOpenProfile: openProfile,
+                  onRequestRemove: requestRemove,
+                  onOpenWorkers: () => setWorkersOpen(true),
+                  onToggleHidden: () => toggleAgentHidden(agentId),
+                }}
+              />
+            }
           />
         }
         onSendToThread={async (prompt) => {

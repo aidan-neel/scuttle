@@ -29,6 +29,7 @@ let state: WorkspaceState = createInitialWorkspaceState();
 let originals: { workspace: object; router: object; fleetThreads: object; isoLayoutEffect: object };
 let client: typeof import("react-dom/client");
 let sidebar: typeof import("../../../src/components/shell/Sidebar.tsx");
+let settledButton: typeof import("../../../src/components/shell/SettledButton.tsx");
 let threadFilter: typeof import("../../../src/components/shell/threadFilter.tsx");
 let motion: typeof import("motion/react");
 let root: Root | null = null;
@@ -119,6 +120,7 @@ beforeAll(async () => {
   motion.MotionGlobalConfig.skipAnimations = true;
   threadFilter = await import("../../../src/components/shell/threadFilter.tsx");
   sidebar = await import("../../../src/components/shell/Sidebar.tsx");
+  settledButton = await import("../../../src/components/shell/SettledButton.tsx");
 });
 
 afterEach(async () => {
@@ -165,11 +167,51 @@ const renderSidebar = async (threads: ReadonlyArray<Thread>, showLogo = true) =>
   return host;
 };
 
+function RestoredRows() {
+  const open = useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => state.threads,
+  ).filter((thread) => thread.settledAt === undefined);
+
+  return open.map((thread) => (
+    <button key={thread.id} type="button" data-thread-row={thread.id}>
+      {thread.title}
+    </button>
+  ));
+}
+
+const renderSettled = async (threads: ReadonlyArray<Thread>) => {
+  state = { ...createInitialWorkspaceState(), loading: false, threads: [...threads] };
+  const host = document.createElement("div");
+  document.body.append(host);
+  root = client.createRoot(host);
+  await act(async () =>
+    root?.render(
+      <>
+        <RestoredRows />
+        <settledButton.SettledSection projectId={null} newThreadRef={{ current: null }} />
+      </>,
+    ),
+  );
+};
+
 const byLabel = (label: string) => {
   const element = document.querySelector<HTMLElement>(`[aria-label="${label}"]`);
   if (element === null) throw new Error(`Nothing labelled "${label}" is on screen.`);
 
   return element;
+};
+
+const pageLink = (label: string) => {
+  const link = document.querySelector<HTMLElement>(
+    `nav[aria-label="Pages"] a[aria-label="${label}"]`,
+  );
+  if (link === null) throw new Error(`No "${label}" page link is on screen.`);
+
+  return link;
 };
 
 const settledToggle = () => {
@@ -205,18 +247,20 @@ describe("Sidebar destinations from the keyboard", () => {
   test("the destinations and Settings are in the WebKit Tab order", async () => {
     const host = await renderSidebar([OPEN]);
     const destinations = [
-      ["Work", "/work"],
-      ["Agents", "/agents"],
-      ["Reviews", "/reviews"],
+      ["Threads", "/"],
+      ["Issues", "/issues"],
+      ["Pull requests", "/pulls"],
+      ["Automations", "/automations"],
+      ["Explore", "/skills"],
+      ["Drive", "/drive"],
     ] as const;
 
     for (const [label, href] of destinations) {
-      expect(byLabel(label).getAttribute("href")).toBe(href);
+      expect(pageLink(label).getAttribute("href")).toBe(href);
+      expect(pageLink(label).getAttribute("tabindex")).toBe("0");
     }
-    for (const label of [...destinations.map(([name]) => name), "Settings"]) {
-      expect(byLabel(label).getAttribute("tabindex")).toBe("0");
-    }
-    for (const moved of ["Home", "Automations", "Issues", "Pull requests", "Skills"]) {
+    expect(byLabel("Settings").getAttribute("tabindex")).toBe("0");
+    for (const moved of ["Work", "Agents", "Reviews"]) {
       expect(host.querySelector(`a[aria-label="${moved}"]`)).toBeNull();
     }
   });
@@ -257,7 +301,7 @@ describe("Sidebar top row", () => {
 
 describe("Settled list from the keyboard", () => {
   test("the Settled toggle and every settled row are in the WebKit Tab order", async () => {
-    await renderSidebar([OPEN, ALPHA, BETA]);
+    await renderSettled([OPEN, ALPHA, BETA]);
     expect(settledToggle().getAttribute("tabindex")).toBe("0");
 
     await expandSettled();
@@ -267,8 +311,18 @@ describe("Settled list from the keyboard", () => {
     }
   });
 
+  test("the sidebar's own Settled toggle and rows are in the WebKit Tab order", async () => {
+    const host = await renderSidebar([OPEN, ALPHA]);
+    expect(settledToggle().getAttribute("tabindex")).toBe("0");
+
+    await expandSettled();
+
+    const row = host.querySelector('li[data-thread-id="alpha"] a');
+    expect(row?.getAttribute("tabindex")).toBe("0");
+  });
+
   test("Unsettle moves focus to the next settled row", async () => {
-    await renderSidebar([OPEN, ALPHA, BETA, GAMMA]);
+    await renderSettled([OPEN, ALPHA, BETA, GAMMA]);
     await expandSettled();
     await unsettleFromKeyboard("Beta");
 
@@ -277,7 +331,7 @@ describe("Settled list from the keyboard", () => {
   });
 
   test("Unsettle on the last settled row moves focus to the previous one", async () => {
-    await renderSidebar([OPEN, ALPHA, BETA]);
+    await renderSettled([OPEN, ALPHA, BETA]);
     await expandSettled();
     await unsettleFromKeyboard("Beta");
 
@@ -285,7 +339,7 @@ describe("Settled list from the keyboard", () => {
   });
 
   test("Unsettle on the only settled thread moves focus to its restored thread row", async () => {
-    await renderSidebar([OPEN, ALPHA]);
+    await renderSettled([OPEN, ALPHA]);
     await expandSettled();
     await unsettleFromKeyboard("Alpha");
 

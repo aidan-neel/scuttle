@@ -111,7 +111,7 @@ export function ThreadSidebar({
   );
 }
 
-function SidebarSurfaceView({
+export function SidebarSurfaceView({
   threadId,
   sidebar,
   gitTarget,

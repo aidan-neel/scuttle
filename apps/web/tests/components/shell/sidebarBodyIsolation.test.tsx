@@ -11,26 +11,20 @@ type SidebarModule = typeof import("../../../src/components/shell/Sidebar.tsx");
 const resolve = (path: string) => Bun.resolveSync(path, import.meta.dir);
 const ROUTER = resolve("@tanstack/react-router");
 const WORKSPACE = resolve("../../../src/lib/workspace.tsx");
-const THREAD_LIST = resolve("../../../src/components/shell/ThreadList.tsx");
-const PROJECT_LIST = resolve("../../../src/components/shell/ProjectList.tsx");
-const AGENT_LIST = resolve("../../../src/components/shell/AgentList.tsx");
+const LIVE_SIDEBAR = resolve("../../../src/components/captains/integration/LiveSidebar.tsx");
 const ACCOUNT = resolve("../../../src/components/account/SidebarAccount.tsx");
-const SETTLED = resolve("../../../src/components/shell/SettledButton.tsx");
-const SETTLE_TOAST = resolve("../../../src/components/shell/SettleToast.tsx");
-const SKILLS = resolve("../../../src/components/shell/SkillsOptInCard.tsx");
 const UPDATE_BADGE = resolve("../../../src/components/shell/SidebarUpdateBadge.tsx");
 const SETTINGS_NAV = resolve("../../../src/components/shell/settingsNavigation.ts");
 const LAZY_DIALOGS = resolve("../../../src/components/shell/lazyDialogs.ts");
 const PRELOAD = resolve("../../../src/components/ui/preloadableLazy.ts");
 const TOOLTIP = resolve("../../../src/components/ui/Tooltip.tsx");
-const THREAD_FILTER = resolve("../../../src/components/shell/threadFilter.tsx");
 const ISO_LAYOUT_EFFECT = Bun.resolveSync(
   "@base-ui/utils/useIsoLayoutEffect",
   resolve("@base-ui/react/tooltip"),
 );
 
 const noop = () => undefined;
-const counts = { threads: 0, agents: 0 };
+let renders = 0;
 let originals: Record<string, object> = {};
 let client: ClientModule;
 let sidebar: SidebarModule;
@@ -46,36 +40,22 @@ const stubs: Record<string, () => object> = {
     useWorkspaceSelector: <T,>(select: (s: object) => T) => select(createInitialWorkspaceState()),
     useWorkspaceActions: () => ({}),
   }),
-  [THREAD_LIST]: () => ({
-    ThreadList: () => {
-      counts.threads += 1;
-      return <div data-thread-list="" />;
-    },
-  }),
-  [PROJECT_LIST]: () => ({ ProjectList: () => null }),
-  [AGENT_LIST]: () => ({
-    AgentList: () => {
-      counts.agents += 1;
-      return <div data-agent-list="" />;
+  [LIVE_SIDEBAR]: () => ({
+    LiveSidebar: () => {
+      renders += 1;
+      return <div data-live-sidebar="" />;
     },
   }),
   [ACCOUNT]: () => ({ SidebarAccount: () => null }),
-  [SETTLED]: () => ({ SettledSection: () => null }),
-  [SETTLE_TOAST]: () => ({ SettleToast: () => null }),
-  [SKILLS]: () => ({ SkillsOptInPrompt: () => null }),
   [UPDATE_BADGE]: () => ({ SidebarUpdateBadge: () => null }),
   [SETTINGS_NAV]: () => ({ useLeaveSettings: () => noop }),
-  [LAZY_DIALOGS]: () => ({ LazyCreateAgentDialog: () => null }),
+  [LAZY_DIALOGS]: () => ({ LazySettingsSidebarNav: () => null }),
   [PRELOAD]: () => ({
     ...originals[PRELOAD],
     preloadWhenIdle: () => noop,
   }),
   [TOOLTIP]: () => ({
     Tooltip: ({ children }: { readonly children?: ReactNode }) => <>{children}</>,
-  }),
-  [THREAD_FILTER]: () => ({
-    ThreadFilterProvider: ({ children }: { readonly children?: ReactNode }) => <>{children}</>,
-    useThreadFilter: () => ({ projectId: null, setProjectId: noop }),
   }),
   [ISO_LAYOUT_EFFECT]: () => ({ useIsoLayoutEffect: useLayoutEffect }),
 };
@@ -93,8 +73,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
   document.body.innerHTML = "";
-  counts.threads = 0;
-  counts.agents = 0;
+  renders = 0;
 });
 
 afterAll(async () => {
@@ -134,13 +113,13 @@ const setOpen = async (open: boolean) => {
 describe("sidebar body isolation", () => {
   test("keeps the thread list mounted and unrendered when the rail collapses", async () => {
     const host = await renderSidebar(true);
-    const list = host.querySelector("[data-thread-list]");
+    const list = host.querySelector("[data-live-sidebar]");
     expect(list).not.toBeNull();
-    const before = { ...counts };
+    const before = renders;
 
     await setOpen(false);
 
-    expect(host.querySelector("[data-thread-list]")).toBe(list);
-    expect(counts).toEqual(before);
+    expect(host.querySelector("[data-live-sidebar]")).toBe(list);
+    expect(renders).toBe(before);
   });
 });

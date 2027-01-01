@@ -9,6 +9,9 @@ import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { SidebarAgentListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
+import { isFiltering, matchesFilters } from "@/components/captains/sidebar/sidebarModel.ts";
+import type { SidebarAgentsView } from "@/components/captains/sidebar/SidebarView.tsx";
+import { type AgentActivityStatus, resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { startAgentRemoval, useGoneAgentIds } from "@/lib/agentRemovals.ts";
 import { compareIsoDesc } from "@/lib/collections.ts";
 import { focusIsLost } from "@/lib/editorReturnFocus.ts";
@@ -19,7 +22,7 @@ import { focusFirstAvailable, removalNeighbors, useRemovalFocus } from "@/lib/re
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { useUnifiedAgents, type UnifiedAgentRow } from "@/lib/useFleetThreads.ts";
 import { useWorkspaceActions, useWorkspaceSelector, WorkspaceBoundary } from "@/lib/workspace.tsx";
-import { AgentRow, type AgentRowActions, type LiveAgentRow } from "./AgentRow.tsx";
+import { AgentRow, type AgentRowActions, agentStatusIn, type LiveAgentRow } from "./AgentRow.tsx";
 import { CloudAgentRenameDialog } from "./CloudAgentRenameDialog.tsx";
 import { HiddenAgents } from "./HiddenAgents.tsx";
 import {
@@ -28,6 +31,7 @@ import {
   LazyConfirmDialog,
   LazyMoveEnvironmentDialog,
 } from "./lazyDialogs.ts";
+import { cloudAgentStatus } from "./SidebarAgentRow.tsx";
 import { SidebarEmptyState } from "./SidebarEmptyState.tsx";
 import { SidebarSection } from "./SidebarSection.tsx";
 
@@ -61,9 +65,11 @@ const isInProject = (row: UnifiedAgentRow, projectId: ProjectId | null) =>
 interface AgentListProps {
   readonly filterProjectId: ProjectId | null;
   readonly onCreateAgent: (() => void) | undefined;
+  /** Draws only the rows, to sit under the Captains. */
+  readonly captains?: SidebarAgentsView;
 }
 
-export function AgentList({ filterProjectId, onCreateAgent }: AgentListProps) {
+export function AgentList({ filterProjectId, onCreateAgent, captains }: AgentListProps) {
   const agents = useWorkspaceSelector((s) => s.agents);
   const localThreads = useWorkspaceSelector((s) => s.threads);
   const workspaceLoading = useWorkspaceSelector((s) => s.loading);
@@ -81,7 +87,8 @@ export function AgentList({ filterProjectId, onCreateAgent }: AgentListProps) {
   const [movingRow, setMovingRow] = useState<UnifiedAgentRow | null>(null);
   const [moveOpen, setMoveOpen] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
-  const newBotRef = useRef<HTMLButtonElement | null>(null);
+  const ownAddRef = useRef<HTMLButtonElement | null>(null);
+  const newBotRef = captains?.addRef ?? ownAddRef;
   const removalFocus = useRemovalFocus();
   const [workersRow, setWorkersRow] = useState<LiveAgentRow | null>(null);
   const [workersOpen, setWorkersOpen] = useState(false);
@@ -101,9 +108,41 @@ export function AgentList({ filterProjectId, onCreateAgent }: AgentListProps) {
           online: true as const,
         }))
       : unified.rows;
+  const agentThread = (row: LiveAgentRow): Thread | undefined =>
+    row.location === "local"
+      ? localThreads.find((thread) => thread.id === row.agent.primaryThreadId)
+      : row.controller.store
+          .getState()
+          .threads.find((thread) => thread.id === row.agent.primaryThreadId);
+
+  const statusOf = (row: UnifiedAgentRow): AgentActivityStatus => {
+    if (row.kind === "cloud") return cloudAgentStatus(row.agent);
+    return row.controller === null
+      ? resolveAgentActivityStatus(agentThread(row), 0, 0)
+      : agentStatusIn(row.controller.store.getState(), row.agent);
+  };
+
+  const inCaptains = captains !== undefined;
+  const isListed = (row: UnifiedAgentRow) => {
+    if (captains === undefined) return true;
+    const { excluded, filters } = captains;
+    if (excluded.has(row.agent.id) || excluded.has(row.agent.primaryThreadId)) return false;
+    if (!isFiltering(filters)) return true;
+    const status = statusOf(row);
+    const thread = row.kind === "live" ? agentThread(row) : undefined;
+    return matchesFilters(
+      {
+        needsYou: status.kind === "needs-input" ? status.needsYou : 0,
+        working: status.kind === "working",
+        unread: thread?.unreadAt !== undefined,
+      },
+      thread,
+      filters,
+    );
+  };
   const orderedRows = orderAgents(
     fallbackLocalRows.filter(
-      (row) => !goneIds.has(row.agent.id) && isInProject(row, filterProjectId),
+      (row) => !goneIds.has(row.agent.id) && isInProject(row, filterProjectId) && isListed(row),
     ),
     "recent",
   );
@@ -115,9 +154,9 @@ export function AgentList({ filterProjectId, onCreateAgent }: AgentListProps) {
   const [skeletonHints] = useState(readSidebarSkeletonHints);
 
   useEffect(() => {
-    if (loading || filterProjectId !== null) return;
+    if (loading || filterProjectId !== null || inCaptains) return;
     patchSidebarSkeletonHints({ pinnedAgents: pinnedCount, unpinnedAgents: unpinnedCount });
-  }, [loading, filterProjectId, pinnedCount, unpinnedCount]);
+  }, [loading, filterProjectId, inCaptains, pinnedCount, unpinnedCount]);
 
   const skeletonCount = skeletonHints.pinnedAgents + skeletonHints.unpinnedAgents;
   const showSkeleton = loading && orderedRows.length === 0 && skeletonCount > 0;
@@ -192,13 +231,6 @@ export function AgentList({ filterProjectId, onCreateAgent }: AgentListProps) {
         ? (agents.find((candidate) => candidate.id === profileRow.agent.id) ?? null)
         : profileRow.agent;
 
-  const agentThread = (row: LiveAgentRow): Thread | undefined =>
-    row.location === "local"
-      ? localThreads.find((thread) => thread.id === row.agent.primaryThreadId)
-      : row.controller.store
-          .getState()
-          .threads.find((thread) => thread.id === row.agent.primaryThreadId);
-
   const moveSubject = (() => {
     if (movingRow === null) return null;
     if (movingRow.kind === "cloud") return { kind: "cloud-agent", agent: movingRow.agent } as const;
@@ -221,40 +253,53 @@ export function AgentList({ filterProjectId, onCreateAgent }: AgentListProps) {
       row={row}
       isCurrent={pathname === `/bots/${row.agent.id}`}
       showHost={hasMultipleEnvironments}
+      density={captains?.density}
       actions={rowActions}
     />
+  );
+  const hiddenList = (
+    <HiddenAgents
+      count={hiddenRows.length}
+      needsYou={hiddenRows.some((row) => row.agent.needsAttention || isWaiting(row))}
+    >
+      {hiddenRows.map(renderRow)}
+    </HiddenAgents>
   );
 
   return (
     <>
-      <SidebarSection
-        id="agents"
-        title="Agents"
-        sectionRef={sectionRef}
-        add={onCreateAgent && { label: "New agent", onAdd: onCreateAgent, buttonRef: newBotRef }}
-      >
-        {showSkeleton ? (
-          <Skeleton loading label="Loading agents">
-            <SidebarAgentListSkeleton count={skeletonCount} />
-          </Skeleton>
-        ) : orderedRows.length === 0 && !loading && filterProjectId !== null ? (
-          <p className="py-1.5 pr-2.5 pl-9 text-label text-fg-muted">No agents in this project.</p>
-        ) : orderedRows.length === 0 && !loading && onCreateAgent ? (
-          <SidebarEmptyState
-            mark={<BotIdenticon avatar={EMPTY_BOT_AVATAR} size="row" mood="sleeping" />}
-            action="Create an agent"
-            onAction={onCreateAgent}
-          />
-        ) : (
+      {inCaptains ? (
+        <section ref={sectionRef}>
           <ul>{shownRows.map(renderRow)}</ul>
-        )}
-        <HiddenAgents
-          count={hiddenRows.length}
-          needsYou={hiddenRows.some((row) => row.agent.needsAttention || isWaiting(row))}
+          {hiddenList}
+        </section>
+      ) : (
+        <SidebarSection
+          id="agents"
+          title="Agents"
+          sectionRef={sectionRef}
+          add={onCreateAgent && { label: "New agent", onAdd: onCreateAgent, buttonRef: newBotRef }}
         >
-          {hiddenRows.map(renderRow)}
-        </HiddenAgents>
-      </SidebarSection>
+          {showSkeleton ? (
+            <Skeleton loading label="Loading agents">
+              <SidebarAgentListSkeleton count={skeletonCount} />
+            </Skeleton>
+          ) : orderedRows.length === 0 && !loading && filterProjectId !== null ? (
+            <p className="py-1.5 pr-2.5 pl-9 text-label text-fg-muted">
+              No agents in this project.
+            </p>
+          ) : orderedRows.length === 0 && !loading && onCreateAgent ? (
+            <SidebarEmptyState
+              mark={<BotIdenticon avatar={EMPTY_BOT_AVATAR} size="row" mood="sleeping" />}
+              action="Create an agent"
+              onAction={onCreateAgent}
+            />
+          ) : (
+            <ul>{shownRows.map(renderRow)}</ul>
+          )}
+          {hiddenList}
+        </SidebarSection>
+      )}
 
       {liveProfileAgent !== null && profileRow !== null && (
         <LazyMount when={profileRow !== null} onDismiss={() => setProfileRow(null)}>

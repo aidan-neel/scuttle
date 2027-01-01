@@ -2,10 +2,10 @@
 @import "skullet/styles.css";
 @import "@fontsource-variable/inter/opsz.css";
 @import "@fontsource-variable/inter/opsz-italic.css";
-@import "@fontsource/geist-mono/latin-400.css";
-@import "@fontsource/geist-mono/latin-500.css";
-@import "@fontsource/geist-mono/latin-600.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+@import "@fontsource/neuton/latin-400.css";
 @import "./themes.css";
+@import "./captains.css";
 @import "./reducedMotion.css";
 @import "./components/ui/botIdenticon.css";
 @import "./components/thread/messages.css";
@@ -30,7 +30,7 @@
   --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-sans);
   --font-brand: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, monospace;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
   --font-weight-normal: 400;
   --font-weight-medium: 450;
   --font-weight-semibold: 500;
@@ -46,8 +46,8 @@
   --color-menu: #222222;
   --color-selected: #282828;
   --color-line: rgb(255 255 255 / 6%);
-  --color-edge: rgb(255 255 255 / 7%);
-  --color-edge-strong: rgb(255 255 255 / 12%);
+  --color-edge: rgb(255 255 255 / 8%);
+  --color-edge-strong: rgb(255 255 255 / 14%);
   --color-edge-highlight: transparent;
   --color-edge-outline: transparent;
   --color-canvas-edge: rgb(255 255 255 / 6%);
@@ -58,14 +58,14 @@
   --color-primary: oklch(58% 0.213 267.8);
   --color-primary-top: oklch(58% 0.213 267.8);
   --color-on-primary: #ffffff;
-  --color-success: oklch(68% 0.14 148);
+  --color-success: oklch(72% 0.15 148);
   --color-warning: oklch(78% 0.14 82);
   --color-attention: var(--color-warning);
   --color-priority-high: oklch(74% 0.16 62);
-  --color-danger: oklch(66% 0.18 25);
+  --color-danger: oklch(68% 0.18 25);
   --color-input: oklch(70% 0.15 267.8);
   --color-merged: oklch(74% 0.13 300);
-  --color-bubble: #222222;
+  --color-bubble: #242424;
   --color-claude: #d97757;
   --color-avatar: #3a2a5c;
   --color-on-avatar: #d4c4f5;
@@ -280,16 +280,16 @@
   --scrollbar-thumb-active: rgb(255 255 255 / 38%);
   --wash: rgb(255 255 255 / 6%);
   --wash-strong: rgb(255 255 255 / 10%);
-  --fill-raised-top: rgb(255 255 255 / 7%);
-  --fill-raised-bottom: rgb(255 255 255 / 7%);
+  --fill-raised-top: rgb(255 255 255 / 8%);
+  --fill-raised-bottom: rgb(255 255 255 / 8%);
   --fill-raised-hover-top: rgb(255 255 255 / 11%);
   --fill-raised-hover-bottom: rgb(255 255 255 / 11%);
   --fill-raised-press-top: rgb(255 255 255 / 5%);
   --fill-raised-press-bottom: rgb(255 255 255 / 5%);
   --fill-primary-top: var(--color-primary-top);
   --fill-primary-bottom: var(--color-primary);
-  --fill-primary-hover-top: oklch(62% 0.213 267.8);
-  --fill-primary-hover-bottom: oklch(62% 0.213 267.8);
+  --fill-primary-hover-top: oklch(55% 0.213 267.8);
+  --fill-primary-hover-bottom: oklch(55% 0.213 267.8);
   --fill-primary-press-top: oklch(53% 0.213 267.8);
   --fill-primary-press-bottom: oklch(53% 0.213 267.8);
   --brand-mark-eye: var(--color-chrome);
@@ -459,14 +459,17 @@ html[data-render="software"] [data-shimmer]::after {
 
   & > .composer-dock,
   & > .composer-dock > *,
-  & > .composer-dock > * > :last-child {
+  & > .composer-dock > * > :last-child,
+  & > .composer-dock [data-dock-frame],
+  & > .composer-dock [data-dock-frame] > :last-child {
     display: flex;
     min-height: 0;
     flex-shrink: 1;
     flex-direction: column;
   }
 
-  & > .composer-dock > * > :last-child {
+  & > .composer-dock > * > :last-child:not([data-dock-frame]),
+  & > .composer-dock [data-dock-frame] > :last-child:not([data-dock-frame]) {
     & > :not(:last-child) {
       min-height: 0;
       overflow-y: auto;
@@ -481,7 +484,12 @@ html[data-render="software"] [data-shimmer]::after {
     }
   }
 
-  & > .composer-dock > * > :not(:last-child) {
+  & > .composer-dock [data-dock-scroll] {
+    flex-shrink: 9999;
+  }
+
+  & > .composer-dock > * > :not(:last-child),
+  & > .composer-dock [data-dock-scroll] {
     min-height: 2.5rem;
     overflow-y: auto;
   }

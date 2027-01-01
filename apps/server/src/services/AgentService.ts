@@ -28,6 +28,7 @@ import { ResourceWatcherService } from "./ResourceWatcherService.ts";
 import { WorktreeService } from "./WorktreeService.ts";
 import * as ThreadService from "./ThreadService.ts";
 import { makeAgentQueries } from "./agent/agentQueries.ts";
+import { syncAgentCaptain } from "./agent/agentCaptainSync.ts";
 import { makeAgentCreator } from "./agent/agentCreate.ts";
 import { makeAgentCreateOp } from "./agent/agentCreateOp.ts";
 import { makeRemoteAgentCreator } from "./agent/agentRemoteCreate.ts";
@@ -316,7 +317,11 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           })
           .pipe(Effect.mapError(toRejectedError));
       }
-      updateAgentRow(db, updated);
+      db.transaction(() => {
+        updateAgentRow(db, updated);
+        syncAgentCaptain(db, updated);
+      })();
+      eventBus.publishSync({ kind: "thread.captain.changed", threadId: updated.primaryThreadId });
       eventBus.publishSync({ kind: "agent.upserted", agent: updated });
       return updated;
     });
@@ -330,6 +335,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
         bounceOps.cancelForDelegation(delegationId, reason);
       const imageIds = images === "keep" ? [] : issueAttachmentIds(listIssues(db, existing.id));
       purgeAgentRows(db, existing.id, work);
+      eventBus.publishSync({ kind: "thread.captain.changed", threadId: existing.primaryThreadId });
       for (const taskId of work.scheduledTaskIds) {
         eventBus.publishSync({ kind: "schedule.deleted", taskId });
       }

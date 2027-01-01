@@ -97,7 +97,10 @@ const waitForQuestion = (request: APIRequestContext, scuttle: ScuttleInstance, t
 const questionCard = (page: Page) => page.getByRole("region", { name: "Question from the agent" });
 
 const sidebarWaits = (page: Page) =>
-  page.getByText("Waiting for your answer").or(page.getByLabel("Needs input"));
+  page
+    .getByText("Waiting for your answer")
+    .or(page.getByLabel("Needs input"))
+    .or(page.locator("[data-sidebar-rail]").getByText(/needs? you/i));
 
 const answerCard = async (
   page: Page,

@@ -87,6 +87,8 @@ export const MOTION_PROBE = `(() => {
       pendingAdds.delete(add);
       const el = add.el;
       if (!visible(el)) continue;
+      // A mood change redraws the eyes inside an existing face without adding a transcript row.
+      if (el instanceof SVGElement && el.closest(".bot-identicon")) continue;
       if (![...pendingAdds].every((other) => !other.el.contains(el) || other.el === el)) continue;
       const tracked = el.matches(TRACKED) || el.querySelector(TRACKED);
       if (!tracked && !(scroller && scroller.contains(el))) continue;

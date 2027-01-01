@@ -1,4 +1,4 @@
-import { PanelRight as PanelRightIcon } from "@mynaui/icons-react";
+import { UsersGroup as CrewIcon } from "@mynaui/icons-react";
 import type { Ref } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -30,7 +30,7 @@ export function RailToggle({
       }}
       className={cn("shrink-0 text-fg-muted hover:text-fg aria-pressed:text-fg", className)}
     >
-      <Icon icon={PanelRightIcon} />
+      <Icon icon={CrewIcon} />
     </Button>
   );
 }

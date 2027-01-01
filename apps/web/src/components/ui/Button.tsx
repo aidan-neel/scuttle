@@ -41,7 +41,7 @@ const VARIANTS: Record<ButtonVariant, string> = {
   ].join(" "),
   secondary: [
     FILL,
-    "text-fg [--button-shadow:var(--shadow-raised)]",
+    "text-fg [--button-shadow:var(--shadow-button)]",
     "[--button-top:var(--fill-raised-top)] [--button-bottom:var(--fill-raised-bottom)]",
     "hover:[--button-top:var(--fill-raised-hover-top)] hover:[--button-bottom:var(--fill-raised-hover-bottom)]",
     "active:[--button-top:var(--fill-raised-press-top)] active:[--button-bottom:var(--fill-raised-press-bottom)]",

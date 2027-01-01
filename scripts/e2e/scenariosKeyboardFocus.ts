@@ -6,7 +6,7 @@ import { bodyIncludes, js, type Scenario, type ScenarioContext } from "./scenari
 const ACTIVE = "document.activeElement?.outerHTML.slice(0, 160)";
 const COLLAPSE = '[data-sidebar-toggle="collapse"]';
 const EXPAND = '[data-sidebar-toggle="expand"]';
-const NEW_BOT = 'button[aria-label="New agent"]';
+const NEW_BOT = 'button[aria-label="New Captain"]';
 const SIDEBAR_NEW_THREAD = 'aside [data-sidebar-actions] button[aria-label="New thread"]';
 const BOT_NAME = 'input[aria-label="Agent name"]';
 const SETTINGS_LINKS = 'nav[aria-label="Settings"] a';
@@ -146,7 +146,7 @@ const createBot = async ({ page, check }: ScenarioContext) => {
   await page.waitForSelector(BOT_NAME, 5_000);
   await page.press("Escape");
   check(
-    "Escape on New agent returns focus to New agent",
+    "Escape on New Captain returns focus to New Captain",
     await focusSettlesOn(page, activeMatches(NEW_BOT)),
     await page.eval(ACTIVE),
   );

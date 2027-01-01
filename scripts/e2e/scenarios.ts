@@ -3,6 +3,7 @@ import { AGENT_REMOVAL_SCENARIOS } from "./scenariosAgentRemoval.ts";
 import { AGENT_VIEW_SCENARIOS } from "./scenariosAgentView.ts";
 import { APPROVAL_CARD_SCENARIOS } from "./scenariosApprovalCard.ts";
 import { AUTH_GATE_SCENARIOS } from "./scenariosAuthGate.ts";
+import { CAPTAIN_SCENARIOS } from "./scenariosCaptains.ts";
 import { CHAT_END_SCENARIOS } from "./scenariosChatEnd.ts";
 import { CLOUD_PROJECT_SCENARIOS } from "./scenariosCloudProjects.ts";
 import { CONNECT_ACCOUNT_SCENARIOS } from "./scenariosConnectAccount.ts";
@@ -135,6 +136,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...COMPACTION_SCENARIOS,
   ...BOT_INTRO_SCENARIOS,
   ...CONTROL_PLANE_SCENARIOS,
+  ...CAPTAIN_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

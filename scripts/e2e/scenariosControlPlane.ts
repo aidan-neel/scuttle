@@ -54,13 +54,18 @@ const newThread = async (ctx: ScenarioContext) => {
     (await page.eval(UNDER_COMPOSER)) === "",
     await page.eval(UNDER_COMPOSER),
   );
+  await page.click('nav[aria-label="Pages"] button[aria-label="More"]');
+  await page.waitForSelector('[role="menu"] a[href="/work"]', 5000);
   for (const path of DESTINATIONS) {
-    check(`The sidebar links to ${path}`, await page.exists(`aside a[href="${path}"]`));
+    check(`The sidebar links to ${path}`, await page.exists(`[role="menu"] a[href="${path}"]`));
   }
+  await page.press("Escape");
+  await page.waitForGone('[role="menu"]', 5000);
   check(
-    "New thread and Search lead the sidebar, with no Home",
-    (await page.count("[data-sidebar-actions] button")) === 2 &&
-      !(await page.exists('aside nav[aria-label="Pages"] a[href="/"]')),
+    "The sidebar has New thread, Search and a Threads shortcut",
+    (await page.exists('aside header button[aria-label="New thread"]')) &&
+      (await page.exists('aside header button[aria-label="Search"]')) &&
+      (await page.exists('aside nav[aria-label="Pages"] a[aria-label="Threads"][href="/"]')),
   );
   check("The quota gauge is in the sidebar", await page.exists("aside [data-quota-gauge]"));
   await ctx.shot("new-thread");

@@ -36,9 +36,9 @@ const pictureChanges = async (ctx: ScenarioContext, selector: string, withinMs: 
 const LAYOUT = `(() => {
   const view = document.querySelector("${VIEW}").getBoundingClientRect();
   const row = document.querySelector("${VIEW}").closest("li");
-  const mark = row.querySelector("[data-row-status]")?.getBoundingClientRect();
+  const mark = row.querySelector("[aria-label=Working]")?.getBoundingClientRect();
   const words = document.createRange();
-  words.selectNodeContents(row.querySelector("[data-agent-name]"));
+  words.selectNodeContents(row.querySelector("[data-agent-row] > .truncate"));
   return {
     width: view.width, height: view.height, rowHeight: row.getBoundingClientRect().height,
     markGap: mark === undefined ? null : mark.left - view.right,

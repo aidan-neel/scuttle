@@ -41,7 +41,7 @@ export type MonoFontId = typeof MonoFontId.Type;
 
 export const DEFAULT_SANS_FONT: SansFontId = "inter";
 export const DEFAULT_DISPLAY_FONT: DisplayFontId = "same";
-export const DEFAULT_MONO_FONT: MonoFontId = "geist-mono";
+export const DEFAULT_MONO_FONT: MonoFontId = "jetbrains-mono";
 
 interface FontOption<Id extends string> {
   readonly id: Id;
@@ -127,7 +127,7 @@ export const MONO_FONTS: ReadonlyArray<FontOption<MonoFontId>> = [
   {
     id: "jetbrains-mono",
     label: "JetBrains Mono",
-    stack: '"JetBrains Mono", ui-monospace, monospace',
+    stack: '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace',
     category: "mono",
   },
   {
@@ -186,7 +186,8 @@ export const MONO_FONTS: ReadonlyArray<FontOption<MonoFontId>> = [
   },
 ];
 
-type LoadableFontId = Exclude<SansFontId | DisplayFontId | MonoFontId, "same" | "inter">;
+type BundledFontId = "same" | "inter" | "jetbrains-mono";
+type LoadableFontId = Exclude<SansFontId | DisplayFontId | MonoFontId, BundledFontId>;
 
 const FONT_LOADERS: Record<LoadableFontId, () => Promise<unknown>> = {
   geist: () =>
@@ -224,12 +225,6 @@ const FONT_LOADERS: Record<LoadableFontId, () => Promise<unknown>> = {
       import("@fontsource/roboto-mono/latin-400.css"),
       import("@fontsource/roboto-mono/latin-500.css"),
       import("@fontsource/roboto-mono/latin-600.css"),
-    ]),
-  "jetbrains-mono": () =>
-    Promise.all([
-      import("@fontsource/jetbrains-mono/latin-400.css"),
-      import("@fontsource/jetbrains-mono/latin-500.css"),
-      import("@fontsource/jetbrains-mono/latin-600.css"),
     ]),
   "fira-code": () =>
     Promise.all([
@@ -289,7 +284,7 @@ const FONT_LOADERS: Record<LoadableFontId, () => Promise<unknown>> = {
 const loadedFonts = new Set<string>();
 
 export const ensureFontLoaded = (id: SansFontId | DisplayFontId | MonoFontId): void => {
-  if (id === "same" || id === "inter" || loadedFonts.has(id)) return;
+  if (id === "same" || id === "inter" || id === "jetbrains-mono" || loadedFonts.has(id)) return;
   loadedFonts.add(id);
   const loader = FONT_LOADERS[id];
   if (loader !== undefined) {

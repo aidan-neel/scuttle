@@ -108,12 +108,12 @@ export function AgentRowStatus({
   }
 }
 
-interface HostInfo {
+export interface HostInfo {
   readonly name: string;
   readonly offline: boolean;
 }
 
-const hostInfoOf = (row: UnifiedAgentRow, showHost: boolean): HostInfo | null => {
+export const hostInfoOf = (row: UnifiedAgentRow, showHost: boolean): HostInfo | null => {
   if (!showHost) return null;
   const local = row.kind === "live" ? row.location === "local" : row.environment === null;
   if (local || row.hostName === null) return null;
@@ -124,7 +124,7 @@ const hostInfoOf = (row: UnifiedAgentRow, showHost: boolean): HostInfo | null =>
   };
 };
 
-function AgentRowMark({
+export function AgentRowMark({
   mood,
   status,
 }: {

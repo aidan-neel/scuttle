@@ -19,6 +19,7 @@ import {
   orchestratorInstructionsMd,
   pickDefaultModelSelection,
 } from "./agentPrompts.ts";
+import { syncAgentCaptain } from "./agentCaptainSync.ts";
 import { supportedRuntime } from "./agentRuntime.ts";
 import { insertAgent } from "./agentStore.ts";
 import { toRejectedError } from "./errors.ts";
@@ -110,9 +111,11 @@ export const makeAgentCreator = (deps: {
     };
     db.transaction(() => {
       insertAgent(db, agent);
+      syncAgentCaptain(db, agent);
       input.onInsert?.(agent);
     })();
     eventBus.publishSync({ kind: "agent.upserted", agent });
+    eventBus.publishSync({ kind: "thread.captain.changed", threadId: agent.primaryThreadId });
     return agent;
   });
 };

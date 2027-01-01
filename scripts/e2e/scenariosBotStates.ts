@@ -4,7 +4,7 @@ import { js, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit
 
 const THEME_KEY = "scuttle.preferences.v1";
 const ROW = (name: string) =>
-  `[...document.querySelectorAll('section[aria-labelledby="agents-heading"] li button')].find((row) => row.textContent.includes(${js(name)}))`;
+  `[...document.querySelectorAll('section[aria-label="Captains"] [data-agent-row]')].find((row) => row.textContent.includes(${js(name)}))`;
 const HEADER_FACE = `document.querySelector("main header:has(h2) .bot-identicon")`;
 
 interface LiveBot {
@@ -99,7 +99,8 @@ const ROW_STATE = (name: string) => `(() => {
   const face = row?.querySelector(".bot-identicon");
   return {
     mood: face?.dataset.mood ?? null,
-    status: row?.querySelector("[data-row-status]")?.dataset.rowStatus ?? null,
+    status: row?.querySelector('[aria-label="Working"]') ? "busy" :
+      row?.textContent.includes(" need you") ? "attention" : row?.querySelector("[data-row-status]")?.dataset.rowStatus ?? null,
   };
 })()`;
 
@@ -121,7 +122,7 @@ const waitForRow = (page: Page, name: string, mood: string, timeoutMs = 20_000) 
 
 const MARK_FIT = (name: string) => `(() => {
   const row = ${ROW(name)};
-  const mark = row?.querySelector("[data-row-status]")?.getBoundingClientRect();
+  const mark = row?.querySelector("[data-row-status], .bg-attention-wash")?.getBoundingClientRect();
   const face = row?.querySelector(".bot-identicon")?.getBoundingClientRect();
   const box = row?.getBoundingClientRect();
   if (!mark || !face || !box) return null;
@@ -132,7 +133,7 @@ const MARK_FIT = (name: string) => `(() => {
 })()`;
 
 const MARK_COLOR = (name: string) =>
-  `getComputedStyle(${ROW(name)}?.querySelector('[data-row-status] [role="img"]') ?? document.body).backgroundColor`;
+  `getComputedStyle(${ROW(name)}?.querySelector('[data-row-status] [role="img"], .bg-attention-wash') ?? document.body).backgroundColor`;
 
 const RUNNING_LOOPS = `[...document.querySelectorAll(".bot-identicon")].flatMap((bot) =>
   bot.getAnimations({ subtree: true }).filter((a) => a.playState === "running").map((a) => a.animationName))`;
@@ -233,7 +234,7 @@ const checkOffline = async (ctx: ScenarioContext, theme: string) => {
   await page.eval("window.__scuttleSocket.drop()");
   const offline = await succeeds(
     page.waitFor(
-      `[...document.querySelectorAll('section[aria-labelledby="agents-heading"] .bot-identicon')].every((bot) => bot.dataset.mood === "offline")`,
+      `[...document.querySelectorAll('section[aria-label="Captains"] .bot-identicon')].every((bot) => bot.dataset.mood === "offline")`,
       10_000,
     ),
   );

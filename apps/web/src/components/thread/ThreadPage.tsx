@@ -2,6 +2,10 @@ import { threadLocation } from "@/lib/workspaceScope.ts";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
+import {
+  CaptainHeaderControls,
+  CaptainTitle,
+} from "@/components/captains/integration/CaptainThreadHeader.tsx";
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { isNewThreadArrival } from "@/components/thread/composerHandoff.ts";
 import { useCrewDelegation } from "@/components/thread/CrewBriefCard.tsx";
@@ -102,15 +106,10 @@ export function ThreadPage({ threadId, search }: { threadId: string; search: Tur
     <ThreadPanels
       thread={thread}
       turns={detail?.turns}
-      titleSlot={
-        <h1
-          data-thread-title=""
-          className="min-w-0 truncate text-[0.875rem] font-medium tracking-[-0.01em] text-fg"
-        >
-          {thread.title}
-        </h1>
+      titleSlot={<CaptainTitle thread={thread} />}
+      headerMenu={
+        <CaptainHeaderControls thread={thread} menu={<ThreadHeaderMenu thread={thread} />} />
       }
-      headerMenu={<ThreadHeaderMenu thread={thread} />}
       onSendToThread={async (prompt) => {
         await sendTurn(thread.id, { prompt, modelSelection: thread.modelSelection });
       }}

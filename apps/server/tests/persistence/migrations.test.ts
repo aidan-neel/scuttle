@@ -11,6 +11,12 @@ import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as SkillService from "../../src/services/SkillService.ts";
 import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
+import {
+  insertHistoryAgent,
+  insertHistoryProject,
+  insertHistoryThread,
+  insertHistoryWorkerDelegation,
+} from "../support/threadHistoryFixtures.ts";
 import { removeDir } from "../support/removeDir.ts";
 
 describe("versioned migrations and skill header scanning", () => {
@@ -20,6 +26,55 @@ describe("versioned migrations and skill header scanning", () => {
     while (tempDirs.length > 0) {
       removeDir(tempDirs.pop()!);
     }
+  });
+
+  it("migrates v28 agents and delegated children once, preserving legacy data", () => {
+    using db = new Database(":memory:");
+    applyScuttleMigrations(db);
+    db.exec(`
+      DROP TABLE thread_captains;
+      DROP INDEX idx_threads_captain;
+      ALTER TABLE threads DROP COLUMN captain_thread_id;
+      PRAGMA user_version=28;
+    `);
+    insertHistoryProject(db, "p", "Test");
+    for (const id of ["lead", "child"]) {
+      insertHistoryThread(db, { id, projectId: "p", title: id, updatedAt: "t" });
+    }
+    insertHistoryAgent(db, { id: "a", projectId: "p", primaryThreadId: "lead" });
+    insertHistoryAgent(db, { id: "orphan", projectId: "p", primaryThreadId: "missing" });
+    insertHistoryWorkerDelegation(db, {
+      id: "d",
+      agentId: "a",
+      parentThreadId: "lead",
+      childThreadId: "child",
+      title: "Work",
+    });
+    db.run(`UPDATE agents SET identicon_style='orb:blue', purpose='Ship', pinned=1,
+      model_stack_json='{"high":{"providerId":"claude","providerKind":"claude","model":"m"}}',
+      check_in_interval_minutes=45`);
+    const agents = db.query("SELECT * FROM agents").all();
+    expect(applyScuttleMigrations(db)).toBe(true);
+    expect(db.query("SELECT * FROM agents").all()).toEqual(agents);
+    expect(db.query("SELECT * FROM thread_captains").all()).toEqual([
+      expect.objectContaining({
+        thread_id: "lead",
+        legacy_agent_id: "a",
+        name: "a",
+        description: "Ship",
+        pinned: 1,
+        avatar_json: '{"kind":"preset","shape":"orb","color":"blue"}',
+        default_model_stack_json:
+          '{"high":{"providerId":"claude","providerKind":"claude","model":"m"}}',
+        check_in_interval_minutes: 45,
+      }),
+    ]);
+    expect(db.query("SELECT captain_thread_id FROM threads WHERE id='child'").get()).toEqual({
+      captain_thread_id: "lead",
+    });
+    db.exec("DELETE FROM thread_captains; CREATE TABLE unrelated(id TEXT)");
+    expect(applyScuttleMigrations(db)).toBe(false);
+    expect(db.query("SELECT * FROM thread_captains").all()).toEqual([]);
   });
 
   it("adds pending dispatch and queue metadata to v13 once", () => {
@@ -77,7 +132,7 @@ describe("versioned migrations and skill header scanning", () => {
     expect(db.query("SELECT triage_json,cost_usd FROM scheduled_task_runs").all()).toEqual([]);
   });
 
-  it("initializes fresh DB at user_version 28 with nullable agent_id and provider_configs.home_path idempotently", () => {
+  it("initializes fresh DB at user_version 29 with nullable agent_id and provider_configs.home_path idempotently", () => {
     const db = new Database(":memory:");
     try {
       db.run("PRAGMA foreign_keys = ON;");
@@ -86,7 +141,7 @@ describe("versioned migrations and skill header scanning", () => {
       const version = db
         .query<{ readonly user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(version).toBe(28);
+      expect(version).toBe(29);
 
       const delegationCols = db
         .query<{ readonly name: string; readonly notnull: number }, []>(
@@ -123,7 +178,7 @@ describe("versioned migrations and skill header scanning", () => {
       const versionAfterSecond = db
         .query<{ readonly user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(versionAfterSecond).toBe(28);
+      expect(versionAfterSecond).toBe(29);
     } finally {
       db.close();
     }
@@ -158,7 +213,7 @@ describe("versioned migrations and skill header scanning", () => {
 
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(28);
+      ).toBe(29);
       const indexes = db
         .query<{ readonly name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'index'")
         .all()
@@ -188,7 +243,7 @@ describe("versioned migrations and skill header scanning", () => {
       expect(columnsOf("threads")).toContain("active_runtime");
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(28);
+      ).toBe(29);
     } finally {
       db.close();
     }
@@ -328,7 +383,7 @@ describe("versioned migrations and skill header scanning", () => {
 
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(28);
+      ).toBe(29);
       expect(
         db.query<{ readonly foreign_keys: number }, []>("PRAGMA foreign_keys").get()?.foreign_keys,
       ).toBe(1);

@@ -5,7 +5,7 @@ import {
   isNewThreadArrival,
 } from "@/components/thread/composerHandoff.ts";
 import { usePendingThread } from "@/components/thread/pendingThread.ts";
-import { ConnectingConversation } from "@/components/thread/ThreadView.tsx";
+import { ConnectingConversation } from "@/components/thread/ConnectingConversation.tsx";
 import { useFleet } from "@/lib/fleet.tsx";
 import { useResolvedThread } from "@/lib/useFleetThreads.ts";
 import { WorkspaceBoundary } from "@/lib/workspace.tsx";

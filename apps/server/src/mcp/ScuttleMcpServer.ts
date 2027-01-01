@@ -358,6 +358,10 @@ const runMcpTool = async (
       return await deps.readThread(session, input);
     }
     case "scuttle_ask_user":
+      if ((args.ask !== undefined || args.kind !== undefined) && deps.dispatchExtension) {
+        const ext = await deps.dispatchExtension(name, args, session);
+        if (ext.handled) return ext.result;
+      }
       return await deps.askUser(session, decodeAskUserArgs(args), omitUndefined({ signal }));
     case TOOL_SEARCH_NAME:
       return searchTools(listedTools(deps), args);

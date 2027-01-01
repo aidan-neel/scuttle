@@ -310,11 +310,11 @@ const finished = async (ctx: ScenarioContext, lead: Lead, crew: ReadonlyArray<Cr
     "font-family",
   ]);
   check(
-    "Inline code is a pill: 8% white, 6px across, 5px radius, Geist Mono",
+    "Inline code is a pill: 8% white, 6px across, 5px radius, JetBrains Mono",
     pill["background-color"] === "rgba(255, 255, 255, 0.08)" &&
       pill["padding-left"] === "6px" &&
       pill["border-top-left-radius"] === "5px" &&
-      String(pill["font-family"]).includes("Geist Mono"),
+      String(pill["font-family"]).includes("JetBrains Mono"),
     pill,
   );
   await checkFaces(ctx, "Settled");

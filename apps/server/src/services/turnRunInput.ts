@@ -1,3 +1,5 @@
+import { resolve } from "node:path";
+import { resolveEffectiveCrewContext } from "./drive/DriveService.ts";
 import type { Database } from "bun:sqlite";
 import {
   effectiveCompactAtTokens,
@@ -17,6 +19,17 @@ import { readTurnsForThread } from "./threadStore.ts";
 import type { TurnLaunchOptions } from "./turnRunner.ts";
 import { findSlotForCwd, slotEnv } from "./worktree/slotStore.ts";
 
+const driveInstructions = (thread: Thread, dataDir: string | undefined) => {
+  const captainThreadId = thread.captain ? thread.id : thread.captainThreadId;
+  if (!dataDir || !captainThreadId) return "";
+  const { paths, context } = resolveEffectiveCrewContext(resolve(dataDir, "drive"), {
+    projectId: thread.projectId,
+    captainThreadId,
+    forCaptain: !!thread.captain,
+  });
+  return paths.length ? ["Scuttle Drive", ...paths, context, ""].join("\n") + "\n" : "";
+};
+
 export const buildHarnessTurnInput = (input: {
   readonly db: Database;
   readonly thread: Thread;
@@ -28,6 +41,7 @@ export const buildHarnessTurnInput = (input: {
   readonly launchOptions: TurnLaunchOptions | undefined;
 }): Omit<HarnessTurnInput, "signal" | "emit"> => {
   const { db, thread, launchOptions } = input;
+  const instructions = driveInstructions(thread, input.dataDir);
   const turns = readTurnsForThread(db, thread);
   const contextWindowTokens = sessionWindowTokens(
     thread.modelSelection.model,
@@ -39,8 +53,10 @@ export const buildHarnessTurnInput = (input: {
   return {
     config: input.providerConfig,
     cwd: thread.cwd,
-    prompt: input.prompt,
-    freshSessionPrompt: launchOptions?.freshSessionPrompt || undefined,
+    prompt: instructions + input.prompt,
+    freshSessionPrompt: launchOptions?.freshSessionPrompt
+      ? instructions + launchOptions.freshSessionPrompt
+      : undefined,
     systemPromptAppend: launchOptions?.systemPromptAppend,
     model: thread.modelSelection.model,
     effort: thread.modelSelection.effort,

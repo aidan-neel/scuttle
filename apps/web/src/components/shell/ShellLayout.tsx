@@ -1,3 +1,4 @@
+import type { ThreadId } from "@scuttle/shared/ids";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { motion, useMotionValue } from "motion/react";
 import {
@@ -9,6 +10,11 @@ import {
   useMemo,
   useState,
 } from "react";
+import {
+  type CaptainSettingsTarget,
+  OpenCaptainSettingsContext,
+} from "@/components/captains/integration/openCaptainSettings.ts";
+import type { CaptainSettingsPane } from "@/components/captains/settings/index.ts";
 import { DEFAULT_SECTION, parseSectionId } from "@/components/settings/sections.ts";
 import { requestNeedsYouJump } from "@/components/inbox/needsYouJump.ts";
 import { GlobalVoiceIndicator } from "@/components/speech/GlobalVoiceIndicator.tsx";
@@ -27,7 +33,7 @@ import { cn } from "@/lib/utils.ts";
 import { homeLocation, rootLocation } from "@/lib/workspaceScope.ts";
 import { COMPOSER_ID } from "./composerIds.ts";
 import { desktopChromeStyle } from "./desktopChromeVars.ts";
-import { LazyCreateAgentDialog, LazySearchDialog } from "./lazyDialogs.ts";
+import { LazyCaptainSettings, LazyCreateAgentDialog, LazySearchDialog } from "./lazyDialogs.ts";
 import { OpenCreateAgentContext } from "./openCreateAgent.ts";
 import { ResizeHandle } from "./ResizeHandle.tsx";
 import { Sidebar } from "./Sidebar.tsx";
@@ -74,6 +80,7 @@ export function ShellLayout({
     location.pathname === "/reviews" ||
     location.pathname === "/automations" ||
     location.pathname === "/skills" ||
+    location.pathname === "/drive" ||
     location.pathname === "/settings/providers";
   const settingsPathSegment = location.pathname.startsWith("/settings/")
     ? location.pathname.slice("/settings/".length).split("/")[0]
@@ -89,6 +96,7 @@ export function ShellLayout({
   if (!isNarrow && drawerOpen) setDrawerOpen(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [createAgentOpen, setCreateAgentOpen] = useState(false);
+  const [captainSettings, setCaptainSettings] = useState<CaptainSettingsTarget | null>(null);
   const [shellElement, setShellElement] = useState<HTMLDivElement | null>(null);
   const chromeStyle = desktopChromeStyle(desktopChrome, desktopChrome.windowState.insets);
   const drawerWidth = useMotionValue<number>(SIDEBAR.initial);
@@ -108,7 +116,17 @@ export function ShellLayout({
     setSearchOpen(true);
   }, []);
 
-  const openCreateAgent = useCallback(() => setCreateAgentOpen(true), []);
+  const openCreateAgent = useCallback(() => {
+    setCreateAgentOpen(true);
+  }, []);
+
+  const openCaptainSettings = useCallback(
+    (threadId: ThreadId, pane: CaptainSettingsPane = "identity") => {
+      setDrawerOpen(false);
+      setCaptainSettings({ threadId, pane });
+    },
+    [],
+  );
 
   const newThread = () => {
     void navigate({ ...homeLocation(), replace: location.pathname === "/" }).then(() =>
@@ -127,6 +145,8 @@ export function ShellLayout({
     [desktopChrome.showLogo, isSettings, newThread, openSearch, settingsSection],
   );
 
+  const collapseRail = useCallback(() => rail.toggle(false), [rail.toggle]);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const expandSidebar = useCallback(() => rail.toggle(true), [rail.toggle]);
   const sidebarChrome = useMemo(
     () => ({
@@ -172,112 +192,125 @@ export function ShellLayout({
   });
 
   return (
-    <SidebarChromeProvider
-      collapsed={sidebarChrome.collapsed}
-      progress={sidebarChrome.progress}
-      onExpand={sidebarChrome.onExpand}
-    >
-      <div
-        ref={setShellElement}
-        style={chromeStyle}
-        className="relative flex h-dvh flex-col overflow-x-clip bg-chrome text-fg"
-      >
-        <div className="relative flex min-h-0 flex-1">
-          {desktopChrome.isDesktop && (
-            <div
-              aria-hidden
-              onDoubleClick={handleDesktopDragDoubleClick}
-              className="desktop-drag absolute inset-x-0 top-0 z-20 hidden h-2 md:block"
-            />
-          )}
-          {isNarrow ? (
-            shellElement !== null && (
-              <Suspense fallback={null}>
-                <LazySidebarDrawer
-                  open={drawerOpen}
-                  onOpenChange={setDrawerOpen}
-                  container={shellElement}
+    <OpenCaptainSettingsContext value={openCaptainSettings}>
+      <OpenCreateAgentContext value={openCreateAgent}>
+        <SidebarChromeProvider
+          collapsed={sidebarChrome.collapsed}
+          progress={sidebarChrome.progress}
+          onExpand={sidebarChrome.onExpand}
+        >
+          <div
+            ref={setShellElement}
+            style={chromeStyle}
+            className="relative flex h-dvh flex-col overflow-x-clip bg-chrome text-fg"
+          >
+            <div className="relative flex min-h-0 flex-1">
+              {desktopChrome.isDesktop && (
+                <div
+                  aria-hidden
+                  onDoubleClick={handleDesktopDragDoubleClick}
+                  className="desktop-drag absolute inset-x-0 top-0 z-20 hidden h-2 md:block"
+                />
+              )}
+              {isNarrow ? (
+                shellElement !== null && (
+                  <Suspense fallback={null}>
+                    <LazySidebarDrawer
+                      open={drawerOpen}
+                      onOpenChange={setDrawerOpen}
+                      container={shellElement}
+                    >
+                      <Sidebar
+                        {...sidebarProps}
+                        open
+                        contentWidth={drawerWidth}
+                        collapseProgress={drawerProgress}
+                        onCollapse={closeDrawer}
+                      />
+                    </LazySidebarDrawer>
+                  </Suspense>
+                )
+              ) : (
+                <motion.aside
+                  data-sidebar-rail=""
+                  aria-label="Sidebar"
+                  style={{ width: rail.frameWidth }}
+                  className="relative hidden shrink-0 overflow-hidden md:block"
                 >
                   <Sidebar
                     {...sidebarProps}
-                    open
-                    contentWidth={drawerWidth}
-                    collapseProgress={drawerProgress}
-                    onCollapse={() => setDrawerOpen(false)}
+                    open={rail.open}
+                    contentWidth={rail.contentWidth}
+                    collapseProgress={rail.collapseProgress}
+                    onCollapse={collapseRail}
                   />
-                </LazySidebarDrawer>
-              </Suspense>
-            )
-          ) : (
-            <motion.aside
-              data-sidebar-rail=""
-              style={{ width: rail.frameWidth }}
-              className="relative hidden shrink-0 overflow-hidden md:block"
-            >
-              <Sidebar
-                {...sidebarProps}
-                open={rail.open}
-                contentWidth={rail.contentWidth}
-                collapseProgress={rail.collapseProgress}
-                onCollapse={() => rail.toggle(false)}
-              />
-              {rail.open && (
-                <ResizeHandle
-                  width={rail.width}
-                  onResize={rail.resize}
-                  onResizeEnd={rail.commitWidth}
-                  onReset={rail.resetWidth}
-                />
+                  {rail.open && (
+                    <ResizeHandle
+                      width={rail.width}
+                      onResize={rail.resize}
+                      onResizeEnd={rail.commitWidth}
+                      onReset={rail.resetWidth}
+                    />
+                  )}
+                </motion.aside>
               )}
-            </motion.aside>
-          )}
-          <main className="relative flex min-w-0 flex-1 flex-col md:pt-2 md:pr-2 md:pb-2">
-            {desktopChrome.showWindowControls && (
-              <WindowControls maximized={desktopChrome.windowState.maximized} />
-            )}
-            {!isSettings && (
-              <div
-                onDoubleClick={handleDesktopDragDoubleClick}
-                className="desktop-drag relative z-10 flex h-[max(2.75rem,var(--desktop-mac-titlebar-height))] shrink-0 items-center border-b border-edge bg-sidebar pr-[calc(0.5rem+var(--desktop-controls-inset))] pl-[calc(0.5rem+var(--desktop-mac-left-inset))] md:hidden"
-              >
-                <NarrowSidebarButton
-                  open={drawerOpen}
-                  onToggle={() => setDrawerOpen(!drawerOpen)}
-                />
-                {desktopChrome.showLogo && (
-                  <Link
-                    tabIndex={0}
-                    {...rootLocation()}
-                    className="flex h-9 items-center rounded-control px-2 outline-none focus-visible:shadow-focus"
-                  >
-                    <ScuttleLogo className="text-fg" wordmark={false} />
-                  </Link>
+              <main className="relative flex min-w-0 flex-1 flex-col md:pt-2 md:pr-2 md:pb-2">
+                {desktopChrome.showWindowControls && (
+                  <WindowControls maximized={desktopChrome.windowState.maximized} />
                 )}
-              </div>
-            )}
-            <div
-              data-workspace-canvas=""
-              className={cn(
-                "group/home relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-canvas md:border md:border-canvas-edge",
-                // A conversation and its crew rail are two panels, so the canvas behind them draws nothing.
-                "has-[[data-crew-rail-area]]:border-transparent has-[[data-crew-rail-area]]:bg-transparent",
-              )}
-            >
-              {desktopChrome.isDesktop && !hasRouteHeader && <DesktopDragStrip />}
-              {!hasRouteHeader && <ExpandSidebarButton className="absolute top-2 left-2.5 z-30" />}
-              <OpenCreateAgentContext value={openCreateAgent}>{children}</OpenCreateAgentContext>
-              <SelfDevStatusPill />
-              <GlobalVoiceIndicator />
+                {!isSettings && (
+                  <div
+                    onDoubleClick={handleDesktopDragDoubleClick}
+                    className="desktop-drag relative z-10 flex h-[max(2.75rem,var(--desktop-mac-titlebar-height))] shrink-0 items-center border-b border-edge bg-sidebar pr-[calc(0.5rem+var(--desktop-controls-inset))] pl-[calc(0.5rem+var(--desktop-mac-left-inset))] md:hidden"
+                  >
+                    <NarrowSidebarButton
+                      open={drawerOpen}
+                      onToggle={() => setDrawerOpen(!drawerOpen)}
+                    />
+                    {desktopChrome.showLogo && (
+                      <Link
+                        tabIndex={0}
+                        {...rootLocation()}
+                        className="flex h-9 items-center rounded-control px-2 outline-none focus-visible:shadow-focus"
+                      >
+                        <ScuttleLogo className="text-fg" wordmark={false} />
+                      </Link>
+                    )}
+                  </div>
+                )}
+                <div
+                  data-workspace-canvas=""
+                  className={cn(
+                    "group/home relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-canvas md:border md:border-canvas-edge",
+                    // A conversation and its crew rail are two panels, so the canvas behind them draws nothing.
+                    "has-[[data-crew-rail-area]]:border-transparent has-[[data-crew-rail-area]]:bg-transparent",
+                  )}
+                >
+                  {desktopChrome.isDesktop && !hasRouteHeader && <DesktopDragStrip />}
+                  {!hasRouteHeader && (
+                    <ExpandSidebarButton className="absolute top-2 left-2.5 z-30" />
+                  )}
+                  {children}
+                  <SelfDevStatusPill />
+                  <GlobalVoiceIndicator />
+                </div>
+              </main>
             </div>
-          </main>
-        </div>
-      </div>
-      <LazyMount when={createAgentOpen} onDismiss={() => setCreateAgentOpen(false)}>
-        <LazyCreateAgentDialog open={createAgentOpen} onOpenChange={setCreateAgentOpen} />
-      </LazyMount>
-      <LazyMount when={searchOpen} onDismiss={() => setSearchOpen(false)}>
-        <LazySearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
-      </LazyMount>
-    </SidebarChromeProvider>
+          </div>
+          <LazyMount when={createAgentOpen} onDismiss={() => setCreateAgentOpen(false)}>
+            <LazyCreateAgentDialog open={createAgentOpen} onOpenChange={setCreateAgentOpen} />
+          </LazyMount>
+          <LazyMount when={searchOpen} onDismiss={() => setSearchOpen(false)}>
+            <LazySearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+          </LazyMount>
+          <LazyMount when={captainSettings !== null} onDismiss={() => setCaptainSettings(null)}>
+            <LazyCaptainSettings
+              target={captainSettings}
+              onClose={() => setCaptainSettings(null)}
+            />
+          </LazyMount>
+        </SidebarChromeProvider>
+      </OpenCreateAgentContext>
+    </OpenCaptainSettingsContext>
   );
 }

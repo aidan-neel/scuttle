@@ -1,3 +1,5 @@
+import { captureBrowserProof } from "./browserProof.ts";
+
 import {
   type ProofBundle,
   type ProofCheck,
@@ -29,14 +31,15 @@ export class ProofService extends Context.Service<
   {
     readonly read: (id: ReviewId) => Effect.Effect<ReviewProof, ReviewError>;
     /** Starts the project's own checks and returns once they are under way. */
-    readonly run: (id: ReviewId) => Effect.Effect<ReviewProof, ReviewError>;
+    readonly run: (id: ReviewId, previewUrl?: string) => Effect.Effect<ReviewProof, ReviewError>;
     readonly cancel: (id: ReviewId) => Effect.Effect<void>;
   }
 >()("scuttle/server/ProofService") {}
 
 const decodeBundle = Schema.decodeUnknownOption(Schema.fromJsonString(ProofBundleSchema));
 
-const make = (runner: CommandRunner, runCheck: ProofRunner) =>
+type BrowserOptions = Pick<Parameters<typeof captureBrowserProof>[0], "engine" | "screenshotDir">;
+const make = (runner: CommandRunner, runCheck: ProofRunner, browser?: BrowserOptions) =>
   Effect.gen(function* () {
     const { db } = yield* SqliteDatabase;
     const bus = yield* EventBus;
@@ -118,7 +121,10 @@ const make = (runner: CommandRunner, runCheck: ProofRunner) =>
         : found.plan;
     });
 
-    const execute = Effect.fn("ProofService.execute")(function* (started: ProofBundle) {
+    const execute = Effect.fn("ProofService.execute")(function* (
+      started: ProofBundle,
+      previewUrl?: string,
+    ) {
       // Checks wait for a free slot, so bind them to the code they are about to run on.
       const binding =
         (yield* readTreeBinding(runner, started.binding.worktreePath)) ?? started.binding;
@@ -138,16 +144,36 @@ const make = (runner: CommandRunner, runCheck: ProofRunner) =>
         announce(reviewId, { kind: "ready", bundle, freshness: { kind: "current" } });
         update(index, yield* runCheck(binding.worktreePath, check));
       }
+      if (previewUrl && browser) {
+        const proof = yield* Effect.tryPromise(() =>
+          captureBrowserProof({ ...browser, url: previewUrl }),
+        ).pipe(Effect.result);
+        if (proof._tag === "Success") bundle = { ...bundle, browserProof: proof.success };
+        else yield* Effect.logWarning("Browser proof capture failed", proof.failure);
+      }
       bundle = {
         ...bundle,
-        status: bundle.checks.every((check) => check.status === "passed") ? "passed" : "failed",
+        status:
+          (!previewUrl || bundle.browserProof !== undefined) &&
+          bundle.checks.every((check) => check.status === "passed")
+            ? "passed"
+            : "failed",
         completedAt: new Date().toISOString(),
       };
+      // A completed bundle must be rerunnable immediately, even while Git is slow.
+      const proof = yield* withFreshness(bundle);
       writeBundle(bundle);
-      announce(reviewId, yield* withFreshness(bundle));
+      announce(reviewId, proof);
     });
 
-    const run = Effect.fn("ProofService.run")(function* (id: ReviewId) {
+    const run = Effect.fn("ProofService.run")(function* (id: ReviewId, previewUrl?: string) {
+      if (
+        previewUrl !== undefined &&
+        (!browser ||
+          !URL.canParse(previewUrl) ||
+          !["https:", "http:"].includes(new URL(previewUrl).protocol))
+      )
+        return yield* reviewError("Browser proof requires an HTTP or HTTPS preview URL.");
       const current = readBundle(id);
       if (current && running.has(id)) return yield* withFreshness(current);
       const found = yield* locate(id);
@@ -172,7 +198,7 @@ const make = (runner: CommandRunner, runCheck: ProofRunner) =>
       writeBundle(bundle);
       const proof: ReviewProof = { kind: "ready", bundle, freshness: { kind: "current" } };
       announce(id, proof);
-      const fiber = yield* slots.withPermit(execute(bundle)).pipe(
+      const fiber = yield* slots.withPermit(execute(bundle, previewUrl)).pipe(
         Effect.onInterrupt(() =>
           Effect.sync(() => {
             const latest = readBundle(id);
@@ -194,5 +220,8 @@ const make = (runner: CommandRunner, runCheck: ProofRunner) =>
     return { read, run, cancel };
   });
 
-export const layer = (runner: CommandRunner, runCheck: ProofRunner = runProofCheck) =>
-  Layer.effect(ProofService, make(runner, runCheck));
+export const layer = (
+  runner: CommandRunner,
+  runCheck: ProofRunner = runProofCheck,
+  browser?: BrowserOptions,
+) => Layer.effect(ProofService, make(runner, runCheck, browser));
