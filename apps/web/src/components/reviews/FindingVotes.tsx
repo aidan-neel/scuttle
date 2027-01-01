@@ -12,7 +12,6 @@ import { modelLabel } from "@/lib/modelName.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CHECK_LABEL } from "./proofModel.ts";
-import { Tag } from "./ReviewBadges.tsx";
 
 const STANCE: Record<FindingVote["stance"], { readonly label: string; readonly tone: string }> = {
   flagged: { label: "Flagged", tone: "text-fg-secondary" },
@@ -21,10 +20,10 @@ const STANCE: Record<FindingVote["stance"], { readonly label: string; readonly t
   silent: { label: "Didn't flag", tone: "text-fg-muted" },
 };
 
-export function AgreementTag({ agreement }: { readonly agreement: FindingAgreement | undefined }) {
+export const agreementLabel = (agreement: FindingAgreement | undefined): string | null => {
   if (agreement === undefined || agreement === "single") return null;
-  return agreement === "consensus" ? <Tag tone="success">Agreed</Tag> : <Tag>Disputed</Tag>;
-}
+  return agreement === "consensus" ? "Agreed" : "Disputed";
+};
 
 const voterName = (voter: FindingVoter, providers: ReadonlyArray<ProviderSnapshot>): string => {
   switch (voter.kind) {

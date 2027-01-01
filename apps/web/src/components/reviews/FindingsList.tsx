@@ -103,7 +103,7 @@ export function FindingsList({
 
   return (
     <section ref={sectionRef} aria-label="Findings" className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 border-b-[0.5px] border-edge">
         <HairlineTabs label="Finding state" tabs={STATE_TABS} value={state} onChange={setState} />
         <Picker
           label="Severity"
@@ -111,7 +111,7 @@ export function FindingsList({
           options={SEVERITY_OPTIONS}
           onValueChange={setSeverity}
           variant="ghost"
-          className="h-7 rounded-control px-2.5"
+          className="-mr-2 h-7 rounded-control px-2"
         />
       </div>
       {ranked.length === 0 && (

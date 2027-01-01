@@ -13,6 +13,7 @@ import {
   sortReviews,
   targetLabel,
   targetTitle,
+  verdictCountLabel,
 } from "@/components/reviews/reviewModel.ts";
 import { counts, makeFinding, makeReview } from "./reviewFixtures.ts";
 
@@ -198,5 +199,21 @@ describe("groupFindings", () => {
       "high",
       "low",
     ]);
+  });
+});
+
+describe("verdictCountLabel", () => {
+  const { metrics } = makeReview("counted");
+
+  test("counts findings and files, with the files left out", () => {
+    const label = (total: number, filesReviewed: number, filesOmitted = 0) =>
+      verdictCountLabel({
+        findingCounts: counts({ low: total }),
+        metrics: { ...metrics, filesReviewed, filesOmitted },
+      });
+
+    expect(label(3, 5)).toBe("3 findings in 5 files");
+    expect(label(1, 1)).toBe("1 finding in 1 file");
+    expect(label(0, 4, 2)).toBe("No findings in 4 files, 2 skipped");
   });
 });

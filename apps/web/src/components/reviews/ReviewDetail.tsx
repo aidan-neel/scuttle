@@ -4,17 +4,23 @@ import { useId, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { buttonClass } from "@/components/ui/Button.tsx";
+import { MetaLine } from "@/components/ui/MetaLine.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { useHunkVerdicts } from "@/components/supervision/useHunkVerdicts.ts";
 import { EFFORT_LABELS } from "@/lib/format.ts";
 import { modelLabel } from "@/lib/modelName.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { TargetMark } from "./ReviewBadges.tsx";
 import { ReviewChat } from "./ReviewChat.tsx";
 import { ReviewDetailHeader } from "./ReviewDetailHeader.tsx";
 import type { DiffOrder } from "./diffChapters.ts";
 import { ReviewDiffView } from "./ReviewDiffView.tsx";
-import { isReviewActive, MODE_LABEL, triggerLabel } from "./reviewModel.ts";
+import {
+  isReviewActive,
+  MODE_LABEL,
+  targetLabel,
+  targetTitle,
+  triggerLabel,
+} from "./reviewModel.ts";
 import { ReviewOverview } from "./ReviewOverview.tsx";
 import { LoadFailure } from "./ReviewStates.tsx";
 import { reviewThread } from "./reviewThread.ts";
@@ -30,9 +36,6 @@ const TABS = [
   { id: "chat", label: "Chat" },
 ] as const;
 
-const TARGET_CHIP =
-  "inline-flex h-7 max-w-full min-w-0 items-center rounded-control bg-fg/8 px-2 text-label text-fg-secondary";
-
 function ReviewMeta({ review }: { readonly review: ReviewSummary }) {
   const providers = useWorkspaceSelector((state) => state.providers);
   const { target, modelSelection } = review;
@@ -40,20 +43,20 @@ function ReviewMeta({ review }: { readonly review: ReviewSummary }) {
   const effort = modelSelection?.effort;
 
   return (
-    <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-label text-fg-secondary">
+    <MetaLine className="mt-1.5 text-label text-fg-muted">
       {target.kind === "pull_request" ? (
         <button
           type="button"
           tabIndex={0}
           aria-label={`Open pull request #${target.prNumber}`}
           onClick={() => openExternalUrl(target.url)}
-          className={`${TARGET_CHIP} cursor-pointer outline-none transition-colors duration-(--dur-hover) hover:bg-fg/12 hover:text-fg focus-visible:shadow-focus`}
+          className="min-w-0 cursor-pointer truncate rounded-[0.25rem] tabular-nums outline-none transition-colors duration-(--dur-hover) hover:text-fg focus-visible:shadow-focus"
         >
-          <TargetMark target={target} />
+          {targetLabel(target)}
         </button>
       ) : (
-        <span className={TARGET_CHIP}>
-          <TargetMark target={target} />
+        <span title={targetTitle(target)} className="min-w-0 truncate">
+          {targetLabel(target)}
         </span>
       )}
       <span>{MODE_LABEL[review.mode]}</span>
@@ -61,15 +64,15 @@ function ReviewMeta({ review }: { readonly review: ReviewSummary }) {
         {modelSelection === null ? "Default model" : modelLabel(providers, modelSelection.model)}
         {effort !== undefined && ` ${EFFORT_LABELS[effort]}`}
       </span>
-      {trigger !== null && <span className="text-fg-muted">{trigger}</span>}
-    </div>
+      {trigger !== null && <span>{trigger}</span>}
+    </MetaLine>
   );
 }
 
 function DetailSkeleton() {
   return (
     <Skeleton loading label="Loading review">
-      <div className="flex w-full max-w-[52rem] flex-col gap-6 px-6 pt-3">
+      <div className="flex w-full max-w-[52rem] flex-col gap-6 px-6 pt-5">
         <SkulletSampleMarker />
         <p className="text-body">
           The change is close, but two paths can lose data when the connection drops during a save.
@@ -132,21 +135,22 @@ export function ReviewDetail({
       className="@container/review flex h-full min-h-0 flex-col"
     >
       <ReviewDetailHeader review={review} showBack={showBack} />
-      <div className="shrink-0 px-6 pt-2 pb-3">
-        <h2
-          id={`${panelId}-title`}
-          className="line-clamp-2 text-[1.375rem] leading-[1.875rem] font-medium tracking-[-0.016em] text-pretty wrap-anywhere text-fg"
-        >
-          {review.title}
-        </h2>
-        <ReviewMeta review={review} />
-        <div className="mt-4 -ml-2.5">
+      <div className="shrink-0 overflow-hidden [scrollbar-gutter:stable]">
+        <div className="w-full max-w-[52rem] px-6 pt-1">
+          <h2
+            id={`${panelId}-title`}
+            className="line-clamp-2 text-[1.375rem] leading-[1.875rem] font-medium tracking-[-0.016em] text-pretty wrap-anywhere text-fg"
+          >
+            {review.title}
+          </h2>
+          <ReviewMeta review={review} />
           <HairlineTabs
             label="Review"
             tabs={TABS}
             value={tab}
             onChange={(next) => openTab(next, null)}
             panelId={panelId}
+            className="mt-4 border-b-[0.5px] border-edge"
           />
         </div>
       </div>
@@ -155,7 +159,7 @@ export function ReviewDetail({
         key={tab}
         role="tabpanel"
         aria-label={TABS.find((item) => item.id === tab)?.label}
-        className="scrollbar-thin min-h-0 flex-1 overflow-y-auto"
+        className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]"
       >
         {state.kind === "loading" && <DetailSkeleton />}
         {state.kind === "error" && (

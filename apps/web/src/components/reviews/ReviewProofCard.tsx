@@ -11,6 +11,7 @@ import type { ProofBundle, ProofCheck, ReviewProof } from "@scuttle/contracts";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
+import { MetaLine } from "@/components/ui/MetaLine.tsx";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { cn } from "@/lib/utils.ts";
 import {
@@ -114,8 +115,8 @@ function ProofEvidence({
 
   return (
     <>
-      <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 px-4 pb-1.5 text-label text-fg-muted">
-        <span title={bundle.binding.headSha} className="font-mono text-fg-secondary">
+      <MetaLine className="px-4 pb-1.5 text-label text-fg-muted">
+        <span title={bundle.binding.headSha} className="font-mono text-meta">
           {sha}
         </span>
         {branch !== null && <span className="min-w-0 truncate">{branch}</span>}
@@ -125,7 +126,7 @@ function ProofEvidence({
         {dirty && <span>With uncommitted changes</span>}
         {bundle.status === "interrupted" && <span className="text-warning">Interrupted</span>}
         <span className="tabular-nums">{age === "now" ? "Just now" : `${age} ago`}</span>
-      </p>
+      </MetaLine>
       <ul className={cn("flex flex-col px-1", stale && "opacity-60")}>
         {bundle.checks.map((check) => (
           <CheckRow key={`${check.kind}:${check.directory}`} check={check} />
@@ -186,7 +187,7 @@ function CheckRow({ check }: { readonly check: ProofCheck }) {
           <pre
             tabIndex={0}
             aria-label={`${CHECK_LABEL[check.kind]} output`}
-            className="scrollbar-thin mx-3 mt-1 mb-2 max-h-72 overflow-auto rounded-control bg-canvas px-3 py-2.5 font-mono text-meta leading-[1.125rem] whitespace-pre-wrap wrap-anywhere text-fg-secondary outline-none focus-visible:shadow-focus"
+            className="mx-3 mt-1 mb-2 max-h-72 overflow-auto rounded-control bg-canvas px-3 py-2.5 font-mono text-meta leading-[1.125rem] whitespace-pre-wrap wrap-anywhere text-fg-secondary outline-none focus-visible:shadow-focus"
           >
             {check.excerpt}
           </pre>

@@ -81,7 +81,7 @@ export function ReviewDiffView({
   );
 
   return (
-    <div ref={ref} className="flex flex-col gap-3 px-6 pb-10">
+    <div ref={ref} className="flex flex-col gap-3 px-6 pt-3 pb-10">
       {chapters.length > 0 && (
         <div className="-mb-1 flex justify-end">
           <Button

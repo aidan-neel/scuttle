@@ -100,6 +100,18 @@ const TRIGGER_LABEL: Record<Exclude<ReviewTrigger, "manual">, string> = {
   auto_turn: "Started after an agent turn",
 };
 
+const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+/** `3 findings in 5 files`, with the files the review left out when there were any. */
+export const verdictCountLabel = ({
+  findingCounts,
+  metrics,
+}: Pick<ReviewSummary, "findingCounts" | "metrics">): string => {
+  const { total } = findingCounts;
+  const skipped = metrics.filesOmitted === 0 ? "" : `, ${metrics.filesOmitted} skipped`;
+  return `${total === 0 ? "No findings" : plural(total, "finding")} in ${plural(metrics.filesReviewed, "file")}${skipped}`;
+};
+
 export const triggerLabel = (trigger: ReviewTrigger): string | null =>
   trigger === "manual" ? null : TRIGGER_LABEL[trigger];
 

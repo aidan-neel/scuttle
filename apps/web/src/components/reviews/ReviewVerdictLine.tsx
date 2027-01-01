@@ -3,11 +3,13 @@ import {
   DangerCircle as DangerCircleIcon,
   QuestionCircle as QuestionCircleIcon,
 } from "@mynaui/icons-react";
-import type { ReviewSeats, ReviewSummary, ReviewVerdict } from "@scuttle/contracts";
+import type { ReviewSummary, ReviewVerdict } from "@scuttle/contracts";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
+import { MetaLine } from "@/components/ui/MetaLine.tsx";
 import { modelLabel } from "@/lib/modelName.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { verdictCountLabel } from "./reviewModel.ts";
 
 const OUTCOME: Record<
   ReviewVerdict["outcome"],
@@ -18,36 +20,27 @@ const OUTCOME: Record<
   unproven: { label: "Unproven", icon: QuestionCircleIcon, tone: "text-fg-muted" },
 };
 
-const INDEPENDENCE_NOTE: Record<ReviewSeats["independence"], string | null> = {
-  "cross-vendor": null,
-  "same-vendor": "Same vendor as the author",
-  "unknown-author": null,
-};
-
 export function ReviewVerdictLine({ review }: { readonly review: ReviewSummary }) {
   const providers = useWorkspaceSelector((state) => state.providers);
   const { verdict, seats } = review;
   if (verdict === undefined) return null;
 
   const { label, icon, tone } = OUTCOME[verdict.outcome];
-  const note = seats === undefined ? null : INDEPENDENCE_NOTE[seats.independence];
   const models = [
     ...new Set((seats?.reviewers ?? []).map((seat) => modelLabel(providers, seat.model))),
   ];
 
   return (
-    <section aria-label="Verdict" className="flex items-start gap-2.5">
-      <Icon icon={icon} className={cn("mt-0.5 size-5 shrink-0", tone)} />
-      <div className="min-w-0">
-        <p className="text-[1rem] leading-6 font-medium text-fg">{label}</p>
-        {(models.length > 0 || verdict.checks === "none") && (
-          <p className="flex flex-wrap gap-x-3 text-label text-fg-muted">
-            {models.length > 0 && <span>Reviewed by {models.join(" and ")}</span>}
-            {note !== null && <span>{note}</span>}
-            {verdict.checks === "none" && <span>No current proof</span>}
-          </p>
-        )}
-      </div>
+    <section aria-label="Verdict" className="flex flex-col gap-0.5">
+      <p className="flex items-center gap-2 text-[1rem] leading-6 font-medium text-fg">
+        <Icon icon={icon} className={cn("size-[1.125rem] shrink-0", tone)} />
+        {label}
+      </p>
+      <MetaLine className="text-label text-fg-muted">
+        <span className="tabular-nums">{verdictCountLabel(review)}</span>
+        {models.length > 0 && <span>{models.join(" & ")}</span>}
+        {seats?.independence === "same-vendor" && <span>Same vendor as the author</span>}
+      </MetaLine>
     </section>
   );
 }
