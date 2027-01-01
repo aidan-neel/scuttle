@@ -270,7 +270,7 @@ export function WorkProgress({
         REVEAL_CLASS[reveal],
         failure && FAILURE_CARD,
         failure && (sender ? "ml-9 max-w-[min(calc(100%-2.25rem),38rem)]" : "max-w-full"),
-        !failure && sender && "ml-11 max-w-[38rem]",
+        !failure && sender && "ml-9 max-w-[38rem]",
       )}
     >
       <div className={cn("relative flex", headLayout(failure))}>
@@ -293,7 +293,7 @@ export function WorkProgress({
           data-work-head=""
           inert={compacting !== null}
           className={cn(
-            "flex shrink-0 items-center whitespace-nowrap transition-opacity duration-150 ease-out motion-reduce:transition-none",
+            "flex min-w-0 items-center whitespace-nowrap transition-opacity duration-150 ease-out motion-reduce:transition-none",
             compacting !== null && "opacity-0",
           )}
         >
@@ -305,26 +305,32 @@ export function WorkProgress({
             aria-controls={hasTrace ? panelId : undefined}
             onClick={() => setToggled(!open)}
             className={cn(
-              "inline-flex max-w-full items-center gap-1 rounded-[0.25rem] text-[0.8125rem] leading-[1.125rem] font-normal outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
+              "inline-flex max-w-full min-w-0 items-center rounded-[0.25rem] text-[0.8125rem] leading-[1.125rem] font-normal outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
               headTone(turn, failure, working),
               "enabled:cursor-pointer",
             )}
           >
-            {waiting ? "Waiting for an answer" : <StatusClock turn={turn} spinner={!inLeadChat} />}
+            <span className="flex shrink-0 items-center gap-1">
+              {waiting ? (
+                "Waiting for an answer"
+              ) : (
+                <StatusClock turn={turn} spinner={!inLeadChat} />
+              )}
+            </span>
+            {compacting === null && turn.status !== "completed" && (
+              <WorkContract turn={turn} showStep={!shown && !waiting} />
+            )}
             {hasTrace && (
               <Icon
                 icon={ChevronRightIcon}
                 className={cn(
-                  "size-3 shrink-0 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
+                  "ml-1 size-3 shrink-0 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
                   open && "rotate-90",
                 )}
               />
             )}
           </button>
         </div>
-        {compacting === null && turn.status !== "completed" && (
-          <WorkContract turn={turn} showStep={!shown && !waiting} />
-        )}
         {failure && (
           <div className="ml-auto flex pl-4">
             <CopyCodeButton code={error} label="Copy error" />

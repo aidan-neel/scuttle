@@ -52,6 +52,13 @@ export const codeTarget = (
   return CODE_LIKE.test(target) ? { verb, target } : null;
 };
 
+/** `Editing src/routes/replay.ts` as `Editing replay.ts`, for a line with no room for the folder. */
+export const shortPhrase = (phrase: string): string => {
+  const split = codeTarget(phrase);
+  if (split === null || split.target.startsWith('"')) return phrase;
+  return `${split.verb} ${split.target.split("/").findLast((part) => part !== "") ?? split.target}`;
+};
+
 export function ToolPhrase({
   phrase,
   pillClassName,

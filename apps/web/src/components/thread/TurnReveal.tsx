@@ -8,7 +8,7 @@ const AT_REST = createRef<HTMLDivElement>();
  * A turn that lands opens from zero height and follows its content until it first comes to rest,
  * so whatever renders after the list rides down with it instead of jumping past it. While it
  * opens it is the only height engine: its reply leaves growth to it, then takes over once it rests.
- * A turn after another pulls itself up over the list's `gap-8` and carries it as padding instead,
+ * A turn after another pulls itself up over the list's `gap-6` and carries it as padding instead,
  * so the gap opens with it.
  */
 export function TurnReveal({
@@ -35,8 +35,8 @@ export function TurnReveal({
   });
 
   return (
-    <div ref={box} className={cn(padded && "-mt-8")}>
-      <div ref={content} className={cn("flow-root", padded && "pt-8")}>
+    <div ref={box} className={cn(padded && "-mt-6")}>
+      <div ref={content} className={cn("flow-root", padded && "pt-6")}>
         {children(opening)}
       </div>
     </div>

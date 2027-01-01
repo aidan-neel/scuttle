@@ -164,7 +164,9 @@ describe("WorkProgress reveal delay", () => {
     await advance(WORK_REVEAL_DELAY_MS);
 
     const row = document.querySelector("[data-work-row]");
-    expect(row?.querySelector("button")?.textContent).toMatch(/^Working for \d+s$/);
+    expect(row?.querySelector("button")?.textContent).toMatch(
+      /^Working for \d+s·Checking disk, main CI and open PRs$/,
+    );
     expect(row?.querySelector("[data-contract-step]")?.textContent).toBe(
       "Checking disk, main CI and open PRs",
     );

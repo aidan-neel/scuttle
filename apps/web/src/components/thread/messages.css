@@ -16,22 +16,10 @@
 [data-message-bubbles]
   .response-prose
   > div
-  > :is(p, [data-message-bubble]):has(+ :is(p, [data-message-bubble])),
-[data-message-bubbles]
-  .response-prose:has(+ [data-typing-bubble])
-  > div
-  > [data-message-bubble]:last-child {
-  border-bottom-left-radius: 0.3125rem;
-}
-
-[data-message-bubbles]
-  .response-prose
-  > div
   > :is(p, [data-message-bubble])
   + :is(p, [data-message-bubble]),
 [data-typing-bubble][data-following] {
-  margin-top: 0.25rem;
-  border-top-left-radius: 0.3125rem;
+  margin-top: 0.625rem;
 }
 
 [data-message-bubble] > * {

@@ -40,10 +40,7 @@ export function UserPrompt({
   const hasText = turn.userMessage.length > 0 || (turn.promptChips?.length ?? 0) > 0;
 
   return (
-    <div
-      data-user-message=""
-      className={cn("flex flex-col items-end gap-1.5", texting ? "mb-1" : "mb-5")}
-    >
+    <div data-user-message="" className="mb-5 flex flex-col items-end gap-1.5">
       {images.length > 0 && (
         <ImageAttachmentList attachments={images} className="max-w-[78%] justify-end" />
       )}

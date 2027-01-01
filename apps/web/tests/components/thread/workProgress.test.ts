@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { codeTarget } from "../../../src/components/ui/CodePill.tsx";
+import { codeTarget, shortPhrase } from "../../../src/components/ui/CodePill.tsx";
 import { rollTokens } from "../../../src/components/ui/RollingText.tsx";
 
 describe("rollTokens", () => {
@@ -30,5 +30,18 @@ describe("codeTarget", () => {
     expect(codeTarget("Writing the reply")).toBeNull();
     expect(codeTarget("Read a file")).toBeNull();
     expect(codeTarget("Running bun test")).toBeNull();
+  });
+});
+
+describe("shortPhrase", () => {
+  test("keeps a file's name and drops its folder", () => {
+    expect(shortPhrase("Editing src/routes/replay.ts")).toBe("Editing replay.ts");
+    expect(shortPhrase("Reading src/routes/")).toBe("Reading routes");
+    expect(shortPhrase("Reading README.md")).toBe("Reading README.md");
+  });
+
+  test("leaves searches and prose as they are", () => {
+    expect(shortPhrase('Searched "a/b"')).toBe('Searched "a/b"');
+    expect(shortPhrase("Running bun test")).toBe("Running bun test");
   });
 });

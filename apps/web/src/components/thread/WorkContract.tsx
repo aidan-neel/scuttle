@@ -1,15 +1,27 @@
 import type { ThreadTurn } from "@scuttle/contracts";
+import type { ReactNode } from "react";
 import { workerSpendLabel } from "@/components/agents/crewModel.ts";
-import { ToolPhrase } from "@/components/ui/CodePill.tsx";
+import { shortPhrase } from "@/components/ui/CodePill.tsx";
 import { cn } from "@/lib/utils.ts";
 import { type CheckReport, checkText, workContract } from "./workContract.ts";
 
-const checkTone = ({ outcome, stale }: CheckReport): string => {
-  if (stale || outcome === "ran" || outcome === "running") return "text-fg-muted";
+const checkTone = ({ outcome, stale }: CheckReport): string | undefined => {
+  if (stale || outcome === "ran" || outcome === "running") return undefined;
   return outcome === "passed" ? "text-success" : "text-danger";
 };
 
-/** What a collapsed turn has done so far, beside its clock. */
+function Fact({ grows, children }: { readonly grows?: boolean; readonly children: ReactNode }) {
+  return (
+    <span className={cn("flex items-baseline", grows ? "min-w-0" : "shrink-0")}>
+      <span aria-hidden className="px-1.5 text-fg-faint">
+        ·
+      </span>
+      {children}
+    </span>
+  );
+}
+
+/** What a collapsed turn has done so far, on the same line as its clock. */
 export function WorkContract({
   turn,
   showStep,
@@ -24,30 +36,33 @@ export function WorkContract({
   }
 
   return (
-    <div
-      data-work-contract=""
-      className="ml-3 flex min-w-0 items-center gap-3 text-[0.8125rem] leading-[1.125rem] whitespace-nowrap text-fg-muted tabular-nums"
-    >
+    <span data-work-contract="" className="flex min-w-0 items-baseline tabular-nums">
       {step !== null && showStep && (
-        <span data-contract-step="" className="min-w-0 truncate">
-          <ToolPhrase phrase={step} pillClassName="text-fg-muted" />
-        </span>
+        <Fact grows>
+          <span data-contract-step="" title={step} className="min-w-0 truncate">
+            {shortPhrase(step)}
+          </span>
+        </Fact>
       )}
       {filesTouched > 0 && (
-        <span data-contract-files="" className="shrink-0">
-          {filesTouched === 1 ? "1 file" : `${filesTouched} files`}
-        </span>
+        <Fact>
+          <span data-contract-files="">
+            {filesTouched === 1 ? "1 file" : `${filesTouched} files`}
+          </span>
+        </Fact>
       )}
       {check !== null && (
-        <span data-contract-check={check.outcome} className={cn("shrink-0", checkTone(check))}>
-          {checkText(check)}
-        </span>
+        <Fact>
+          <span data-contract-check={check.outcome} className={checkTone(check)}>
+            {checkText(check)}
+          </span>
+        </Fact>
       )}
       {spend !== null && (
-        <span data-contract-cost="" className="shrink-0">
-          {spend}
-        </span>
+        <Fact>
+          <span data-contract-cost="">{spend}</span>
+        </Fact>
       )}
-    </div>
+    </span>
   );
 }
