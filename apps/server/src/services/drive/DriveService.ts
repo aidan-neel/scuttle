@@ -40,6 +40,42 @@ function document(file: string, relative: string) {
 
 const io = <T>(run: () => T) => Effect.try({ try: run, catch: driveError });
 
+function readInstructions(file: string, chars: number) {
+  const fd = fs.openSync(file, "r");
+  try {
+    const bytes = Buffer.alloc(Math.min(fs.fstatSync(fd).size, 4 * chars));
+    return bytes.toString("utf8", 0, fs.readSync(fd, bytes));
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+export function resolveEffectiveCrewContext(root: string, input: CrewContextInput) {
+  const files = [
+    resolveDriveFile(root, "global", "", "AGENTS.md"),
+    resolveDriveFile(root, "project", input.projectId, "AGENTS.md"),
+  ];
+  if (input.captainThreadId !== undefined) {
+    files.push(resolveDriveFile(root, "captain", input.captainThreadId, "CREW.md"));
+    if (input.forCaptain) {
+      files.push(
+        resolveDriveFile(root, "captain", input.captainThreadId, "AGENTS.md"),
+        resolveDriveFile(root, "captain", input.captainThreadId, "NOTES.md"),
+      );
+    }
+  }
+  const paths = files.filter((file) => fs.existsSync(file));
+  const max = Math.max(0, input.maxChars ?? 12000);
+  let context = "";
+  for (const file of paths) {
+    if (context.length >= max) break;
+    context +=
+      (context ? "\n\n" : "") +
+      `## ${path.relative(root, file).split(path.sep).join("/")}\n${readInstructions(file, max - context.length)}`;
+  }
+  return { context: context.slice(0, max), paths };
+}
+
 function make(root: string) {
   const relative = (file: string) => path.relative(root, file).split(path.sep).join("/");
   const serial = Semaphore.makeUnsafe(1).withPermits(1);
@@ -162,26 +198,7 @@ function make(root: string) {
     resolveEffectiveCrewContext: Effect.fn("DriveService.resolveEffectiveCrewContext")(function* (
       input: CrewContextInput,
     ) {
-      return yield* io(() => {
-        const files = [
-          resolveDriveFile(root, "global", "", "AGENTS.md"),
-          resolveDriveFile(root, "project", input.projectId, "AGENTS.md"),
-        ];
-        if (input.captainThreadId !== undefined) {
-          files.push(resolveDriveFile(root, "captain", input.captainThreadId, "CREW.md"));
-          if (input.forCaptain)
-            files.push(resolveDriveFile(root, "captain", input.captainThreadId, "AGENTS.md"));
-        }
-        const paths = files.filter((file) => fs.existsSync(file));
-        const max = Math.max(0, input.maxChars ?? 12000);
-        let context = "";
-        for (const file of paths) {
-          if (context.length >= max) break;
-          context +=
-            (context ? "\n\n" : "") + `## ${relative(file)}\n${fs.readFileSync(file, "utf8")}`;
-        }
-        return { context: context.slice(0, max), paths };
-      });
+      return yield* io(() => resolveEffectiveCrewContext(root, input));
     }, serial),
   };
 }

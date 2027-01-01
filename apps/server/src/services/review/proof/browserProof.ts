@@ -20,20 +20,30 @@ export interface BrowserProofResult {
 
 export class BrowserErrorDeltaTracker {
   private readonly events: Array<{ kind: "console" | "request"; message: string }> = [];
+  private offset = 0;
+  constructor(private readonly limit = Infinity) {}
+  private trim() {
+    if (this.events.length > this.limit) {
+      this.events.shift();
+      this.offset++;
+    }
+  }
   recordConsoleError(message: string) {
     this.events.push({ kind: "console", message });
+    this.trim();
   }
   recordFailedRequest(message: string) {
     this.events.push({ kind: "request", message });
+    this.trim();
   }
   snapshotSince(cursor = 0) {
     const consoleErrors: string[] = [];
     const failedRequests: string[] = [];
-    for (const event of this.events.slice(Math.max(0, cursor))) {
+    for (const event of this.events.slice(Math.max(0, cursor - this.offset))) {
       if (event.kind === "console") consoleErrors.push(event.message);
       else failedRequests.push(event.message);
     }
-    return { cursor: this.events.length, consoleErrors, failedRequests };
+    return { cursor: this.offset + this.events.length, consoleErrors, failedRequests };
   }
 }
 
@@ -42,7 +52,7 @@ const consoleArgument = (arg: unknown) => {
   return String(arg.description ?? arg.value ?? arg.unserializableValue ?? arg.type ?? "");
 };
 
-const observe = (page: ProofPage, tracker: BrowserErrorDeltaTracker) => {
+export const observeBrowserErrors = (page: ProofPage, tracker: BrowserErrorDeltaTracker) => {
   const requests = new Map<string, string>();
   const { cdp } = page;
   return [
@@ -96,7 +106,7 @@ export const captureBrowserProof = async ({
   const tracker = new BrowserErrorDeltaTracker();
   const unsubscribe: Array<() => void> = [];
   try {
-    unsubscribe.push(...observe(page, tracker));
+    unsubscribe.push(...observeBrowserErrors(page, tracker));
     await page.navigate(url);
     if (waitMs > 0) await Bun.sleep(waitMs);
     const bytes = await page.screenshot();

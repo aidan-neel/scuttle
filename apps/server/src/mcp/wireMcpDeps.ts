@@ -1,4 +1,7 @@
-import type { Database } from "bun:sqlite";
+import { DriveService } from "../services/drive/DriveService.ts";
+import { GoalSwarmService } from "../services/captain/GoalSwarmService.ts";
+import { ThreadAskService } from "../services/captain/ThreadAskService.ts";
+import { captainExtension } from "./captainMcpTools.ts";
 import * as C from "@scuttle/contracts";
 import * as Ids from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -12,7 +15,7 @@ import { appendAssistantAttachment } from "../services/assistantAttachments.ts";
 import * as AgentService from "../services/AgentService.ts";
 import { authorAgent } from "../services/agent/agentAuthoring.ts";
 import { makeRemoteAgentCreator } from "../services/agent/agentRemoteCreate.ts";
-import { readAgentById } from "../services/agent/agentStore.ts";
+
 import { readAgentIdForThread } from "../services/agent/agentWorkStore.ts";
 import { readCallerProviderKind } from "../services/antigravityOrchestration.ts";
 import * as AttachmentService from "../services/AttachmentService.ts";
@@ -53,14 +56,14 @@ import {
   listDelegatedWorktrees,
   withTaskIdentity,
 } from "./delegationRows.ts";
-import { mapProviderKindLabel } from "./designCommentTools.ts";
+import { resolveDesignActorLabel } from "./designCommentTools.ts";
 import { DESIGN_MCP_TOOL_NAMES, dispatchDesignMcpTool } from "./designMcpTools.ts";
 import { DEVICE_MCP_TOOL_NAMES, dispatchDeviceMcpTool } from "./deviceMcpTools.ts";
 import { buildDevServerMcpExtension } from "./devServerMcpWiring.ts";
 import { manageModelStack } from "../services/agent/modelStackEditing.ts";
 import { MODEL_STACK_TOOLS, decodeStackRequest } from "./modelStackMcpTools.ts";
 import { describeRoleModels } from "./delegationModels.ts";
-import type { McpSessionContext } from "./McpSessionRegistry.ts";
+
 import { type McpExtension, readRunningTurn } from "./mcpExtensions.ts";
 import { automationIssueOwner, checkAutomation } from "./automationPolicy.ts";
 import { makeRemoteToolRouter } from "./remoteToolRouter.ts";
@@ -83,26 +86,6 @@ import { dispatchProjectMcpTool, PROJECT_MCP_TOOL_NAMES } from "./projectMcpTool
 import { dispatchScratchpadMcpTool, SCRATCHPAD_MCP_TOOL_NAMES } from "./scratchpadMcpTools.ts";
 import type { ScuttleMcpDeps } from "./ScuttleMcpServer.ts";
 import { dispatchWorktreeMcpTool, WORKTREE_MCP_TOOL_NAMES } from "./worktreeMcpTools.ts";
-
-const resolveDesignActorLabel = (db: Database, session: McpSessionContext): string | undefined => {
-  const agentId = session.agentId ?? readAgentIdForThread(db, session.threadId) ?? undefined;
-  if (agentId) {
-    const agent = readAgentById(db, agentId);
-    if (agent?.name) return agent.name;
-  }
-  if (!session.providerId) return undefined;
-  try {
-    const row = db
-      .query<{ readonly kind: string; readonly name: string }, [string]>(
-        "SELECT kind, name FROM provider_configs WHERE id = ? LIMIT 1",
-      )
-      .get(session.providerId);
-    if (row) return mapProviderKindLabel(row.kind) ?? row.name;
-  } catch {
-    // Minimal test databases may omit provider_configs.
-  }
-  return undefined;
-};
 
 const decodeStoredVizSpec = (specJson: string): C.ScuttleVizSpec => {
   const decoded = C.decodeScuttleVizSpec(JSON.parse(specJson));
@@ -213,6 +196,13 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
   const authoring = Semaphore.makeUnsafe(1);
   const messaging = yield* makeBotMessaging;
   const extensions: ReadonlyArray<McpExtension> = [
+    captainExtension({
+      drive: yield* DriveService,
+      asks: yield* ThreadAskService,
+      goals: yield* GoalSwarmService,
+      threads: threadSvc,
+      preview: previewSvc,
+    }),
     [
       AGENT_ORCHESTRATION_MCP_TOOL_NAMES,
       (name, args, session) =>

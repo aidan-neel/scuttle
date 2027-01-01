@@ -1,3 +1,5 @@
+import { handleCaptainApiRequest } from "./captainRoutes.ts";
+import { handleDriveApiRequest } from "./driveRoutes.ts";
 import * as Effect from "effect/Effect";
 import type { EnvironmentTransport } from "./services/environment/remote/EnvironmentTransport.ts";
 import type { SshEnvironmentService } from "./services/environment/ssh/SshEnvironmentService.ts";
@@ -61,6 +63,8 @@ import { handleUsageLimitApiRequest } from "./usageLimitRoutes.ts";
 import { handleWorktreeApiRequest } from "./worktreeRoutes.ts";
 
 type ApiServices =
+  | Effect.Services<ReturnType<typeof handleCaptainApiRequest>>
+  | Effect.Services<ReturnType<typeof handleDriveApiRequest>>
   | Effect.Services<typeof buildScuttleMcpDeps>
   | AgentService.AgentService
   | AttachmentService.AttachmentService
@@ -265,10 +269,20 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
       handleContextScanApiRequest,
       handleExternalMcpAndSearchRequest,
       handleRemoteInboundApiRequest,
+      handleCaptainApiRequest,
+      handleDriveApiRequest,
       handleHandoffApiRequest,
       handleThreadApiRequest,
     ],
   ],
+  ["captains", [handleCaptainApiRequest]],
+  ["folders", [handleCaptainApiRequest]],
+  ["needs-you", [handleCaptainApiRequest]],
+  ["asks", [handleCaptainApiRequest]],
+  ["turns", [handleCaptainApiRequest]],
+  ["goals", [handleCaptainApiRequest]],
+  ["swarms", [handleCaptainApiRequest]],
+  ["drive", [handleDriveApiRequest]],
   ["agents", [handleEnvironmentApiRequest, handleGithubIssueApiRequest, handleAgentApiRequest]],
   ["delegations", [handleAgentApiRequest]],
   [

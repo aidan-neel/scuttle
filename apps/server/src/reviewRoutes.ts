@@ -95,7 +95,13 @@ export const handleReviewApiRequest = (
     if (method !== "POST") return null;
     switch (match[2]) {
       case "proof":
-        return yield* respond(reviews.runProof(id));
+        return yield* respond(
+          readOptionalAndDecode(
+            request,
+            Schema.Struct({ previewUrl: Schema.optionalKey(Schema.NonEmptyString) }),
+            {},
+          ).pipe(Effect.flatMap((input) => reviews.runProof(id, input.previewUrl))),
+        );
       case "cancel":
         return yield* respond(reviews.cancelReview(id));
       case "rerun":

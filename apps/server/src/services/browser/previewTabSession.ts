@@ -1,3 +1,4 @@
+import { BrowserErrorDeltaTracker, observeBrowserErrors } from "../review/proof/browserProof.ts";
 import type {
   PreviewColorScheme,
   PreviewConsoleEntry,
@@ -13,6 +14,7 @@ export interface TabSession {
   readonly id: PreviewTabId;
   readonly threadId?: ThreadId;
   readonly page: CdpPageHandle;
+  readonly errors: BrowserErrorDeltaTracker;
   readonly consoleErrors: Array<PreviewConsoleEntry>;
   readonly networkErrors: Array<PreviewNetworkError>;
   readonly requestMethods: Map<string, string>;
@@ -43,6 +45,7 @@ type NewTab = Pick<
 >;
 
 export const createTabSession = (tab: NewTab): TabSession => {
+  const errors = new BrowserErrorDeltaTracker(200);
   const openedAtMs = Date.now();
 
   return {
@@ -50,7 +53,8 @@ export const createTabSession = (tab: NewTab): TabSession => {
     consoleErrors: [],
     networkErrors: [],
     requestMethods: new Map(),
-    unsubscribers: [],
+    errors,
+    unsubscribers: [...observeBrowserErrors(tab.page, errors)],
     title: "",
     loading: false,
     colorScheme: "system",

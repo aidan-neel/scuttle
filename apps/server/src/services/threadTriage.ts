@@ -98,9 +98,10 @@ export const writeTriagePatch = (db: Database, threadId: string, patch: TriagePa
   const columns = TRIAGE_COLUMNS.filter((column) => column in patch);
   if (columns.length === 0) return;
 
-  const assignments = columns.map((column) => `${column} = ?`).join(", ");
+  const assignments = columns.map((column) => `${column} = ?`);
+  if ("pinned_at" in patch) assignments.push(patch.pinned_at ? "pinned = 1" : "pinned = 0");
   const values = columns.map((column) => patch[column] ?? null);
-  db.query(`UPDATE threads SET ${assignments} WHERE id = ?`).run(...values, threadId);
+  db.query(`UPDATE threads SET ${assignments.join(", ")} WHERE id = ?`).run(...values, threadId);
 };
 
 interface DueSnooze {

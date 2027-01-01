@@ -1,4 +1,9 @@
 import {
+  HandoffBundle,
+  applyWorkingTreeBundle,
+  captureWorkingTreeBundle,
+} from "./services/environment/gitBundleHandoff.ts";
+import {
   HandoffAbortInput,
   HandoffCompleteInput,
   HandoffExportInput,
@@ -10,7 +15,7 @@ import { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { environmentResponses } from "./environmentRoutes.ts";
-import { matchRoute, readAndDecode } from "./httpHelpers.ts";
+import { badRequest, matchRoute, readAndDecode } from "./httpHelpers.ts";
 import { EnvironmentTransport } from "./services/environment/remote/EnvironmentTransport.ts";
 import { LEAD_LINK_PATH } from "./services/environment/remote/leadLinkPaths.ts";
 import { EnvironmentMoveError } from "./services/environment/threadEnvironmentMove.ts";
@@ -44,6 +49,22 @@ export const handleHandoffApiRequest = (request: Request, url: URL) =>
       );
     }
 
+    const bundle = matchRoute(
+      url.pathname,
+      /^\/api\/threads\/([^/]+)\/handoff-bundle(?:\/apply)?$/,
+    );
+    if (bundle)
+      return yield* badRequest.respond(
+        Effect.gen(function* () {
+          const thread = yield* (yield* ThreadService).get(ThreadId.make(bundle[0]!));
+          if (thread.environment)
+            return yield* Effect.fail(new Error("Use the machine hosting this thread."));
+          if (!url.pathname.endsWith("/apply"))
+            return yield* Effect.tryPromise(() => captureWorkingTreeBundle(thread.cwd));
+          const input = yield* readAndDecode(request, HandoffBundle);
+          return yield* Effect.tryPromise(() => applyWorkingTreeBundle(thread.cwd, input));
+        }),
+      );
     const match = matchRoute(
       url.pathname,
       /^\/api\/threads\/([^/]+)\/handoff-(export|release|complete|abort)$/,

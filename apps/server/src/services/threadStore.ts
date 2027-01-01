@@ -1,7 +1,14 @@
+import { readCaptains } from "./captain/captainStore.ts";
+import * as Schema from "effect/Schema";
 import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
-import { THREAD_TITLE_MAX_LENGTH, type Thread, type ThreadAttachment } from "@scuttle/contracts";
-import { ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
+import {
+  ThreadSplitKind,
+  THREAD_TITLE_MAX_LENGTH,
+  type Thread,
+  type ThreadAttachment,
+} from "@scuttle/contracts";
+import { FolderId, ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
 import {
   EFFORT_LEVELS,
   INTERACTION_MODES,
@@ -36,6 +43,14 @@ export {
 export interface ThreadRow extends EnvironmentColumns, PendingEnvironmentColumns {
   readonly id: string;
   readonly parent_thread_id: string | null;
+  readonly captain_id?: string | null;
+  readonly captain_thread_id?: string | null;
+  readonly folder_id?: string | null;
+  readonly pinned?: number | null;
+  readonly tags_json?: string | null;
+  readonly keep_awake?: number | null;
+  readonly split_kind?: string | null;
+  readonly worker_parent_id?: string | null;
   readonly worker_title: string | null;
   readonly project_id: string;
   readonly project_name: string;
@@ -69,6 +84,9 @@ export interface ThreadRow extends EnvironmentColumns, PendingEnvironmentColumns
   readonly updated_at: string;
 }
 
+const decodeTags = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String)));
+const decodeSplitKind = Schema.decodeUnknownSync(ThreadSplitKind);
+
 export const rowToThread = (row: ThreadRow): Thread => {
   const runtime = lookupEnum(THREAD_RUNTIMES, row.runtime) ?? "local";
   const providerKind = lookupEnum(PROVIDER_KINDS, row.provider_kind) ?? "claude";
@@ -82,8 +100,19 @@ export const rowToThread = (row: ThreadRow): Thread => {
 
   return {
     id: ThreadId.make(row.id),
-    ...(row.parent_thread_id && row.worker_title !== null
-      ? { worker: { parentThreadId: ThreadId.make(row.parent_thread_id), title: row.worker_title } }
+    ...(row.parent_thread_id ? { parentThreadId: ThreadId.make(row.parent_thread_id) } : {}),
+    ...(row.captain_thread_id ? { captainThreadId: ThreadId.make(row.captain_thread_id) } : {}),
+    ...(row.folder_id ? { folderId: FolderId.make(row.folder_id) } : {}),
+    ...(row.split_kind ? { splitKind: decodeSplitKind(row.split_kind) } : {}),
+    ...(row.tags_json
+      ? {
+          tags: decodeTags(row.tags_json),
+        }
+      : {}),
+    ...(row.keep_awake != null ? { keepAwake: !!row.keep_awake } : {}),
+    ...(row.pinned != null ? { pinned: !!row.pinned || !!row.pinned_at } : {}),
+    ...(row.worker_parent_id && row.worker_title !== null
+      ? { worker: { parentThreadId: ThreadId.make(row.worker_parent_id), title: row.worker_title } }
       : {}),
     ...(row.spawned ? { spawned: true } : {}),
     projectId: ProjectId.make(row.project_id),
@@ -125,20 +154,34 @@ export const rowToThread = (row: ThreadRow): Thread => {
 };
 
 const THREAD_LIST_SELECT = `
-  SELECT t.*, d.parent_thread_id, d.title AS worker_title,
+  SELECT t.*, c.thread_id AS captain_id,d.parent_thread_id AS worker_parent_id, d.title AS worker_title,
     COALESCE((SELECT SUM(cost_usd) FROM turns WHERE thread_id = t.id), 0) AS cost_usd
   FROM threads t
+  LEFT JOIN thread_captains c ON c.thread_id=t.id
   LEFT JOIN agent_delegations d ON d.id = (
     SELECT id FROM agent_delegations WHERE child_thread_id = t.id ORDER BY created_at DESC LIMIT 1
   )
 `;
 
+export const hydrateThreads = (db: Database, rows: ThreadRow[]) => {
+  if (!rows.some((row) => row.captain_id)) return rows.map(rowToThread);
+  const captains = new Map(
+    readCaptains(db, rows.length === 1 ? rows[0]?.id : undefined).map(({ threadId, ...data }) => [
+      threadId,
+      data,
+    ]),
+  );
+  return rows.map((row) => {
+    const thread = rowToThread(row);
+    return { ...thread, ...captains.get(thread.id) };
+  });
+};
 const THREAD_BY_ID_SELECT = `${THREAD_LIST_SELECT} WHERE t.id = ?`;
 const THREAD_LIST_ORDER = "ORDER BY t.updated_at DESC";
 
 export const readThreadById = (db: Database, threadId: string): Thread | null => {
   const row = db.query<ThreadRow, [string]>(THREAD_BY_ID_SELECT).get(threadId);
-  return row ? rowToThread(row) : null;
+  return row ? (hydrateThreads(db, [row])[0] ?? null) : null;
 };
 
 export const threadExists = (db: Database, threadId: string): boolean =>
@@ -155,7 +198,7 @@ export const hasPendingEnvironmentMove = (db: Database, threadId: string): boole
 
 export const listAllThreads = (db: Database): ReadonlyArray<Thread> => {
   const rows = db.query<ThreadRow, []>(`${THREAD_LIST_SELECT} ${THREAD_LIST_ORDER}`).all();
-  return rows.map(rowToThread);
+  return hydrateThreads(db, rows);
 };
 
 export const listThreadsPage = (
@@ -173,35 +216,10 @@ export const listThreadsPage = (
             `${THREAD_LIST_SELECT} WHERE t.project_id = ? ${THREAD_LIST_ORDER} LIMIT ?`,
           )
           .all(options.projectId, limit);
-  return rows.map(rowToThread);
+  return hydrateThreads(db, rows);
 };
 
-export const readThreadContextHash = (db: Database, threadId: string): string | null => {
-  const row = db
-    .query<{ readonly last_context_hash: string | null }, [string]>(
-      "SELECT last_context_hash FROM threads WHERE id = ?",
-    )
-    .get(threadId);
-  return row?.last_context_hash ?? null;
-};
-
-export const updateThreadContextHash = (
-  db: Database,
-  threadId: string,
-  hash: string | null,
-  expectedSessionEpoch?: number,
-): void => {
-  if (expectedSessionEpoch !== undefined) {
-    db.query("UPDATE threads SET last_context_hash = ? WHERE id = ? AND session_epoch = ?").run(
-      hash,
-      threadId,
-      expectedSessionEpoch,
-    );
-    return;
-  }
-  db.query("UPDATE threads SET last_context_hash = ? WHERE id = ?").run(hash, threadId);
-};
-
+export { readThreadContextHash, updateThreadContextHash } from "./threadContextHash.ts";
 export const recoverInterruptedThreads = (db: Database): void => {
   const runningTurns = db
     .query<

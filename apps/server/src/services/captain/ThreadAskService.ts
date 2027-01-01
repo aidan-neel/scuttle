@@ -155,10 +155,15 @@ const make = Effect.gen(function* () {
   return {
     createAsk,
     resolveAsk,
-    listAsks: Effect.fn("ThreadAskService.listAsks")((id: ThreadId, status?: ThreadAskStatus) =>
-      attempt(() =>
-        status ? list("thread_id=? AND status=?", id, status) : list("thread_id=?", id),
-      ),
+    listAsks: Effect.fn("ThreadAskService.listAsks")(
+      (id: ThreadId, status?: ThreadAskStatus, includeCrew = false) =>
+        attempt(() => {
+          const where = includeCrew
+            ? "(thread_id=? OR thread_id IN (SELECT id FROM threads WHERE captain_thread_id=?))"
+            : "thread_id=?";
+          const ids = includeCrew ? [id, id] : [id];
+          return status ? list(where + " AND status=?", ...ids, status) : list(where, ...ids);
+        }),
     ),
     listCaptainPendingAsks: Effect.fn("ThreadAskService.listCaptainPendingAsks")((id: ThreadId) =>
       attempt(() =>

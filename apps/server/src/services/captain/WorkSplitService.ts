@@ -12,7 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { SqliteDatabase } from "../../persistence/Sqlite.ts";
 import { EventBus } from "../EventBus.ts";
-import { readThreadById, readTurnById } from "../threadStore.ts";
+import { insertThreadRow, readThreadById, readTurnById } from "../threadStore.ts";
 import { attempt, invalid } from "./captainError.ts";
 
 const targetSchema = Schema.Struct({
@@ -36,10 +36,11 @@ const make = Effect.gen(function* () {
     parentThreadId: ThreadId,
     input: CreateSideChatRequest,
     fork?: { kind: ForkThreadRequest["kind"]; target: typeof targetSchema.Type },
+    id = ThreadId.make(crypto.randomUUID()),
   ) => {
     const child = db.transaction(() => {
       const parent = thread(parentThreadId);
-      const id = ThreadId.make(crypto.randomUUID());
+
       const splitKind = fork?.kind ?? "side_chat";
       const target = fork?.target;
       const now = new Date().toISOString();
@@ -94,15 +95,18 @@ const make = Effect.gen(function* () {
     return child;
   };
   const notify = (run: SubagentRun) => {
+    if (run.status === "running")
+      bus.publishSync({ kind: "thread.upserted", thread: thread(run.childThreadId) });
     bus.publishSync({ kind: "subagents.changed", threadId: run.rootThreadId });
     return run;
   };
   const spawnSubagentRecord = Effect.fn("WorkSplitService.spawnSubagentRecord")(
-    (parent: ThreadId, input: SpawnSubagentRequest, child: ThreadId) =>
+    (parent: ThreadId, input: SpawnSubagentRequest, existing?: ThreadId) =>
       attempt(() =>
         notify(
           db.transaction(() => {
             const a = Schema.decodeUnknownSync(SpawnSubagentRequest)(input);
+            const child = existing ?? ThreadId.make(crypto.randomUUID());
             const isAncestor = db
               .query(`WITH RECURSIVE ancestors(id) AS (
               SELECT ? UNION SELECT t.parent_thread_id FROM threads t JOIN ancestors a ON a.id=t.id
@@ -123,6 +127,18 @@ const make = Effect.gen(function* () {
             const root = ancestor?.rootThreadId ?? parent;
             const depth = (ancestor?.depth ?? 0) + 1;
             if (depth > (a.maxDepth ?? 3)) invalid("Maximum subagent depth exceeded.");
+            const source = thread(parent);
+            if (!existing)
+              insertThreadRow(db, {
+                ...source,
+                id: child,
+                title: a.title,
+                modelSelection: a.modelSelection ?? source.modelSelection,
+                runtimeMode: a.mode === "read" ? "approval-required" : source.runtimeMode,
+                interactionMode: a.mode === "read" ? "plan" : source.interactionMode,
+                status: { kind: "idle" },
+                now: new Date().toISOString(),
+              });
             const prefix = ancestor ? ancestor.dottedPath + "." : "";
             const last = db
               .query<{ n: number }, [number, string]>(
@@ -133,9 +149,14 @@ const make = Effect.gen(function* () {
             if (
               !db
                 .query(
-                  "UPDATE threads SET split_kind='subagent',parent_thread_id=? WHERE id=? AND (parent_thread_id IS NULL OR parent_thread_id=?)",
+                  "UPDATE threads SET split_kind='subagent',captain_thread_id=?,parent_thread_id=? WHERE id=? AND (parent_thread_id IS NULL OR parent_thread_id=?)",
                 )
-                .run(parent, child, parent).changes
+                .run(
+                  source.captain ? parent : (source.captainThreadId ?? null),
+                  parent,
+                  child,
+                  parent,
+                ).changes
             )
               invalid("Invalid child thread.");
             return decodeRun(
@@ -172,6 +193,22 @@ const make = Effect.gen(function* () {
         return notify(decodeRun(row ?? invalid("Running subagent not found.")));
       }),
   );
+  const unsubscribe = bus.subscribe((event) => {
+    if (event.kind !== "turn.upserted" || event.turn.status === "running") return;
+    const { threadId, status, assistantMessage, error } = event.turn;
+    const row = db
+      .query(
+        `UPDATE subagent_runs SET status=?,summary=?,completed_at=? WHERE child_thread_id=? AND status='running' RETURNING ${runColumns}`,
+      )
+      .get(
+        status === "interrupted" ? "canceled" : status,
+        error ?? assistantMessage.slice(-2000),
+        new Date().toISOString(),
+        threadId,
+      );
+    if (row) notify(decodeRun(row));
+  });
+  yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
   const recordMessageVersion = Effect.fn("WorkSplitService.recordMessageVersion")(
     (threadId: ThreadId, turnId: TurnId, userMessage: string) =>
       attempt(() => {
@@ -219,13 +256,23 @@ const make = Effect.gen(function* () {
         attempt(() => split(id, Schema.decodeUnknownSync(CreateSideChatRequest)(input))),
     ),
     createForkRecord: Effect.fn("WorkSplitService.createForkRecord")(
-      (id: ThreadId, input: ForkThreadRequest, target: typeof targetSchema.Type) =>
+      (
+        id: ThreadId,
+        input: ForkThreadRequest,
+        target: typeof targetSchema.Type,
+        child?: ThreadId,
+      ) =>
         attempt(() => {
           const a = Schema.decodeUnknownSync(ForkThreadRequest)(input);
-          return split(id, a, {
-            kind: a.kind,
-            target: Schema.decodeUnknownSync(targetSchema)(target),
-          });
+          return split(
+            id,
+            a,
+            {
+              kind: a.kind,
+              target: Schema.decodeUnknownSync(targetSchema)(target),
+            },
+            child,
+          );
         }),
     ),
     spawnSubagentRecord,

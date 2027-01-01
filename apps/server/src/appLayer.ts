@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { makeCaptainLayer } from "./captainLayer.ts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { CloudFetch } from "./cloud/cloudClient.ts";
@@ -118,26 +120,16 @@ export const makeAppLayer = (
   const gitLayer = GitService.layer;
   const checkpointLayer = CheckpointService.layer;
   const modelPerformanceLayer = ModelPerformanceService.layer().pipe(
-    Layer.provide(sqliteLayer),
-    Layer.provide(eventBusLayer),
+    Layer.provide([sqliteLayer, eventBusLayer]),
   );
   const checkoutFileLayer = CheckoutFileService.layer.pipe(Layer.provide(sqliteLayer));
-  const attachmentLayer = AttachmentService.layer.pipe(
-    Layer.provide(configLayer),
-    Layer.provide(sqliteLayer),
-  );
-  const localImageLayer = LocalImageService.layer().pipe(
-    Layer.provide(configLayer),
-    Layer.provide(sqliteLayer),
-  );
+  const attachmentLayer = AttachmentService.layer.pipe(Layer.provide([configLayer, sqliteLayer]));
+  const localImageLayer = LocalImageService.layer().pipe(Layer.provide([configLayer, sqliteLayer]));
   const attachmentSweepLayer = AttachmentSweep.layer.pipe(
-    Layer.provide(attachmentLayer),
-    Layer.provide(sqliteLayer),
+    Layer.provide([attachmentLayer, sqliteLayer]),
   );
   const skillLayer = SkillService.layer.pipe(
-    Layer.provide(configLayer),
-    Layer.provide(sqliteLayer),
-    Layer.provide(eventBusLayer),
+    Layer.provide([configLayer, sqliteLayer, eventBusLayer]),
   );
   const usageLayer = UsageService.layer().pipe(Layer.provide(sqliteLayer));
   const modelTierLayer = ModelTierService.layer.pipe(
@@ -365,13 +357,7 @@ export const makeAppLayer = (
         ...platformOptions?.updateOptions,
       }),
     ),
-  ).pipe(
-    Layer.provide(threadLayer),
-    Layer.provide(configLayer),
-    Layer.provide(sqliteLayer),
-    Layer.provide(providerLayer),
-    Layer.provide(eventBusLayer),
-  );
+  ).pipe(Layer.provide([threadLayer, configLayer, sqliteLayer, providerLayer, eventBusLayer]));
   const connectTunnelLayer = ConnectTunnel.layer(credsPath, signal).pipe(
     Layer.provide(configLayer),
   );
@@ -382,46 +368,33 @@ export const makeAppLayer = (
     fetch: platformOptions?.cloudFetch,
   }).pipe(Layer.provide(configLayer), Layer.provide(updateLayer));
   const healthLayer = HealthService.layer.pipe(
-    Layer.provide(sqliteLayer),
-    Layer.provide(configLayer),
-    Layer.provide(machineHeartbeatLayer),
+    Layer.provide([sqliteLayer, configLayer, machineHeartbeatLayer]),
   );
   const fleetUpdateLayer = FleetUpdateService.layer.pipe(
-    Layer.provide(configLayer),
-    Layer.provide(updateLayer),
-    Layer.provide(cloudSyncLayer),
-    Layer.provide(machineHeartbeatLayer),
+    Layer.provide([configLayer, updateLayer, cloudSyncLayer, machineHeartbeatLayer]),
   );
   const telemetryLayer = TelemetryService.layer({
     enabled: platformOptions?.enableTelemetry ?? false,
     fetch: platformOptions?.cloudFetch,
   }).pipe(Layer.provide(configLayer), Layer.provide(cloudStateLayer), Layer.provide(eventBusLayer));
   const deviceLayer = DeviceService.layer(platformOptions?.deviceOptions).pipe(
-    Layer.provide(configLayer),
-    Layer.provide(sqliteLayer),
-    Layer.provide(eventBusLayer),
+    Layer.provide([configLayer, sqliteLayer, eventBusLayer]),
   );
-  const devServerLayer = DevServerService.layer().pipe(
-    Layer.provide(eventBusLayer),
-    Layer.provide(sqliteLayer),
-  );
+  const devServerLayer = DevServerService.layer().pipe(Layer.provide([eventBusLayer, sqliteLayer]));
   const devServerThreadsLayer = DevServerThreads.layer.pipe(
-    Layer.provide(devServerLayer),
-    Layer.provide(eventBusLayer),
-    Layer.provide(agentLayer),
+    Layer.provide([devServerLayer, eventBusLayer, agentLayer]),
   );
   const tunnelLayer = TunnelService.layer.pipe(
-    Layer.provide(eventBusLayer),
-    Layer.provide(devServerLayer),
-    Layer.provide(cloudSyncLayer),
-    Layer.provide(sshEnvironmentLayer),
-    Layer.provide(deviceLayer),
+    Layer.provide([
+      eventBusLayer,
+      devServerLayer,
+      cloudSyncLayer,
+      sshEnvironmentLayer,
+      deviceLayer,
+    ]),
   );
   const speechModelStoreLayer = SpeechModelStore.layer.pipe(Layer.provide(configLayer));
-  const speechLayer = SpeechService.layer.pipe(
-    Layer.provide(sqliteLayer),
-    Layer.provide(speechModelStoreLayer),
-  );
+  const speechLayer = SpeechService.layer.pipe(Layer.provide([sqliteLayer, speechModelStoreLayer]));
   const agentStackLayer = makeAgentStackLayer({
     enableScheduler: platformOptions?.enableTaskScheduler,
   }).pipe(
@@ -430,6 +403,7 @@ export const makeAppLayer = (
   );
 
   const base = Layer.mergeAll(
+    makeCaptainLayer().pipe(Layer.provide([configLayer, sqliteLayer, eventBusLayer])),
     configLayer,
     sqliteLayer,
     responseCacheLayer,
@@ -493,5 +467,8 @@ export const makeAppLayer = (
     devServerThreadsLayer,
     tunnelLayer,
   );
-  return reviewLayer(forgeOptions.runner, platformOptions).pipe(Layer.provideMerge(base));
+  return reviewLayer(forgeOptions.runner, platformOptions, {
+    engine: sharedBrowser,
+    screenshotDir: join(resolvedConfig.dataDir, "proofs"),
+  }).pipe(Layer.provideMerge(base));
 };

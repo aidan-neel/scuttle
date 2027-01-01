@@ -1,3 +1,5 @@
+import { CdpBrowserEngine } from "../../src/services/browser/CdpBrowserEngine.ts";
+import { CHROMIUM_TEST_TIMEOUT_MS } from "../support/chromium.ts";
 import { afterEach, beforeEach, expect, it } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,6 +20,7 @@ const passed: CheckResult = { status: "passed", exitCode: 0, durationMs: 5, exce
 
 const start = async (repo: string, root: string) => {
   const checks = { result: passed, runs: 0 };
+  const browserEngine = new CdpBrowserEngine();
   const runtime = ManagedRuntime.make(
     makeAppLayer(
       { dataDir: root, dbPath: ":memory:", seedCwdProject: false },
@@ -25,6 +28,7 @@ const start = async (repo: string, root: string) => {
       undefined,
       undefined,
       {
+        browserEngine,
         reviewRunner: () => Effect.succeed('{"findings":[]}'),
         proofRunner: () =>
           Effect.sync(() => {
@@ -47,8 +51,8 @@ const start = async (repo: string, root: string) => {
   };
   const read = async (id: string) =>
     Schema.decodeUnknownSync(ReviewDetail)(await request(`reviews/${id}`));
-  const proof = async (id: string, method = "GET") =>
-    Schema.decodeUnknownSync(ReviewProof)(await request(`reviews/${id}/proof`, method));
+  const proof = async (id: string, method = "GET", body?: unknown) =>
+    Schema.decodeUnknownSync(ReviewProof)(await request(`reviews/${id}/proof`, method, body));
   const until = async <A>(load: () => Promise<A>, done: (value: A) => boolean) => {
     for (let i = 0; i < 400; i++) {
       const value = await load();
@@ -85,7 +89,10 @@ const start = async (repo: string, root: string) => {
         () => proof(id),
         (now) => now.kind === "ready" && now.bundle.status !== "running",
       ),
-    dispose: () => runtime.dispose(),
+    dispose: async () => {
+      await runtime.dispose();
+      await browserEngine.dispose();
+    },
   };
 };
 
@@ -137,3 +144,32 @@ it("serves the diff in chapters and records who reviewed it", async () => {
   expect(detail.chapters?.map((chapter) => chapter.kind)).toEqual(["interface"]);
   expect(detail.review.seats).toMatchObject({ pinned: true, independence: "unknown-author" });
 });
+
+it(
+  "persists browser proof when a preview URL is supplied",
+  async () => {
+    const id = await app.review();
+    await app.settled(id);
+    const preview = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => new Response("<p>Ready</p>", { headers: { "Content-Type": "text/html" } }),
+    });
+    try {
+      const previewUrl = preview.url.href;
+      await app.proof(id, "POST", { previewUrl });
+      const proof = await app.settled(id);
+      if (proof.kind !== "ready" || !proof.bundle.browserProof)
+        throw new Error("Missing browser proof");
+      expect(proof.bundle.browserProof).toMatchObject({
+        url: previewUrl,
+        consoleErrorCount: 0,
+        failedRequestCount: 0,
+      });
+      expect(await Bun.file(proof.bundle.browserProof.screenshotPath).exists()).toBe(true);
+    } finally {
+      await preview.stop(true);
+    }
+  },
+  CHROMIUM_TEST_TIMEOUT_MS,
+);

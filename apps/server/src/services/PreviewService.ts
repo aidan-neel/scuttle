@@ -1,3 +1,4 @@
+import type { PreviewServiceShape } from "./browser/previewServiceShape.ts";
 import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -10,7 +11,6 @@ import type {
   PreviewNavigateInput,
   PreviewOpenInput,
   PreviewResizeInput,
-  PreviewSnapshot,
   PreviewTab,
   PreviewWaitForInput,
 } from "@scuttle/contracts";
@@ -68,56 +68,9 @@ const toBrowserError = (cause: unknown): PreviewServiceError =>
 const runBrowser = <A>(fn: () => Promise<A>): Effect.Effect<A, PreviewServiceError> =>
   Effect.tryPromise({ try: fn, catch: toBrowserError });
 
-export class PreviewService extends Context.Service<
-  PreviewService,
-  {
-    readonly reapIdle: (cutoff: number) => Effect.Effect<void>;
-    readonly listTabs: (threadId?: ThreadId) => Effect.Effect<ReadonlyArray<PreviewTab>>;
-    readonly getTab: (tabId: PreviewTabId) => Effect.Effect<PreviewTab, PreviewServiceError>;
-    readonly openTab: (
-      input: PreviewOpenInput,
-      lifetime?: PreviewLifetime,
-    ) => Effect.Effect<PreviewTab, PreviewServiceError>;
-    readonly closeTab: (tabId: PreviewTabId) => Effect.Effect<void, PreviewServiceError>;
-    readonly navigate: (
-      tabId: PreviewTabId,
-      input: PreviewNavigateInput,
-    ) => Effect.Effect<PreviewTab, PreviewServiceError>;
-    readonly history: (
-      tabId: PreviewTabId,
-      input: PreviewHistoryInput,
-    ) => Effect.Effect<PreviewTab, PreviewServiceError>;
-    readonly resize: (
-      tabId: PreviewTabId,
-      input: PreviewResizeInput,
-    ) => Effect.Effect<PreviewTab, PreviewServiceError>;
-    readonly setAppearance: (
-      tabId: PreviewTabId,
-      input: PreviewAppearanceInput,
-    ) => Effect.Effect<PreviewTab, PreviewServiceError>;
-    readonly snapshot: (
-      tabId: PreviewTabId,
-      opts?: { readonly includeImage?: boolean; readonly savePath?: string },
-    ) => Effect.Effect<PreviewSnapshot, PreviewServiceError>;
-    readonly performAction: (
-      tabId: PreviewTabId,
-      input: PreviewActionInput,
-    ) => Effect.Effect<PreviewTab, PreviewServiceError>;
-    readonly evaluate: (
-      tabId: PreviewTabId,
-      input: PreviewEvaluateInput,
-    ) => Effect.Effect<{ readonly value: unknown }, PreviewServiceError>;
-    readonly waitFor: (
-      tabId: PreviewTabId,
-      input: PreviewWaitForInput,
-    ) => Effect.Effect<PreviewTab, PreviewServiceError>;
-    readonly captureScreenshot: (
-      tabId: PreviewTabId,
-    ) => Effect.Effect<Uint8Array, PreviewServiceError>;
-    readonly glance: (tabId: PreviewTabId) => Effect.Effect<Uint8Array, PreviewServiceError>;
-  }
->()("scuttle/server/PreviewService") {}
-
+export class PreviewService extends Context.Service<PreviewService, PreviewServiceShape>()(
+  "scuttle/server/PreviewService",
+) {}
 const make = (injectedEngine?: CdpBrowserEngine) =>
   Effect.gen(function* () {
     const eventBus = yield* EventBus.EventBus;
@@ -478,6 +431,16 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
     });
 
     return PreviewService.of({
+      errors: Effect.fn("PreviewService.errors")(function* (
+        tabId: PreviewTabId,
+        threadId: ThreadId,
+        cursor?: number,
+      ) {
+        const tab = yield* getSession(tabId, false);
+        if (tab.threadId !== threadId)
+          return yield* failWith("not-found", "Preview tab not found.");
+        return tab.errors.snapshotSince(cursor);
+      }),
       reapIdle,
       listTabs,
       getTab,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
-import { EnvironmentId } from "@scuttle/contracts";
+import { type AgentDetail, EnvironmentId } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import { decodeAgentProfile } from "../../src/mcp/agentCreateMcpTool.ts";
 import { SqliteDatabase } from "../../src/persistence/Sqlite.ts";
@@ -135,7 +135,7 @@ describe("orchestrator agents", () => {
 
   it("keep everything when the built-in agent of an older install becomes one", async () => {
     const dbPath = join(temp.make("scuttle-upgrade-"), "state.sqlite");
-    let before: unknown;
+    let before: AgentDetail;
     await runApp(
       () =>
         Effect.gen(function* () {
@@ -163,7 +163,15 @@ describe("orchestrator agents", () => {
           const upgraded = (yield* agents.list()).filter((agent) => agent.kind === "orchestrator");
 
           expect(upgraded).toHaveLength(1);
-          expect(yield* agents.getDetail(upgraded[0]!.id)).toEqual(before as never);
+          const after = yield* agents.getDetail(upgraded[0]!.id);
+          const { captain, captainSummary, ...thread } = after.primaryThread.thread;
+          expect(captain).toMatchObject({
+            legacyAgentId: upgraded[0]!.id,
+            name: "Jarvis",
+            pinned: true,
+          });
+          expect(captainSummary?.crewCount).toBe(0);
+          expect({ ...after, primaryThread: { ...after.primaryThread, thread } }).toEqual(before);
           expect((yield* agents.readScratchpad(upgraded[0]!.id)).content).toBe("Next step");
           yield* agents.remove(upgraded[0]!.id);
         }),

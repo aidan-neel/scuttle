@@ -1,3 +1,6 @@
+import { readAgentIdForThread } from "../services/agent/agentWorkStore.ts";
+import { readAgentById } from "../services/agent/agentStore.ts";
+import type { Database } from "bun:sqlite";
 import {
   CreateDesignArtboardInput,
   CreateDesignPageInput,
@@ -314,4 +317,27 @@ export const dispatchDesignCommentMcpTool = async (
     default:
       throw new Error(`Unknown design comment MCP tool: ${name}`);
   }
+};
+
+export const resolveDesignActorLabel = (
+  db: Database,
+  session: McpSessionContext,
+): string | undefined => {
+  const agentId = session.agentId ?? readAgentIdForThread(db, session.threadId) ?? undefined;
+  if (agentId) {
+    const agent = readAgentById(db, agentId);
+    if (agent?.name) return agent.name;
+  }
+  if (!session.providerId) return undefined;
+  try {
+    const row = db
+      .query<{ readonly kind: string; readonly name: string }, [string]>(
+        "SELECT kind, name FROM provider_configs WHERE id = ? LIMIT 1",
+      )
+      .get(session.providerId);
+    if (row) return mapProviderKindLabel(row.kind) ?? row.name;
+  } catch {
+    // Minimal test databases may omit provider_configs.
+  }
+  return undefined;
 };

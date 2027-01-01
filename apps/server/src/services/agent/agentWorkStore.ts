@@ -1,3 +1,4 @@
+import { captainOf } from "../captain/captainError.ts";
 import { queueDetails } from "./workerQueueStore.ts";
 import { omitUndefined } from "@scuttle/shared/object";
 import { AgentModelRole, RemoteWorkerRef, RemoteSyncState } from "@scuttle/contracts";
@@ -348,6 +349,12 @@ export const insertDelegation = (db: Database, d: AgentDelegation, batchId?: str
     d.completedAt ?? null,
     batchId ?? null,
   );
+  const owner = captainOf(db, d.parentThreadId);
+  if (owner)
+    db.query("UPDATE threads SET captain_thread_id=? WHERE id=? AND captain_thread_id IS NULL").run(
+      owner,
+      d.childThreadId,
+    );
 };
 
 export const updateDelegationRow = (db: Database, d: AgentDelegation): void => {

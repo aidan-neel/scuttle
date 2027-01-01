@@ -1,3 +1,4 @@
+import { CAPTAIN_MCP_TOOLS, askSchema } from "./captainMcpTools.ts";
 import { AFTER_DISPATCH } from "../services/agent/agentAutonomy.ts";
 import {
   AgentDelegationKind,
@@ -43,6 +44,7 @@ export interface McpToolDefinition {
 
 export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   ...VIZ_MCP_TOOLS,
+  ...CAPTAIN_MCP_TOOLS,
   {
     name: "scuttle_perf_record",
     title: "Record Model Performance Rating",
@@ -278,9 +280,10 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_ask_user",
     title: "Ask User Structured Questions",
     description:
-      "Ask the user 1-4 single-select, multi-select, or free-text questions in Scuttle's question card. Use when a decision needs the user, instead of asking in plain text. Outside a worker the call returns at once: finish by ending your turn, and the answers arrive as the user's next message, however long they take.",
+      "Pass ask to save a decision in Needs You, or questions to ask the user 1-4 single-select, multi-select, or free-text questions in Scuttle's question card. Use when a decision needs the user, instead of asking in plain text. Outside a worker the call returns at once: finish by ending your turn, and the answers arrive as the user's next message, however long they take.",
     inputSchema: obj(
       {
+        ask: askSchema,
         title: { ...labelProp, description: "Short card title." },
         questions: {
           type: "array",
@@ -310,7 +313,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
           ),
         },
       },
-      ["questions"],
+      [],
     ),
   },
   ...MEDIA_MCP_TOOLS,

@@ -3,7 +3,7 @@ import type { ActivityItem, PendingApproval, Thread, ThreadTurn } from "@scuttle
 import * as Schema from "effect/Schema";
 import { buildThreadHistorySqlFilter } from "./threadHistoryFilters.ts";
 import type { ThreadRow } from "./threadStore.ts";
-import { rowToThread } from "./threadStore.ts";
+import { hydrateThreads } from "./threadStore.ts";
 import {
   type ActivityRow,
   type ApprovalRow,
@@ -22,10 +22,11 @@ interface ThreadHistoryRow extends ThreadRow {
 }
 
 const THREAD_HISTORY_SELECT = `
-  SELECT t.*, d.parent_thread_id, d.title AS worker_title,
+  SELECT t.*, c.thread_id AS captain_id,d.parent_thread_id AS worker_parent_id, d.title AS worker_title,
     COALESCE((SELECT SUM(cost_usd) FROM turns WHERE thread_id = t.id), 0) AS cost_usd,
     (SELECT COUNT(*) FROM turns tc WHERE tc.thread_id = t.id) AS turn_count
   FROM threads t
+  LEFT JOIN thread_captains c ON c.thread_id=t.id
   LEFT JOIN agent_delegations d ON d.id = (
     SELECT id FROM agent_delegations WHERE child_thread_id = t.id ORDER BY created_at DESC LIMIT 1
   )
@@ -78,9 +79,9 @@ export const listThreadsHistoryPage = (
     .all(...pageParams, limit + 1);
   const hasMore = rows.length > limit;
   const pageRows = hasMore ? rows.slice(0, limit) : rows;
-  const threads = pageRows.map((row) => ({
-    ...rowToThread(row),
-    turnCount: row.turn_count,
+  const threads = hydrateThreads(db, pageRows).map((thread, index) => ({
+    ...thread,
+    turnCount: pageRows[index]!.turn_count,
   }));
   const last = threads.at(-1);
 

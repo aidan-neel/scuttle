@@ -1,11 +1,9 @@
 import type { Database } from "bun:sqlite";
 import {
   CaptainFacet,
-  CaptainCrewSummary,
   CaptainQuietRun,
   PromoteCaptainRequest,
   UpdateCaptainRequest,
-  Thread,
 } from "@scuttle/contracts";
 import { resolveBotAvatar } from "@scuttle/shared/botAvatar";
 import { ThreadId } from "@scuttle/shared/ids";
@@ -18,26 +16,8 @@ import { EventBus } from "../EventBus.ts";
 import { KeepAwakeService } from "../keepAwake.ts";
 import { rowToThread, type ThreadRow } from "../threadStore.ts";
 import { attempt, captainOf, invalid } from "./captainError.ts";
-import { needsRows, totalNeeds } from "./ThreadAskService.ts";
+import { select, type Row, facet, readCaptains } from "./captainStore.ts";
 
-const select = `SELECT thread_id AS threadId,name,avatar_json AS avatar,description,alias,visibility,
- drive_path AS drivePath,limits_json AS limits,default_model_stack_json AS defaultModelStack,
- check_in_interval_minutes AS checkInIntervalMinutes,pinned,legacy_agent_id AS legacyAgentId FROM thread_captains`;
-type Row = {
-  threadId: string;
-  avatar: string;
-  limits: string;
-  defaultModelStack: string;
-  pinned: number;
-};
-const facet = (row: Row) =>
-  Schema.decodeUnknownSync(CaptainFacet)({
-    ...row,
-    avatar: JSON.parse(row.avatar),
-    limits: JSON.parse(row.limits),
-    defaultModelStack: JSON.parse(row.defaultModelStack),
-    pinned: !!row.pinned,
-  });
 const requireCaptain = (db: Database, id: ThreadId) => {
   if (!db.query("SELECT 1 FROM thread_captains WHERE thread_id=?").get(id))
     invalid("Captain not found.");
@@ -64,34 +44,6 @@ const make = Effect.gen(function* () {
       if (threadId) bus.publishSync({ kind: "thread.captain.changed", threadId });
   };
   const read = (id: ThreadId) => db.query<Row, [string]>(select + " WHERE thread_id=?").get(id);
-  const summarize = (rows: Row[]) => {
-    const needs = needsRows(db);
-    const stats = db
-      .query<
-        { id: string; crewCount: number; workingCrewCount: number; digestPreview: string | null },
-        []
-      >(`
- SELECT c.thread_id AS id,count(t.id) AS crewCount,
- count(*) FILTER(WHERE json_extract(t.status_json,'$.kind')='running') AS workingCrewCount,
- (SELECT summary FROM captain_quiet_runs WHERE thread_id=c.thread_id ORDER BY created_at DESC,rowid DESC LIMIT 1) AS digestPreview
- FROM thread_captains c LEFT JOIN threads t ON t.captain_thread_id=c.thread_id GROUP BY c.thread_id`)
-      .all();
-    const summaries = new Map(
-      stats.map((s) => [s.id, { ...s, ownNeedsYouCount: 0, crewNeedsYouCount: 0, openPrCount: 0 }]),
-    );
-    for (const row of needs) {
-      const s = row.captain && summaries.get(row.captain);
-      if (!s) continue;
-      s.openPrCount += row.openPrs;
-      if (row.threadId === row.captain) s.ownNeedsYouCount += totalNeeds(row);
-      else s.crewNeedsYouCount += totalNeeds(row);
-    }
-    return rows.map((row) => ({
-      threadId: ThreadId.make(row.threadId),
-      captain: facet(row),
-      captainSummary: Schema.decodeUnknownSync(CaptainCrewSummary)(summaries.get(row.threadId)),
-    }));
-  };
   const save = (id: ThreadId, patch: UpdateCaptainRequest, promote: boolean) =>
     attempt(() => {
       const result = db.transaction(() => {
@@ -168,52 +120,27 @@ const make = Effect.gen(function* () {
       }),
     ),
     getCaptain: Effect.fn("CaptainService.getCaptain")((id: ThreadId) =>
-      attempt(() => {
-        const row = read(id);
-        return row ? (summarize([row])[0] ?? null) : null;
-      }),
+      attempt(() => readCaptains(db, id)[0] ?? null),
     ),
-    listCaptains: Effect.fn("CaptainService.listCaptains")(() =>
-      attempt(() =>
-        summarize(
-          db.query<Row, []>(select + " ORDER BY pinned DESC,updated_at DESC,rowid DESC").all(),
-        ),
-      ),
-    ),
+    listCaptains: Effect.fn("CaptainService.listCaptains")(() => attempt(() => readCaptains(db))),
     assignCrewThread: Effect.fn("CaptainService.assignCrewThread")(
       (owner: ThreadId, id: ThreadId) => assign(id, owner),
     ),
-    unassignCrewThread: Effect.fn("CaptainService.unassignCrewThread")((id: ThreadId) =>
-      assign(id, null),
+    unassignCrewThread: Effect.fn("CaptainService.unassignCrewThread")(
+      (id: ThreadId, owner?: ThreadId) =>
+        attempt(() => {
+          if (owner && captainOf(db, id) !== owner) invalid("Crew does not belong to captain.");
+          notify(assignCrew(db, id, null));
+        }),
     ),
     listCrewThreads: Effect.fn("CaptainService.listCrewThreads")((id: ThreadId) =>
       attempt(() =>
         db
-          .query<
-            ThreadRow & {
-              folder_id: string | null;
-              tags_json: string;
-              pinned: number;
-              keep_awake: number;
-              split_kind: string | null;
-            },
-            [string]
-          >(
+          .query<ThreadRow, [string]>(
             "SELECT *,NULL AS worker_title FROM threads WHERE captain_thread_id=? ORDER BY updated_at DESC,rowid DESC",
           )
           .all(id)
-          .map((row) =>
-            Schema.decodeUnknownSync(Thread)({
-              ...rowToThread(row),
-              captainThreadId: id,
-              tags: JSON.parse(row.tags_json),
-              pinned: !!row.pinned,
-              keepAwake: !!row.keep_awake,
-              ...(row.folder_id ? { folderId: row.folder_id } : {}),
-              ...(row.split_kind ? { splitKind: row.split_kind } : {}),
-              ...(row.parent_thread_id ? { parentThreadId: row.parent_thread_id } : {}),
-            }),
-          ),
+          .map(rowToThread),
       ),
     ),
     recordQuietRun: Effect.fn("CaptainService.recordQuietRun")(
