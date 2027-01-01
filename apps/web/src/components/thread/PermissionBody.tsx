@@ -1,7 +1,8 @@
 import { describeApiError } from "@scuttle/client-runtime";
-import type { PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
+import type { InteractionMode, PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
 import { type FocusEvent, type KeyboardEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
+import { useOptionalWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useApprovalFocusReturn } from "./approvalFocus.ts";
 import {
   type ApprovalAction,
@@ -64,9 +65,14 @@ interface PermissionBodyProps {
   readonly onRespond: (input: RespondApprovalInput) => Promise<void>;
 }
 
-/** A wide plan stops at an editable checkpoint. Everything else is a plain request. */
+/** A plan asked for in Plan Mode can be edited before it starts. The rest are plain requests. */
 export function PermissionBody(props: PermissionBodyProps) {
-  const plan = checkpointPlan(props.approval);
+  const { threadId } = props.approval;
+  const interactionMode = useOptionalWorkspaceSelector<InteractionMode>(
+    (state) => state.threads.find((thread) => thread.id === threadId)?.interactionMode ?? "default",
+    "default",
+  );
+  const plan = checkpointPlan(props.approval, interactionMode);
   return plan === null ? <RequestBody {...props} /> : <PlanApprovalBody {...props} plan={plan} />;
 }
 

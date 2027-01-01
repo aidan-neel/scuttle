@@ -10,16 +10,6 @@ export interface PlanScope {
   readonly workers: number;
 }
 
-const FILES_FOR_CHECKPOINT = 8;
-const WORKERS_FOR_CHECKPOINT = 2;
-
-/** Lines shown before the rest fold away. */
-export const PLAN_LINE_LIMIT = 15;
-
-/** Small runs start on their own. Only a wide one is worth a stop. */
-export const needsPlanCheckpoint = ({ files, workers }: PlanScope): boolean =>
-  files >= FILES_FOR_CHECKPOINT || workers >= WORKERS_FOR_CHECKPOINT;
-
 const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 export const planScopeLabel = ({ files, workers }: PlanScope): string =>

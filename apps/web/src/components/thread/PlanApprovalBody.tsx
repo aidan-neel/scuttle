@@ -1,9 +1,8 @@
 import { describeApiError } from "@scuttle/client-runtime";
-import type { PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
+import type { InteractionMode, PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
 import { useState } from "react";
 import { PlanCheckpointCard } from "@/components/supervision/PlanCheckpointCard.tsx";
-import { needsPlanCheckpoint } from "@/components/supervision/planCheckpoint.ts";
-import { editedPlan, type ParsedPlan, parsePlan } from "@/components/supervision/planText.ts";
+import { type ParsedPlan, parsePlan } from "@/components/supervision/planText.ts";
 import { useApprovalFocusReturn } from "./approvalFocus.ts";
 import { approvalActions } from "./approvalOptions.ts";
 
@@ -11,12 +10,18 @@ const PLAN_TITLES = new Set(["Approve plan", "Approve ExitPlanMode"]);
 
 export const isPlanApproval = (approval: PendingApproval) => PLAN_TITLES.has(approval.title);
 
-/** A wide plan the reader can edit. One the server cut short is shown as text, never sent back. */
-export const checkpointPlan = (approval: PendingApproval): ParsedPlan | null => {
-  if (!isPlanApproval(approval) || approval.description === undefined) return null;
+/**
+ * The plan a reader in Plan Mode can edit. Elsewhere a plan is a plain request, and one the server
+ * cut short is never sent back.
+ */
+export const checkpointPlan = (
+  approval: PendingApproval,
+  interactionMode: InteractionMode,
+): ParsedPlan | null => {
+  if (interactionMode !== "plan" || !isPlanApproval(approval) || approval.description === undefined)
+    return null;
   if (approval.description.endsWith("…")) return null;
-  const plan = parsePlan(approval.description);
-  return needsPlanCheckpoint(plan.scope) ? plan : null;
+  return parsePlan(approval.description);
 };
 
 export function PlanApprovalBody({
@@ -59,11 +64,10 @@ export function PlanApprovalBody({
       className="min-w-0 rounded-control outline-none focus-visible:shadow-focus"
     >
       <PlanCheckpointCard
-        steps={plan.lines}
-        scope={plan.scope}
+        plan={plan}
         busy={busy}
         error={error}
-        onStart={(steps) => answer("approve", editedPlan(plan, steps))}
+        onStart={(edited) => answer("approve", edited)}
         onCancel={() => answer("deny", null)}
       />
     </div>

@@ -12,6 +12,8 @@ interface PlanLine extends PlanStep {
 }
 
 export interface ParsedPlan {
+  /** The Markdown as the agent wrote it. */
+  readonly source: string;
   readonly lines: ReadonlyArray<PlanLine>;
   readonly scope: PlanScope;
 }
@@ -30,6 +32,7 @@ const lineKind = (prefix: string): PlanStep["kind"] => {
 };
 
 export const parsePlan = (text: string): ParsedPlan => ({
+  source: text,
   lines: text.split("\n").flatMap((line, index) => {
     const [, prefix = "", content = ""] = LINE_PREFIX.exec(line) ?? [];
     const text = content.trim();
@@ -44,7 +47,7 @@ const isUnchanged = (lines: ReadonlyArray<PlanLine>, steps: ReadonlyArray<PlanSt
 
 /** The plan as Markdown again, or null when the reader changed nothing. */
 export const editedPlan = (
-  { lines }: ParsedPlan,
+  { lines }: Pick<ParsedPlan, "lines">,
   steps: ReadonlyArray<PlanStep>,
 ): string | null => {
   if (isUnchanged(lines, steps)) return null;
