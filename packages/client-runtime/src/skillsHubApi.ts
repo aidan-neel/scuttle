@@ -8,6 +8,7 @@ import {
   SkillsInvocationReport,
   type SyncSkillsHubInput,
   type UpdateSkillsHubConfigInput,
+  type UpdateStandardsSyncInput,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -32,6 +33,8 @@ export interface ScuttleSkillsHubApi {
   readonly updateConfig: (input: UpdateSkillsHubConfigInput) => Promise<SkillsHubStatus>;
   readonly sync: (input?: SyncSkillsHubInput) => Promise<SkillsHubSyncResult>;
   readonly syncHarnesses: () => Promise<SkillsHubStatus>;
+  /** Turning it on writes the files right away. Turning it off removes only Scuttle's own blocks. */
+  readonly updateStandardsSync: (input: UpdateStandardsSyncInput) => Promise<SkillsHubStatus>;
   readonly saveSkillFile: (id: string, input: SaveSkillFileInput) => Promise<ScuttleSkillDetail>;
   readonly deleteSkill: (id: string) => Promise<SkillsHubStatus>;
   readonly getRawSkillFile: (
@@ -58,6 +61,10 @@ export const createScuttleSkillsHubApi = (baseUrl?: string): ScuttleSkillsHubApi
   syncHarnesses: () =>
     Effect.runPromise(
       requestJsonSync(baseUrl, "/api/skills-hub/sync-harnesses", postJson(), decodeStatus),
+    ),
+  updateStandardsSync: (input) =>
+    Effect.runPromise(
+      requestJsonSync(baseUrl, "/api/skills-hub/standards-sync", putJson(input), decodeStatus),
     ),
   saveSkillFile: (id, input) =>
     Effect.runPromise(

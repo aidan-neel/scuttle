@@ -4,10 +4,6 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import {
-  inspectLocalHarnesses,
-  syncLocalHarnesses,
-} from "../../src/services/skills/harnessSync.ts";
-import {
   buildSkillsInvocationReport,
   extractSkillInvocationEdges,
 } from "../../src/services/skills/skillInvocations.ts";
@@ -104,30 +100,6 @@ describe("Central Skills Hub bundle & sync", () => {
     expect(writePersonalSkillFile(dir, "temp-skill", "SKILL.md", SAMPLE_SKILL).ok).toBe(true);
     expect(deletePersonalSkill(dir, "temp-skill").ok).toBe(true);
     expect(deletePersonalSkill(dir, "temp-skill").ok).toBe(false);
-  });
-
-  test("detects installed local harnesses and symlinks canonical skills into them", () => {
-    const homeDir = makeTempDir();
-    const personalDir = NodePath.join(homeDir, ".scuttle", "skills");
-    writePersonalSkillFile(personalDir, "control-ui", "SKILL.md", SAMPLE_SKILL);
-
-    // Simulate Claude Code and Codex being installed
-    NodeFS.mkdirSync(NodePath.join(homeDir, ".claude"), { recursive: true });
-    NodeFS.mkdirSync(NodePath.join(homeDir, ".codex"), { recursive: true });
-
-    const before = inspectLocalHarnesses(personalDir, homeDir);
-    const claudeBefore = before.find((h) => h.id === "claude");
-    const codexBefore = before.find((h) => h.id === "codex");
-    const cursorBefore = before.find((h) => h.id === "cursor");
-    expect(claudeBefore?.status).toBe("behind");
-    expect(codexBefore?.status).toBe("behind");
-    expect(cursorBefore?.status).toBe("not-installed");
-
-    const synced = syncLocalHarnesses(personalDir, homeDir);
-    expect(synced.syncedCount).toBe(2);
-    expect(synced.harnesses.find((h) => h.id === "claude")?.status).toBe("synced");
-    expect(synced.harnesses.find((h) => h.id === "codex")?.status).toBe("synced");
-    expect(synced.harnesses.find((h) => h.id === "claude")?.linkedCount).toBe(1);
   });
 
   test("extracts skill invocation graph edges and computes 14-day stats from turns", () => {

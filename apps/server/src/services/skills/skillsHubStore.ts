@@ -11,6 +11,7 @@ const CONFIG_KEY = "skills.hub.config";
 const LAST_SYNCED_KEY = "skills.hub.last_synced_at";
 const LAST_ERROR_KEY = "skills.hub.last_error";
 const SYNCED_HASHES_KEY = "skills.hub.synced_hashes";
+const STANDARDS_SYNC_KEY = "skills.hub.sync_standards";
 const EDITOR_SESSION_KEY = "skills.hub.editor_session";
 
 export const DEFAULT_SKILLS_HUB_CONFIG: SkillsHubConfig = {
@@ -67,6 +68,14 @@ export const writeSkillsHubConfig = (
   };
   writeMeta(db, CONFIG_KEY, JSON.stringify(next));
   return next;
+};
+
+/** Off until the user turns it on, so Scuttle never edits a harness's own file unasked. */
+export const readStandardsSync = (db: Database): boolean =>
+  readMeta(db, STANDARDS_SYNC_KEY) === "1";
+
+export const writeStandardsSync = (db: Database, enabled: boolean): void => {
+  writeMeta(db, STANDARDS_SYNC_KEY, enabled ? "1" : "0");
 };
 
 export const readLastSyncedAt = (db: Database): string | null => readMeta(db, LAST_SYNCED_KEY);

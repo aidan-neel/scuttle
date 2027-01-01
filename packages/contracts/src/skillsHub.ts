@@ -46,6 +46,24 @@ export type SkillsHubBundle = typeof SkillsHubBundle.Type;
 export const HarnessSyncStatus = Schema.Literals(["synced", "behind", "conflict", "not-installed"]);
 export type HarnessSyncStatus = typeof HarnessSyncStatus.Type;
 
+/** What the harness's own instruction file holds of Scuttle's standards and model instructions. */
+export const HarnessStandardsState = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("unsupported") }),
+  Schema.Struct({
+    kind: Schema.Literals(["off", "synced", "behind"]),
+    path: Schema.String,
+    /** An astack block shares the file. Scuttle writes next to it and never inside it. */
+    hasAstackBlock: Schema.Boolean,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("conflict"),
+    path: Schema.String,
+    hasAstackBlock: Schema.Boolean,
+    detail: Schema.String,
+  }),
+]);
+export type HarnessStandardsState = typeof HarnessStandardsState.Type;
+
 export const HarnessSyncState = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
@@ -53,6 +71,7 @@ export const HarnessSyncState = Schema.Struct({
   status: HarnessSyncStatus,
   linkedCount: Schema.Number,
   conflictDetail: Schema.optionalKey(Schema.String),
+  standards: HarnessStandardsState,
 });
 export type HarnessSyncState = typeof HarnessSyncState.Type;
 
@@ -85,11 +104,16 @@ export const SkillsHubStatus = Schema.Struct({
   personalSkillCount: Schema.Number,
   totalSkillCount: Schema.Number,
   localEdits: Schema.Array(Schema.String),
+  /** Whether syncing also writes standards and model instructions into each harness's own file. */
+  standardsSync: Schema.Boolean,
   harnesses: Schema.Array(HarnessSyncState),
   environments: Schema.Array(FleetEnvironmentSkillState),
   lastError: Schema.NullOr(Schema.String),
 });
 export type SkillsHubStatus = typeof SkillsHubStatus.Type;
+
+export const UpdateStandardsSyncInput = Schema.Struct({ enabled: Schema.Boolean });
+export type UpdateStandardsSyncInput = typeof UpdateStandardsSyncInput.Type;
 
 export const SyncSkillsHubInput = Schema.Struct({
   force: Schema.optionalKey(Schema.Boolean),
