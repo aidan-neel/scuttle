@@ -1,0 +1,8 @@
+# OpenCode / DeepSeek model-specific instructions
+
+Applies to DeepSeek V4.1 Flash 1214 and multi-model OpenCode sessions.
+
+- **Direct zero-shot execution.** State and follow explicit output formats directly; rely on `variant` effort controls (capped at `high`) rather than step-by-step prose.
+- **Parallel discovery, bounded loops.** Batch genuinely independent reads/searches in parallel. If a tool call fails or starts repeating, change strategy or stop and report instead of looping.
+- **Strict structured output.** When JSON or a fixed schema is required, match the schema strictly and verify non-empty output.
+- **Keep nested rules lean.** OpenCode concatenates global and nested `AGENTS.md` files without conflict resolution; keep project overrides short and contradiction-free.

@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import type { EnvironmentTransport } from "./services/environment/remote/EnvironmentTransport.ts";
 import type { SshEnvironmentService } from "./services/environment/ssh/SshEnvironmentService.ts";
 import { handleAgentApiRequest } from "./agentRoutes.ts";
+import type { AgentStackServices } from "./agentStackRoutes.ts";
 import type { CloudFleetStateService } from "./cloud/CloudFleetStateService.ts";
 import type { CloudProjectsService } from "./cloud/CloudProjectsService.ts";
 import type { CloudSyncService } from "./cloud/CloudSyncService.ts";
@@ -94,6 +95,7 @@ type ApiServices =
   | SecretRequestService.SecretRequestService
   | SecretVaultService
   | ServerConfig.ServerConfig
+  | AgentStackServices
   | SkillService.SkillService
   | SkillsHubService.SkillsHubService
   | SpeechService.SpeechService
@@ -235,6 +237,10 @@ const handleSkillsHubApiRequest = lazyRoute(
   () => import("./skillsHubRoutes.ts"),
   "handleSkillsHubApiRequest",
 );
+const handleAgentStackApiRequest = lazyRoute(
+  () => import("./agentStackRoutes.ts"),
+  "handleAgentStackApiRequest",
+);
 const handleGlobalContextApiRequest = lazyRoute(
   () => import("./globalContextRoutes.ts"),
   "handleGlobalContextApiRequest",
@@ -308,6 +314,8 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
   ["dev-servers", [handleDevServerApiRequest]],
   ["tunnels", [handleDevServerApiRequest]],
   ["global-agent-context", [handleGlobalContextApiRequest]],
+  ["model-instructions", [handleAgentStackApiRequest]],
+  ["external-skills", [handleAgentStackApiRequest]],
 ]);
 
 const apiSegment = (pathname: string): string => {

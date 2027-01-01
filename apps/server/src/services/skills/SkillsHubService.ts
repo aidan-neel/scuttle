@@ -7,18 +7,18 @@ import {
   type SaveSkillFileInput,
   type ScuttleSkillDetail,
   type SkillEditorSession,
-  SkillsHubBundle,
+  type SkillsHubBundle,
   type SkillsHubConfig,
   type SkillsHubStatus,
   type SkillsHubSyncResult,
   type SkillsInvocationReport,
   type SyncSkillsHubInput,
   type UpdateSkillsHubConfigInput,
+  type UpdateStandardsSyncInput,
 } from "@scuttle/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import { CloudSyncService } from "../../cloud/CloudSyncService.ts";
 import * as ServerConfig from "../../config.ts";
 import * as Sqlite from "../../persistence/Sqlite.ts";
@@ -26,7 +26,14 @@ import * as ProjectService from "../ProjectService.ts";
 import * as ProviderService from "../ProviderService.ts";
 import * as SkillService from "../SkillService.ts";
 import * as ThreadService from "../ThreadService.ts";
-import { inspectLocalHarnesses, syncLocalHarnesses } from "./harnessSync.ts";
+import { checkoutToCopy, copyRestOfCheckout } from "./externalSkillCopy.ts";
+import { readHarnessSyncSource } from "./harnessSource.ts";
+import {
+  inspectLocalHarnesses,
+  removeHarnessStandards,
+  syncLocalHarnesses,
+} from "./harnessSync.ts";
+import { fetchSkillsBundle, resolveBundleUrl } from "./remoteSkillsHub.ts";
 import { buildSkillsInvocationReport } from "./skillInvocations.ts";
 import {
   applySkillsBundle,
@@ -36,35 +43,27 @@ import {
   validateRelativeSkillFile,
   writePersonalSkillFile,
 } from "./skillsHubBundle.ts";
+import { SkillsHubError } from "./skillsHubError.ts";
 import {
   readEditorSession,
   readLastSyncedAt,
   readLastSyncError,
   readSkillsHubConfig,
+  readStandardsSync,
   readSyncedHashes,
   writeEditorSession,
   writeLastSyncedAt,
   writeLastSyncError,
   writeSkillsHubConfig,
+  writeStandardsSync,
   writeSyncedHashes,
 } from "./skillsHubStore.ts";
-
-export class SkillsHubError extends Schema.TaggedError<SkillsHubError>()("SkillsHubError", {
-  reason: Schema.Literals(["invalid", "not-found", "sync-failed"]),
-  detail: Schema.String,
-}) {
-  override get message(): string {
-    return this.detail;
-  }
-}
 
 export interface SkillsHubServiceOptions {
   readonly fetch?: typeof fetch | undefined;
   readonly homeDir?: string | undefined;
   readonly now?: (() => Date) | undefined;
 }
-
-const decodeBundle = Schema.decodeUnknownEffect(SkillsHubBundle);
 
 const platformLabel = (): string => {
   switch (process.platform) {
@@ -75,22 +74,6 @@ const platformLabel = (): string => {
     default:
       return "Linux";
   }
-};
-
-const resolveBundleUrl = (rawUrl: string): string | null => {
-  const trimmed = rawUrl.trim();
-  if (trimmed.length === 0) return null;
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-  const pathname = parsed.pathname.replace(/\/+$/, "");
-  if (pathname.endsWith("/api/skills-hub/bundle")) return parsed.toString();
-  parsed.pathname = `${pathname}/api/skills-hub/bundle`;
-  return parsed.toString();
 };
 
 const summarizeLocalStatus = (
@@ -113,6 +96,9 @@ export class SkillsHubService extends Context.Service<
       input?: SyncSkillsHubInput,
     ) => Effect.Effect<SkillsHubSyncResult, SkillsHubError>;
     readonly syncHarnesses: () => Effect.Effect<SkillsHubStatus>;
+    readonly updateStandardsSync: (
+      input: UpdateStandardsSyncInput,
+    ) => Effect.Effect<SkillsHubStatus>;
     readonly saveSkillFile: (
       id: string,
       input: SaveSkillFileInput,
@@ -143,6 +129,7 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
       const homeDir = options.homeDir ?? NodeOS.homedir();
       const now = options.now ?? (() => new Date());
       const personalDir = config.personalSkillsDir;
+      const harnessSource = () => readHarnessSyncSource(db, { personalDir, homeDir });
 
       const buildStatus = Effect.fn("SkillsHubService.buildStatus")(function* () {
         const hubConfig = readSkillsHubConfig(db);
@@ -154,7 +141,7 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
         );
         const syncedHashes = readSyncedHashes(db);
         const localEdits = listLocalSkillEdits(personalDir, syncedHashes);
-        const harnesses = inspectLocalHarnesses(personalDir, homeDir);
+        const harnesses = inspectLocalHarnesses(harnessSource());
 
         const localEnv: FleetEnvironmentSkillState = {
           id: "local",
@@ -196,6 +183,7 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
           personalSkillCount: bundle.skills.length,
           totalSkillCount: allSkills.length,
           localEdits: [...localEdits],
+          standardsSync: readStandardsSync(db),
           harnesses: [...harnesses],
           environments: [localEnv, ...remoteEnvs],
           lastError: readLastSyncError(db),
@@ -238,47 +226,9 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
         let skippedConflicts: ReadonlyArray<string> = [];
 
         if (hubConfig.mode === "remote-hub") {
-          const bundleUrl = resolveBundleUrl(hubConfig.hubUrl);
-          if (bundleUrl === null) {
-            const detail = "Configure a valid Central Skills Hub URL before syncing.";
-            writeLastSyncError(db, detail);
-            return yield* new SkillsHubError({ reason: "invalid", detail });
-          }
-
-          const response = yield* Effect.tryPromise({
-            try: () => fetcher(bundleUrl, { headers: { accept: "application/json" } }),
-            catch: (cause) =>
-              new SkillsHubError({
-                reason: "sync-failed",
-                detail: `Could not reach ${bundleUrl}: ${cause instanceof Error ? cause.message : String(cause)}`,
-              }),
-          }).pipe(Effect.tapError((err) => Effect.sync(() => writeLastSyncError(db, err.detail))));
-
-          if (!response.ok) {
-            const detail = `Central Skills Hub returned HTTP ${response.status}.`;
-            writeLastSyncError(db, detail);
-            return yield* new SkillsHubError({ reason: "sync-failed", detail });
-          }
-
-          const rawJson = yield* Effect.tryPromise({
-            try: () => response.json(),
-            catch: () =>
-              new SkillsHubError({
-                reason: "sync-failed",
-                detail: "Central Skills Hub returned invalid JSON.",
-              }),
-          });
-
-          const bundle = yield* decodeBundle(rawJson).pipe(
-            Effect.mapError(
-              () =>
-                new SkillsHubError({
-                  reason: "sync-failed",
-                  detail: "Central Skills Hub payload did not match the bundle schema.",
-                }),
-            ),
+          const bundle = yield* fetchSkillsBundle(fetcher, hubConfig.hubUrl).pipe(
+            Effect.tapError((error) => Effect.sync(() => writeLastSyncError(db, error.detail))),
           );
-
           const applied = applySkillsBundle(personalDir, bundle, readSyncedHashes(db), {
             force: input.force === true,
           });
@@ -288,7 +238,7 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
           skippedConflicts = applied.skippedConflicts;
         }
 
-        const { syncedCount } = syncLocalHarnesses(personalDir, homeDir);
+        const { syncedCount } = syncLocalHarnesses(harnessSource());
         yield* skillService.rescan();
         writeLastSyncedAt(db, now().toISOString());
         writeLastSyncError(db, null);
@@ -303,9 +253,23 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
       });
 
       const syncHarnesses = Effect.fn("SkillsHubService.syncHarnesses")(function* () {
-        syncLocalHarnesses(personalDir, homeDir);
+        syncLocalHarnesses(harnessSource());
         yield* skillService.rescan();
         writeLastSyncedAt(db, now().toISOString());
+        return yield* buildStatus();
+      });
+
+      const updateStandardsSync = Effect.fn("SkillsHubService.updateStandardsSync")(function* (
+        input: UpdateStandardsSyncInput,
+      ) {
+        writeStandardsSync(db, input.enabled);
+        writeLastSyncError(db, null);
+        if (input.enabled) return yield* syncHarnesses();
+
+        const leftovers = removeHarnessStandards(homeDir);
+        if (leftovers.length > 0) {
+          writeLastSyncError(db, `Remove the Scuttle block by hand from ${leftovers.join(", ")}.`);
+        }
         return yield* buildStatus();
       });
 
@@ -314,9 +278,20 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
         input: SaveSkillFileInput,
       ) {
         const file = input.file && input.file.trim().length > 0 ? input.file.trim() : "SKILL.md";
+        const checkoutPath = checkoutToCopy(db, personalDir, id);
         const result = writePersonalSkillFile(personalDir, id, file, input.content);
         if (!result.ok) {
           return yield* new SkillsHubError({ reason: "invalid", detail: result.reason });
+        }
+        if (checkoutPath !== null) {
+          yield* Effect.try({
+            try: () => copyRestOfCheckout(checkoutPath, NodePath.join(personalDir, id)),
+            catch: () =>
+              new SkillsHubError({
+                reason: "sync-failed",
+                detail: `Could not copy “${id}” into your personal skills.`,
+              }),
+          });
         }
 
         yield* skillService.rescan();
@@ -429,6 +404,7 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
         updateConfig,
         sync,
         syncHarnesses,
+        updateStandardsSync,
         saveSkillFile,
         deleteSkill,
         getRawSkillFile,

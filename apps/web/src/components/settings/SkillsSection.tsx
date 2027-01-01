@@ -158,6 +158,11 @@ export function SkillsSection({
                           : "Personal"}
                       </span>
                     )}
+                    {skill.source === "external" && (
+                      <span className="rounded-chip bg-fg/6 px-1.5 py-0.5 text-meta text-fg-muted">
+                        From Git
+                      </span>
+                    )}
                     {skill.hidden && (
                       <span className="rounded-chip bg-fg/6 px-1.5 py-0.5 text-meta text-fg-muted">
                         Slash only

@@ -1,3 +1,4 @@
+import { ensureAgentStackSchema } from "./agentStackSchema.ts";
 import { ensureModelStackSchema } from "./modelStackSchema.ts";
 import type { Database } from "bun:sqlite";
 import { ensureAgentMemorySchemas } from "./agentMemorySchemas.ts";
@@ -319,4 +320,5 @@ export const ensurePlatformSchemas = (db: Database): void => {
   ensureGithubSyncSchemas(db);
   ensureAgentMemorySchemas(db);
   ensureModelStackSchema(db);
+  ensureAgentStackSchema(db);
 };

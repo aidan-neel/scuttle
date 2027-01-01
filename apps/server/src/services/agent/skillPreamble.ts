@@ -13,6 +13,7 @@ import {
   looksLikeSkillInvocation,
   matchSkillInvocation,
 } from "../SkillService.ts";
+import { loadExternalSkills } from "../skills/externalSkillCatalog.ts";
 import { loadSkillCatalog } from "../skills/personalSkills.ts";
 import { readExtraSkillDirs } from "../skills/skillSourcesStore.ts";
 
@@ -25,7 +26,12 @@ const userSkills = (
   const bundled = skillsRoot ? getCachedVendoredSkills(skillsRoot) : [];
   if (!skillsRoot || personalDir === undefined) return bundled;
 
-  return loadSkillCatalog({ bundled, personalDir, extraDirs: readExtraSkillDirs(db) }).skills;
+  return loadSkillCatalog({
+    bundled,
+    external: loadExternalSkills(db),
+    personalDir,
+    extraDirs: readExtraSkillDirs(db),
+  }).skills;
 };
 
 export const formatSkillPreamble = (input: {

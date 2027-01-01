@@ -1,0 +1,8 @@
+# Muse Code model-specific instructions
+
+Applies to Muse Ember 1.1, Wonder 1.0, and Spark 1.3 in Muse Code.
+
+- **Self-contained turns and slices.** Treat each turn and delegated slice as self-contained; do not assume hidden reasoning carries across stateless turns.
+- **Zero-shot direct execution.** Skip step-by-step prose narration and batch independent read/search calls in a single turn.
+- **Bounded tool loops.** Stop after evidence converges or hits a clear dead end and return structured findings with exact `file:line` citations.
+- **Effort discipline.** Cap `reasoningEffort` at `high` (`low` for fast extraction and high-volume sweeps).

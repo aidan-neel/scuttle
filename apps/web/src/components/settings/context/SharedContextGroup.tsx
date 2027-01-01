@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { formatRelativeAge } from "@/lib/format.ts";
+import { formatUpdatedAt } from "@/lib/format.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SettingsGroup } from "../primitives.tsx";
 
@@ -13,12 +13,6 @@ const SAVED_CONFIRM_MS = 1800;
 const COUNTER_MAX = GLOBAL_AGENT_CONTEXT_MAX_CHARS.toLocaleString("en-US");
 
 type SavePhase = "idle" | "saving" | "saved";
-
-const updatedLabel = (updatedAt: string | null): string => {
-  if (updatedAt === null) return "Never saved";
-  const age = formatRelativeAge(updatedAt);
-  return age === "now" ? "Updated now" : `Updated ${age} ago`;
-};
 
 export function SharedContextGroup() {
   const { content, updatedAt } = useWorkspaceSelector((state) => state.globalAgentContext);
@@ -86,7 +80,11 @@ export function SharedContextGroup() {
 
       <div className="flex min-h-12 items-center gap-3 py-2 pr-2.5 pl-4 text-label text-fg-muted">
         <span title={updatedAt ?? undefined}>
-          {dirty ? "Unsaved changes" : updatedLabel(updatedAt)}
+          {dirty
+            ? "Unsaved changes"
+            : updatedAt === null
+              ? "Never saved"
+              : formatUpdatedAt(updatedAt)}
         </span>
         <span className="ml-auto tabular-nums">
           {value.length.toLocaleString("en-US")} / {COUNTER_MAX}

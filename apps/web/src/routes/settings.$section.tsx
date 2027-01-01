@@ -1,5 +1,5 @@
 import type { ScuttleSkill } from "@scuttle/contracts";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { Suspense, useState } from "react";
 import { SkeletonSuspense } from "skullet/react";
 import {
@@ -39,8 +39,10 @@ import {
 } from "@/components/settings/sections.ts";
 import { SettingsNavCompact } from "@/components/settings/SettingsNav.tsx";
 import { SkillViewerSidebar } from "@/components/settings/SkillViewerSidebar.tsx";
+import { buttonClass } from "@/components/ui/Button.tsx";
 import { PERFORMANCE_TAB_ENABLED } from "@/lib/featureFlags.ts";
 import { listedSkills } from "@/lib/skillListing.ts";
+import type { StackSearch } from "@/lib/stackView.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 export const Route = createFileRoute("/settings/$section")({
@@ -113,12 +115,21 @@ function SectionBody({
   }
 }
 
+function AgentStackLink({ search }: { readonly search: StackSearch }) {
+  return (
+    <Link tabIndex={0} to="/skills" search={search} className={buttonClass("secondary", "md")}>
+      Open Agent stack
+    </Link>
+  );
+}
+
 function SectionAction({ id }: { readonly id: SectionId }) {
   if (id === "limits") return <RefreshLimits />;
   if (id === "stack") return <ModelStackSwitch />;
+  if (id === "context") return <AgentStackLink search={{ view: "instructions" }} />;
+  if (id === "skills") return <AgentStackLink search={{}} />;
   return null;
 }
-
 function SectionSkeleton() {
   return (
     <div aria-hidden className={SETTINGS_STACK}>

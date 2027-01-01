@@ -55,7 +55,7 @@ export function SkillFileView({
   });
 
   return (
-    <div className="relative mt-3 min-h-0 flex-1 overflow-hidden">
+    <div className="relative mt-3 min-h-64 flex-1 overflow-hidden">
       <AnimatePresence initial={false}>
         {editing ? (
           <motion.div
@@ -65,7 +65,9 @@ export function SkillFileView({
           >
             {skill.source !== "personal" && (
               <p className="shrink-0 text-meta text-fg-muted">
-                Saving creates a personal override in your Skills Hub.
+                {skill.source === "external"
+                  ? "Saving makes your own copy, which Git updates no longer change."
+                  : "Saving creates a personal override in your Skills Hub."}
               </p>
             )}
             <textarea

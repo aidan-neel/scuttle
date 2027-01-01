@@ -14,7 +14,7 @@ test("the sidebar reaches its pages and search reaches the rest", async ({ page 
   await openFromSearch(page, "Issues");
   await expect(page).toHaveURL(/\/issues$/);
   await expect(page.getByRole("heading", { level: 1, name: "Issues" })).toBeVisible();
-  await openFromSearch(page, "Skills");
+  await openFromSearch(page, "Agent stack");
   await expect(page).toHaveURL(/\/skills$/);
 
   await headerNewThread(page).click();

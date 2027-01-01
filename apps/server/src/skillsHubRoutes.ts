@@ -2,9 +2,11 @@ import {
   SaveSkillFileInput,
   SyncSkillsHubInput,
   UpdateSkillsHubConfigInput,
+  UpdateStandardsSyncInput,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import { jsonError, makeResponders, matchRoute, readAndDecode } from "./httpHelpers.ts";
+import { SkillsHubError } from "./services/skills/skillsHubError.ts";
 import * as SkillsHubService from "./services/skills/SkillsHubService.ts";
 
 const STATUS_BY_REASON = {
@@ -14,10 +16,7 @@ const STATUS_BY_REASON = {
 } as const;
 
 const { respond } = makeResponders((error) =>
-  jsonError(
-    error.message,
-    error instanceof SkillsHubService.SkillsHubError ? STATUS_BY_REASON[error.reason] : 400,
-  ),
+  jsonError(error.message, error instanceof SkillsHubError ? STATUS_BY_REASON[error.reason] : 400),
 );
 
 export const handleSkillsHubApiRequest = (
@@ -65,6 +64,15 @@ export const handleSkillsHubApiRequest = (
     if (pathname === "/api/skills-hub/sync-harnesses" && method === "POST") {
       const hub = yield* SkillsHubService.SkillsHubService;
       return Response.json(yield* hub.syncHarnesses());
+    }
+
+    if (pathname === "/api/skills-hub/standards-sync" && method === "PUT") {
+      const hub = yield* SkillsHubService.SkillsHubService;
+      return yield* respond(
+        readAndDecode(request, UpdateStandardsSyncInput).pipe(
+          Effect.flatMap((input) => hub.updateStandardsSync(input)),
+        ),
+      );
     }
 
     if (pathname === "/api/skills-hub/editor-thread" && method === "POST") {

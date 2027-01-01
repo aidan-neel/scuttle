@@ -40,6 +40,7 @@ import { hashContext } from "./turnContextItems.ts";
 import { policyLines } from "../modelStack/policyText.ts";
 import { formatPreviousTurnInterruption } from "./previousTurnContext.ts";
 import { formatSkillPreamble } from "./skillPreamble.ts";
+import { planThreadStackDelivery, stackContextSections } from "./stackContext.ts";
 import { assembleTurnNotes } from "./turnNotes.ts";
 import { SEND_IMAGE_HINT } from "./workerBrief.ts";
 
@@ -262,6 +263,11 @@ export const wrapPromptForThread = (input: {
     storedHash,
     isFreshProviderSession,
   });
+  const stackSections = stackContextSections({
+    db,
+    providerKind: effectiveKind,
+    personalSkillsDir: input.personalSkillsDir,
+  });
   const activeSummary = thread.activeSummary?.trim() ?? "";
   const handoff =
     activeSummary.length > 0
@@ -282,13 +288,17 @@ export const wrapPromptForThread = (input: {
     const turnChildContext = useSystemAppend ? "" : childContext;
     const intro = [...THREAD_CONTEXT, ...ifPresent(turnChildContext), ...ifPresent(handoff)];
     const stackNotice = readPendingThreadModelStackNotice(db, thread);
-    const repoThreadHash = repo.hash === null ? null : composeContextHash("", repo.hash);
-    const repoNeedsDelivery =
-      repoThreadHash !== null && (isFreshProviderSession || storedHash !== repoThreadHash);
+    const stack = planThreadStackDelivery({
+      sections: stackSections,
+      repoHash: repo.hash,
+      storedHash,
+      isFreshProviderSession,
+    });
     const ctxSections = [
       ...ifPresent(planNotice),
       ...(isFreshProviderSession ? intro : []),
-      ...(repoNeedsDelivery ? [...repo.sections, ...repo.withdrawal] : []),
+      ...stack.sections,
+      ...(stack.needsRepo ? [...repo.sections, ...repo.withdrawal] : []),
       ...(isFreshProviderSession ? notes.fresh : notes.resumed),
       ...ifPresent(threadDelta.header),
       ...ifPresent(stackNotice?.text ?? ""),
@@ -298,6 +308,7 @@ export const wrapPromptForThread = (input: {
       ...ifPresent(planNotice),
       ...intro,
       ...ifPresent(activeDelegation ? formatWorkerBrief(activeDelegation) : ""),
+      ...stackSections,
       ...repo.sections,
       ...notes.fresh,
       ...ifPresent(threadDelta.header),
@@ -317,7 +328,7 @@ export const wrapPromptForThread = (input: {
       sectionTokens: addRepoTokens(
         sectionTokensFromChars({
           system: joinedChars([...THREAD_CONTEXT, childContext, planNotice]),
-          rules: 0,
+          rules: joinedChars(stackSections),
           skills: skillPreambleChars,
           environment: joinedChars([
             handoff,
@@ -330,7 +341,7 @@ export const wrapPromptForThread = (input: {
         repo,
       ),
       pendingEffects: {
-        ...(repoNeedsDelivery ? { contextHash: repoThreadHash } : {}),
+        ...(stack.nextHash === undefined ? {} : { contextHash: stack.nextHash }),
         results: seenResults(threadDelta.surfacedDelegations),
         memoryIds: [],
         shownItems: notes.shown,
@@ -360,6 +371,7 @@ export const wrapPromptForThread = (input: {
     checkout,
     useSystemAppend ? formatPinnedContext(pinned) : stable,
     globalContext,
+    ...stackSections,
   ].filter(Boolean);
   const profileSections = [...baseSections, ...repo.sections];
   const profileHash = composeContextHash(hashContext(baseSections.join("\n")), repo.hash);
@@ -411,7 +423,7 @@ export const wrapPromptForThread = (input: {
     sectionTokens: addRepoTokens(
       sectionTokensFromChars({
         system: stable.length - instructionsChars - stablePinnedChars + planNotice.length,
-        rules: instructionsChars,
+        rules: instructionsChars + joinedChars(stackSections),
         skills: skillPreambleChars,
         environment:
           pinnedChars +

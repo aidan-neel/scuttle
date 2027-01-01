@@ -100,11 +100,27 @@ export function useSkillsHub() {
       if (result.syncedHarnesses > 0) {
         parts.push(`${result.syncedHarnesses} harnesses linked`);
       }
-      setLastSyncSummary(parts.length > 0 ? parts.join(" · ") : "Everything is up to date.");
+      setLastSyncSummary(parts.length > 0 ? parts.join(", ") : "Everything is up to date.");
       return result;
     } catch (cause: unknown) {
       setActionError(describeApiError(cause, "Could not sync skills."));
       return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const updateStandardsSync = async (enabled: boolean): Promise<boolean> => {
+    setBusy(true);
+    setActionError(null);
+    setLastSyncSummary(null);
+    try {
+      const status = await hubApi.updateStandardsSync({ enabled });
+      setView({ kind: "ready", status });
+      return true;
+    } catch (cause: unknown) {
+      setActionError(describeApiError(cause, "Could not change instruction syncing."));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -177,6 +193,7 @@ export function useSkillsHub() {
     refresh,
     updateConfig,
     sync,
+    updateStandardsSync,
     syncHarnesses,
     rescan,
     saveSkillFile,

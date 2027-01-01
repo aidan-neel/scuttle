@@ -16,6 +16,7 @@ import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { parseSkillFrontmatter } from "./contextScan/frontmatter.ts";
 import * as EventBus from "./EventBus.ts";
+import { loadExternalSkills } from "./skills/externalSkillCatalog.ts";
 import {
   loadSkillCatalog,
   MAX_SKILL_FILE_BYTES,
@@ -100,12 +101,12 @@ interface ParsedSkillInvocation {
 }
 
 const skillSourcesFor = (namespace: string | undefined): ReadonlyArray<ScuttleSkill["source"]> => {
-  if (namespace === undefined) return ["personal", "vendored", "repo"];
-  return namespace.toLowerCase() === "repo" ? ["repo"] : ["personal", "vendored"];
+  if (namespace === undefined) return ["personal", "external", "vendored", "repo"];
+  return namespace.toLowerCase() === "repo" ? ["repo"] : ["personal", "external", "vendored"];
 };
 
 /**
- * `/scuttle:<id>` resolves personal and vendored skills and `/repo:<id>` resolves repo skills only.
+ * `/scuttle:<id>` resolves personal, external and vendored skills and `/repo:<id>` resolves repo skills only.
  * A bare `/<id>` or `$<id>` prefers the user's own skills, so a checkout cannot shadow them.
  */
 export const matchSkillInvocation = (
@@ -252,6 +253,7 @@ const make = Effect.gen(function* () {
   const load = (): SkillCatalog =>
     loadSkillCatalog({
       bundled: getCachedVendoredSkills(config.skillsRoot),
+      external: loadExternalSkills(db),
       personalDir,
       extraDirs: readExtraSkillDirs(db),
     });

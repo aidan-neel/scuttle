@@ -36,6 +36,8 @@ export interface ServerConfigValues {
   readonly webDistDir: string | undefined;
   readonly skillsRoot: string;
   readonly personalSkillsDir: string;
+  /** Checkouts of Git-backed skills, one folder per skill. */
+  readonly externalSkillsDir: string;
   /** Model tiers of last resort. Unset unless an entrypoint opts in. */
   readonly seedCwdProject: boolean;
   readonly version: string;
@@ -156,6 +158,12 @@ export const defaultServerConfig = (overrides?: ServerConfigOverrides): ServerCo
         ? NodePath.join(dataDir, "skills")
         : NodePath.join(NodeOS.homedir(), ".scuttle", "skills")),
   );
+  const externalSkillsDir = expandHomeDir(
+    overrides?.externalSkillsDir ??
+      (isolatedDataDir
+        ? NodePath.join(dataDir, "external-skills")
+        : NodePath.join(NodeOS.homedir(), ".scuttle", "external-skills")),
+  );
   const rawWebDistDir = overrides?.webDistDir ?? process.env.SCUTTLE_WEB_DIST_DIR;
   const webDistDir = rawWebDistDir !== undefined ? expandHomeDir(rawWebDistDir) : undefined;
   const skillsRoot = expandHomeDir(
@@ -172,6 +180,7 @@ export const defaultServerConfig = (overrides?: ServerConfigOverrides): ServerCo
     webDistDir,
     skillsRoot,
     personalSkillsDir,
+    externalSkillsDir,
     seedCwdProject: overrides?.seedCwdProject ?? process.env.SCUTTLE_SEED_CWD_PROJECT !== "0",
     version: overrides?.version ?? desktopBuild?.version ?? serverPackage.version,
     limits:
