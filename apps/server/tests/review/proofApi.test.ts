@@ -53,11 +53,16 @@ const start = async (repo: string, root: string) => {
     Schema.decodeUnknownSync(ReviewDetail)(await request(`reviews/${id}`));
   const proof = async (id: string, method = "GET", body?: unknown) =>
     Schema.decodeUnknownSync(ReviewProof)(await request(`reviews/${id}/proof`, method, body));
-  const until = async <A>(load: () => Promise<A>, done: (value: A) => boolean) => {
-    for (let i = 0; i < 400; i++) {
+  const until = async <A>(
+    load: () => Promise<A>,
+    done: (value: A) => boolean,
+    timeoutMs = CHROMIUM_TEST_TIMEOUT_MS - 5_000,
+  ) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
       const value = await load();
       if (done(value)) return value;
-      await Bun.sleep(5);
+      await Bun.sleep(25);
     }
     throw new Error("Timed out.");
   };

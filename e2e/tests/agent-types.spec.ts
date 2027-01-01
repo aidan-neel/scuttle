@@ -52,7 +52,7 @@ test("with no agents, the sidebar and Automations each offer to create one", asy
   const rail = page.locator("[data-sidebar-rail]");
   await expect(main.getByRole("button", { name: "Create an agent" })).toHaveCount(0);
 
-  await rail.getByRole("button", { name: "Create an agent" }).click();
+  await rail.getByRole("button", { name: "New Captain" }).click();
   await expect(createDialog(page).getByRole("radio", { name: /^Project agent/ })).toBeChecked();
   await page.keyboard.press("Escape");
   await expect(createDialog(page)).toBeHidden();
@@ -69,12 +69,9 @@ test("several orchestrators can be created, picked on New thread and removed for
   scuttle,
 }) => {
   await openHome(page);
-  await page
-    .locator("[data-sidebar-rail]")
-    .getByRole("button", { name: "Create an agent" })
-    .click();
+  await page.locator("[data-sidebar-rail]").getByRole("button", { name: "New Captain" }).click();
   await createOrchestrator(page, "Harbor");
-  await page.getByRole("button", { name: "New agent" }).click();
+  await page.getByRole("button", { name: "New Captain" }).click();
   await createOrchestrator(page, "Beacon");
 
   const created = await listAgents(request, scuttle.serverUrl);
