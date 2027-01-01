@@ -34,7 +34,7 @@ describe("font catalog", () => {
   });
 
   it("provides a broad set of monospace fonts including Roboto, Geist, and JetBrains Mono", () => {
-    expect(DEFAULT_MONO_FONT).toBe("geist-mono");
+    expect(DEFAULT_MONO_FONT).toBe("jetbrains-mono");
     const ids = MONO_FONTS.map((f) => f.id);
     expect(ids).toContain("geist-mono");
     expect(ids).toContain("roboto-mono");

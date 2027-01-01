@@ -1,12 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { cn, RADII, TEXT_SIZES } from "../../src/lib/utils.ts";
 
-const css = await Bun.file(new URL("../../src/index.css", import.meta.url)).text();
+const stylesheet = (name: string) => Bun.file(new URL(`../../src/${name}`, import.meta.url)).text();
+const css = `${await stylesheet("index.css")}\n${await stylesheet("captains.css")}`;
+
+const themeNames = (prefix: string) =>
+  [...css.matchAll(new RegExp(`^\\s*--${prefix}-([a-z]+(?:-[a-z]+)*):`, "gm"))].map(
+    (match) => match[1] ?? "",
+  );
 
 describe("cn", () => {
   test("knows every text size the stylesheet defines", () => {
-    const defined = [...css.matchAll(/^\s*--text-([a-z]+):/gm)].map((match) => match[1] ?? "");
-    expect([...TEXT_SIZES].sort()).toEqual(defined.sort());
+    expect([...TEXT_SIZES].sort()).toEqual(themeNames("text").sort());
   });
 
   test("keeps a custom text size when a text colour follows it", () => {
@@ -20,8 +25,7 @@ describe("cn", () => {
   });
 
   test("knows every corner radius the stylesheet defines", () => {
-    const defined = [...css.matchAll(/^\s*--radius-([a-z]+):/gm)].map((match) => match[1] ?? "");
-    expect([...RADII].sort()).toEqual(defined.sort());
+    expect([...RADII].sort()).toEqual(themeNames("radius").sort());
   });
 
   test("lets a later corner radius replace a named one", () => {

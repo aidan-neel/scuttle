@@ -1,0 +1,69 @@
+import { mergeProps } from "@base-ui/react/merge-props";
+import { useRender } from "@base-ui/react/use-render";
+import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
+import { resolveRowTrailing, RowTrailing, type RowSignals } from "./RowTrailing.tsx";
+
+const ROW =
+  "flex w-full min-w-0 cursor-pointer items-center rounded-row px-2 text-left text-label outline-none select-none transition-[background-color,color] duration-(--dur-hover) ease-hover focus-visible:shadow-focus";
+
+const DENSITY = {
+  list: "h-[1.875rem] gap-[0.5625rem]",
+  sidebar: "h-7 gap-2",
+} as const;
+
+type CaptainListRowProps = Omit<useRender.ComponentProps<"button">, "children"> & {
+  readonly name: string;
+  readonly glyph: ReactNode;
+  readonly meta?: ReactNode;
+  readonly signals?: RowSignals;
+  readonly density?: keyof typeof DENSITY;
+  readonly selected?: boolean;
+  readonly nested?: boolean;
+  readonly className?: string;
+};
+
+export function CaptainListRow({
+  name,
+  glyph,
+  meta,
+  signals = {},
+  density = "list",
+  selected = false,
+  nested = false,
+  className,
+  render = <button type="button" tabIndex={0} />,
+  ...props
+}: CaptainListRowProps) {
+  return useRender({
+    defaultTagName: "button",
+    render,
+    props: mergeProps<"button">(
+      {
+        "aria-current": selected ? "true" : undefined,
+        className: cn(
+          ROW,
+          DENSITY[density],
+          nested && "pl-7",
+          selected
+            ? "bg-selected font-semibold text-fg"
+            : "text-fg-secondary hover:bg-(--wash) active:bg-(--wash-strong)",
+          className,
+        ),
+        children: (
+          <>
+            <span className="grid w-[1.125rem] shrink-0 place-items-center">{glyph}</span>
+            <span className="min-w-0 flex-1 truncate">{name}</span>
+            {meta !== undefined && (
+              <span className="shrink-0 text-meta font-normal text-fg-faint tabular-nums">
+                {meta}
+              </span>
+            )}
+            <RowTrailing slot={resolveRowTrailing(signals)} />
+          </>
+        ),
+      },
+      props,
+    ),
+  });
+}

@@ -1,10 +1,35 @@
 import { type CnFunction, createCn } from "cn/config";
 
-// The names of the `--text-*` sizes in index.css. An unlisted one merges as a colour and is dropped.
-export const TEXT_SIZES = ["meta", "label", "button", "body", "prompt", "title"];
+// The names of the `--text-*` sizes in index.css and captains.css. An unlisted one merges as a colour and is dropped.
+export const TEXT_SIZES = [
+  "meta",
+  "label",
+  "button",
+  "body",
+  "prompt",
+  "title",
+  "micro",
+  "question",
+  "verdict",
+  "value",
+];
 
 // The names of the `--radius-*` corners. An unlisted one survives beside the corner that overrides it.
-export const RADII = ["chip", "control", "row", "card", "canvas", "composer", "dialog"];
+export const RADII = [
+  "chip",
+  "control",
+  "row",
+  "card",
+  "canvas",
+  "composer",
+  "composer-tall",
+  "dialog",
+  "key",
+  "option",
+  "bubble",
+  "bubble-tail",
+  "dock",
+];
 
 const CACHE_MAX = 1024;
 

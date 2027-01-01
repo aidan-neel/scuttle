@@ -100,7 +100,7 @@ describe("usage chart gridlines", () => {
   test("Obsidian keeps its faint white gridlines", () => {
     expect(GRID_TOKENS.map((name) => rootTokens.get(name))).toEqual([
       "rgb(255 255 255 / 5%)",
-      "rgb(255 255 255 / 11%)",
+      "rgb(255 255 255 / 13%)",
     ]);
   });
 
