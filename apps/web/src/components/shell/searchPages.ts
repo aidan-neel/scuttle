@@ -17,20 +17,14 @@ import {
 } from "@mynaui/icons-react";
 import type { SectionId } from "@/components/settings/sections.ts";
 import type { UiIcon } from "@/components/ui/Icon.tsx";
+import type { StackSearch } from "@/lib/stackView.ts";
 
 export type SearchPageTarget =
   | {
       readonly kind: "page";
-      readonly to:
-        | "/"
-        | "/work"
-        | "/agents"
-        | "/reviews"
-        | "/issues"
-        | "/pulls"
-        | "/automations"
-        | "/skills";
+      readonly to: "/" | "/work" | "/agents" | "/reviews" | "/issues" | "/pulls" | "/automations";
     }
+  | { readonly kind: "agent-stack"; readonly search: StackSearch }
   | { readonly kind: "settings"; readonly section: SectionId }
   | { readonly kind: "lens-capture" }
   | { readonly kind: "design-canvas" };
@@ -80,6 +74,20 @@ const PRIMARY_PAGES: ReadonlyArray<SearchPage> = [
     target: { kind: "page", to: "/pulls" },
   },
   {
+    id: "agent-stack-instructions",
+    label: "Agent instructions",
+    icon: SkillsIcon,
+    terms: ["agent instructions", "instructions", "standards", "model instructions"],
+    target: { kind: "agent-stack", search: { view: "instructions" } },
+  },
+  {
+    id: "agent-stack-sync",
+    label: "Harness sync",
+    icon: SkillsIcon,
+    terms: ["harness", "sync"],
+    target: { kind: "agent-stack", search: { view: "sync" } },
+  },
+  {
     id: "settings",
     label: "Settings",
     icon: CogIcon,
@@ -105,11 +113,11 @@ export const SEARCH_TOOLS: ReadonlyArray<SearchPage> = [
     target: { kind: "page", to: "/automations" },
   },
   {
-    id: "skills",
-    label: "Skills",
+    id: "agent-stack",
+    label: "Agent stack",
     icon: SkillsIcon,
-    terms: ["skills"],
-    target: { kind: "page", to: "/skills" },
+    terms: ["agent stack", "stack", "skills"],
+    target: { kind: "agent-stack", search: {} },
   },
   {
     id: "model-stack",

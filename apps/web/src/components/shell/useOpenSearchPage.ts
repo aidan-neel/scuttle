@@ -55,7 +55,9 @@ export function useOpenSearchPage() {
       page.target.kind !== "design-canvas" || shown !== null || fallback !== undefined,
     open: ({ target }: SearchPage) => {
       if (target.kind === "page") void navigate({ to: target.to });
-      else if (target.kind === "settings") {
+      else if (target.kind === "agent-stack") {
+        void navigate({ to: "/skills", search: target.search });
+      } else if (target.kind === "settings") {
         void navigate({ to: "/settings/$section", params: { section: target.section } });
       } else if (target.kind === "lens-capture") void triggerWebCapture();
       else openDesignCanvas();

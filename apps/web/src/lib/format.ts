@@ -31,6 +31,11 @@ export const formatRelativeAge = (iso: string | undefined, nowMs = Date.now()): 
   return `${weeks}w`;
 };
 
+export const formatUpdatedAt = (iso: string): string => {
+  const age = formatRelativeAge(iso);
+  return age === "now" ? "Updated now" : `Updated ${age} ago`;
+};
+
 export const formatElapsedSeconds = (ms: number): string => {
   const secs = Math.max(0, Math.floor(ms / 1000));
   if (secs < 60) return `${secs}s`;

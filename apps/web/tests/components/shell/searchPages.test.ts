@@ -23,7 +23,10 @@ describe("matchSearchPages", () => {
     ["pull requests", "pulls"],
     ["prs", "pulls"],
     ["automations", "automations"],
-    ["skills", "skills"],
+    ["agent stack", "agent-stack"],
+    ["skills", "agent-stack"],
+    ["standards", "agent-stack-instructions"],
+    ["harness", "agent-stack-sync"],
     ["model stack", "model-stack"],
     ["lens", "lens"],
     ["design canvas", "design-canvas"],
@@ -49,6 +52,10 @@ describe("matchSearchPages", () => {
 
   test("routes each page to its screen", () => {
     expect(matchSearchPages("issues")[0]?.target).toEqual({ kind: "page", to: "/issues" });
+    expect(matchSearchPages("instructions")[0]?.target).toEqual({
+      kind: "agent-stack",
+      search: { view: "instructions" },
+    });
     expect(matchSearchPages("settings")[0]?.target).toEqual({
       kind: "settings",
       section: "general",
@@ -59,6 +66,7 @@ describe("matchSearchPages", () => {
 describe("tools off the sidebar", () => {
   test("all sit in the grid an empty ⌘K shows", () => {
     expect(SEARCH_TOOLS.map((tool) => tool.id).toSorted()).toEqual([
+      "agent-stack",
       "automations",
       "connect",
       "design-canvas",
@@ -66,7 +74,6 @@ describe("tools off the sidebar", () => {
       "issues",
       "lens",
       "model-stack",
-      "skills",
       "ssh",
     ]);
   });

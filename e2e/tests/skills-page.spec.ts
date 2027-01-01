@@ -57,8 +57,8 @@ test("the Skills page lists built-in skills only while skills are on, without a 
 
   await page.getByRole("tab", { name: "Invocations" }).click();
   await expect(main.getByRole("table").getByRole("button")).toHaveText([`/${PERSONAL_SKILL}`]);
-  await page.getByRole("tab", { name: "Fleet sync" }).click();
-  await expect(main.getByText(/1 personal · 1 total/)).toBeVisible();
+  await page.getByRole("tab", { name: "Sync" }).click();
+  await expect(main.getByText("1 personal, 1 total")).toBeVisible();
   await page.getByRole("tab", { name: "Skills", exact: true }).click();
 
   await setSkillsEnabled(request, scuttle.serverUrl, true);
