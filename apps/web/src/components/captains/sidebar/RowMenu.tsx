@@ -22,11 +22,20 @@ import {
   ContextMenuSeparator,
   ContextMenuSubmenu,
 } from "@/components/ui/Menu.tsx";
+import { RemoteMenuItems } from "./RemoteThreadRow.tsx";
 import { useSidebar } from "./sidebarContext.ts";
-import type { CaptainItem, FolderItem, SidebarModel, ThreadItem } from "./sidebarModel.ts";
+import {
+  type CaptainItem,
+  type FolderItem,
+  type RemoteItem,
+  remoteKey,
+  type SidebarModel,
+  type ThreadItem,
+} from "./sidebarModel.ts";
 
 type MenuTarget =
   | { readonly kind: "thread"; readonly item: ThreadItem }
+  | { readonly kind: "remote"; readonly item: RemoteItem }
   | { readonly kind: "captain"; readonly captain: CaptainItem }
   | { readonly kind: "folder"; readonly item: FolderItem };
 
@@ -53,6 +62,12 @@ const targetAt = (element: EventTarget | null, model: SidebarModel): MenuTarget 
   }
   if (kind === "thread") {
     const item = allItems(model).find(({ thread }) => thread.id === id);
+    return item === undefined ? null : { kind, item };
+  }
+  if (kind === "remote") {
+    const item = [...model.pinnedRemote, ...model.groups.flatMap(({ remote }) => remote)].find(
+      ({ row: candidate }) => remoteKey(candidate) === id,
+    );
     return item === undefined ? null : { kind, item };
   }
   return null;
@@ -94,6 +109,7 @@ export function RowMenu({
       {target !== null && (
         <ContextMenuPopup label="Options">
           {target.kind === "thread" && <ThreadMenuItems item={target.item} />}
+          {target.kind === "remote" && <RemoteMenuItems item={target.item} />}
           {target.kind === "captain" && <CaptainMenuItems captain={target.captain} />}
           {target.kind === "folder" && <FolderMenuItems item={target.item} />}
         </ContextMenuPopup>
@@ -103,7 +119,7 @@ export function RowMenu({
 }
 
 function ThreadMenuItems({ item }: { readonly item: ThreadItem }) {
-  const { actions, captains, folders, selection, confirm, rowExtras } = useSidebar();
+  const { actions, captains, folders, selection, confirm, rowExtras, settle } = useSidebar();
   const { thread } = item;
   const workers = rowExtras?.workerCount(thread) ?? 0;
   const ids = [thread.id];
@@ -213,7 +229,7 @@ function ThreadMenuItems({ item }: { readonly item: ThreadItem }) {
           Reopen
         </ContextMenuItem>
       ) : (
-        <ContextMenuItem onClick={() => void actions.changeThreads(ids, { action: "settle" })}>
+        <ContextMenuItem onClick={() => settle(thread)}>
           <Icon icon={CheckCircle} />
           Settle
         </ContextMenuItem>

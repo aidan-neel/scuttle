@@ -1,6 +1,7 @@
 import type { BulkThreadActionRequest, Folder, Thread } from "@scuttle/contracts";
 import type { FolderId, ThreadId } from "@scuttle/shared/ids";
 import { createContext, use } from "react";
+import type { UnifiedThreadRow } from "@/lib/fleetSelectors.ts";
 import type { PrChipState } from "../primitives/index.ts";
 import type { CaptainItem } from "./sidebarModel.ts";
 import type { SidebarPrefs } from "./sidebarPrefs.ts";
@@ -9,6 +10,8 @@ import type { SidebarSelection } from "./useSelection.ts";
 type WithoutIds<T> = T extends unknown ? Omit<T, "threadIds"> : never;
 export type ThreadChange = WithoutIds<Exclude<BulkThreadActionRequest, { action: "delete" }>>;
 
+export type RemoteChange = "pin" | "unpin" | "settle" | "unsettle" | "archive";
+
 /** Each resolves to false when it failed; the sidebar reports the failure itself. */
 export interface SidebarActions {
   readonly changeThreads: (
@@ -16,6 +19,8 @@ export interface SidebarActions {
     change: ThreadChange,
   ) => Promise<boolean>;
   readonly deleteThreads: (threadIds: ReadonlyArray<ThreadId>) => Promise<boolean>;
+  readonly changeRemote: (row: UnifiedThreadRow, action: RemoteChange) => Promise<boolean>;
+  readonly settleThread: (threadId: ThreadId) => Promise<boolean>;
   readonly reopenThread: (threadId: ThreadId) => Promise<boolean>;
   readonly archiveSettled: () => Promise<boolean>;
   readonly promote: (thread: Thread) => Promise<boolean>;
@@ -47,6 +52,9 @@ export interface SidebarContextValue {
   readonly tags: ReadonlyArray<string>;
   readonly selection: SidebarSelection;
   readonly actions: SidebarActions;
+  /** Settles with Undo, and moves focus on from the row. */
+  readonly settle: (thread: Thread) => void;
+  readonly settleRemote: (row: UnifiedThreadRow) => void;
   readonly confirm: (confirm: SidebarConfirm) => void;
   readonly renamingFolderId: FolderId | null;
   readonly setRenamingFolderId: (folderId: FolderId | null) => void;

@@ -1,4 +1,5 @@
 import { Plus } from "@mynaui/icons-react";
+import type { Ref } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils";
@@ -6,6 +7,7 @@ import { cn } from "@/lib/utils";
 export interface SectionHeaderAction {
   readonly label: string;
   readonly onClick: () => void;
+  readonly buttonRef?: Ref<HTMLButtonElement> | undefined;
 }
 
 export function SectionHeader({
@@ -31,6 +33,7 @@ export function SectionHeader({
       </h2>
       {action !== undefined && (
         <Button
+          ref={action.buttonRef}
           variant="ghost"
           size="icon-sm"
           aria-label={action.label}

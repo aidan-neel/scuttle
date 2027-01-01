@@ -1,17 +1,21 @@
 import { EditOne, PanelLeft, Search } from "@mynaui/icons-react";
+import type { Thread } from "@scuttle/contracts";
 import type { FolderId, ThreadId } from "@scuttle/shared/ids";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
+import { SettleToast } from "@/components/shell/SettleToast.tsx";
 import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleMark } from "@/components/ui/ScuttleLogo.tsx";
+import type { UnifiedThreadRow } from "@/lib/fleetSelectors.ts";
 import { rootLocation } from "@/lib/workspaceScope.ts";
 import { cn } from "@/lib/utils";
 import { type PrChipState, SectionHeader } from "../primitives/index.ts";
 import { BulkActionBar } from "./BulkActionBar.tsx";
 import { CaptainSection } from "./CaptainSection.tsx";
 import { FolderSection } from "./FolderSection.tsx";
+import { RemoteThreadRow } from "./RemoteThreadRow.tsx";
 import { RowMenu } from "./RowMenu.tsx";
 import { SETTLED_PAGE, SettledSection } from "./SettledSection.tsx";
 import { SidebarConfirmDialog } from "./SidebarConfirmDialog.tsx";
@@ -25,21 +29,36 @@ import { SidebarControls } from "./SidebarControls.tsx";
 import { SidebarIconBar } from "./SidebarIconBar.tsx";
 import {
   buildSidebar,
+  captainAgentKeys,
   isFiltering,
+  mergeRemote,
   NO_FILTERS,
+  type RemoteItem,
+  remoteKey,
   type SidebarFilters,
   type SidebarInput,
   type ThreadItem,
 } from "./sidebarModel.ts";
-import { useSidebarPrefs } from "./sidebarPrefs.ts";
+import { type SidebarPrefs, useSidebarPrefs } from "./sidebarPrefs.ts";
 import { ThreadRow } from "./ThreadRow.tsx";
 import { useSelection } from "./useSelection.ts";
+import { useSettle } from "./useSettle.ts";
+
+export interface SidebarAgentsView {
+  /** Agent and thread ids the Captain rows already cover. */
+  readonly excluded: ReadonlySet<string>;
+  readonly filters: SidebarFilters;
+  readonly density: SidebarPrefs["density"];
+  readonly addRef: RefObject<HTMLButtonElement | null>;
+}
 
 export interface SidebarShellProps {
   readonly onSearch: () => void;
   readonly onNewThread: () => void;
   readonly onCollapse: () => void;
   readonly onNewCaptain?: () => void;
+  /** Draws the agents that are not Captains yet, below the Captains. */
+  readonly renderAgents?: (view: SidebarAgentsView) => ReactNode;
   readonly onOpenCaptainSettings?: (captainId: ThreadId) => void;
   readonly rowExtras?: ThreadRowExtras;
   /** Off when the window's own title bar already shows it. */
@@ -64,6 +83,7 @@ export function SidebarView({
   onNewThread,
   onCollapse,
   onNewCaptain,
+  renderAgents,
   onOpenCaptainSettings,
   rowExtras,
   showLogo = true,
@@ -84,6 +104,11 @@ export function SidebarView({
   const [settledOpen, setSettledOpen] = useState(false);
   const [settledShown, setSettledShown] = useState(SETTLED_PAGE);
 
+  const sidebarRef = useRef<HTMLDivElement | null>(null);
+  const newThreadRef = useRef<HTMLButtonElement | null>(null);
+  const newCaptainRef = useRef<HTMLButtonElement | null>(null);
+  const { notice, settle, undo, dismiss } = useSettle(sidebarRef, newThreadRef);
+
   const model = buildSidebar(input, prefs.groupBy, filters);
   const unfiltered = isFiltering(filters) ? buildSidebar(input, prefs.groupBy, NO_FILTERS) : model;
   const selectable: ReadonlyArray<ThreadItem> = [
@@ -97,7 +122,9 @@ export function SidebarView({
   const selected = selectable.flatMap(({ thread }) =>
     selection.ids.has(thread.id) ? [thread] : [],
   );
-  const noThreads = model.groups.every(({ items }) => items.length === 0);
+  const noThreads = model.groups.every(
+    ({ items, remote }) => items.length === 0 && remote.length === 0,
+  );
 
   return (
     <SidebarContext
@@ -110,6 +137,20 @@ export function SidebarView({
         tags: model.tags,
         selection,
         actions,
+        settle: ({ id, title }: Thread) =>
+          void settle({
+            id,
+            title,
+            settle: () => actions.settleThread(id),
+            reopen: () => actions.reopenThread(id),
+          }),
+        settleRemote: (row: UnifiedThreadRow) =>
+          void settle({
+            id: remoteKey(row),
+            title: row.thread.title,
+            settle: () => actions.changeRemote(row, "settle"),
+            reopen: () => actions.changeRemote(row, "unsettle"),
+          }),
         confirm: setConfirm,
         renamingFolderId,
         setRenamingFolderId,
@@ -118,6 +159,7 @@ export function SidebarView({
       }}
     >
       <div
+        ref={sidebarRef}
         onKeyDown={(event) => {
           if (event.key !== "Escape" || event.defaultPrevented || selection.ids.size === 0) return;
           event.stopPropagation();
@@ -145,7 +187,13 @@ export function SidebarView({
             <Button variant="ghost" size="icon" aria-label="Search" onClick={onSearch}>
               <Icon icon={Search} />
             </Button>
-            <Button variant="ghost" size="icon" aria-label="New thread" onClick={onNewThread}>
+            <Button
+              ref={newThreadRef}
+              variant="ghost"
+              size="icon"
+              aria-label="New thread"
+              onClick={onNewThread}
+            >
               <Icon icon={EditOne} />
             </Button>
           </div>
@@ -167,11 +215,22 @@ export function SidebarView({
             selected.length > 0 && "pb-20",
           )}
         >
-          <CaptainSection captains={model.captains} onNewCaptain={onNewCaptain} />
-          {model.pinned.length > 0 && (
+          <CaptainSection
+            captains={model.captains}
+            onNewCaptain={onNewCaptain}
+            newCaptainRef={newCaptainRef}
+          >
+            {renderAgents?.({
+              excluded: captainAgentKeys(input),
+              filters,
+              density: prefs.density,
+              addRef: newCaptainRef,
+            })}
+          </CaptainSection>
+          {model.pinned.length + model.pinnedRemote.length > 0 && (
             <section aria-label="Pinned" className="mt-2.5 first:mt-0">
               <SectionHeader title="Pinned" />
-              <ThreadList items={model.pinned} />
+              <ThreadList items={model.pinned} remote={model.pinnedRemote} />
             </section>
           )}
           {prefs.groupBy !== "none" && <FolderSection folders={model.folders} />}
@@ -188,15 +247,15 @@ export function SidebarView({
                 />
               </div>
             </div>
-            {model.groups.map(({ key, label, items }) =>
+            {model.groups.map(({ key, label, items, remote }) =>
               label === null ? (
-                <ThreadList key={key} items={items} />
+                <ThreadList key={key} items={items} remote={remote} />
               ) : (
                 <section key={key} aria-label={label} className="[&+&]:mt-1.5">
                   <h3 className="flex h-6 items-center px-2 text-meta font-medium text-fg-muted">
                     <span className="truncate">{label}</span>
                   </h3>
-                  <ThreadList items={items} />
+                  <ThreadList items={items} remote={remote} />
                 </section>
               ),
             )}
@@ -221,8 +280,11 @@ export function SidebarView({
           </p>
         )}
         <BulkActionBar threads={selected} />
-        {footer}
-        <SidebarIconBar />
+        <div className="relative">
+          <SettleToast notice={notice} onUndo={undo} onDismiss={dismiss} />
+          {footer}
+          <SidebarIconBar />
+        </div>
         <SidebarConfirmDialog
           confirm={confirm}
           actions={actions}
@@ -233,12 +295,22 @@ export function SidebarView({
   );
 }
 
-function ThreadList({ items }: { readonly items: ReadonlyArray<ThreadItem> }) {
+function ThreadList({
+  items,
+  remote,
+}: {
+  readonly items: ReadonlyArray<ThreadItem>;
+  readonly remote: ReadonlyArray<RemoteItem>;
+}) {
   return (
     <ul>
-      {items.map((item) => (
-        <ThreadRow key={item.thread.id} item={item} />
-      ))}
+      {mergeRemote(items, remote).map((entry) =>
+        entry.kind === "local" ? (
+          <ThreadRow key={entry.item.thread.id} item={entry.item} />
+        ) : (
+          <RemoteThreadRow key={remoteKey(entry.item.row)} item={entry.item} />
+        ),
+      )}
     </ul>
   );
 }

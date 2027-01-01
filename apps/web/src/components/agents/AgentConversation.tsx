@@ -383,6 +383,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                 onInteractionModeChange={handleInteractionModeChange}
                 onCompact={compacting ? undefined : handleCompact}
                 onClear={clear.onClear}
+                threadCommands
                 filesRoot={thread.cwd}
                 environment={
                   agent.kind === "orchestrator" ? undefined : (

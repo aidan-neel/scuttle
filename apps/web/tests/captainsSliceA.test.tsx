@@ -356,7 +356,9 @@ describe("CaptainsSidebar", () => {
     const actions: SidebarActions = {
       changeThreads: record("change"),
       deleteThreads: record("delete"),
+      settleThread: record("settle"),
       reopenThread: record("reopen"),
+      changeRemote: record("remote"),
       archiveSettled: record("archiveSettled"),
       promote: record("promote"),
       demote: record("demote"),

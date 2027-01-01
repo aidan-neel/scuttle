@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import type { ReactNode, Ref } from "react";
 import { threadDestination, threadLocation } from "@/lib/workspaceScope.ts";
 import { cn } from "@/lib/utils";
 import { CaptainListRow, SectionHeader } from "../primitives/index.ts";
@@ -11,11 +12,16 @@ import { useThreadDrop } from "./threadDrag.ts";
 export function CaptainSection({
   captains,
   onNewCaptain,
+  newCaptainRef,
+  children,
 }: {
   readonly captains: ReadonlyArray<CaptainItem>;
   readonly onNewCaptain?: (() => void) | undefined;
+  readonly newCaptainRef?: Ref<HTMLButtonElement>;
+  /** Agents that are not Captains yet. */
+  readonly children?: ReactNode;
 }) {
-  if (captains.length === 0 && onNewCaptain === undefined) return null;
+  if (captains.length === 0 && onNewCaptain === undefined && children === undefined) return null;
 
   return (
     <section aria-label="Captains" className="mt-2.5 first:mt-0">
@@ -23,13 +29,16 @@ export function CaptainSection({
         title="Captains"
         {...(onNewCaptain === undefined
           ? {}
-          : { action: { label: "New Captain", onClick: onNewCaptain } })}
+          : {
+              action: { label: "New Captain", onClick: onNewCaptain, buttonRef: newCaptainRef },
+            })}
       />
       <ul>
         {captains.map((captain) => (
           <CaptainRow key={captain.threadId} captain={captain} />
         ))}
       </ul>
+      {children}
     </section>
   );
 }

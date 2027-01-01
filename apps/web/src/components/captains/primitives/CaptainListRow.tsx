@@ -20,6 +20,7 @@ type CaptainListRowProps = Omit<useRender.ComponentProps<"button">, "children"> 
   readonly density?: keyof typeof DENSITY;
   readonly selected?: boolean;
   readonly nested?: boolean;
+  readonly trailingClassName?: string;
   readonly className?: string;
 };
 
@@ -31,6 +32,7 @@ export function CaptainListRow({
   density = "list",
   selected = false,
   nested = false,
+  trailingClassName,
   className,
   render = <button type="button" tabIndex={0} />,
   ...props
@@ -59,7 +61,9 @@ export function CaptainListRow({
                 {meta}
               </span>
             )}
-            <RowTrailing slot={resolveRowTrailing(signals)} />
+            <span className={cn("contents", trailingClassName)}>
+              <RowTrailing slot={resolveRowTrailing(signals)} />
+            </span>
           </>
         ),
       },

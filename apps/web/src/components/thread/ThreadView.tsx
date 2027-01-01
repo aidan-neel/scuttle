@@ -386,6 +386,7 @@ export function ThreadView({
                   onInteractionModeChange={handleInteractionModeChange}
                   onCompact={handleCompact}
                   onClear={clear.onClear}
+                  threadCommands
                   filesRoot={thread.cwd}
                   environment={<ThreadEnvironmentPill subject={{ kind: "thread", thread }} />}
                   status={status}

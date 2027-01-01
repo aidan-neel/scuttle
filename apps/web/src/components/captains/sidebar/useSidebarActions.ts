@@ -1,6 +1,8 @@
 import type { Thread } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import { useState } from "react";
+import { cloudPatch } from "@/components/shell/threadListModel.ts";
+import { useFleet } from "@/lib/fleet.tsx";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
 import { useCaptainMutation } from "../api.ts";
 import type { SidebarActions } from "./sidebarContext.ts";
@@ -13,6 +15,7 @@ const isNonEmpty = (
 export function useSidebarActions(): { actions: SidebarActions; failed: boolean } {
   const mutate = useCaptainMutation();
   const { deleteThread, refreshWorkspace, settleThread } = useWorkspaceActions();
+  const { cloud } = useFleet();
   const [failed, setFailed] = useState(false);
 
   const attempt = async (work: () => Promise<unknown>): Promise<boolean> => {
@@ -45,6 +48,20 @@ export function useSidebarActions(): { actions: SidebarActions; failed: boolean 
           const failure = results.find((result) => result.status === "rejected");
           if (failure !== undefined) throw failure.reason;
         }),
+      changeRemote: (row, action) =>
+        attempt(async () => {
+          if (row.kind === "cloud") {
+            const patch = cloudPatch({ action }, new Date().toISOString());
+            if (cloud === null) throw new Error("Scuttle Connect is signed out.");
+            if (patch !== null) await cloud.updateCloudThread(row.thread.id, patch);
+            return;
+          }
+          const { organizeThread, settleThread: settleRemote } = row.controller.actions;
+          if (action === "settle" || action === "unsettle") {
+            await settleRemote(row.thread.id, action === "settle");
+          } else await organizeThread(row.thread.id, { action });
+        }),
+      settleThread: (threadId) => attempt(() => settleThread(threadId, true)),
       reopenThread: (threadId) => attempt(() => settleThread(threadId, false)),
       archiveSettled: () => changeList(() => mutate((api) => api.archiveSettledWithoutOpenPrs())),
       promote: (thread: Thread) =>

@@ -66,6 +66,7 @@ interface ComposerProps {
   readonly onInteractionModeChange?: (mode: InteractionMode) => void;
   readonly onCompact?: ((focus?: string) => ComposerSubmitOutcome) | undefined;
   readonly onClear?: (() => void) | undefined;
+  readonly threadCommands?: boolean | undefined;
   readonly filesRoot?: string | undefined;
   readonly project?: ComposerProjectControl | undefined;
   /** The environment pill, beside the project in the tray. */
@@ -88,6 +89,7 @@ export function Composer({
   onInteractionModeChange,
   onCompact,
   onClear,
+  threadCommands,
   project,
   environment,
   status,
@@ -137,6 +139,7 @@ export function Composer({
           compactBusy,
           onCompact: compactBusy ? undefined : onCompact,
           onClear: running || disabled ? undefined : onClear,
+          threadCommands,
           onNewThread: () =>
             void navigate(NEW_THREAD_LOCATION).then(() =>
               document.getElementById(COMPOSER_ID)?.focus(),

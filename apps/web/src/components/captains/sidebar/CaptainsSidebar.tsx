@@ -1,6 +1,8 @@
 import { resourceValue } from "@scuttle/client-runtime";
+import type { Thread } from "@scuttle/contracts";
 import { collectDelegatedThreadIds } from "@/lib/sidebarThreads.ts";
 import { isThreadUnread, useSeenMarks } from "@/lib/threadSeen.ts";
+import { useUnifiedThreads } from "@/lib/useFleetThreads.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useCaptainsList, useFoldersList, useNeedsYouSummary, usePendingAsksList } from "../api.ts";
 import type { SidebarInput } from "./sidebarModel.ts";
@@ -22,12 +24,17 @@ export function CaptainsSidebar(props: CaptainsSidebarProps) {
   const asks = resourceValue(usePendingAsksList());
   const needsYou = useNeedsYouSummary();
   const seen = useSeenMarks();
+  const { rows } = useUnifiedThreads();
   const { actions, failed } = useSidebarActions();
 
   const asksByThreadId = new Map<string, number>();
   for (const { threadId } of asks ?? []) {
     asksByThreadId.set(threadId, (asksByThreadId.get(threadId) ?? 0) + 1);
   }
+
+  const remoteRows = rows.filter((row) => row.kind === "cloud" || row.location === "remote");
+  const isUnread = (thread: Thread) =>
+    thread.unreadAt !== undefined || isThreadUnread(thread, seen, activeThreadId);
 
   const input: SidebarInput = {
     threads,
@@ -37,14 +44,16 @@ export function CaptainsSidebar(props: CaptainsSidebarProps) {
       agentThreadIds,
       delegatedThreadIds: collectDelegatedThreadIds(links, agentWork, threadDelegations),
     },
-    unreadThreadIds: new Set(
-      threads
-        .filter(
-          (thread) => thread.unreadAt !== undefined || isThreadUnread(thread, seen, activeThreadId),
+    unreadThreadIds: new Set<string>([
+      ...threads.filter(isUnread).map(({ id }) => id),
+      ...remoteRows
+        .filter((row) =>
+          row.kind === "live" ? isUnread(row.thread) : row.thread.unreadAt !== null,
         )
-        .map((thread) => thread.id),
-    ),
+        .map(({ thread }) => thread.id),
+    ]),
     asksByThreadId,
+    remoteRows,
     needsYouByCaptainId: needsYou?.byCaptainThreadId ?? {},
   };
 

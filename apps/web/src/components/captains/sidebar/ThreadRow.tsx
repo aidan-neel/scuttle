@@ -12,6 +12,7 @@ import {
   WorkingDots,
 } from "../primitives/index.ts";
 import { CREW_DISC, crewLook } from "../stream/index.ts";
+import { SETTLE_ROW, SettleButton } from "./SettleButton.tsx";
 import { useSidebar } from "./sidebarContext.ts";
 import type { CrewItem, ThreadItem } from "./sidebarModel.ts";
 import { startThreadDrag } from "./threadDrag.ts";
@@ -65,14 +66,15 @@ export function ThreadRow({
   readonly nested?: boolean;
   readonly glyph?: ReactNode;
 }) {
-  const { activeThreadId, density, prStates, selection } = useSidebar();
+  const { activeThreadId, density, prStates, selection, settle } = useSidebar();
   const { thread } = item;
   const picked = selection.ids.has(thread.id);
   const pr = prStates[thread.id];
   const isCrew = glyph !== undefined;
+  const canSettle = thread.settledAt === undefined;
 
   return (
-    <li data-thread-id={thread.id}>
+    <li data-thread-id={thread.id} className="group/row relative">
       <CaptainListRow
         density="sidebar"
         name={thread.title}
@@ -92,8 +94,10 @@ export function ThreadRow({
                 brand: density === "compact" ? undefined : thread.modelSelection.providerKind,
               }
         }
+        {...(canSettle ? { trailingClassName: SETTLE_ROW.trailing } : {})}
         className={cn(
           rowDensityClass(density),
+          canSettle && SETTLE_ROW.row,
           item.unread && "font-medium text-fg",
           picked && "bg-(--wash-strong) text-fg hover:bg-(--wash-strong)",
         )}
@@ -104,6 +108,7 @@ export function ThreadRow({
         onClick={(event) => selection.onRowClick(event, thread.id)}
         render={<Link {...threadDestination(thread)} tabIndex={0} />}
       />
+      {canSettle && <SettleButton title={thread.title} onSettle={() => settle(thread)} />}
     </li>
   );
 }

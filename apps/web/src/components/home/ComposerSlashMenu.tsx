@@ -1,5 +1,9 @@
 import {
+  Chat as ChatIcon,
+  GitBranch as GitBranchIcon,
   Sparkles as SparklesIcon,
+  Target as TargetIcon,
+  UsersGroup as UsersGroupIcon,
   Minimize as MinimizeIcon,
   Refresh as RefreshIcon,
   Command as CommandIcon,
@@ -40,6 +44,8 @@ export interface SlashOptions {
   readonly onCompact: ((focus?: string) => void) | undefined;
   readonly onClear?: (() => void) | undefined;
   readonly onNewThread: () => void;
+  /** Offers the commands a thread runs itself: side chats, forks, goals and swarms. */
+  readonly threadCommands?: boolean | undefined;
 }
 
 interface SlashContentOptions extends SlashOptions {
@@ -48,11 +54,20 @@ interface SlashContentOptions extends SlashOptions {
   readonly drill: (view: SlashView) => void;
   readonly run: (action: () => void) => void;
   readonly embed: (embed: ComposerEmbed) => void;
+  readonly insert: (text: string) => void;
 }
 
 interface SlashCommand extends PaletteItem {
   readonly command?: string;
 }
+
+const THREAD_COMMANDS = [
+  { id: "side", label: "Open side chat", icon: ChatIcon },
+  { id: "fork", label: "Fork this thread", icon: GitBranchIcon },
+  { id: "fork-summary", label: "Fork with summary", icon: GitBranchIcon },
+  { id: "goal", label: "Set a goal", icon: TargetIcon },
+  { id: "swarm", label: "Plan a swarm", icon: UsersGroupIcon },
+] as const;
 
 const FEATURED_SKILLS: ReadonlyArray<string> = [
   "go",
@@ -123,11 +138,13 @@ export function buildSlashContent(
     onCompact,
     onClear,
     onNewThread,
+    threadCommands = false,
     view,
     query,
     drill,
     run,
     embed,
+    insert,
   }: SlashContentOptions,
   isDisabled: (key: string) => boolean,
   skills: ReadonlyArray<ScuttleSkill>,
@@ -195,6 +212,14 @@ export function buildSlashContent(
           icon: EditOneIcon,
           onSelect: () => run(onNewThread),
         },
+        ...(threadCommands
+          ? THREAD_COMMANDS.map((command) => ({
+              ...command,
+              command: `/${command.id}`,
+              hint: `/${command.id}`,
+              onSelect: () => insert(`/${command.id} `),
+            }))
+          : []),
         ...(onCompact
           ? [
               {

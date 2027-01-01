@@ -1,9 +1,12 @@
 import type { PrWatch } from "@scuttle/contracts";
 import { useEffect, useRef } from "react";
 import { usePrWatches } from "@/components/pulls/usePullRequests.ts";
+import { AgentList } from "@/components/shell/AgentList.tsx";
+import { useOpenCreateAgent } from "@/components/shell/openCreateAgent.ts";
 import { SidebarFooter } from "@/components/shell/SidebarFooter.tsx";
 import { SkillsOptInPrompt } from "@/components/shell/SkillsOptInCard.tsx";
 import { useLiveThreads } from "@/components/shell/useLiveThreads.ts";
+import { useFleet } from "@/lib/fleet.tsx";
 import { observeThreads } from "@/lib/threadSeen.ts";
 import { useUnifiedThreads } from "@/lib/useFleetThreads.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -34,6 +37,7 @@ function useThreadBookkeeping() {
   const syncEpoch = useWorkspaceSelector((state) => state.syncEpoch);
   const activeThreadId = useWorkspaceSelector((state) => state.activeThreadId);
   const local = useWorkspaceSelector((state) => state.threads);
+  const { cloud } = useFleet();
   const { rows } = useUnifiedThreads();
   const liveThreads = useLiveThreads(local, rows);
   const markedRead = useRef<string | null>(null);
@@ -49,13 +53,18 @@ function useThreadBookkeeping() {
   useEffect(() => {
     if (activeThreadId === null || markedRead.current === activeThreadId) return;
     const active = rows.find(({ thread }) => thread.id === activeThreadId);
-    if (active === undefined || active.kind !== "live") return;
+    if (active === undefined) return;
     markedRead.current = activeThreadId;
+    if (active.kind === "cloud") {
+      if (active.thread.unreadAt === null) return;
+      void cloud?.updateCloudThread(active.thread.id, { unreadAt: null }).catch(() => undefined);
+      return;
+    }
     if (active.thread.unreadAt === undefined) return;
     const organize =
       active.location === "remote" ? active.controller.actions.organizeThread : organizeThread;
     void organize(active.thread.id, { action: "mark_read" }).catch(() => undefined);
-  }, [activeThreadId, organizeThread, rows]);
+  }, [activeThreadId, cloud, organizeThread, rows]);
 }
 
 export function LiveSidebar({
@@ -71,6 +80,7 @@ export function LiveSidebar({
   readonly onCollapse: () => void;
   readonly onPrefetchSettings: () => void;
 }) {
+  const createCaptain = useOpenCreateAgent();
   const openSettings = useOpenCaptainSettings();
   const prStates = prStatesOf(usePrWatches());
   const { extras, dialogs } = useThreadRowDialogs();
@@ -84,6 +94,10 @@ export function LiveSidebar({
       onSearch={onSearch}
       onNewThread={onNewThread}
       onCollapse={onCollapse}
+      onNewCaptain={createCaptain}
+      renderAgents={(view) => (
+        <AgentList filterProjectId={null} onCreateAgent={createCaptain} captains={view} />
+      )}
       onOpenCaptainSettings={openSettings}
       rowExtras={extras}
       footer={
