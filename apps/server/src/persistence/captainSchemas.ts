@@ -158,22 +158,22 @@ export const ensureCaptainSchemas = (db: Database) => {
   `);
 };
 
+export const agentCaptainInsert = `
+    INSERT INTO thread_captains (
+      thread_id, name, avatar_json, description, drive_path, default_model_stack_json,
+      check_in_interval_minutes, pinned, legacy_agent_id, created_at, updated_at
+    )
+    SELECT primary_thread_id, name, ?, substr(purpose, 1, 140), 'captains/' || primary_thread_id, model_stack_json,
+           check_in_interval_minutes, pinned, id, created_at, updated_at
+    FROM agents WHERE id = ?`;
+
 export const migrateAgentsToCaptains = (db: Database) => {
   const agents = db
     .query<{ id: string; identicon_style: string | null }, []>(
       "SELECT a.id, a.identicon_style FROM agents a JOIN threads t ON t.id = a.primary_thread_id",
     )
     .all();
-  const insert = db.query(`
-    INSERT INTO thread_captains (
-      thread_id, name, avatar_json, description, drive_path, default_model_stack_json,
-      check_in_interval_minutes, pinned, legacy_agent_id, created_at, updated_at
-    )
-    SELECT primary_thread_id, name, ?, purpose, 'captains/' || primary_thread_id, model_stack_json,
-           check_in_interval_minutes, pinned, id, created_at, updated_at
-    FROM agents WHERE id = ?
-    ON CONFLICT(thread_id) DO NOTHING
-  `);
+  const insert = db.query(`${agentCaptainInsert} ON CONFLICT(thread_id) DO NOTHING`);
   for (const agent of agents) {
     const avatar = { kind: "preset", ...resolveBotAvatar(agent.identicon_style, agent.id) };
     insert.run(JSON.stringify(avatar), agent.id);

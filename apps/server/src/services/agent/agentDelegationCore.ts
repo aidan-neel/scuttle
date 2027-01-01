@@ -425,6 +425,8 @@ export const makeAgentDelegationCore = (deps: {
     const worker = slot.reason ? { ...delegation, ...queueDetails(db, delegation.id) } : delegation;
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: worker });
     if (retitled) eventBus.publishSync({ kind: "thread.upserted", thread: retitled });
+    if (retitled?.captainThreadId)
+      eventBus.publishSync({ kind: "thread.captain.changed", threadId: retitled.captainThreadId });
     return {
       delegation: worker,
       automated: !!plan.automation,

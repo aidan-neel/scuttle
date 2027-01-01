@@ -164,14 +164,14 @@ describe("orchestrator agents", () => {
 
           expect(upgraded).toHaveLength(1);
           const after = yield* agents.getDetail(upgraded[0]!.id);
-          const { captain, captainSummary, ...thread } = after.primaryThread.thread;
+          const { captain, captainSummary } = after.primaryThread.thread;
           expect(captain).toMatchObject({
             legacyAgentId: upgraded[0]!.id,
             name: "Jarvis",
             pinned: true,
           });
           expect(captainSummary?.crewCount).toBe(0);
-          expect({ ...after, primaryThread: { ...after.primaryThread, thread } }).toEqual(before);
+          expect(after).toEqual(before);
           expect((yield* agents.readScratchpad(upgraded[0]!.id)).content).toBe("Next step");
           yield* agents.remove(upgraded[0]!.id);
         }),
