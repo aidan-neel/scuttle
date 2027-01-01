@@ -1,0 +1,268 @@
+import type { CaptainFacet, DriveEntry, DriveFileContent, ProviderKind } from "@scuttle/contracts";
+import type { DriveRevisionId } from "@scuttle/shared/ids";
+import {
+  Check as CheckIcon,
+  ClockCircle as ClockCircleIcon,
+  Copy as CopyIcon,
+  Plus as PlusIcon,
+} from "@mynaui/icons-react";
+import { useEffect, useId, useState } from "react";
+import { Button } from "@/components/ui/Button.tsx";
+import { Icon } from "@/components/ui/Icon.tsx";
+import { ToolbarSearch } from "@/components/ui/ToolbarSearch.tsx";
+import { DriveEditor, type DriveEditorView } from "./DriveEditor.tsx";
+import { DriveHistory } from "./DriveHistory.tsx";
+import type { DriveHistoryEntry } from "./driveModel.ts";
+import { DriveTree } from "./DriveTree.tsx";
+import { PaneHeader } from "./PaneFrame.tsx";
+import { useDiscardGuard } from "./useDiscardGuard.tsx";
+
+const COPIED_MS = 1600;
+
+export interface DrivePaneData {
+  readonly entries: ReadonlyArray<DriveEntry>;
+  readonly path: string | null;
+  /** The open file, or null while it loads. */
+  readonly file: DriveFileContent | null;
+  /** Newest first, for the whole Drive or only the open file. */
+  readonly revisions: ReadonlyArray<DriveHistoryEntry>;
+  /** The harnesses on this machine that read the open file. */
+  readonly readers: ReadonlyArray<ProviderKind>;
+  readonly onPathChange: (path: string) => void;
+  readonly onSave: (path: string, content: string) => Promise<unknown>;
+  readonly onAdd: (path: string) => Promise<unknown>;
+  readonly onRestore: (id: DriveRevisionId, path: string) => Promise<unknown>;
+  /** The open file's text as it was at a revision. */
+  readonly onPreview: (id: DriveRevisionId, path: string) => Promise<string>;
+}
+
+export interface DrivePaneProps extends DrivePaneData {
+  readonly captain: Pick<CaptainFacet, "name" | "avatar" | "drivePath">;
+  readonly onClose: () => void;
+  readonly onDirtyChange?: (dirty: boolean) => void;
+}
+
+interface Preview {
+  readonly path: string;
+  readonly id: DriveRevisionId;
+  readonly text: string | null;
+}
+
+export function DrivePane({
+  captain,
+  entries,
+  path,
+  file,
+  revisions,
+  readers,
+  onPathChange,
+  onSave,
+  onAdd,
+  onRestore,
+  onPreview,
+  onClose,
+  onDirtyChange,
+}: DrivePaneProps) {
+  const historyId = useId();
+  const [query, setQuery] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [edit, setEdit] = useState<{ readonly path: string; readonly draft: string } | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const current = file !== null && file.path === path ? file.content : null;
+  const previewed = preview !== null && preview.path === path ? preview : null;
+  const shown = previewed === null ? current : previewed.text;
+  const draft = edit !== null && edit.path === path ? edit.draft : null;
+  const dirty = draft !== null && draft !== shown;
+  const { guard, dialog } = useDiscardGuard(dirty);
+  const fileRevisions = revisions.filter(
+    ({ changedPaths }) => path !== null && changedPaths.includes(path),
+  );
+
+  const putDraft = (next: string | null) => {
+    setEdit(next === null || path === null ? null : { path, draft: next });
+    onDirtyChange?.(next !== null && next !== shown);
+  };
+
+  const settle = async (work: () => Promise<unknown>, failure: string): Promise<boolean> => {
+    setBusy(true);
+    setError(null);
+    try {
+      await work();
+      setBusy(false);
+      return true;
+    } catch {
+      setError(failure);
+      setBusy(false);
+      return false;
+    }
+  };
+
+  const open = (next: string) => {
+    putDraft(null);
+    setPreview(null);
+    setError(null);
+    onPathChange(next);
+  };
+
+  const add = async (next: string) => {
+    setAdding(false);
+    if (await settle(() => onAdd(next), "Couldn't add file")) open(next);
+  };
+
+  const save = async () => {
+    if (path === null || draft === null) return;
+    if (!(await settle(() => onSave(path, draft), "Couldn't save"))) return;
+    putDraft(null);
+    setPreview(null);
+  };
+
+  const showRevision = async (id: DriveRevisionId) => {
+    if (path === null) return;
+    putDraft(null);
+    setError(null);
+    if (previewed?.id === id || fileRevisions[0]?.id === id) {
+      setPreview(previewed?.id === id || current === null ? null : { path, id, text: current });
+      return;
+    }
+    setPreview({ path, id, text: null });
+    try {
+      const text = await onPreview(id, path);
+      setPreview((now) => (now?.id === id && now.path === path ? { path, id, text } : now));
+    } catch {
+      setPreview((now) => (now?.id === id ? null : now));
+      setError("Couldn't open version");
+    }
+  };
+
+  const restore = async (id: DriveRevisionId) => {
+    if (path === null) return;
+    if (await settle(() => onRestore(id, path), "Couldn't restore")) setPreview(null);
+  };
+
+  const view: DriveEditorView =
+    draft !== null
+      ? { kind: "edit", draft, canSave: draft !== current }
+      : shown === null
+        ? { kind: "loading" }
+        : { kind: "read", text: shown };
+
+  return (
+    <>
+      <PaneHeader title="Drive" onClose={onClose}>
+        <span
+          title={captain.drivePath}
+          className="type-mono-label min-w-0 truncate text-fg-muted @max-[28rem]/pane:hidden"
+        >
+          {captain.drivePath}
+        </span>
+        <CopyPathButton path={captain.drivePath} />
+        <span className="flex-1" />
+        <div
+          className="flex items-center gap-2.5"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && event.target instanceof HTMLInputElement) {
+              event.stopPropagation();
+            }
+          }}
+        >
+          <ToolbarSearch label="Search files" value={query} onChange={setQuery} />
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="History"
+            aria-controls={historyId}
+            aria-expanded={historyOpen}
+            onClick={() => setHistoryOpen(!historyOpen)}
+            className="aria-expanded:bg-selected aria-expanded:text-fg min-[1000px]:hidden"
+          >
+            <Icon icon={ClockCircleIcon} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="New file"
+            onClick={() => guard(() => setAdding(true))}
+          >
+            <Icon icon={PlusIcon} />
+          </Button>
+        </div>
+      </PaneHeader>
+      <div className="relative flex min-h-0 flex-1 @max-[37rem]/pane:flex-col">
+        <DriveTree
+          entries={entries}
+          path={path}
+          query={query}
+          adding={adding}
+          onSelect={(next) => next !== path && guard(() => open(next))}
+          onAdd={(next) => void add(next)}
+          onCancelAdd={() => setAdding(false)}
+        />
+        {path === null ? (
+          <div className="mr-2 mb-3 grid min-w-0 flex-1 place-items-center rounded-card bg-panel text-label text-fg-muted">
+            No file open
+          </div>
+        ) : (
+          <DriveEditor
+            key={path}
+            path={path}
+            view={view}
+            readers={readers}
+            saving={busy}
+            error={error}
+            onEdit={() => putDraft(shown)}
+            onDraft={putDraft}
+            onCancel={() => putDraft(null)}
+            onEscape={() => guard(() => putDraft(null))}
+            onSave={() => void save()}
+          />
+        )}
+        <DriveHistory
+          id={historyId}
+          captain={captain}
+          revisions={fileRevisions}
+          selectedId={previewed?.id ?? null}
+          restoring={busy}
+          openWhenNarrow={historyOpen}
+          onSelect={(id) => guard(() => void showRevision(id))}
+          onRestore={(id) => guard(() => void restore(id))}
+        />
+      </div>
+      {dialog}
+    </>
+  );
+}
+
+function CopyPathButton({ path }: { readonly path: string }) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(path);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={copied ? "Copied" : "Copy path"}
+      onClick={() => void copy()}
+      className="size-6.5"
+    >
+      <Icon icon={copied ? CheckIcon : CopyIcon} className="size-3.75" />
+    </Button>
+  );
+}
