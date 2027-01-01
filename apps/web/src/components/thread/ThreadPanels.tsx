@@ -2,6 +2,8 @@ import type { Thread, ThreadTurn } from "@scuttle/contracts";
 import { isThreadBusy } from "@scuttle/shared/threadBusy";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
+import { CaptainConversation } from "@/components/captains/integration/CaptainConversation.tsx";
+import { CaptainWorkbenchProvider } from "@/components/captains/integration/captainWorkbench.tsx";
 import { SimulatorDockContext, useSimulatorDockState } from "@/components/device/simulatorDock.ts";
 import { useThreadPrWatches } from "@/components/git/PrWatchSection.tsx";
 import { useGitStatus } from "@/components/git/useGitStatus.ts";
@@ -21,7 +23,7 @@ import { DeferredFloatingSimulatorLayer } from "./DeferredPanels.tsx";
 import { PanelToggle, WorkspaceRail } from "./PanelDoors.tsx";
 import { buildDoors, type DoorId } from "./panelDoors.ts";
 import { InputNeededStatus, useInputNeeded } from "./inputNeeded.tsx";
-import { ThreadPanelContext, UNCOVERED_PANEL } from "./panelContext.ts";
+import { ThreadPanelContext } from "./panelContext.ts";
 import { ThreadSidePane, useThreadSidePane } from "./ThreadSidePane.tsx";
 import { usePanelLayout } from "./usePanelLayout.ts";
 
@@ -31,7 +33,7 @@ const QUESTION = "[data-question-panel]";
 
 export const THREAD_RIGHT_SIDEBAR_ENABLED = false;
 
-interface ThreadPanelsProps {
+export interface ThreadPanelsProps {
   readonly thread: Thread;
   readonly turns: ReadonlyArray<ThreadTurn> | undefined;
   readonly headerMenu?: ReactNode;
@@ -47,23 +49,11 @@ export function ThreadPanels(props: ThreadPanelsProps) {
   return <ThreadWorkspacePanels {...props} />;
 }
 
-function ThreadConversationPanels({
-  thread,
-  turns,
-  headerMenu,
-  titleSlot,
-  children,
-}: ThreadPanelsProps) {
-  const input = useInputNeeded(turns ?? [], false);
-  const panel = { ...UNCOVERED_PANEL, inputNeeded: input.pending, announce: input.announce };
-
+function ThreadConversationPanels(props: ThreadPanelsProps) {
   return (
-    <ThreadPanelContext value={panel}>
-      <CrewRailLayout thread={thread} headerMenu={headerMenu} titleSlot={titleSlot}>
-        {children}
-      </CrewRailLayout>
-      <InputNeededStatus announcing={input.announcing} />
-    </ThreadPanelContext>
+    <CaptainWorkbenchProvider thread={props.thread}>
+      <CaptainConversation {...props} />
+    </CaptainWorkbenchProvider>
   );
 }
 

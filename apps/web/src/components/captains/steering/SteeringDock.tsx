@@ -49,11 +49,13 @@ export const submitModeFor = (
 
 function WaitingRow({
   message,
+  busy,
   onSendNow,
   onEdit,
   onRemove,
 }: {
   readonly message: WaitingMessage;
+  readonly busy: boolean;
   readonly onSendNow: () => void;
   readonly onEdit: () => void;
   readonly onRemove: () => void;
@@ -71,11 +73,19 @@ function WaitingRow({
         variant="ghost"
         size="sm"
         className="px-2 text-button font-medium"
+        disabled={busy}
         onClick={onSendNow}
       >
         Send now
       </Button>
-      <Button variant="ghost" size="icon" aria-label="Edit" className={iconButton} onClick={onEdit}>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Edit"
+        className={iconButton}
+        disabled={busy}
+        onClick={onEdit}
+      >
         <Icon icon={EditIcon} className="size-[0.9375rem]" />
       </Button>
       <Button
@@ -83,11 +93,43 @@ function WaitingRow({
         size="icon"
         aria-label="Remove"
         className={iconButton}
+        disabled={busy}
         onClick={onRemove}
       >
         <Icon icon={XIcon} className="size-[0.9375rem]" />
       </Button>
     </li>
+  );
+}
+
+export function WaitingMessages({
+  waiting,
+  busyId = null,
+  onSendNow,
+  onEdit,
+  onRemove,
+}: {
+  readonly waiting: ReadonlyArray<WaitingMessage>;
+  /** The message a request is running for. */
+  readonly busyId?: string | null;
+  readonly onSendNow: (message: WaitingMessage) => void;
+  readonly onEdit: (message: WaitingMessage) => void;
+  readonly onRemove: (message: WaitingMessage) => void;
+}) {
+  if (waiting.length === 0) return null;
+  return (
+    <ul aria-label="Waiting" className="max-h-[10.625rem] scrollbar-none overflow-y-auto pb-1.5">
+      {waiting.map((message) => (
+        <WaitingRow
+          key={message.id}
+          message={message}
+          busy={message.id === busyId}
+          onSendNow={() => onSendNow(message)}
+          onEdit={() => onEdit(message)}
+          onRemove={() => onRemove(message)}
+        />
+      ))}
+    </ul>
   );
 }
 
@@ -219,22 +261,12 @@ export function SteeringDock({
       composer={composer}
       className={cn("mx-3 mb-3 shrink-0", className)}
     >
-      {waiting.length > 0 && (
-        <ul
-          aria-label="Waiting"
-          className="max-h-[10.625rem] scrollbar-none overflow-y-auto pb-1.5"
-        >
-          {waiting.map((message) => (
-            <WaitingRow
-              key={message.id}
-              message={message}
-              onSendNow={() => onSendNow(message)}
-              onEdit={() => onEdit(message)}
-              onRemove={() => onRemove(message)}
-            />
-          ))}
-        </ul>
-      )}
+      <WaitingMessages
+        waiting={waiting}
+        onSendNow={onSendNow}
+        onEdit={onEdit}
+        onRemove={onRemove}
+      />
     </DockShell>
   );
 }

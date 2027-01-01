@@ -12,6 +12,7 @@ import {
   UserMinus,
   UserPlus,
   Users,
+  UsersGroup,
 } from "@mynaui/icons-react";
 import { type ReactNode, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -82,7 +83,12 @@ export function RowMenu({
         else setTarget(next);
       }}
     >
-      <ContextMenu.Trigger onContextMenu={track} onTouchStart={track} className={className}>
+      <ContextMenu.Trigger
+        render={<nav aria-label="Workspace" />}
+        onContextMenu={track}
+        onTouchStart={track}
+        className={className}
+      >
         {children}
       </ContextMenu.Trigger>
       {target !== null && (
@@ -97,8 +103,9 @@ export function RowMenu({
 }
 
 function ThreadMenuItems({ item }: { readonly item: ThreadItem }) {
-  const { actions, captains, folders, selection, confirm } = useSidebar();
+  const { actions, captains, folders, selection, confirm, rowExtras } = useSidebar();
   const { thread } = item;
+  const workers = rowExtras?.workerCount(thread) ?? 0;
   const ids = [thread.id];
   const pinned = thread.pinned === true || thread.pinnedAt !== undefined;
   const settled = thread.settledAt !== undefined;
@@ -109,6 +116,19 @@ function ThreadMenuItems({ item }: { readonly item: ThreadItem }) {
         <Icon icon={CheckSquare} />
         {selection.ids.has(thread.id) ? "Deselect" : "Select"}
       </ContextMenuItem>
+      {rowExtras !== undefined && workers > 0 && (
+        <ContextMenuItem onClick={() => rowExtras.onOpenWorkers(thread)}>
+          <Icon icon={UsersGroup} />
+          <span className="flex-1">Workers</span>
+          <span className="pl-4 text-fg-muted tabular-nums">{workers}</span>
+        </ContextMenuItem>
+      )}
+      {rowExtras !== undefined && (
+        <ContextMenuItem onClick={() => rowExtras.onRename(thread)}>
+          <Icon icon={Pencil} />
+          Rename thread
+        </ContextMenuItem>
+      )}
       <ContextMenuItem
         onClick={() => void actions.changeThreads(ids, { action: "pin", pinned: !pinned })}
       >

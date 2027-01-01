@@ -6,7 +6,7 @@ import {
   Copy as CopyIcon,
   Plus as PlusIcon,
 } from "@mynaui/icons-react";
-import { useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ToolbarSearch } from "@/components/ui/ToolbarSearch.tsx";
@@ -14,7 +14,6 @@ import { DriveEditor, type DriveEditorView } from "./DriveEditor.tsx";
 import { DriveHistory } from "./DriveHistory.tsx";
 import type { DriveHistoryEntry } from "./driveModel.ts";
 import { DriveTree } from "./DriveTree.tsx";
-import { PaneHeader } from "./PaneFrame.tsx";
 import { useDiscardGuard } from "./useDiscardGuard.tsx";
 
 const COPIED_MS = 1600;
@@ -24,6 +23,8 @@ export interface DrivePaneData {
   readonly path: string | null;
   /** The open file, or null while it loads. */
   readonly file: DriveFileContent | null;
+  /** Set when the open file could not be read. */
+  readonly onRetryFile?: (() => void) | undefined;
   /** Newest first, for the whole Drive or only the open file. */
   readonly revisions: ReadonlyArray<DriveHistoryEntry>;
   /** The harnesses on this machine that read the open file. */
@@ -38,7 +39,8 @@ export interface DrivePaneData {
 
 export interface DrivePaneProps extends DrivePaneData {
   readonly captain: Pick<CaptainFacet, "name" | "avatar" | "drivePath">;
-  readonly onClose: () => void;
+  /** Draws the title bar around the pane's own tools. */
+  readonly renderHeader: (tools: ReactNode) => ReactNode;
   readonly onDirtyChange?: (dirty: boolean) => void;
 }
 
@@ -53,6 +55,7 @@ export function DrivePane({
   entries,
   path,
   file,
+  onRetryFile,
   revisions,
   readers,
   onPathChange,
@@ -60,7 +63,7 @@ export function DrivePane({
   onAdd,
   onRestore,
   onPreview,
-  onClose,
+  renderHeader,
   onDirtyChange,
 }: DrivePaneProps) {
   const historyId = useId();
@@ -147,50 +150,54 @@ export function DrivePane({
     draft !== null
       ? { kind: "edit", draft, canSave: draft !== current }
       : shown === null
-        ? { kind: "loading" }
+        ? onRetryFile === undefined || previewed !== null
+          ? { kind: "loading" }
+          : { kind: "failed", onRetry: onRetryFile }
         : { kind: "read", text: shown };
 
   return (
     <>
-      <PaneHeader title="Drive" onClose={onClose}>
-        <span
-          title={captain.drivePath}
-          className="type-mono-label min-w-0 truncate text-fg-muted @max-[28rem]/pane:hidden"
-        >
-          {captain.drivePath}
-        </span>
-        <CopyPathButton path={captain.drivePath} />
-        <span className="flex-1" />
-        <div
-          className="flex items-center gap-2.5"
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && event.target instanceof HTMLInputElement) {
-              event.stopPropagation();
-            }
-          }}
-        >
-          <ToolbarSearch label="Search files" value={query} onChange={setQuery} />
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="History"
-            aria-controls={historyId}
-            aria-expanded={historyOpen}
-            onClick={() => setHistoryOpen(!historyOpen)}
-            className="aria-expanded:bg-selected aria-expanded:text-fg min-[1000px]:hidden"
+      {renderHeader(
+        <>
+          <span
+            title={captain.drivePath}
+            className="type-mono-label min-w-0 truncate text-fg-muted @max-[28rem]/pane:hidden"
           >
-            <Icon icon={ClockCircleIcon} />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="New file"
-            onClick={() => guard(() => setAdding(true))}
+            {captain.drivePath}
+          </span>
+          <CopyPathButton path={captain.drivePath} />
+          <span className="flex-1" />
+          <div
+            className="flex items-center gap-2.5"
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && event.target instanceof HTMLInputElement) {
+                event.stopPropagation();
+              }
+            }}
           >
-            <Icon icon={PlusIcon} />
-          </Button>
-        </div>
-      </PaneHeader>
+            <ToolbarSearch label="Search files" value={query} onChange={setQuery} />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="History"
+              aria-controls={historyId}
+              aria-expanded={historyOpen}
+              onClick={() => setHistoryOpen(!historyOpen)}
+              className="aria-expanded:bg-selected aria-expanded:text-fg min-[1000px]:hidden"
+            >
+              <Icon icon={ClockCircleIcon} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="New file"
+              onClick={() => guard(() => setAdding(true))}
+            >
+              <Icon icon={PlusIcon} />
+            </Button>
+          </div>
+        </>,
+      )}
       <div className="relative flex min-h-0 flex-1 @max-[37rem]/pane:flex-col">
         <DriveTree
           entries={entries}

@@ -1,5 +1,5 @@
 export { CaptainFace } from "./CaptainFace.tsx";
-export { CaptainHeader, type CrewMember } from "./CaptainHeader.tsx";
+export { CaptainHeader, type CrewMember, CrewMarks, PanelButton } from "./CaptainHeader.tsx";
 export { CREW_DISC, crewLook, type CrewLook } from "./crewLook.ts";
 export { InlineAskPills } from "./InlineAskPills.tsx";
 export { formatWorkingTime, LiveStatusTail } from "./LiveStatusTail.tsx";

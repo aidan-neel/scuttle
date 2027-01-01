@@ -1,7 +1,7 @@
 import { EditOne, PanelLeft, Search } from "@mynaui/icons-react";
 import type { FolderId, ThreadId } from "@scuttle/shared/ids";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -15,7 +15,12 @@ import { FolderSection } from "./FolderSection.tsx";
 import { RowMenu } from "./RowMenu.tsx";
 import { SETTLED_PAGE, SettledSection } from "./SettledSection.tsx";
 import { SidebarConfirmDialog } from "./SidebarConfirmDialog.tsx";
-import { type SidebarActions, type SidebarConfirm, SidebarContext } from "./sidebarContext.ts";
+import {
+  type SidebarActions,
+  type SidebarConfirm,
+  SidebarContext,
+  type ThreadRowExtras,
+} from "./sidebarContext.ts";
 import { SidebarControls } from "./SidebarControls.tsx";
 import { SidebarIconBar } from "./SidebarIconBar.tsx";
 import {
@@ -36,8 +41,11 @@ export interface SidebarShellProps {
   readonly onCollapse: () => void;
   readonly onNewCaptain?: () => void;
   readonly onOpenCaptainSettings?: (captainId: ThreadId) => void;
-  readonly onOpenExplore?: () => void;
-  readonly onOpenDrive?: () => void;
+  readonly rowExtras?: ThreadRowExtras;
+  /** Off when the window's own title bar already shows it. */
+  readonly showLogo?: boolean;
+  /** Sits above the page icons. */
+  readonly footer?: ReactNode;
   /** Pull request state by thread id. */
   readonly prStates?: Readonly<Record<string, PrChipState>>;
   readonly className?: string;
@@ -57,8 +65,9 @@ export function SidebarView({
   onCollapse,
   onNewCaptain,
   onOpenCaptainSettings,
-  onOpenExplore,
-  onOpenDrive,
+  rowExtras,
+  showLogo = true,
+  footer,
   prStates = NO_PRS,
   className,
 }: SidebarShellProps & {
@@ -105,10 +114,10 @@ export function SidebarView({
         renamingFolderId,
         setRenamingFolderId,
         onOpenCaptainSettings,
+        rowExtras,
       }}
     >
-      <aside
-        aria-label="Sidebar"
+      <div
         onKeyDown={(event) => {
           if (event.key !== "Escape" || event.defaultPrevented || selection.ids.size === 0) return;
           event.stopPropagation();
@@ -120,21 +129,26 @@ export function SidebarView({
           onDoubleClick={handleDesktopDragDoubleClick}
           className="desktop-drag flex h-13 shrink-0 items-center gap-0.5 pr-1 pl-[max(0.5rem,calc(var(--desktop-mac-left-inset)-0.5rem))]"
         >
-          <Link
-            {...rootLocation()}
-            tabIndex={0}
-            aria-label="Scuttle"
-            className="rounded-chip outline-none focus-visible:shadow-focus"
-          >
-            <ScuttleMark className="-mx-[0.1875rem] size-7" />
-          </Link>
+          {showLogo && (
+            <Link
+              {...rootLocation()}
+              tabIndex={0}
+              aria-label="Scuttle"
+              data-sidebar-logo=""
+              className="rounded-chip outline-none focus-visible:shadow-focus"
+            >
+              <ScuttleMark className="-mx-[0.1875rem] size-7" />
+            </Link>
+          )}
           <div className="flex-1" />
-          <Button variant="ghost" size="icon" aria-label="Search" onClick={onSearch}>
-            <Icon icon={Search} />
-          </Button>
-          <Button variant="ghost" size="icon" aria-label="New thread" onClick={onNewThread}>
-            <Icon icon={EditOne} />
-          </Button>
+          <div data-sidebar-actions="" className="flex items-center gap-0.5">
+            <Button variant="ghost" size="icon" aria-label="Search" onClick={onSearch}>
+              <Icon icon={Search} />
+            </Button>
+            <Button variant="ghost" size="icon" aria-label="New thread" onClick={onNewThread}>
+              <Icon icon={EditOne} />
+            </Button>
+          </div>
           <Button
             variant="ghost"
             size="icon"
@@ -201,19 +215,20 @@ export function SidebarView({
           />
         </RowMenu>
 
-        <div role="alert">
-          {failed && (
-            <p className="px-2 py-1.5 text-label text-danger">Couldn't save. Try again.</p>
-          )}
-        </div>
+        {failed && (
+          <p role="alert" className="px-2 py-1.5 text-label text-danger">
+            Couldn't save. Try again.
+          </p>
+        )}
         <BulkActionBar threads={selected} />
-        <SidebarIconBar onOpenExplore={onOpenExplore} onOpenDrive={onOpenDrive} />
+        {footer}
+        <SidebarIconBar />
         <SidebarConfirmDialog
           confirm={confirm}
           actions={actions}
           onClose={() => setConfirm(null)}
         />
-      </aside>
+      </div>
     </SidebarContext>
   );
 }

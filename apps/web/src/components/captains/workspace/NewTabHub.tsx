@@ -170,6 +170,7 @@ export function NewTabHub({
               <button
                 key={tile}
                 type="button"
+                tabIndex={0}
                 data-roving-item
                 data-hub-hit
                 onClick={() => onOpen(TILES[tile].tab)}

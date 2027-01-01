@@ -1,5 +1,4 @@
 import { type ReactNode, useId } from "react";
-import { SheetFrame } from "@/components/captains/primitives";
 import { cn } from "@/lib/utils";
 import { CaptainTabStrip } from "./CaptainTabStrip.tsx";
 import { NewTabHub, type NewTabHubProps } from "./NewTabHub.tsx";
@@ -111,11 +110,20 @@ export function CaptainRightPane({ onTogglePanel, className, ...content }: Capta
   const baseId = useId();
   const { state, dispatch } = content.tabs;
 
-  const sheet = (paneId: CaptainPaneId, pane: CaptainPane, frameClass: string) => {
+  const half = (paneId: CaptainPaneId, pane: CaptainPane, sizeClass: string) => {
     const tab = activeTab(pane);
+    const atTop = paneId === "top" || state.expanded === "bottom";
     const panelId = `${baseId}-${paneId}`;
     return (
-      <SheetFrame key={paneId} aria-label={tabLabel(tab)} className={frameClass}>
+      <section
+        key={paneId}
+        aria-label={tabLabel(tab)}
+        className={cn(
+          "flex min-h-0 min-w-0 flex-col overflow-hidden",
+          !atTop && "border-t border-line",
+          sizeClass,
+        )}
+      >
         <CaptainTabStrip
           pane={pane}
           label={paneId === "top" ? "Panel tabs" : "Lower panel tabs"}
@@ -125,9 +133,10 @@ export function CaptainRightPane({ onTogglePanel, className, ...content }: Capta
           onClose={(id) => dispatch({ type: "close", pane: paneId, id })}
           onNewTab={() => dispatch({ type: "open", tab: { kind: "new-tab" }, pane: paneId })}
           onToggleExpanded={() => dispatch({ type: "toggle-expanded", pane: paneId })}
-          onTogglePanel={
-            paneId === "top" || state.expanded === "bottom" ? onTogglePanel : undefined
-          }
+          onTogglePanel={atTop ? onTogglePanel : undefined}
+          className={cn(
+            atTop && "desktop-drag h-12 md:pr-[calc(0.5rem+var(--desktop-controls-inset))]",
+          )}
         />
         <div
           key={tabId(tab)}
@@ -138,7 +147,7 @@ export function CaptainRightPane({ onTogglePanel, className, ...content }: Capta
         >
           <PaneContent tab={tab} paneId={paneId} {...content} />
         </div>
-      </SheetFrame>
+      </section>
     );
   };
 
@@ -148,9 +157,9 @@ export function CaptainRightPane({ onTogglePanel, className, ...content }: Capta
     : "flex-1";
 
   return (
-    <div className={cn("flex min-h-0 min-w-0 flex-col gap-2", className)}>
-      {state.expanded !== "bottom" && sheet("top", state.top, topHeight)}
-      {state.bottom !== null && state.expanded !== "top" && sheet("bottom", state.bottom, "flex-1")}
+    <div className={cn("flex min-h-0 min-w-0 flex-col", className)}>
+      {state.expanded !== "bottom" && half("top", state.top, topHeight)}
+      {state.bottom !== null && state.expanded !== "top" && half("bottom", state.bottom, "flex-1")}
     </div>
   );
 }

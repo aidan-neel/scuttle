@@ -111,7 +111,9 @@ export function SwarmProposalCard({
             </span>
           )}
         </div>
-        <p className="text-label text-fg-muted">{swarm.brief}</p>
+        {swarm.brief.trim() !== swarm.title.trim() && (
+          <p className="text-label text-fg-muted">{swarm.brief}</p>
+        )}
       </header>
 
       <ul className="flex flex-col">

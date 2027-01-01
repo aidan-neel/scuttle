@@ -22,6 +22,7 @@ let counts: typeof import("../src/components/shell/useNeedsYouCount.ts");
 let events: typeof import("../src/lib/platformEvents.ts");
 let router: typeof import("@tanstack/react-router");
 let client: typeof import("react-dom/client");
+let motion: typeof import("motion/react");
 let root: import("react-dom/client").Root | null = null;
 
 const realFetch = globalThis.fetch;
@@ -38,6 +39,8 @@ beforeAll(async () => {
   GlobalRegistrator.register();
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   client = await import("react-dom/client");
+  motion = await import("motion/react");
+  motion.MotionGlobalConfig.skipAnimations = true;
   router = await import("@tanstack/react-router");
   stream = await import("../src/components/captains/stream/index.ts");
   sidebar = await import("../src/components/captains/sidebar/index.ts");
@@ -54,6 +57,7 @@ afterEach(async () => {
 
 afterAll(async () => {
   await mock.module(ISO_LAYOUT_EFFECT, () => isoLayoutEffect);
+  motion.MotionGlobalConfig.skipAnimations = false;
   resetRenderModeCache();
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
@@ -388,7 +392,7 @@ describe("CaptainsSidebar", () => {
 
   test("keeps the five tiers in order with each thread in one of them", async () => {
     await showSidebar();
-    expect(all("aside section[aria-label]").map(nameOf)).toEqual([
+    expect(all("section[aria-label]").map(nameOf)).toEqual([
       "Captains",
       "Pinned",
       "Folders",

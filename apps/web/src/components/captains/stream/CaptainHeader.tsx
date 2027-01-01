@@ -18,6 +18,62 @@ export interface CrewMember {
   readonly name: string;
 }
 
+export function CrewMarks({
+  crew,
+  onOpenCrew,
+}: {
+  readonly crew: ReadonlyArray<CrewMember>;
+  readonly onOpenCrew: ((threadId: ThreadId) => void) | undefined;
+}) {
+  const hidden = crew.length - CREW_SHOWN;
+  if (crew.length === 0) return null;
+
+  return (
+    <ul aria-label="Crew" className="flex shrink-0 items-center gap-1 px-1.5">
+      {crew.slice(0, CREW_SHOWN).map((member, place) => {
+        const look = crewLook(place);
+        return (
+          <li key={member.threadId} className="flex">
+            <Tooltip content={member.name}>
+              <button
+                type="button"
+                tabIndex={0}
+                aria-label={member.name}
+                onClick={() => onOpenCrew?.(member.threadId)}
+                className="relative cursor-pointer rounded-full outline-none before:absolute before:-inset-x-0.5 before:-inset-y-1 focus-visible:shadow-focus"
+              >
+                <WorkerMotifMark motif={look.motif} color={look.color} className={CREW_DISC} />
+              </button>
+            </Tooltip>
+          </li>
+        );
+      })}
+      {hidden > 0 && <li className="pl-0.5 text-meta text-fg-muted tabular-nums">+{hidden}</li>}
+    </ul>
+  );
+}
+
+export function PanelButton({
+  paneOpen,
+  onTogglePane,
+}: {
+  readonly paneOpen: boolean;
+  readonly onTogglePane: () => void;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={paneOpen ? "Close panel" : "Open panel"}
+      aria-pressed={paneOpen}
+      onClick={onTogglePane}
+      className="text-fg-muted"
+    >
+      <Icon icon={PanelRight} />
+    </Button>
+  );
+}
+
 export function CaptainHeader({
   name,
   avatar,
@@ -40,36 +96,13 @@ export function CaptainHeader({
   readonly paneOpen: boolean;
   readonly onTogglePane: () => void;
 }) {
-  const hidden = crew.length - CREW_SHOWN;
   const hasMenu = onPromote !== undefined || onOpenSettings !== undefined || menu !== undefined;
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-[0.5625rem] pr-2.5 pl-3.5">
       {avatar !== null && <CaptainFace avatar={avatar} size="header" />}
       <h1 className="min-w-0 flex-1 truncate text-sm/[1.3125rem] font-semibold text-fg">{name}</h1>
-      {crew.length > 0 && (
-        <ul aria-label="Crew" className="flex shrink-0 items-center gap-1 px-1.5">
-          {crew.slice(0, CREW_SHOWN).map((member, place) => {
-            const look = crewLook(place);
-            return (
-              <li key={member.threadId} className="flex">
-                <Tooltip content={member.name}>
-                  <button
-                    type="button"
-                    tabIndex={0}
-                    aria-label={member.name}
-                    onClick={() => onOpenCrew?.(member.threadId)}
-                    className="relative cursor-pointer rounded-full outline-none before:absolute before:-inset-x-0.5 before:-inset-y-1 focus-visible:shadow-focus"
-                  >
-                    <WorkerMotifMark motif={look.motif} color={look.color} className={CREW_DISC} />
-                  </button>
-                </Tooltip>
-              </li>
-            );
-          })}
-          {hidden > 0 && <li className="pl-0.5 text-meta text-fg-muted tabular-nums">+{hidden}</li>}
-        </ul>
-      )}
+      <CrewMarks crew={crew} onOpenCrew={onOpenCrew} />
       {hasMenu && (
         <Menu.Root>
           <Menu.Trigger
@@ -96,16 +129,7 @@ export function CaptainHeader({
           </MenuPopup>
         </Menu.Root>
       )}
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={paneOpen ? "Close panel" : "Open panel"}
-        aria-pressed={paneOpen}
-        onClick={onTogglePane}
-        className="text-fg-muted"
-      >
-        <Icon icon={PanelRight} />
-      </Button>
+      <PanelButton paneOpen={paneOpen} onTogglePane={onTogglePane} />
     </header>
   );
 }

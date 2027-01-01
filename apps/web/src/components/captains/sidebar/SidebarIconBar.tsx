@@ -10,7 +10,7 @@ import {
 } from "@mynaui/icons-react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
-import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
+import { Icon } from "@/components/ui/Icon.tsx";
 import { MENU_ITEM_CLASS, MenuPopup } from "@/components/ui/Menu.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { cn } from "@/lib/utils";
@@ -23,13 +23,14 @@ const PAGES = [
   { to: "/issues", label: "Issues", icon: ListCheck },
   { to: "/pulls", label: "Pull requests", icon: GitPullRequest },
   { to: "/automations", label: "Automations", icon: ClockCircle },
+  { to: "/skills", label: "Explore", icon: Compass },
+  { to: "/drive", label: "Drive", icon: HardDrive },
 ] as const;
 
 const MORE = [
   { to: "/reviews", label: "Reviews" },
   { to: "/work", label: "Work" },
   { to: "/agents", label: "Agents" },
-  { to: "/skills", label: "Skills" },
   { to: "/settings", label: "Settings" },
 ] as const;
 
@@ -38,13 +39,7 @@ const isUnder = (pathname: string, to: string) =>
     ? pathname === "/" || pathname.startsWith("/threads/")
     : pathname === to || pathname.startsWith(`${to}/`);
 
-export function SidebarIconBar({
-  onOpenExplore,
-  onOpenDrive,
-}: {
-  readonly onOpenExplore?: (() => void) | undefined;
-  readonly onOpenDrive?: (() => void) | undefined;
-}) {
+export function SidebarIconBar() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
 
   return (
@@ -65,8 +60,6 @@ export function SidebarIconBar({
           </Tooltip>
         );
       })}
-      <ActionButton label="Explore" icon={Compass} onClick={onOpenExplore} />
-      <ActionButton label="Drive" icon={HardDrive} onClick={onOpenDrive} />
       <Menu.Root>
         <Menu.Trigger
           render={
@@ -95,29 +88,5 @@ export function SidebarIconBar({
         </MenuPopup>
       </Menu.Root>
     </nav>
-  );
-}
-
-function ActionButton({
-  label,
-  icon,
-  onClick,
-}: {
-  readonly label: string;
-  readonly icon: UiIcon;
-  readonly onClick: (() => void) | undefined;
-}) {
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={label}
-      tooltipSide="top"
-      disabled={onClick === undefined}
-      onClick={onClick}
-      className={BUTTON}
-    >
-      <Icon icon={icon} />
-    </Button>
   );
 }

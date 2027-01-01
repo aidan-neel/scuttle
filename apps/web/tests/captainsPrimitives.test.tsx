@@ -207,7 +207,7 @@ describe("surfaces", () => {
     );
     expect(html).toContain('aria-label="Needs you"');
     expect(html).toContain("rounded-dock border border-edge bg-panel p-1.5");
-    expect(html).toContain('<div class="rounded-composer bg-composer"><textarea>');
+    expect(html).toContain('class="rounded-composer bg-composer"><textarea>');
     expect(renderToStaticMarkup(<DockShell label="Steering" />)).not.toContain("bg-composer");
   });
 

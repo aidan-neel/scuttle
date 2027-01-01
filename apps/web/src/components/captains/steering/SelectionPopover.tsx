@@ -89,6 +89,7 @@ export function SelectionPopover({
               <button
                 key={action}
                 type="button"
+                tabIndex={0}
                 onClick={() => {
                   if (passage !== null) onAction(action, passage.text);
                 }}

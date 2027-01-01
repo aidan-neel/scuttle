@@ -4,6 +4,7 @@ import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogAlert } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import { PaneFailed } from "../workspace/PaneNotice.tsx";
 import { DriveMarkdown } from "./DriveMarkdown.tsx";
 
 const MARKDOWN = /\.(?:md|markdown)$/i;
@@ -11,6 +12,7 @@ const BODY = "min-h-0 flex-1 overflow-y-auto overscroll-contain px-6.5 pt-2.5 pb
 
 export type DriveEditorView =
   | { readonly kind: "loading" }
+  | { readonly kind: "failed"; readonly onRetry: () => void }
   | { readonly kind: "read"; readonly text: string }
   | { readonly kind: "edit"; readonly draft: string; readonly canSave: boolean };
 
@@ -101,7 +103,7 @@ export function DriveEditor({
         ) : (
           <Button
             ref={editRef}
-            disabled={view.kind === "loading"}
+            disabled={view.kind !== "read"}
             onClick={onEdit}
             className="h-6.5 px-2.5 font-medium"
           >
@@ -114,6 +116,7 @@ export function DriveEditor({
           <DotSpinner variant="loading" label="Loading" />
         </div>
       )}
+      {view.kind === "failed" && <PaneFailed onRetry={view.onRetry} className="flex-1" />}
       {view.kind === "read" && (
         <div tabIndex={0} className={`${BODY} outline-none`}>
           {MARKDOWN.test(path) ? (

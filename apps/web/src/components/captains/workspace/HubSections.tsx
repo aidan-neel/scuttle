@@ -5,6 +5,7 @@ import {
   GitDiff as DiffIcon,
   GitMerge as MergedIcon,
   GitPullRequest as PullRequestIcon,
+  Servers as ServersIcon,
   XCircle as FailedIcon,
 } from "@mynaui/icons-react";
 import { WorkerFace } from "@/components/agents/WorkerFace.tsx";
@@ -231,8 +232,14 @@ export function PullRequestsSection({ data, searching, onOpen }: HubSectionProps
           trailing={
             <span className="flex shrink-0 items-center gap-[0.5625rem] tabular-nums">
               <span className="text-fg-faint">#{pull.number}</span>
-              <span className="text-meta text-(--diff-add-fg)">+{pull.additions}</span>
-              <span className="text-meta text-(--diff-remove-fg)">−{pull.deletions}</span>
+              {pull.changes !== null && (
+                <>
+                  <span className="text-meta text-(--diff-add-fg)">+{pull.changes.additions}</span>
+                  <span className="text-meta text-(--diff-remove-fg)">
+                    −{pull.changes.deletions}
+                  </span>
+                </>
+              )}
             </span>
           }
           onOpen={() => onOpen({ kind: "pr", number: pull.number })}
@@ -286,6 +293,8 @@ export function PagesAndDiffs({ data, searching, onOpen }: HubSectionProps) {
 
 function ServiceGlyph({ status }: { readonly status: HubService["status"] }) {
   if (status === "starting") return <WorkingDots label="Starting" />;
+  if (status === null)
+    return <Icon icon={ServersIcon} className="size-[0.9375rem] text-fg-muted" />;
   const ready = status === "ready";
   return (
     <Icon
@@ -309,7 +318,7 @@ export function ServicesSection({
   readonly keepAwake: boolean;
   readonly onKeepAwakeChange: (keepAwake: boolean) => void;
 }) {
-  if (data.services.length === 0) return null;
+  if (data.services.length === 0 && searching) return null;
   return (
     <HubSection
       title="Services"

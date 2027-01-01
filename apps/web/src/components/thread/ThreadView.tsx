@@ -1,4 +1,3 @@
-import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
 import { omitUndefined } from "@scuttle/shared/object";
 import { describeApiError } from "@scuttle/client-runtime";
 import type {
@@ -12,6 +11,12 @@ import { isThreadBusy } from "@scuttle/shared/threadBusy";
 import { motion } from "motion/react";
 import { useRef, useState } from "react";
 import { findParentAgent } from "@/components/agents/crewModel.ts";
+import { CaptainComposerDock } from "@/components/captains/integration/CaptainComposerDock.tsx";
+import {
+  CaptainStreamEnhancements,
+  TurnAskPills,
+} from "@/components/captains/integration/CaptainStreamEnhancements.tsx";
+import { useCaptainSubmit } from "@/components/captains/integration/useCaptainSubmit.ts";
 import {
   Composer,
   type ComposerHandle,
@@ -196,6 +201,8 @@ export function ThreadView({
     onError: setSubmitError,
   });
 
+  const captain = useCaptainSubmit({ thread, onError: setSubmitError });
+
   const handleSubmit = async (payload: ComposerSubmitPayload): Promise<ComposerSubmitOutcome> => {
     setSubmitError(null);
     try {
@@ -203,6 +210,8 @@ export function ThreadView({
       if (edited !== null) return edited;
       const cleared = clear.submitClear(payload);
       if (cleared !== null) return cleared;
+      const captained = await captain(payload);
+      if (captained !== null) return captained;
       if (payload.mode !== "queue") scrollToBottom();
       const result = await sendTurn(thread.id, {
         prompt: payload.prompt,
@@ -287,7 +296,10 @@ export function ThreadView({
                   returnFocusId={threadComposerId(thread.id)}
                   onRespondApproval={respondApproval}
                   renderAfterTurn={(turnId) => (
-                    <MovedRows handoffs={handoffs.afterTurn.get(turnId)} />
+                    <>
+                      <TurnAskPills turnId={turnId} />
+                      <MovedRows handoffs={handoffs.afterTurn.get(turnId)} />
+                    </>
                   )}
                 />
               </CompactingNoticeContext>
@@ -308,7 +320,16 @@ export function ThreadView({
                   onOpenWorker={onOpenThread}
                 />
                 <PendingMoveRow thread={thread} />
-                <QueuedTurnBubbles key={turns.at(-1)?.id ?? thread.id} {...queue.bubbles} />
+                <CaptainStreamEnhancements
+                  key={thread.id}
+                  thread={thread}
+                  turnIds={turns.map(({ id }) => id)}
+                  scrollRef={scrollRef}
+                  composerRef={composerRef}
+                />
+                {thread.captain === undefined && (
+                  <QueuedTurnBubbles key={turns.at(-1)?.id ?? thread.id} {...queue.bubbles} />
+                )}
               </HoldEndContext>
             </div>
           </BareKeyProjectContext>
@@ -338,79 +359,49 @@ export function ThreadView({
           })}
         />
         {!thread.environment && (
-          <VoiceNoticeStack>
-            <Composer
-              ref={composerRef}
-              id={threadComposerId(thread.id)}
-              draftKey={threadDraftKey(thread.id)}
-              question={
-                pendingQuestion && {
-                  approval: pendingQuestion,
-                  onRespond: (approvalId, input) => respondApproval(thread.id, approvalId, input),
-                }
-              }
-              providers={providers}
-              modelSelection={thread.modelSelection}
-              onModelSelectionChange={handleModelSelectionChange}
-              running={isRunning}
-              stoppable={waiting !== null}
-              disabled={connecting}
-              onSubmit={handleSubmit}
-              onStop={isRunning ? handleStop : handleStopWorkers}
-              interactionMode={thread.interactionMode}
-              onInteractionModeChange={handleInteractionModeChange}
-              onCompact={handleCompact}
-              onClear={clear.onClear}
-              filesRoot={thread.cwd}
-              environment={<ThreadEnvironmentPill subject={{ kind: "thread", thread }} />}
-              status={status}
-              contextUsage={contextUsage}
-              compacting={compacting}
-              threadCompactAtTokens={thread.compactAtTokens}
-              onCompactAtChange={(tokens) =>
-                updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
-              }
-            />
-          </VoiceNoticeStack>
+          <CaptainComposerDock thread={thread} queue={queue.bubbles}>
+            {(answerPlaceholder) => (
+              <VoiceNoticeStack>
+                <Composer
+                  ref={composerRef}
+                  id={threadComposerId(thread.id)}
+                  draftKey={threadDraftKey(thread.id)}
+                  placeholder={answerPlaceholder}
+                  question={
+                    pendingQuestion && {
+                      approval: pendingQuestion,
+                      onRespond: (approvalId, input) =>
+                        respondApproval(thread.id, approvalId, input),
+                    }
+                  }
+                  providers={providers}
+                  modelSelection={thread.modelSelection}
+                  onModelSelectionChange={handleModelSelectionChange}
+                  running={isRunning}
+                  stoppable={waiting !== null}
+                  disabled={connecting}
+                  onSubmit={handleSubmit}
+                  onStop={isRunning ? handleStop : handleStopWorkers}
+                  interactionMode={thread.interactionMode}
+                  onInteractionModeChange={handleInteractionModeChange}
+                  onCompact={handleCompact}
+                  onClear={clear.onClear}
+                  filesRoot={thread.cwd}
+                  environment={<ThreadEnvironmentPill subject={{ kind: "thread", thread }} />}
+                  status={status}
+                  contextUsage={contextUsage}
+                  compacting={compacting}
+                  threadCompactAtTokens={thread.compactAtTokens}
+                  onCompactAtChange={(tokens) =>
+                    updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
+                  }
+                />
+              </VoiceNoticeStack>
+            )}
+          </CaptainComposerDock>
         )}
       </ComposerDock>
       <RewindDialog {...rewind.dialog} />
     </HeightStepContext>
-  );
-}
-
-export function ConnectingConversation({
-  id,
-  title,
-  hostName,
-}: {
-  id: string;
-  title: string | undefined;
-  hostName: string;
-}) {
-  const modelSelection = useWorkspaceSelector((state) => state.defaultModelSelection);
-  const providers = useWorkspaceSelector((state) => state.providers);
-
-  return (
-    <>
-      <header className="desktop-drag flex h-11 shrink-0 items-center gap-2 border-b border-edge pr-[calc(0.5rem+var(--desktop-controls-inset))] pl-2">
-        <ExpandSidebarButton />
-        <h1 className="truncate text-body font-medium text-fg">{title}</h1>
-      </header>
-      <p role="status" className="m-auto px-4 text-label text-fg-muted">
-        Connecting to {hostName}…
-      </p>
-      <ComposerDock>
-        <Composer
-          id={threadComposerId(id)}
-          draftKey={threadDraftKey(id)}
-          disabled
-          providers={providers}
-          modelSelection={modelSelection}
-          onModelSelectionChange={() => undefined}
-          onSubmit={() => ({ kind: "failed" })}
-        />
-      </ComposerDock>
-    </>
   );
 }

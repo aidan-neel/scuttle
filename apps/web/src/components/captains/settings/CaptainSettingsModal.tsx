@@ -29,6 +29,8 @@ import { CaptainMark } from "./CaptainMark.tsx";
 import type { CaptainModelOption } from "./captainModels.ts";
 import { DrivePane, type DrivePaneData } from "./DrivePane.tsx";
 import { IdentityPane, LimitsPane } from "./IdentityLimitsPanes.tsx";
+import { PaneFailed, type PaneLoad, PaneLoading } from "../workspace/PaneNotice.tsx";
+import { PaneHeader } from "./PaneFrame.tsx";
 import { useDiscardGuard } from "./useDiscardGuard.tsx";
 
 const PANES = [
@@ -48,7 +50,7 @@ interface CaptainSettingsContent {
   readonly captain: CaptainFacet;
   readonly initialPane?: CaptainSettingsPane;
   readonly models: ReadonlyArray<CaptainModelOption>;
-  readonly drive: DrivePaneData;
+  readonly drive: PaneLoad<DrivePaneData>;
   readonly automations: AutomationsPaneData;
   readonly skills: SkillsMcpPaneData;
   readonly issues: IssuesPaneData;
@@ -60,11 +62,14 @@ interface CaptainSettingsContent {
 export interface CaptainSettingsModalProps extends CaptainSettingsContent {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** Dialogs that open on top of this one. */
+  readonly children?: ReactNode;
 }
 
 export function CaptainSettingsModal({
   open,
   onOpenChange,
+  children,
   ...content
 }: CaptainSettingsModalProps) {
   const popupRef = useRef<HTMLDivElement>(null);
@@ -87,6 +92,7 @@ export function CaptainSettingsModal({
     >
       <SettingsBody {...content} guard={guard} onDirtyChange={setDirty} onClose={close} />
       {dialog}
+      {children}
     </DialogShell>
   );
 }
@@ -135,9 +141,28 @@ function SettingsBody({
   };
   const panes: Record<CaptainSettingsPane, () => ReactNode> = {
     identity: () => <IdentityPane {...shared} />,
-    drive: () => (
-      <DrivePane {...drive} captain={captain} onClose={onClose} onDirtyChange={onDirtyChange} />
-    ),
+    drive: () =>
+      drive.kind === "ready" ? (
+        <DrivePane
+          {...drive.value}
+          captain={captain}
+          renderHeader={(tools) => (
+            <PaneHeader title="Drive" onClose={onClose}>
+              {tools}
+            </PaneHeader>
+          )}
+          onDirtyChange={onDirtyChange}
+        />
+      ) : (
+        <>
+          <PaneHeader title="Drive" onClose={onClose} />
+          {drive.kind === "failed" ? (
+            <PaneFailed onRetry={drive.onRetry} className="flex-1" />
+          ) : (
+            <PaneLoading className="flex-1" />
+          )}
+        </>
+      ),
     limits: () => <LimitsPane {...shared} models={models} />,
     automations: () => <AutomationsPane {...shared} automations={automations} />,
     models: () => <ModelsPane {...shared} models={models} />,
@@ -171,6 +196,7 @@ function SettingsBody({
             <button
               key={id}
               type="button"
+              tabIndex={0}
               title={label}
               onClick={() => active || show(id)}
               {...(active ? { "aria-current": "page" as const } : {})}

@@ -23,7 +23,9 @@ export interface SideChatProps {
   readonly onSend: (text: string) => void;
   /** Gets the trimmed draft, which is empty when the chat itself should go to the Captain. */
   readonly onSendToCaptain: (text: string) => void;
-  readonly onAttach: () => void;
+  /** Shows the attach button. */
+  readonly onAttach?: () => void;
+  readonly error?: string | null;
   readonly modelControl?: ReactNode;
 }
 
@@ -120,7 +122,7 @@ function SideChatComposer({
   onSendToCaptain,
   onAttach,
   modelControl,
-}: Omit<SideChatProps, "quote" | "working">) {
+}: Omit<SideChatProps, "quote" | "working" | "error">) {
   const text = draft.trim();
   const canSend = text !== "" && messages.kind === "ready";
   const canHandOver = canSend || (messages.kind === "ready" && messages.value.length > 0);
@@ -142,9 +144,11 @@ function SideChatComposer({
         onKeyDown={onKeyDown}
       />
       <div className="flex h-7 min-w-0 items-center gap-0.5">
-        <Button variant="ghost" size="icon" aria-label="Attach" onClick={onAttach}>
-          <Icon icon={PlusIcon} className="size-4.5" />
-        </Button>
+        {onAttach !== undefined && (
+          <Button variant="ghost" size="icon" aria-label="Attach" onClick={onAttach}>
+            <Icon icon={PlusIcon} className="size-4.5" />
+          </Button>
+        )}
         <Button
           variant="ghost"
           disabled={!canHandOver}
@@ -163,7 +167,7 @@ function SideChatComposer({
 }
 
 /** The chat without a frame, for a tab that already sits in a sheet. */
-export function SideChatView({ quote, working, ...props }: SideChatProps) {
+export function SideChatView({ quote, working, error = null, ...props }: SideChatProps) {
   const { messages } = props;
   return (
     <>
@@ -171,6 +175,11 @@ export function SideChatView({ quote, working, ...props }: SideChatProps) {
       {messages.kind === "failed" && <PaneFailed onRetry={messages.onRetry} className="flex-1" />}
       {messages.kind === "ready" && (
         <SideChatStream quote={quote} messages={messages.value} working={working} />
+      )}
+      {error !== null && (
+        <p role="alert" className="px-5 pb-2 text-label text-danger">
+          {error}
+        </p>
       )}
       <SideChatComposer {...props} />
     </>

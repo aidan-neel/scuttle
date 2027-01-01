@@ -78,6 +78,7 @@ export function DriveHistory({
             </div>
             <button
               type="button"
+              tabIndex={0}
               aria-pressed={selected}
               aria-label={`${revision.message}, ${formatRevisionTime(revision.timestamp)}`}
               onClick={() => onSelect(revision.id)}

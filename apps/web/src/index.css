@@ -459,14 +459,17 @@ html[data-render="software"] [data-shimmer]::after {
 
   & > .composer-dock,
   & > .composer-dock > *,
-  & > .composer-dock > * > :last-child {
+  & > .composer-dock > * > :last-child,
+  & > .composer-dock [data-dock-frame],
+  & > .composer-dock [data-dock-frame] > :last-child {
     display: flex;
     min-height: 0;
     flex-shrink: 1;
     flex-direction: column;
   }
 
-  & > .composer-dock > * > :last-child {
+  & > .composer-dock > * > :last-child:not([data-dock-frame]),
+  & > .composer-dock [data-dock-frame] > :last-child:not([data-dock-frame]) {
     & > :not(:last-child) {
       min-height: 0;
       overflow-y: auto;
@@ -481,7 +484,12 @@ html[data-render="software"] [data-shimmer]::after {
     }
   }
 
-  & > .composer-dock > * > :not(:last-child) {
+  & > .composer-dock [data-dock-scroll] {
+    flex-shrink: 9999;
+  }
+
+  & > .composer-dock > * > :not(:last-child),
+  & > .composer-dock [data-dock-scroll] {
     min-height: 2.5rem;
     overflow-y: auto;
   }

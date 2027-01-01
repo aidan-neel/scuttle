@@ -45,6 +45,8 @@ interface NeedsYouDockProps {
    * dock's own surface and stays mounted while questions open, collapse and run out.
    */
   readonly composer?: (answer: AnswerBinding | null) => ReactNode;
+  /** The app's own composer draws its surface and sends typed answers itself. */
+  readonly liveComposer?: boolean;
   readonly className?: string;
 }
 
@@ -54,12 +56,13 @@ export function NeedsYouDock({
   onOpenAskChange,
   onResolve,
   composer,
+  liveComposer = false,
   className,
 }: NeedsYouDockProps) {
   const [drafts, setDrafts] = useState<AskDrafts>(new Map());
   const [resolved, setResolved] = useState<ReadonlySet<ThreadAskId>>(new Set());
   const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failedId, setFailedId] = useState<ThreadAskId | null>(null);
   const root = useDockFocus(openAskId);
 
   const pending = asks.filter((ask) => ask.status === "pending" && !resolved.has(ask.id));
@@ -74,6 +77,7 @@ export function NeedsYouDock({
   ) => (
     <div
       ref={root}
+      data-dock-frame=""
       tabIndex={-1}
       onKeyDownCapture={onKeyDown}
       className={cn("rounded-dock outline-none focus-visible:shadow-focus", className)}
@@ -81,6 +85,7 @@ export function NeedsYouDock({
       <DockShell
         label={first === undefined ? "Message" : "Needs you"}
         composer={composer?.(answering)}
+        bareComposer={liveComposer}
         className={first === undefined ? "border-0 bg-transparent p-0" : ""}
       >
         {content}
@@ -114,22 +119,22 @@ export function NeedsYouDock({
 
   const goTo = (next: ThreadAsk | undefined) => {
     if (next === undefined) return;
-    setFailed(false);
+    setFailedId(null);
     onOpenAskChange(next.id);
   };
   const edit = (next: AskDraft | null) => {
-    setFailed(false);
+    setFailedId(null);
     setDrafts((current) => withDraft(current, ask.id, next));
   };
 
   const send = async (answers: ReadonlyArray<readonly [ThreadAskId, AnswerThreadAskRequest]>) => {
     if (sending || answers.length === 0) return;
     setSending(true);
-    setFailed(false);
+    setFailedId(null);
     const results = await Promise.allSettled(answers.map(([id, body]) => onResolve(id, body)));
     const done = answers.flatMap(([id], at) => (results[at]?.status === "fulfilled" ? [id] : []));
     setSending(false);
-    setFailed(done.length < answers.length);
+    setFailedId(done.length < answers.length ? ask.id : null);
     if (done.length === 0) return;
 
     setResolved((current) => new Set([...current, ...done]));
@@ -158,7 +163,7 @@ export function NeedsYouDock({
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    const key = dockKey(event, ask.allowFreeText);
+    const key = dockKey(event, ask.allowFreeText && !liveComposer);
     if (key === null || sending) return;
     if (key.kind === "primary") {
       if (event.repeat) return;
@@ -256,8 +261,8 @@ export function NeedsYouDock({
         >
           Dismiss
         </Button>
-        <div role="alert" className="min-w-0 flex-1 truncate text-right text-label text-danger">
-          {failed && "Couldn't send. Try again."}
+        <div className="min-w-0 flex-1 truncate text-right text-label text-danger">
+          {failedId === ask.id && <span role="alert">Couldn't send. Try again.</span>}
         </div>
         {pending.length > 1 && (
           <Button

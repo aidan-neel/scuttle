@@ -34,7 +34,7 @@ export function NeedsYouQuestion({
   const recommended = recommendedOptionId(ask);
 
   return (
-    <div className="animate-dock-step motion-reduce:animate-none">
+    <div data-dock-scroll="" className="animate-dock-step motion-reduce:animate-none">
       <div className="flex flex-col gap-2.5 px-2.5 pt-1 pb-2.5">
         <h2 id={titleId} className="text-question font-semibold text-balance text-fg">
           {ask.title}

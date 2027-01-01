@@ -6,6 +6,12 @@ import { motion } from "motion/react";
 import { useRef, useState } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { isThreadBusy } from "@scuttle/shared/threadBusy";
+import { CaptainComposerDock } from "@/components/captains/integration/CaptainComposerDock.tsx";
+import {
+  CaptainStreamEnhancements,
+  TurnAskPills,
+} from "@/components/captains/integration/CaptainStreamEnhancements.tsx";
+import { useCaptainSubmit } from "@/components/captains/integration/useCaptainSubmit.ts";
 import {
   Composer,
   type ComposerHandle,
@@ -160,6 +166,8 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     onError: setSubmitError,
   });
 
+  const captain = useCaptainSubmit({ thread, onError: setSubmitError });
+
   const handleSubmit = async (payload: ComposerSubmitPayload): Promise<ComposerSubmitOutcome> => {
     setSubmitError(null);
     const input = {
@@ -173,6 +181,8 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
       if (edited !== null) return edited;
       const cleared = clear.submitClear(payload);
       if (cleared !== null) return cleared;
+      const captained = await captain(payload);
+      if (captained !== null) return captained;
       if (payload.mode !== "queue") scrollToBottom();
       const result = await sendTurn(thread.id, {
         ...input,
@@ -286,7 +296,10 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                   onRewind={rewind.requestRewind}
                   canRewind={!isRunning}
                   renderAfterTurn={(turnId) => (
-                    <MovedRows handoffs={handoffs.afterTurn.get(turnId)} />
+                    <>
+                      <TurnAskPills turnId={turnId} />
+                      <MovedRows handoffs={handoffs.afterTurn.get(turnId)} />
+                    </>
                   )}
                   returnFocusId={composerId}
                   onRespondApproval={respondApproval}
@@ -314,7 +327,16 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                   }
                 />
                 <PendingMoveRow thread={thread} />
-                <QueuedTurnBubbles key={turns.at(-1)?.id ?? thread.id} lead {...queue.bubbles} />
+                <CaptainStreamEnhancements
+                  key={thread.id}
+                  thread={thread}
+                  turnIds={turns.map(({ id }) => id)}
+                  scrollRef={scrollRef}
+                  composerRef={composerRef}
+                />
+                {thread.captain === undefined && (
+                  <QueuedTurnBubbles key={turns.at(-1)?.id ?? thread.id} lead {...queue.bubbles} />
+                )}
               </HoldEndContext>
               <WaitingAnnouncement key={thread.id} waiting={waiting} />
             </div>
@@ -337,45 +359,51 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             turns: detail.turns,
           })}
         />
-        <VoiceNoticeStack>
-          <Composer
-            ref={composerRef}
-            id={composerId}
-            draftKey={agentDraftKey(agent.id)}
-            adoptDraftKey={threadDraftKey(agent.primaryThreadId)}
-            question={
-              pendingQuestion && {
-                approval: pendingQuestion,
-                onRespond: (approvalId, input) => respondApproval(thread.id, approvalId, input),
-              }
-            }
-            placeholder={`Message ${agent.name}, / for commands, @ for context`}
-            providers={providers}
-            modelSelection={thread.modelSelection}
-            onModelSelectionChange={handleModelSelectionChange}
-            interactionMode={thread.interactionMode}
-            onInteractionModeChange={handleInteractionModeChange}
-            onCompact={compacting ? undefined : handleCompact}
-            onClear={clear.onClear}
-            filesRoot={thread.cwd}
-            environment={
-              agent.kind === "orchestrator" ? undefined : (
-                <ThreadEnvironmentPill subject={{ kind: "bot", agent, thread }} />
-              )
-            }
-            contextUsage={contextUsage}
-            compacting={compacting}
-            threadCompactAtTokens={thread.compactAtTokens}
-            onCompactAtChange={(tokens) =>
-              updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
-            }
-            running={isRunning}
-            stoppable={waiting !== null}
-            disabled={connecting}
-            onSubmit={handleSubmit}
-            onStop={isRunning ? handleStop : handleStopWorkers}
-          />
-        </VoiceNoticeStack>
+        <CaptainComposerDock thread={thread} queue={queue.bubbles}>
+          {(answerPlaceholder) => (
+            <VoiceNoticeStack>
+              <Composer
+                ref={composerRef}
+                id={composerId}
+                draftKey={agentDraftKey(agent.id)}
+                adoptDraftKey={threadDraftKey(agent.primaryThreadId)}
+                question={
+                  pendingQuestion && {
+                    approval: pendingQuestion,
+                    onRespond: (approvalId, input) => respondApproval(thread.id, approvalId, input),
+                  }
+                }
+                placeholder={
+                  answerPlaceholder ?? `Message ${agent.name}, / for commands, @ for context`
+                }
+                providers={providers}
+                modelSelection={thread.modelSelection}
+                onModelSelectionChange={handleModelSelectionChange}
+                interactionMode={thread.interactionMode}
+                onInteractionModeChange={handleInteractionModeChange}
+                onCompact={compacting ? undefined : handleCompact}
+                onClear={clear.onClear}
+                filesRoot={thread.cwd}
+                environment={
+                  agent.kind === "orchestrator" ? undefined : (
+                    <ThreadEnvironmentPill subject={{ kind: "bot", agent, thread }} />
+                  )
+                }
+                contextUsage={contextUsage}
+                compacting={compacting}
+                threadCompactAtTokens={thread.compactAtTokens}
+                onCompactAtChange={(tokens) =>
+                  updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
+                }
+                running={isRunning}
+                stoppable={waiting !== null}
+                disabled={connecting}
+                onSubmit={handleSubmit}
+                onStop={isRunning ? handleStop : handleStopWorkers}
+              />
+            </VoiceNoticeStack>
+          )}
+        </CaptainComposerDock>
       </ComposerDock>
       <RewindDialog {...rewind.dialog} />
     </HeightStepContext>

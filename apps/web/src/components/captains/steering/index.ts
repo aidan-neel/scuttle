@@ -11,4 +11,5 @@ export {
   type SubmitMode,
   submitModeFor,
   type WaitingMessage,
+  WaitingMessages,
 } from "./SteeringDock.tsx";

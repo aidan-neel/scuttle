@@ -246,6 +246,7 @@ export function IssuesPane({
             <button
               key={issue.id}
               type="button"
+              tabIndex={0}
               onClick={() => onOpen(issue.id)}
               className="mx-1 flex h-9 cursor-pointer items-center gap-2.5 rounded-row px-2.5 text-left outline-none transition-colors duration-(--dur-hover) hover:bg-(--wash) focus-visible:shadow-focus"
             >

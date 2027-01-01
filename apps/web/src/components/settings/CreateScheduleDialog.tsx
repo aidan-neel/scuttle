@@ -1,6 +1,6 @@
 import { X as XIcon } from "@mynaui/icons-react";
 import { describeApiError, type ScuttlePlatformApi } from "@scuttle/client-runtime";
-import type { ScheduledTask, ThreadRuntime } from "@scuttle/contracts";
+import type { ScheduledTask, Thread, ThreadRuntime } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { type RefObject, useRef, useState } from "react";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
@@ -56,12 +56,14 @@ const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 function ScheduleForm({
   task,
+  thread,
   nameRef,
   onOpenChange,
   onSaved,
   onBusyChange,
 }: {
   readonly task: ScheduledTask | null;
+  readonly thread: Thread | undefined;
   readonly nameRef: RefObject<HTMLInputElement | null>;
   readonly onOpenChange: (open: boolean) => void;
   readonly onSaved: (task: ScheduledTask) => void;
@@ -74,6 +76,7 @@ function ScheduleForm({
   const agents = useWorkspaceSelector((state) => state.agents);
   const [draft, setDraft] = useState<ScheduleDraft>(() => {
     if (task !== null) return draftFromTask(task);
+    if (thread !== undefined) return emptyDraft(thread.projectId);
     const fromPage = returnProjectId(readSettingsReturn(), { threads, agents });
     const pageProject = projects.find((project) => project.id === fromPage)?.id;
     return emptyDraft(pageProject ?? selectedProjectId ?? projects[0]?.id ?? null);
@@ -95,7 +98,16 @@ function ScheduleForm({
   const prepare = (now: number): DraftResult<SaveRequest> => {
     if (task === null) {
       const built = buildCreateInput(draft, browserTimeZone(), now);
-      return built.ok ? { ok: true, input: (api) => api.createScheduledTask(built.input) } : built;
+      return built.ok
+        ? {
+            ok: true,
+            input: (api) =>
+              api.createScheduledTask({
+                ...built.input,
+                ...(thread === undefined ? {} : { threadId: thread.id }),
+              }),
+          }
+        : built;
     }
     const built = buildUpdateInput(draft, task, now);
     return built.ok
@@ -283,12 +295,15 @@ function ScheduleForm({
 export function CreateScheduleDialog({
   open,
   task,
+  thread,
   onOpenChange,
   onSaved,
   returnFocus,
 }: {
   readonly open: boolean;
   readonly task: ScheduledTask | null;
+  /** Runs a new schedule in this thread. */
+  readonly thread?: Thread | undefined;
   readonly onOpenChange: (open: boolean) => void;
   readonly onSaved: (task: ScheduledTask) => void;
   readonly returnFocus?: OpenerReturnFocus;
@@ -310,6 +325,7 @@ export function CreateScheduleDialog({
       <DialogCloseButton />
       <ScheduleForm
         task={task}
+        thread={thread}
         nameRef={nameRef}
         onOpenChange={onOpenChange}
         onSaved={onSaved}

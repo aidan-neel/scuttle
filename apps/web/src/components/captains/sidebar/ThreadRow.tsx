@@ -72,7 +72,7 @@ export function ThreadRow({
   const isCrew = glyph !== undefined;
 
   return (
-    <li>
+    <li data-thread-id={thread.id}>
       <CaptainListRow
         density="sidebar"
         name={thread.title}
@@ -98,6 +98,7 @@ export function ThreadRow({
           picked && "bg-(--wash-strong) text-fg hover:bg-(--wash-strong)",
         )}
         data-sidebar-target={`thread:${thread.id}`}
+        data-thread-row={thread.id}
         draggable
         onDragStart={(event) => startThreadDrag(event, picked ? [...selection.ids] : [thread.id])}
         onClick={(event) => selection.onRowClick(event, thread.id)}

@@ -66,6 +66,7 @@ function InlineToken({ token }: { readonly token: MarkedToken }): ReactNode {
       return (
         <a
           href={token.href}
+          tabIndex={0}
           target="_blank"
           rel="noreferrer"
           className="rounded-[0.1875rem] text-input underline decoration-input/40 underline-offset-2 outline-none hover:decoration-input focus-visible:shadow-focus"

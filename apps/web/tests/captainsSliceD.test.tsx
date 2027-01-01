@@ -160,11 +160,14 @@ function Modal({
       models={[]}
       onUpdate={done}
       drive={{
-        ...data,
-        file: driveFile(content),
-        onSave: async (path, next) => {
-          await data.onSave(path, next);
-          setContent(next);
+        kind: "ready",
+        value: {
+          ...data,
+          file: driveFile(content),
+          onSave: async (path, next) => {
+            await data.onSave(path, next);
+            setContent(next);
+          },
         },
       }}
       automations={{ items: [], onToggle: noop, onAdd: noop }}
@@ -237,8 +240,8 @@ describe("DrivePane", () => {
   test("keeps raw HTML as text and drops unsafe links", async () => {
     const content =
       '<img src="x" onerror="boom()">\n\n[bad](javascript:boom()) [ok](https://a.dev)';
-    const pane = { ...drive(), captain, file: driveFile(content), onClose: noop };
-    await render(<settings.DrivePane {...pane} />);
+    const pane = { ...drive(), captain, file: driveFile(content) };
+    await render(<settings.DrivePane {...pane} renderHeader={(tools) => tools} />);
     expect(exists("article img")).toBe(false);
     const links = [...document.querySelectorAll("article a")];
     expect(links.map(({ textContent }) => textContent)).toEqual(["ok"]);

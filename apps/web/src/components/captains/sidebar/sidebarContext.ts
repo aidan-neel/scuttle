@@ -31,6 +31,13 @@ export type SidebarConfirm =
   | { readonly kind: "delete-folder"; readonly folder: Folder; readonly count: number }
   | { readonly kind: "demote"; readonly captain: CaptainItem };
 
+/** Row menu entries whose dialogs live outside the sidebar. */
+export interface ThreadRowExtras {
+  readonly onRename: (thread: Thread) => void;
+  readonly workerCount: (thread: Thread) => number;
+  readonly onOpenWorkers: (thread: Thread) => void;
+}
+
 export interface SidebarContextValue {
   readonly activeThreadId: string | null;
   readonly density: SidebarPrefs["density"];
@@ -44,6 +51,7 @@ export interface SidebarContextValue {
   readonly renamingFolderId: FolderId | null;
   readonly setRenamingFolderId: (folderId: FolderId | null) => void;
   readonly onOpenCaptainSettings: ((captainId: ThreadId) => void) | undefined;
+  readonly rowExtras: ThreadRowExtras | undefined;
 }
 
 export const SidebarContext = createContext<SidebarContextValue | null>(null);

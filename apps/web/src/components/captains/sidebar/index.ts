@@ -6,3 +6,4 @@ export { SidebarControls } from "./SidebarControls.tsx";
 export { SidebarIconBar } from "./SidebarIconBar.tsx";
 export { buildSidebar, crewOf, type SidebarInput, type SidebarModel } from "./sidebarModel.ts";
 export { type SidebarShellProps, SidebarView } from "./SidebarView.tsx";
+export type { ThreadRowExtras } from "./sidebarContext.ts";

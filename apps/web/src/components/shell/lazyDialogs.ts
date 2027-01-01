@@ -28,6 +28,12 @@ export const LazyConfirmDialog = preloadableLazy(() =>
   import("@/components/ui/ConfirmDialog.tsx").then((m) => m.ConfirmDialog),
 );
 
+export const LazyCaptainSettings = preloadableLazy(() =>
+  import("@/components/captains/integration/LiveCaptainSettings.tsx").then(
+    (m) => m.LiveCaptainSettings,
+  ),
+);
+
 export const LazyCreateAgentDialog = preloadableLazy(() =>
   import("./CreateAgentDialog.tsx").then((m) => m.CreateAgentDialog),
 );

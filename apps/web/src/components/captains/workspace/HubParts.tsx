@@ -28,7 +28,13 @@ export function HubSection({
     <section aria-label={title} className="flex min-w-0 flex-col gap-1">
       <div className="flex h-[1.375rem] items-center justify-between gap-2 px-2">
         <h3 className="flex min-w-0">
-          <button type="button" data-roving-item onClick={onOpen} className={HEADER_BUTTON}>
+          <button
+            type="button"
+            tabIndex={0}
+            data-roving-item
+            onClick={onOpen}
+            className={HEADER_BUTTON}
+          >
             {title}
           </button>
         </h3>
@@ -55,6 +61,7 @@ export function HubRow({
   return (
     <button
       type="button"
+      tabIndex={0}
       data-roving-item
       data-hub-hit
       title={name}
@@ -98,6 +105,7 @@ export function HubCard({
         <h3 className="flex shrink-0">
           <button
             type="button"
+            tabIndex={0}
             data-roving-item
             onClick={onOpen}
             className={cn(

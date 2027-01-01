@@ -23,7 +23,10 @@ export interface ServiceSlot {
   readonly slot: number;
   readonly look: CrewLook;
   readonly branch: string;
-  readonly health: "healthy" | "starting" | "down";
+  /** The first port the slot really got. Left out, it follows from the slot number. */
+  readonly port?: number | undefined;
+  /** Null when nothing reports whether the services run. */
+  readonly health: "healthy" | "starting" | "down" | null;
 }
 
 export interface MergeOverlap {
@@ -102,7 +105,8 @@ function ServicesTab({ onClose }: { readonly onClose: (() => void) | undefined }
 }
 
 function SlotRow({ slot }: { readonly slot: ServiceSlot }) {
-  const ports = slotPorts(slot.slot);
+  const ports =
+    slot.port === undefined ? slotPorts(slot.slot) : { web: slot.port, api: slot.port + 1 };
   return (
     <li className="flex h-8 items-center gap-2.5 px-0.5">
       <CrewMark look={slot.look} />
@@ -114,7 +118,7 @@ function SlotRow({ slot }: { readonly slot: ServiceSlot }) {
       </span>
       <Port label="Web" port={ports.web} />
       <Port label="API" port={ports.api} />
-      <Health health={slot.health} />
+      {slot.health !== null && <Health health={slot.health} />}
     </li>
   );
 }
@@ -128,7 +132,7 @@ function Port({ label, port }: { readonly label: string; readonly port: number }
   );
 }
 
-function Health({ health }: { readonly health: ServiceSlot["health"] }) {
+function Health({ health }: { readonly health: NonNullable<ServiceSlot["health"]> }) {
   if (health === "starting") return <WorkingDots label="Starting" className="mx-px" />;
   const healthy = health === "healthy";
   const label = healthy ? "Healthy" : "Down";

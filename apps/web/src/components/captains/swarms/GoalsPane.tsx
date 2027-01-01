@@ -22,6 +22,7 @@ export interface GoalsPaneProps {
 
 const headline = (goal: CaptainGoal, runs: ReadonlyArray<GoalRun>): string | null => {
   if (goal.kind === "outcome") {
+    if (goal.criteria.length === 0) return goal.title;
     return `${goal.criteria.filter(({ done }) => done).length} of ${goal.criteria.length}`;
   }
   const value = runs.findLast(({ kept }) => kept)?.value ?? goal.currentValue;

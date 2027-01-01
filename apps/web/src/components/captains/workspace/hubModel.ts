@@ -34,8 +34,8 @@ export interface HubPullRequest {
   readonly number: number;
   readonly title: string;
   readonly state: "open" | "draft" | "merged" | "closed";
-  readonly additions: number;
-  readonly deletions: number;
+  /** Null when the forge has not reported the size of the change. */
+  readonly changes: { readonly additions: number; readonly deletions: number } | null;
 }
 
 export interface HubPage {
@@ -54,7 +54,8 @@ export interface HubService {
   readonly name: string;
   readonly slot: string;
   readonly port: number;
-  readonly status: "ready" | "starting" | "failed";
+  /** Null when nothing reports whether it runs. */
+  readonly status: "ready" | "starting" | "failed" | null;
 }
 
 export interface HubData {

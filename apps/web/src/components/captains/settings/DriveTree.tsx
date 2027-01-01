@@ -79,6 +79,7 @@ function TreeRow({
   return (
     <button
       type="button"
+      tabIndex={0}
       title={row.path}
       onClick={onClick}
       {...(folder ? { "aria-expanded": row.open } : {})}

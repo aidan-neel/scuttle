@@ -1,7 +1,11 @@
 import { Rewind as RewindIcon } from "@mynaui/icons-react";
-import type { ThreadTurn } from "@scuttle/contracts";
-import { use } from "react";
+import type { ThreadTurn, TurnMessageVersion } from "@scuttle/contracts";
+import { use, useState } from "react";
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
+import {
+  LiveMessageVersions,
+  MessageEditor,
+} from "@/components/captains/integration/LiveMessageVersions.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { formatTurnTimestamp } from "@/lib/format.ts";
@@ -38,9 +42,17 @@ export function UserPrompt({
   const texting = use(LeadIdentityContext) !== null;
   const images = inlineImages(turn);
   const hasText = turn.userMessage.length > 0 || (turn.promptChips?.length ?? 0) > 0;
+  const [pointed, setPointed] = useState(false);
+  const [shown, setShown] = useState<TurnMessageVersion | null>(null);
+  const [editing, setEditing] = useState(false);
 
   return (
-    <div data-user-message="" className="mb-5 flex flex-col items-end gap-1.5">
+    <div
+      data-user-message=""
+      onPointerEnter={() => setPointed(true)}
+      onFocus={() => setPointed(true)}
+      className="group/message relative mb-5 flex flex-col items-end gap-1.5"
+    >
       {images.length > 0 && (
         <ImageAttachmentList attachments={images} className="max-w-[78%] justify-end" />
       )}
@@ -80,7 +92,18 @@ export function UserPrompt({
             </Button>
           )}
         </div>
-        {hasText && (
+        {editing && (
+          <MessageEditor
+            turn={turn}
+            initial={shown?.content ?? turn.userMessage}
+            onSaved={(version) => {
+              setShown(version);
+              setEditing(false);
+            }}
+            onCancel={() => setEditing(false)}
+          />
+        )}
+        {hasText && !editing && (
           <div
             data-user-bubble=""
             className={cn(
@@ -88,10 +111,19 @@ export function UserPrompt({
               texting ? BUBBLE_CLASS : PROMPT_CLASS,
             )}
           >
-            <UserPromptText turn={turn} />
+            {shown === null ? <UserPromptText turn={turn} /> : shown.content}
           </div>
         )}
       </div>
+      {hasText && !editing && (
+        <LiveMessageVersions
+          turn={turn}
+          enabled={pointed}
+          shown={shown}
+          onShow={setShown}
+          onEdit={() => setEditing(true)}
+        />
+      )}
     </div>
   );
 }

@@ -103,8 +103,18 @@ const HUB: HubData = {
   ...EMPTY_HUB,
   requests: [{ id: "r", title: "Pick who can replay", createdAt: new Date().toISOString() }],
   pullRequests: [
-    { number: 421, title: "Show failed deliveries", state: "open", additions: 214, deletions: 38 },
-    { number: 418, title: "Store dead letters", state: "open", additions: 162, deletions: 9 },
+    {
+      number: 421,
+      title: "Show failed deliveries",
+      state: "open",
+      changes: { additions: 214, deletions: 38 },
+    },
+    {
+      number: 418,
+      title: "Store dead letters",
+      state: "open",
+      changes: { additions: 162, deletions: 9 },
+    },
   ],
   services: [{ id: "web", name: "Web", slot: "slot 03", port: 20060, status: "ready" }],
 };
