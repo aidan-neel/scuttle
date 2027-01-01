@@ -30,6 +30,7 @@ import { AgentServiceError } from "../../agent/errors.ts";
 import { readCallerProviderKind } from "../../antigravityOrchestration.ts";
 import { EventBus } from "../../EventBus.ts";
 import { GitService } from "../../GitService.ts";
+import { ThreadService } from "../../ThreadService.ts";
 import { readThreadById } from "../../threadStore.ts";
 import { EnvironmentDirectory } from "../EnvironmentDirectory.ts";
 import { EnvironmentTransport } from "./EnvironmentTransport.ts";
@@ -86,6 +87,7 @@ export const makeOutboundDelegations = Effect.gen(function* () {
   const client = yield* RemoteEnvironmentClient;
   const supervisor = yield* RemoteDelegationSupervisor;
   const git = yield* GitService;
+  const { runs } = yield* ThreadService;
 
   const callerFor = Effect.fn("OutboundDelegations.callerFor")(function* (
     session: McpSessionContext,
@@ -182,6 +184,14 @@ export const makeOutboundDelegations = Effect.gen(function* () {
 
     const depthError = checkDelegationDepth(db, caller.threadId);
     if (depthError) return yield* rejected(depthError);
+    yield* Effect.try({
+      try: () =>
+        runs.admitWorker(caller.threadId, {
+          kind: input.kind ?? "task",
+          role: input.role ?? "medium",
+        }),
+      catch: (error) => rejected(errorMessage(error)),
+    });
     const parent = readThreadById(db, caller.threadId);
     if (!parent) return yield* rejected("The calling thread was deleted.");
     const source = db

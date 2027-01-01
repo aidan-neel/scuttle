@@ -11,6 +11,7 @@ import {
   RemoteTransportError,
 } from "../../src/services/environment/remote/EnvironmentTransport.ts";
 import { waitUntil } from "../support/wait.ts";
+import { signedInFetch } from "../support/signedIn.ts";
 import { makeEnvironmentLinks } from "../../src/services/environment/remote/environmentLinks.ts";
 import { bId, twoServerHarness } from "./twoServerHarness.ts";
 
@@ -307,7 +308,7 @@ describe("environment HTTP proxy", () => {
       frames.some((frame) => frame.includes('"kind":"response"') && frame.includes("sub-1")),
     );
 
-    const toggled = await fetch(`${b.url}/api/model-tiers/enabled`, {
+    const toggled = await signedInFetch(b)(`${b.url}/api/model-tiers/enabled`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ enabled: true }),

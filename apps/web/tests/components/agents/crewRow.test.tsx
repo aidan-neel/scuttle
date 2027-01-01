@@ -168,7 +168,7 @@ describe("CrewRow", () => {
     const host = await mount(crew(2));
 
     expect(header(host)?.textContent).toBe("2 workers on it for 1m 15s");
-    expect(host.querySelector("[data-crew-row]")?.className).toContain("items-center");
+    expect(host.querySelector("[data-crew-row]")?.className).toContain("items-start");
     expect(host.querySelector("[data-crew-header] .bot-identicon")).toBeNull();
   });
 

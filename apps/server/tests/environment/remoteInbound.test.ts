@@ -27,6 +27,7 @@ import { readThreadById } from "../../src/services/threadStore.ts";
 import { MODELS, TOS } from "../support/antigravityHarness.ts";
 import { apiRequest, SONNET_4_5 } from "../support/appRun.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
+import { signedInFetch } from "../support/signedIn.ts";
 import { aId, bId, twoServerHarness } from "./twoServerHarness.ts";
 
 const orchestrate = "/api/threads/orchestrate";
@@ -391,7 +392,7 @@ it("starts, lists, answers and cancels B's worker over the ConnectTunnel relay",
     expect(await run(client.listInboundDelegations(bId, query))).toHaveLength(1);
     expect(await run(client.listInboundDelegations(bId, { requestId: "other" }))).toEqual([]);
 
-    const asking = fetch(`${b.url}/api/delegations/${delegationId}/ask`, {
+    const asking = signedInFetch(b)(`${b.url}/api/delegations/${delegationId}/ask`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ question: "Which branch?" }),

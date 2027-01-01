@@ -42,6 +42,7 @@ import { makeDelegationFollowUpOps } from "./agentDelegationFollowUp.ts";
 import { makeDelegationWakeup, type SendTurn } from "./agentDelegationWakeup.ts";
 import { issueTurnAttachments } from "./agentIssueAttachments.ts";
 import { isStartable, saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
+import { makeRunWorkers } from "../governance/runWorkers.ts";
 import { makeDelegationRequests } from "./agentDelegationRequests.ts";
 import { makeAgentPeerOps } from "./agentPeerOps.ts";
 import { recordAgentReply } from "./agentReplySummary.ts";
@@ -99,7 +100,13 @@ export const makeAgentDelegationOps = (
     wakeupDebounceMs,
   } = deps;
 
-  const slots = makeWorkerSlots(db, deps.maxActiveWorkers, deps.workerBlock);
+  const slots = makeWorkerSlots(
+    db,
+    deps.maxActiveWorkers,
+    deps.workerBlock,
+    undefined,
+    makeRunWorkers(db, deps.maxActiveWorkers),
+  );
 
   const settleWaitingWorker = (
     threadId: ThreadId,
@@ -200,12 +207,21 @@ export const makeAgentDelegationOps = (
   });
   const fanOutSeats = makeSeatFanOut({ core, providers });
 
+  /** Restarts what a pause held back, once the user's message has started the run again. */
+  const continueRun = (threadId: ThreadId) => {
+    const workers = threads.runs.takeResumed(threadId);
+    if (workers.length === 0) return;
+    wakeup.wakeOwedCoordinators(workers);
+    resume.drain();
+  };
+
   const handleTurnSettled = (turn: ThreadTurn) => {
     if (turn.status === "running") {
       followUp.reopenForAutomaticTurn(turn);
+      continueRun(turn.threadId);
       return;
     }
-    const outOfQuota = takeQuotaFailure(db, turn.id) && turn.status === "failed";
+    const outOfQuota = takeQuotaFailure(db, turn.id, "worker") && turn.status === "failed";
     wakeup.parentTurnSettled(turn);
     const answersWorker = bounceOps.handlePrimaryOrParentTurnSettled(turn);
     const delegation = readActiveDelegationByChildThread(db, turn.threadId);
@@ -447,7 +463,7 @@ export const makeAgentDelegationOps = (
     approvalsClosed: wakeup.clearApproval,
     reconcileRecoveredDelegations: reconciler.reconcileAtStartup,
     settleRecoveredWorkers: reconciler.settlePendingAfterRestart,
-    wakeOwedCoordinators: wakeup.wakeOwedCoordinators,
+    wakeOwedCoordinators: () => wakeup.wakeOwedCoordinators(),
     resumeQueuedWorkers: resume.drain,
     monitorQueue: resume.monitor,
     delegateTask,

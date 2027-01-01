@@ -4,6 +4,7 @@ export type GlobalShortcutAction =
   | { readonly kind: "new-thread" }
   | { readonly kind: "toggle-settings" }
   | { readonly kind: "focus-composer" }
+  | { readonly kind: "next-needs-you" }
   | { readonly kind: "close-tab" }
   | { readonly kind: "cycle-tab"; readonly delta: 1 | -1 }
   | { readonly kind: "select-tab"; readonly index: number };
@@ -142,6 +143,7 @@ export const resolveGlobalShortcut = (
   }
 
   if (modOnly && key === "k") return { kind: "toggle-search" };
+  if (modOnly && key === "j") return { kind: "next-needs-you" };
   if (modOnly && key === "b") return { kind: "toggle-sidebar" };
   if (modOnly && key === ",") return { kind: "toggle-settings" };
 

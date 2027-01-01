@@ -14,6 +14,7 @@ pub struct Endpoint {
     db_path: PathBuf,
     pid: u32,
     pub instance: String,
+    pub token: Option<String>,
 }
 
 impl Endpoint {

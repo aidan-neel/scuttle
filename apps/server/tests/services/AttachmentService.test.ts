@@ -23,6 +23,7 @@ import type { TurnRunnerDeps } from "../../src/services/turnRunner.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput } from "../../src/providers/types.ts";
 import { removeDir } from "../support/removeDir.ts";
+import { signedInFetch } from "../support/signedIn.ts";
 
 const PNG_BYTES = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
@@ -157,6 +158,7 @@ describe("AttachmentService and HTTP routes", () => {
       dbPath: NodePath.join(root, "state.sqlite"),
       dataDir: root,
     });
+    const fetch = signedInFetch(server);
 
     try {
       const form = new FormData();
@@ -333,6 +335,7 @@ describe("AttachmentService and HTTP routes", () => {
             origin: "user",
             providerConfig,
             apiBaseUrl: "http://127.0.0.1:4310",
+            authToken: "test-token",
           });
           return { turn: started, thread: threadRow };
         }),

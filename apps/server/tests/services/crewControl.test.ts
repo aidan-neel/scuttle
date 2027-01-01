@@ -118,7 +118,7 @@ describe("stopping a worker mid-turn", () => {
   });
 });
 
-describe("worker spend and turns", () => {
+describe("a worker's tool calls", () => {
   it("keep a worker running however many tool-call steps it takes", async () => {
     crew = await makeCrewHarness();
     const busy = await crew.delegate("Busy");
@@ -130,27 +130,6 @@ describe("worker spend and turns", () => {
 
     crew.finish("Busy");
     await until(() => statusOf(busy) === "completed");
-  });
-
-  it("steer and message a worker however much it has spent", async () => {
-    crew = await makeCrewHarness();
-    const spender = await crew.delegate("Spender");
-    await running(spender);
-    const spend = () =>
-      crew.db
-        .query("UPDATE turns SET cost_usd = 10000 WHERE thread_id = ?")
-        .run(spender.childThreadId);
-
-    spend();
-    const steered = await crew.run(crew.agents.steerDelegation(spender.id, "Hurry."));
-    expect(steered.delegation.status).toBe("running");
-
-    crew.finish("Spender");
-    await until(() => statusOf(spender) === "completed");
-    spend();
-    const before = (await crew.turns(spender.childThreadId)).length;
-    await crew.run(crew.agents.messageDelegation(spender.id, "One more."));
-    expect(await crew.turns(spender.childThreadId)).toHaveLength(before + 1);
   });
 });
 

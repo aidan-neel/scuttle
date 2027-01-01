@@ -144,7 +144,7 @@ const serverUrl = (cursor: LogCursor): string | null =>
 
 const healthStatus = async (url: string): Promise<number | string> => {
   try {
-    const response = await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(5_000) });
+    const response = await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(5_000) });
     return response.status;
   } catch (error) {
     return errorText(error);

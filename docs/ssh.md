@@ -38,12 +38,38 @@ Scuttle forwards a local port to `127.0.0.1:4310` on the host through `ssh -L`. 
 answers there, it runs `scuttle serve` on the host and logs to `~/.scuttle/ssh-serve.log`. A machine
 that already runs `scuttle pair` keeps using its own service.
 
+- Every Scuttle server needs a token. It makes a new one each time it starts and keeps it in a
+  `server-token` file that only your user on the host can read. Scuttle reads that file over SSH and
+  sends the token through the tunnel, so there is nothing to sign in to. When the server on the host
+  restarts, Scuttle reads the new token and reconnects.
 - The server on the host keeps running when you disconnect, quit Scuttle, or remove the host, so its
   agents keep working. Stop it there with `pkill -f 'scuttle serve'`.
 - Scuttle connects to every saved host at startup and reconnects when the tunnel drops, unless the
   host [connects only when used](#a-machine-that-sleeps-when-idle). After a failure you need to fix,
   such as a rejected key, it waits for **Reconnect**.
 - `scuttle update` on the host updates it. **Settings → Updates** covers linked machines only.
+
+## Open the host's own page
+
+To use the server on the host from your own browser, forward the port yourself and sign in once:
+
+```bash
+ssh -L 4310:127.0.0.1:4310 user@host
+scuttle open   # on the host; prints a link that works once, for 5 minutes
+```
+
+Open the link in the browser on your machine. If port 4310 is taken there, forward another one and
+change the port in the link.
+
+A script on the host can use the token itself:
+
+```bash
+curl -H "Authorization: Bearer $(cat ~/.scuttle/server-token)" http://127.0.0.1:4310/api/health
+```
+
+The server also refuses, with a `403`, any request a website on another origin makes and any host name
+it doesn't know. To reach it through a name of your own, such as a reverse proxy, set
+`SCUTTLE_ALLOWED_HOSTS=scuttle.example.com` where the server runs.
 
 ## A machine that sleeps when idle
 
@@ -66,7 +92,12 @@ only start to idle once Scuttle disconnects. **Save** logs in to check the host,
 
 ## Limits
 
-- Scuttle has no login. On a host you share, other users can reach port 4310 on its loopback address.
+- On a host you share, other users can reach port 4310 on its loopback address, but without the token
+  they get nothing past the health check at `/healthz`. The host's administrators can read the token.
+- Only one user on a host can run Scuttle for SSH, because the port is fixed. If another user's server
+  has it, adding the host fails.
+- A server from before this login still connects, but it has no protection of its own. Run
+  `scuttle update` on the host.
 - Windows hosts aren't supported. Link a Windows machine through [Scuttle Connect](connect.md).
 - A thread started from here can move to an SSH host and back. Work that started on the host itself
   can move here only when both machines are linked to the same Scuttle Connect account.

@@ -58,6 +58,8 @@ describe("retrying remote agent creation", () => {
     const restarted = await startScuttleServer({
       ...serverConfig(dirname(bPath), relay.url),
       port: Number(new URL(b.url).port),
+      // The harness tunnel outlives the restart and keeps the first token.
+      authToken: b.authToken,
     });
     try {
       const retried = await t.createOverRest(input);

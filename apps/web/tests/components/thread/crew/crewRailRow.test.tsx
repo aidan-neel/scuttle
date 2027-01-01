@@ -58,14 +58,14 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-const renderRow = async (member: CrewMember, open: boolean, onToggle: () => void = () => {}) => {
+const renderRow = async (member: CrewMember) => {
   const { CrewRailRow } = rowModule;
   const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = router;
   const app = createRouter({
     routeTree: createRootRoute({
       component: () => (
         <ul>
-          <CrewRailRow member={member} open={open} onToggle={onToggle} />
+          <CrewRailRow member={member} />
         </ul>
       ),
     }),
@@ -83,28 +83,30 @@ const renderRow = async (member: CrewMember, open: boolean, onToggle: () => void
 };
 
 describe("CrewRailRow", () => {
-  test("shows the task, its status and the model from one Tab stop", async () => {
-    const toggles: Array<string> = [];
-    const host = await renderRow(WORKER, false, () => toggles.push("toggled"));
-    const row = host.querySelector("button");
-    await act(async () => row?.click());
+  test("shows the task, its status, model and branch from one link to the thread", async () => {
+    const host = await renderRow({ ...WORKER, branch: "count-to-120" });
+    const row = host.querySelector("a");
 
+    expect(host.querySelectorAll("a, button")).toHaveLength(1);
+    expect(row?.getAttribute("href")).toBe("/threads/scut-3");
     expect(row?.tabIndex).toBe(0);
     expect(row?.className).toContain("focus-visible:shadow-focus");
-    expect(row?.getAttribute("aria-expanded")).toBe("false");
     expect(row?.textContent).toContain("Count to 120");
-    expect(row?.textContent).toContain("Working");
-    expect(row?.textContent).toContain("Claude Opus 5.5");
-    expect(toggles).toEqual(["toggled"]);
-    expect(host.querySelector("a")).toBeNull();
+    expect(row?.textContent).toContain("Claude Opus 5.5 · count-to-120");
+    expect(row?.querySelector("[data-worker-clock]")).not.toBeNull();
   });
 
-  test("links to the worker's thread once opened", async () => {
-    const host = await renderRow(WORKER, true);
-    const link = host.querySelector("a");
+  test("says what a worker is on only while there is something to say", async () => {
+    const working = await renderRow(WORKER);
+    expect(working.querySelectorAll("[data-worker-line]")).toHaveLength(1);
 
-    expect(link?.textContent).toBe("Open thread");
-    expect(link?.getAttribute("href")).toBe("/threads/scut-3");
-    expect(link?.tabIndex).toBe(0);
+    await act(async () => root?.unmount());
+    const done = await renderRow({
+      ...WORKER,
+      status: "completed",
+      completedAt: "2026-12-05T00:02:00.000Z",
+    });
+    expect(done.querySelector("[data-worker-line]")).toBeNull();
+    expect(done.querySelector("[data-worker-clock]")?.textContent).toBe("2m 00s");
   });
 });

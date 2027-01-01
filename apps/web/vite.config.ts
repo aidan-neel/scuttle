@@ -6,11 +6,13 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { asciiScriptsPlugin } from "./vite/asciiScriptsPlugin.ts";
 import { devIconsPlugin } from "./vite/devIconsPlugin.ts";
+import { devDataDir, serverProxy } from "./vite/serverProxy.ts";
 import { sharedWorkerPlugin } from "./vite/sharedWorkerPlugin.ts";
 import { stripLegacyWoffPlugin } from "./vite/stripLegacyWoffPlugin.ts";
 import { webBuildIdPlugin } from "./vite/webBuildIdPlugin.ts";
 
 const serverTarget = process.env.SCUTTLE_SERVER_PROXY_TARGET ?? "http://127.0.0.1:4310";
+const proxy = serverProxy(serverTarget, devDataDir(process.env));
 const webPkg = JSON.parse(
   NodeFS.readFileSync(fileURLToPath(new URL("./package.json", import.meta.url)), "utf8"),
 ) as { readonly version?: string };
@@ -88,16 +90,8 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     proxy: {
-      "/api": {
-        target: serverTarget,
-        ws: true,
-        changeOrigin: true,
-      },
-      "/ws": {
-        target: serverTarget,
-        ws: true,
-        changeOrigin: true,
-      },
+      "/api": proxy,
+      "/ws": proxy,
     },
   },
   worker: {

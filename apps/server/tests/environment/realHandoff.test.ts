@@ -19,14 +19,15 @@ import { ThreadService } from "../../src/services/ThreadService.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 import { SONNET_4_5 } from "../support/appRun.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
+import { signedInFetch } from "../support/signedIn.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 import { session } from "../support/threadOrchestrationHarness.ts";
 import { waitUntil } from "../support/wait.ts";
 import { aId, bId, twoServerHarness } from "./twoServerHarness.ts";
 
 const dirs = useTempDirs();
-const post = (url: string, body: unknown) =>
-  fetch(url, {
+const post = (url: string, body: unknown, request: ReturnType<typeof signedInFetch> = fetch) =>
+  request(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -114,7 +115,9 @@ const gitProjects = async (t: Awaited<ReturnType<typeof setup>>) => {
   const local = await t.run(t.projects.create({ path: makeTempGitRepo(root, "a", { origin }) }));
   const path = makeTempGitRepo(root, "b", { origin });
   const remote = Schema.decodeUnknownSync(Project)(
-    await (await post(t.harness.b.url + "/api/projects", { path })).json(),
+    await (
+      await post(t.harness.b.url + "/api/projects", { path }, signedInFetch(t.harness.b))
+    ).json(),
   );
   return { local, remote };
 };
@@ -204,7 +207,7 @@ it("moves from B to C through A and leaves B without an active copy", async () =
   const c = await t.harness.addPeer(cId, "C");
   const path = dirs.make("scuttle-c-project-");
   const project = Schema.decodeUnknownSync(Project)(
-    await (await post(c.peer.url + "/api/projects", { path })).json(),
+    await (await post(c.peer.url + "/api/projects", { path }, signedInFetch(c.peer))).json(),
   );
   const thread = await t.create();
   const away = await moved(await t.move(thread, { targetEnvironmentId: bId }));

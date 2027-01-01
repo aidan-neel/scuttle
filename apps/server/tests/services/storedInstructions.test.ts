@@ -106,7 +106,7 @@ describe("stored default instructions", () => {
     const { prompt } = wrap(env, undefined);
     env.db.close();
 
-    expect(agent.instructionsMd).toBe(CURRENT);
+    expect(agent.instructionsMd).toBe(defaultInstructionsMd("Demo", "demo", "/tmp/demo"));
     expect(prompt).not.toContain("How You Work");
     expect(prompt).toContain("End each turn with one message");
   });

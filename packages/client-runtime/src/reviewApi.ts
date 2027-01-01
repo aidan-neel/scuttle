@@ -6,6 +6,7 @@ import {
   ReviewDetail,
   ReviewFinding,
   ReviewMessage,
+  ReviewProof,
   ReviewSettings,
   ReviewSummary,
   type UpdateFindingInput,
@@ -26,6 +27,7 @@ const decodeReviewSummary = lazyDecode(ReviewSummary);
 const decodeReviewDetail = lazyDecode(ReviewDetail);
 const decodeFinding = lazyDecode(ReviewFinding);
 const decodeMessage = lazyDecode(ReviewMessage);
+const decodeProof = lazyDecode(ReviewProof);
 const decodeSettings = lazyDecode(ReviewSettings);
 const decodePostResult = lazyDecode(PostReviewToPrResult);
 const decodeCheckResult = lazyDecode(AutoReviewCheckResult);
@@ -51,6 +53,8 @@ export interface ScuttleReviewApi {
   ) => Promise<ReviewFinding>;
   readonly sendReviewChat: (reviewId: string, input: ReviewChatInput) => Promise<ReviewMessage>;
   readonly postReviewToPr: (reviewId: string) => Promise<PostReviewToPrResult>;
+  readonly getReviewProof: (reviewId: string) => Promise<ReviewProof>;
+  readonly runReviewProof: (reviewId: string) => Promise<ReviewProof>;
   readonly getReviewSettings: () => Promise<ReviewSettings>;
   readonly updateReviewSettings: (input: UpdateReviewSettingsInput) => Promise<ReviewSettings>;
   readonly runAutoReviewCheck: () => Promise<AutoReviewCheckResult>;
@@ -103,6 +107,8 @@ export const createScuttleReviewApi = (
       json(reviewPath(reviewId, "/chat"), postJson(input), decodeMessage),
     postReviewToPr: (reviewId) =>
       json(reviewPath(reviewId, "/post-pr"), postJson(), decodePostResult),
+    getReviewProof: (reviewId) => json(reviewPath(reviewId, "/proof"), undefined, decodeProof),
+    runReviewProof: (reviewId) => json(reviewPath(reviewId, "/proof"), postJson(), decodeProof),
     getReviewSettings: () => json("/api/review-settings", undefined, decodeSettings),
     updateReviewSettings: (input) =>
       json("/api/review-settings", { method: "PUT", body: JSON.stringify(input) }, decodeSettings),

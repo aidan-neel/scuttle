@@ -17,7 +17,8 @@ struct LocalEnv {
     astack: Option<PathBuf>,
 }
 
-/// The server reads these on boot. `SCUTTLE_EXIT_ON_STDIN_EOF` ties its life to our stdin pipe.
+/// The server reads these on boot. `SCUTTLE_EXIT_ON_STDIN_EOF` ties its life to our stdin pipe,
+/// and `SCUTTLE_READY_TOKEN` adds the login token to its ready line.
 fn local_env(env: &LocalEnv) -> Vec<(String, String)> {
     let mut vars = vec![
         ("SCUTTLE_HOST", "127.0.0.1".to_owned()),
@@ -26,6 +27,7 @@ fn local_env(env: &LocalEnv) -> Vec<(String, String)> {
         ("SCUTTLE_DB_PATH", env.db_path.display().to_string()),
         ("SCUTTLE_SEED_CWD_PROJECT", "0".to_owned()),
         ("SCUTTLE_EXIT_ON_STDIN_EOF", "1".to_owned()),
+        ("SCUTTLE_READY_TOKEN", "1".to_owned()),
     ];
     if let Some(dir) = &env.web_dist {
         vars.push(("SCUTTLE_WEB_DIST_DIR", dir.display().to_string()));
@@ -226,6 +228,7 @@ pub(crate) mod tests {
         assert_eq!(get("SCUTTLE_HOST"), Some("127.0.0.1"));
         assert_eq!(get("SCUTTLE_PORT"), Some("4312"));
         assert_eq!(get("SCUTTLE_EXIT_ON_STDIN_EOF"), Some("1"));
+        assert_eq!(get("SCUTTLE_READY_TOKEN"), Some("1"));
         assert_eq!(get("SCUTTLE_DB_PATH"), Some("/data/state.sqlite"));
         assert_eq!(get("SCUTTLE_WEB_DIST_DIR"), Some("/res/web"));
         assert_eq!(get("SCUTTLE_ASTACK_DIR"), None);

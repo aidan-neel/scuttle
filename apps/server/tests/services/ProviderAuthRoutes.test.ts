@@ -135,14 +135,14 @@ describe("provider auth routes", () => {
     expect((await call(h, "DELETE", "/api/provider-auth/claude/login/%E0")).status).toBe(400);
   });
 
-  it("refuses mutating calls from a foreign origin and still allows local and origin-less ones", async () => {
+  it("refuses mutating calls from another site or local port and allows its own origin", async () => {
     const h = await setup();
     const evil = { origin: "https://evil.example" };
 
     const signOut = await call(h, "POST", "/api/provider-auth/claude/sign-out", undefined, evil);
     const start = await call(h, "POST", "/api/provider-auth/claude/login", undefined, evil);
     const keyPut = await call(h, "PUT", "/api/provider-auth/claude/api-key", { apiKey: "x" }, evil);
-    const local = await call(h, "POST", "/api/provider-auth/claude/sign-out", undefined, {
+    const otherPort = await call(h, "POST", "/api/provider-auth/claude/sign-out", undefined, {
       origin: "http://localhost:5173",
     });
     const sameHost = await call(h, "POST", "/api/provider-auth/claude/sign-out", undefined, {
@@ -151,7 +151,7 @@ describe("provider auth routes", () => {
     const read = await call(h, "GET", "/api/provider-auth/claude", undefined, evil);
 
     expect([signOut.status, start.status, keyPut.status]).toEqual([403, 403, 403]);
-    expect(local.status).toBe(200);
+    expect(otherPort.status).toBe(403);
     expect(sameHost.status).toBe(200);
     expect(read.status).toBe(200);
   });

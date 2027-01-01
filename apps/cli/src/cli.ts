@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { agentCommand } from "./commands/agent.ts";
 import { connectCommand } from "./commands/connect.ts";
 import { mcpCommand } from "./commands/mcp.ts";
+import { openCommand } from "./commands/open.ts";
 import { pairCommand } from "./commands/pair.ts";
 import { serveCommand } from "./commands/serve.ts";
 import { serviceCommand } from "./commands/service.ts";
@@ -74,6 +75,8 @@ export async function runCli(argv: readonly string[], deps: CliDeps): Promise<nu
         stateDir: values["state-dir"],
         open: values.open ?? false,
       });
+    case "open":
+      return openCommand(deps, { dataDir: values["data-dir"] });
     case "pair":
       return pairCommand(deps, {
         server,

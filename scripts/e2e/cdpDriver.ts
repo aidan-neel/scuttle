@@ -9,6 +9,7 @@ import { findChromiumExecutable } from "../../apps/server/src/services/browser/f
 import { type Diagnostics, recordDiagnostics } from "./cdpDiagnostics.ts";
 import { asArray, asBoolean, asNumber, asRecord, asRect, type Rect } from "./json.ts";
 import { type AuthGateSeed, seedAuthGate } from "./authGateSeed.ts";
+import type { Harness } from "./harness.ts";
 import { MOUSE_POINTER_ARGS } from "./gpuProbeStub.ts";
 
 type MouseButton = "left" | "right" | "middle";
@@ -454,25 +455,37 @@ export class Page {
   }
 }
 
+export type BrowserSession = Pick<Harness, "serverUrl" | "sessionCookie">;
+
+export const setSessionCookie = async (
+  cdp: CdpPageHandle["cdp"],
+  { serverUrl, sessionCookie }: BrowserSession,
+) => {
+  if (sessionCookie === null) return;
+  await cdp.send("Network.setCookie", { url: serverUrl, ...sessionCookie, httpOnly: true });
+};
+
 export class Driver {
   private constructor(
     private readonly engine: CdpBrowserEngine,
     private readonly profilesBefore: ReadonlySet<string>,
+    private readonly session: BrowserSession,
   ) {}
 
   static available(): string | null {
     return findChromiumExecutable();
   }
 
-  static launch(): Driver {
+  static launch(session: BrowserSession): Driver {
     if (findChromiumExecutable() === null) {
       throw new Error("No Chromium found. Install Chromium or set SCUTTLE_CHROMIUM_PATH.");
     }
-    return new Driver(new CdpBrowserEngine(MOUSE_POINTER_ARGS), cdpProfiles());
+    return new Driver(new CdpBrowserEngine(MOUSE_POINTER_ARGS), cdpProfiles(), session);
   }
 
   async newPage(width = 1440, height = 900, authGate: AuthGateSeed = "guest"): Promise<Page> {
     const handle = await this.engine.newPage({ width, height, colorScheme: "dark" });
+    await setSessionCookie(handle.cdp, this.session);
     const page = await Page.attach(handle);
     await seedAuthGate(page, authGate);
     return page;

@@ -22,7 +22,7 @@ const TOGGLE_ROUNDS = 3;
 const AT_END_PX = 32;
 
 const FREEZE_PROBE = `(() => {
-  const state = { longTasks: [], raf: 0, scrolls: 0 };
+  const state = { longTasks: [], raf: 0, scrolls: 0, inheritedTransitions: 0 };
   window.__freezeProbe = state;
   try {
     new PerformanceObserver((list) => {
@@ -34,6 +34,9 @@ const FREEZE_PROBE = `(() => {
     state.raf += 1;
     return raf(callback);
   };
+  addEventListener("transitionrun", (event) => {
+    if (event.propertyName === "visibility") state.inheritedTransitions += 1;
+  }, { capture: true, passive: true });
   addEventListener("scroll", () => { state.scrolls += 1; }, { capture: true, passive: true });
 })()`;
 
@@ -251,6 +254,15 @@ const freezeAudit: Scenario = {
     check("An idle transcript never scrolls itself", idle.scrolls === 0 && idle.drift === 0, idle);
 
     await watchLongTasks(ctx, "Collapsing and expanding the sidebar", () => toggleSidebar(ctx));
+    const inheritedTransitions = asNumber(
+      await page.eval("window.__freezeProbe.inheritedTransitions"),
+      "inheritedTransitions",
+    );
+    check(
+      "Hiding the sidebar under reduced motion starts no transition on its descendants",
+      inheritedTransitions === 0,
+      { inheritedTransitions },
+    );
     await assertNoSidebarLayoutShift(ctx);
     await watchLongTasks(ctx, "Switching between heavy bot threads", () =>
       switchBetweenBots(ctx, lead.agentId, peer.agentId),

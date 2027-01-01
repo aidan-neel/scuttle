@@ -109,7 +109,13 @@ export function DialogTitle({
   );
 }
 
-export function DialogCloseButton({ label = "Close" }: { readonly label?: string }) {
+export function DialogCloseButton({
+  label = "Close",
+  className,
+}: {
+  readonly label?: string;
+  readonly className?: string;
+}) {
   return (
     <Dialog.Close
       aria-label={label}
@@ -118,7 +124,10 @@ export function DialogCloseButton({ label = "Close" }: { readonly label?: string
           type="button"
           variant="ghost"
           size="icon"
-          className="group/close absolute top-[0.5625rem] right-2.5 z-10 size-[1.625rem]"
+          className={cn(
+            "group/close absolute top-[0.5625rem] right-2.5 z-10 size-[1.625rem]",
+            className,
+          )}
         />
       }
     >

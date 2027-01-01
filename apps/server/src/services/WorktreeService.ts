@@ -12,7 +12,6 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { checkpointWorkSettled } from "./checkpointQueue.ts";
@@ -39,17 +38,14 @@ import {
   type WorktreeCheckout,
 } from "./worktree/gitWorktree.ts";
 import { findRestoreBlocker } from "./worktree/restoreBlocker.ts";
-import {
-  resolveRequestedStart,
-  resolveStartPoint,
-  type StartPoint,
-} from "./worktree/startPoint.ts";
-import {
-  describeBranchConflict,
-  findBranchConflict,
-  listLocalBranches,
-  pickFreeName,
-} from "./worktree/worktreeNames.ts";
+import { isolateWorktree } from "./worktree/isolateWorktree.ts";
+import { listSlots, readSlot, reconcileSlots, releaseSlot } from "./worktree/slotStore.ts";
+import { resolveRequestedStart, type StartPoint } from "./worktree/startPoint.ts";
+import { conflict, invalid, notFound } from "./worktree/worktreeError.ts";
+import { makeWorktreeFleet } from "./worktree/worktreeFleet.ts";
+import { readScriptEnv, runArchiveHook } from "./worktree/worktreeHooks.ts";
+import { listLocalBranches, pickFreeName } from "./worktree/worktreeNames.ts";
+import { requireNewBranch, resolveStart } from "./worktree/worktreePlanning.ts";
 import type {
   WorktreeServiceShape,
   ProvisionWorktreeInput,
@@ -69,28 +65,11 @@ import {
   writeWorktreeSettings,
 } from "./worktree/worktreeSettings.ts";
 
-export class WorktreeServiceError extends Schema.TaggedError<WorktreeServiceError>()(
-  "WorktreeServiceError",
-  {
-    reason: Schema.Literals(["invalid", "not-found", "conflict"]),
-    detail: Schema.String,
-  },
-) {
-  override get message(): string {
-    return this.detail;
-  }
-
-  get httpStatus(): number {
-    return this.reason === "not-found" ? 404 : this.reason === "conflict" ? 409 : 400;
-  }
-}
+export { WorktreeServiceError } from "./worktree/worktreeError.ts";
 
 export class WorktreeService extends Context.Service<WorktreeService, WorktreeServiceShape>()(
   "scuttle/server/WorktreeService",
 ) {}
-
-const invalid = (detail: string) => new WorktreeServiceError({ reason: "invalid", detail });
-const conflict = (detail: string) => new WorktreeServiceError({ reason: "conflict", detail });
 
 const make = Effect.gen(function* () {
   const setupResults = new Map<string, WorktreeSetupResult>();
@@ -98,6 +77,7 @@ const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const projects = yield* ProjectService.ProjectService;
   const dirtyStatus = yield* makeDirtyStatusCache;
+  yield* Effect.sync(() => reconcileSlots(db));
 
   const getSettings = () => Effect.sync(() => readWorktreeSettings(db, config.worktreeRoot));
 
@@ -134,6 +114,7 @@ const make = Effect.gen(function* () {
     yield* removeWorktree(root, worktreePath, true).pipe(Effect.ignore);
     if (checkout.kind === "new-branch") {
       forgetOwnedWorktree(db, worktreePath);
+      releaseSlot(db, worktreePath);
       yield* runGit(root, ["branch", "-D", "--", checkout.branch]);
     }
     setupResults.delete(canonicalPath(worktreePath));
@@ -180,62 +161,34 @@ const make = Effect.gen(function* () {
         });
       }
       const script = input.project.worktreeSetupScript?.trim() ?? "";
-      const setup =
-        script.length > 0 && input.runSetupScript
-          ? yield* runSetupScript({ projectRoot: input.project.path, worktreePath, script })
-          : undefined;
+      const runsSetup = script.length > 0 && input.runSetupScript;
+      const isolation = yield* isolateWorktree(db, {
+        root,
+        project: input.project,
+        worktreePath,
+        install: runsSetup ? "setup-script" : input.runSetupScript ? "run" : "disabled",
+      });
+      const setup = runsSetup
+        ? yield* runSetupScript({
+            projectRoot: input.project.path,
+            worktreePath,
+            script,
+            env: readScriptEnv(db, worktreePath, input.project.defaultBranch),
+          })
+        : undefined;
       if (setup !== undefined) setupResults.set(canonicalPath(worktreePath), setup);
       return {
         worktreePath,
         branch: checkout.branch,
         startedFromOrigin: input.start.fromOrigin,
         carriedChanges,
+        isolation,
         ...(setup !== undefined ? { setup } : {}),
       };
     });
     return yield* finish.pipe(
       Effect.onExit((exit) => (Exit.isSuccess(exit) || carriedChanges ? Effect.void : discard)),
     );
-  });
-
-  const requireNewBranch = Effect.fn("WorktreeService.requireNewBranch")(function* (
-    root: string,
-    branch: string,
-    localBranches: ReadonlyArray<string>,
-  ) {
-    const taken = findBranchConflict(localBranches, branch);
-    if (taken === null) return;
-    const worktrees = yield* registeredWorktrees(root);
-    const holder = worktrees.find((wt) => wt.branch === taken);
-    return yield* conflict(describeBranchConflict(branch, taken, holder?.path));
-  });
-
-  const resolveStart = Effect.fn("WorktreeService.resolveStart")(function* (
-    root: string,
-    input: ProvisionWorktreeInput,
-    startFromOriginDefault: boolean,
-  ) {
-    if (input.carryChanges) return { ref: "HEAD", fromOrigin: false };
-    if (input.baseRef === undefined && input.requireBase) {
-      return yield* resolveRequestedStart({
-        repoRoot: root,
-        branch: input.baseBranch,
-        startFromOrigin: input.startFromOrigin ?? startFromOriginDefault,
-      }).pipe(Effect.mapError((error) => invalid(error.message)));
-    }
-    if (input.baseRef === undefined) {
-      return yield* resolveStartPoint({
-        repoRoot: root,
-        baseBranch: input.baseBranch,
-        startFromOrigin: input.startFromOrigin ?? startFromOriginDefault,
-      });
-    }
-    if (!(yield* refExists(root, input.baseRef))) {
-      return yield* invalid(
-        `Base ref "${input.baseRef}" was not found in ${input.project.name}. Fetch it or pick another base.`,
-      );
-    }
-    return { ref: input.baseRef, fromOrigin: false };
   });
 
   const checkBase = Effect.fn("WorktreeService.checkBase")(function* (
@@ -258,7 +211,7 @@ const make = Effect.gen(function* () {
     const settings = readWorktreeSettings(db, config.worktreeRoot);
     const requestedBranch = input.branch?.trim() || undefined;
     if (requestedBranch !== undefined) {
-      yield* requireNewBranch(root, requestedBranch, localBranches);
+      yield* requireNewBranch(requestedBranch, localBranches, registeredWorktrees(root));
     }
     const shortId = input.threadId.slice(0, 6).toLowerCase();
     const { branch, worktreePath } = pickFreeName({
@@ -383,13 +336,7 @@ const make = Effect.gen(function* () {
   });
 
   const requireProject = (projectId: ProjectId) =>
-    projects
-      .get(projectId)
-      .pipe(
-        Effect.mapError(
-          (err) => new WorktreeServiceError({ reason: "not-found", detail: err.message }),
-        ),
-      );
+    projects.get(projectId).pipe(Effect.mapError((err) => notFound(err.message)));
 
   const listProjectWorktrees = Effect.fn("WorktreeService.listProjectWorktrees")(function* (
     projectId: ProjectId,
@@ -400,10 +347,16 @@ const make = Effect.gen(function* () {
     const canonicalPaths = yield* Effect.forEach(listed, (wt) => canonicalPathAsync(wt.path), {
       concurrency: 16,
     });
+    const slots = new Map(listSlots(db, projectId).map(({ path, slot }) => [path, slot]));
     return listed.map((wt, index): WorktreeInfo => {
       const path = canonicalPaths[index] ?? wt.path;
       const users = wt.isMain ? [] : (usersByPath.get(path) ?? []);
-      return users.length > 0 ? { ...wt, usedBy: users.map((t) => t.title) } : wt;
+      const slot = slots.get(path);
+      return {
+        ...wt,
+        ...(users.length > 0 ? { usedBy: users.map((t) => t.title) } : {}),
+        ...(slot !== undefined ? { slot } : {}),
+      };
     });
   });
 
@@ -417,10 +370,7 @@ const make = Effect.gen(function* () {
     const worktrees = yield* registeredWorktrees(root);
     const match = worktrees.find((wt) => canonicalPath(wt.path) === target);
     if (match === undefined) {
-      return yield* new WorktreeServiceError({
-        reason: "not-found",
-        detail: `${input.path} is not a registered Git worktree of ${project.name}.`,
-      });
+      return yield* notFound(`${input.path} is not a registered Git worktree of ${project.name}.`);
     }
     if (match.isMain) return yield* invalid("Refusing to remove the main checkout.");
     const users = threadsUsingWorktree(db, match.path);
@@ -437,8 +387,10 @@ const make = Effect.gen(function* () {
     }
     const owned = isOwnedWorktree(db, match.path);
     yield* checkpointWorkSettled({ cwd: match.path });
+    if (owned) yield* runArchiveHook(db, project, match.path);
     yield* removeWorktree(root, match.path, input.force === true).pipe(Effect.mapError(invalid));
     forgetOwnedWorktree(db, match.path);
+    releaseSlot(db, match.path);
     setupResults.delete(canonicalPath(match.path));
     if (owned) yield* removeEmptyFolder(match.path);
   });
@@ -465,8 +417,16 @@ const make = Effect.gen(function* () {
     }
 
     const created = readCreatedBranch(db, worktreePath);
+    const slot = readSlot(db, worktreePath);
+    if (slot !== null) {
+      yield* projects.get(slot.projectId).pipe(
+        Effect.flatMap((project) => runArchiveHook(db, project, worktreePath)),
+        Effect.ignore,
+      );
+    }
     yield* removeWorktree(projectPath, worktreePath, true).pipe(Effect.ignore);
     forgetOwnedWorktree(db, worktreePath);
+    releaseSlot(db, worktreePath);
     setupResults.delete(canonicalPath(worktreePath));
     yield* removeEmptyFolder(worktreePath);
     if (created !== null) {
@@ -474,7 +434,21 @@ const make = Effect.gen(function* () {
     }
   });
 
+  const fleet = makeWorktreeFleet({
+    db,
+    requireProject,
+    requireRepoRoot,
+    listRegistered: registeredWorktrees,
+    remove: removeProjectWorktree,
+    saveSetupScript: (projectId, worktreeSetupScript) =>
+      projects
+        .update(projectId, { worktreeSetupScript })
+        .pipe(Effect.mapError((err) => invalid(err.message))),
+  });
+
   return WorktreeService.of({
+    ...fleet,
+    slotFor: (path) => readSlot(db, path),
     getSettings,
     updateSettings,
     planWorker,

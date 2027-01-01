@@ -347,7 +347,7 @@ function TurnContent({
         <UserPrompt turn={turn} onRewind={onRewind} />
       )}
 
-      <div className={cn("flex flex-col", lead ? "gap-1.5" : "gap-3")}>
+      <div className={cn("flex flex-col", lead ? "gap-2.5" : "gap-3")}>
         {!workAtEnd && work}
 
         {sentAgentMessages.length > 0 && (

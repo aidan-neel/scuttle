@@ -199,6 +199,20 @@ describe("recoverIndexLock", () => {
     expect(gitSync(worktree, "diff", "--cached", "--name-only")).toBe("a.slow");
   });
 
+  it.skipIf(process.platform !== "linux")("clears a lock next to a zombie git", async () => {
+    leaveLock();
+    const parent = Bun.spawn(["sh", "-c", "git --version & echo $!; exec sleep 30"], {
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    spawned.push(parent);
+    const { value } = await parent.stdout.getReader().read();
+    const pid = new TextDecoder().decode(value).match(/^\d+$/m)?.[0];
+    await waitUntil(() => NodeFS.readFileSync(`/proc/${pid}/stat`, "utf8").includes("(git) Z"));
+
+    expect(await recover()).toContain("Removed orphaned");
+    expect(NodeFS.existsSync(lock)).toBe(false);
+  });
+
   it("keeps the lock and reports it when the open-file check fails", async () => {
     leaveLock();
     const isLockOpen = () => Effect.fail(new Error("no /proc"));

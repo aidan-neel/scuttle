@@ -24,6 +24,7 @@ import { apiRequest, SONNET_4_5 } from "../../support/appRun.ts";
 import { useTempDirs } from "../../support/tempDirs.ts";
 import { waitUntil } from "../../support/wait.ts";
 import { makeFakeSshHost, sshFailure } from "./fakeSshHost.ts";
+import { signedInFetch } from "../../support/signedIn.ts";
 
 const cleanup: Array<() => void | Promise<void>> = [];
 
@@ -50,7 +51,7 @@ const config = (name: string) => {
 const setup = async ({ idleTimeoutMs }: { readonly idleTimeoutMs?: number } = {}) => {
   const remote = await startScuttleServer(config("remote"));
   cleanup.push(remote.stop);
-  const host = makeFakeSshHost({ port: remote.port });
+  const host = makeFakeSshHost({ port: remote.port, token: remote.authToken });
   const sshConfigPath = join(dirs.make("scuttle-ssh-config-"), "config");
   const runtime = ManagedRuntime.make(
     makeAppLayer(config("local"), undefined, undefined, undefined, {
@@ -131,7 +132,7 @@ it("streams events from an SSH host and resumes after the tunnel drops", async (
     }),
   );
   const publish = (enabled: boolean) =>
-    fetch(`${remote.url}/api/model-tiers/enabled`, {
+    signedInFetch(remote)(`${remote.url}/api/model-tiers/enabled`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ enabled }),
@@ -165,7 +166,7 @@ it("leaves an on-demand host asleep for lists, reads, streams and settings sync,
     );
   const unsubscribe = await subscribe();
   await waitUntil(() => opened === 1);
-  await fetch(`${remote.url}/api/model-tiers/enabled`, {
+  await signedInFetch(remote)(`${remote.url}/api/model-tiers/enabled`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ enabled: true }),

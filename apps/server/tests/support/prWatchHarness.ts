@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { unlimitedRuns } from "./unlimitedRuns.ts";
 import { unusedThreadHost } from "./unusedThreadHost.ts";
 import { ForgeAccounts } from "../../src/services/gitForge/forgeAccounts.ts";
 import type {
@@ -81,6 +82,7 @@ const mockThreadLayer = (
   };
   return Layer.succeed(ThreadService.ThreadService, {
     localThreadHost: unusedThreadHost,
+    runs: unlimitedRuns,
     settleHandoffs: () => Effect.die("unused"),
     list: () => Effect.succeed([thread]),
     listPage: () => Effect.succeed([thread]),

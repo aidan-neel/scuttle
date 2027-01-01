@@ -1,6 +1,13 @@
-import { ProjectId, ReviewFindingId, ReviewId, ReviewMessageId } from "@scuttle/shared/ids";
+import {
+  ProjectId,
+  ReviewFindingId,
+  ReviewId,
+  ReviewMessageId,
+  ThreadId,
+} from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { ModelSelection } from "./provider.ts";
+import { DiffChapter, FindingAdjudication, ReviewSeats, ReviewVerdict } from "./verification.ts";
 
 export const ReviewMode = Schema.Literals(["spark", "flash", "deep"]);
 export type ReviewMode = typeof ReviewMode.Type;
@@ -115,6 +122,7 @@ export const ReviewFinding = Schema.Struct({
   verificationNote: Schema.optionalKey(Schema.String),
   state: ReviewFindingState,
   dismissReason: Schema.optionalKey(Schema.String),
+  adjudication: Schema.optionalKey(FindingAdjudication),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 });
@@ -175,6 +183,9 @@ export const ReviewSummary = Schema.Struct({
     total: Schema.Number,
   }),
   metrics: ReviewMetrics,
+  worktreePath: Schema.optionalKey(Schema.String),
+  seats: Schema.optionalKey(ReviewSeats),
+  verdict: Schema.optionalKey(ReviewVerdict),
   postedToPrAt: Schema.optionalKey(Schema.String),
   error: Schema.optionalKey(Schema.String),
   createdAt: Schema.String,
@@ -188,6 +199,7 @@ export const ReviewDetail = Schema.Struct({
   findings: Schema.Array(ReviewFinding),
   messages: Schema.Array(ReviewMessage),
   diffFiles: Schema.Array(ReviewDiffFile),
+  chapters: Schema.optionalKey(Schema.Array(DiffChapter)),
 });
 export type ReviewDetail = typeof ReviewDetail.Type;
 
@@ -259,6 +271,8 @@ export type UpdateReviewSettingsInput = typeof UpdateReviewSettingsInput.Type;
 export const CreateReviewInput = Schema.Struct({
   projectId: ProjectId,
   target: ReviewTarget,
+  /** Reviews this thread's worktree instead of the project folder. */
+  threadId: Schema.optionalKey(ThreadId),
   mode: Schema.optionalKey(ReviewMode),
   budget: Schema.optionalKey(ReviewBudget),
   modelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),

@@ -1,6 +1,6 @@
 import {
   ALIGN_HELPER,
-  centreOffset,
+  columnInset,
   FACE_MOTION,
   LIVE_CLOCKS,
   WORK_ROW_FACES,
@@ -22,6 +22,8 @@ const RAIL = "[data-crew-rail]";
 const HEADER_FACE = `document.querySelector("main header:has(h2) .bot-identicon")`;
 /** The face's painted centre may sit this far from the capitals' midline. */
 const ALIGN_TOLERANCE_PX = 1;
+/** Where a bot's messages start, past its face. */
+const SENDER_INSET_PX = 36;
 
 interface Lead {
   readonly agentId: string;
@@ -67,40 +69,24 @@ const checkFaces = async (ctx: ScenarioContext, where: string) => {
   );
 };
 
-/** A crop of the row around the column's centre line, to show the row sits centred. */
-const zoomCentred = async (ctx: ScenarioContext, selector: string, name: string) => {
+/** A crop of the row from the column's left edge, to show where it starts. */
+const zoomInset = async (ctx: ScenarioContext, selector: string, name: string) => {
   const box = await ctx.page.eval(`(() => {
     const row = document.querySelector(${js(selector)})?.getBoundingClientRect();
     const lane = document.querySelector("[data-reading-column]")?.getBoundingClientRect();
-    return row && lane ? { mid: lane.left + lane.width / 2, top: row.top } : null;
+    return row && lane ? { left: lane.left, top: row.top } : null;
   })()`);
   if (box === null) return;
-  const { mid, top } = asRecord(box, "row box");
-  await ctx.zoom(name, { x: Number(mid) - 180, y: Number(top) - 10, width: 360, height: 48 }, 3);
+  const { left, top } = asRecord(box, "row box");
+  await ctx.zoom(name, { x: Number(left), y: Number(top) - 10, width: 360, height: 48 }, 3);
 };
 
-const checkCentred = async (ctx: ScenarioContext, selector: string, what: string) => {
-  const offset = await ctx.page.eval(centreOffset(selector));
+const checkInset = async (ctx: ScenarioContext, selector: string, what: string) => {
+  const inset = await ctx.page.eval(columnInset(selector));
   ctx.check(
-    `${what} is centred on the reading column within 1px`,
-    typeof offset === "number" && Math.abs(offset) <= 1,
-    offset,
-  );
-};
-
-const workInset = (ctx: ScenarioContext) =>
-  ctx.page.eval(`(() => {
-    const button = document.querySelector(${js(WORK_ROW)});
-    const column = button?.closest("[data-reading-column]");
-    return column ? button.getBoundingClientRect().left - column.getBoundingClientRect().left : null;
-  })()`);
-
-const checkTimerInset = async (ctx: ScenarioContext, width: number) => {
-  const timer = await workInset(ctx);
-  ctx.check(
-    `At ${width}px the timer sits at the sender's 44px inset within 1px`,
-    typeof timer === "number" && Math.abs(timer - 44) <= 1,
-    timer,
+    `${what} starts at the sender's ${SENDER_INSET_PX}px inset within 1px`,
+    typeof inset === "number" && Math.abs(inset - SENDER_INSET_PX) <= 1,
+    inset,
   );
 };
 
@@ -137,7 +123,7 @@ const workingBeforeOutput = async (ctx: ScenarioContext, lead: Lead) => {
     JSON.stringify(style) === JSON.stringify({ weight: "400", size: "13px", spinner: false }),
     style,
   );
-  await checkTimerInset(ctx, 1440);
+  await checkInset(ctx, WORK_ROW, "At 1440px the timer");
   check(
     "The lead's work row starts closed, with its steps out of the chat",
     (await page.eval(`document.querySelector(${js(WORK_ROW)})?.ariaExpanded`)) === "false" &&
@@ -199,7 +185,7 @@ const narrowWorking = async (ctx: ScenarioContext) => {
   await page.resize(760, 900);
   await Bun.sleep(700);
   check("Narrow, the work row still carries no face", (await page.eval(WORK_ROW_FACES)) === 0);
-  await checkTimerInset(ctx, 760);
+  await checkInset(ctx, WORK_ROW, "At 760px the timer");
   await page.resize(1440, 900);
   await Bun.sleep(500);
 };
@@ -231,10 +217,10 @@ const crewCollapsed = async (ctx: ScenarioContext, crew: ReadonlyArray<CrewSeed>
     (await page.count(CREW_ROW)) === 1 &&
       !(await page.exists("[data-crew-handoff], [data-crew-workers], [data-bot-lead]")),
   );
-  await checkCentred(ctx, CREW_HEADER, "Crew working");
+  await checkInset(ctx, CREW_HEADER, "Crew working");
   await checkFaces(ctx, "Crew collapsed");
   await ctx.shot("crew-collapsed");
-  await zoomCentred(ctx, CREW_HEADER, "alignment-crop-working");
+  await zoomInset(ctx, CREW_HEADER, "alignment-crop-working");
 };
 
 const crewExpanded = async (ctx: ScenarioContext, shot: string) => {
@@ -277,7 +263,7 @@ const narrow = async (ctx: ScenarioContext) => {
   const { page } = ctx;
   await page.resize(760, 900);
   await Bun.sleep(700);
-  await checkCentred(ctx, CREW_HEADER, "Narrow crew working");
+  await checkInset(ctx, CREW_HEADER, "Narrow crew working");
   await ctx.shot("crew-narrow");
   await page.resize(1440, 900);
   await Bun.sleep(500);

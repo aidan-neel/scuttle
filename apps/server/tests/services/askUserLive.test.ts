@@ -8,6 +8,7 @@ import { type ScuttleServerHandle, startScuttleServer } from "../../src/server.t
 import { writeFakeScript } from "../support/fakeProvider.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 import { makeWaitUntil } from "../support/wait.ts";
+import { signedInFetch } from "../support/signedIn.ts";
 
 const waitUntil = makeWaitUntil(6_000, 20);
 const temp = useTempDirs();
@@ -107,7 +108,7 @@ const setupLiveServer = async (dir: string, fakeClaudeBody: string) => {
     else process.env.SCUTTLE_DISABLE_STARTUP_PROBES = previousProbes;
   };
   const api = (path: string, method = "GET", body?: unknown) =>
-    fetch(`${handle.url}${path}`, {
+    signedInFetch(handle)(`${handle.url}${path}`, {
       method,
       headers: { "content-type": "application/json" },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),

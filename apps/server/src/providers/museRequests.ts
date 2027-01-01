@@ -83,6 +83,8 @@ export const handleMuseRequest = (
       title: request.toolName,
       description: subject.path ?? request.rawArgs,
       ...omitUndefined({ command: subject.command }),
+      tool: request.toolName,
+      ...(subject.path ? { paths: [subject.path] } : {}),
       options: availableChoices.map((choice) => ({
         id: choice.choiceId,
         label: choice.label,

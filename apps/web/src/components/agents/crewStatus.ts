@@ -1,6 +1,7 @@
 import type { AgentDelegation, PendingApproval, ThreadLive } from "@scuttle/contracts";
 import { isQuestionApproval } from "@/components/thread/questionModel.ts";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
+import type { RingStatus } from "@/components/ui/StatusRing.tsx";
 import { type BotMood, liveMoodFor } from "@/lib/botMood.ts";
 
 export interface WorkerStatus {
@@ -49,3 +50,22 @@ export const workerMood = (
 
   return liveMoodFor(live) ?? "working";
 };
+
+/** Still someone's concern: at work, waiting to be read, or broken. */
+export const isOpenWorker = ({ status }: Pick<AgentDelegation, "status">): boolean =>
+  status !== "completed" && status !== "canceled";
+
+const WORKER_RING: Record<AgentDelegation["status"], RingStatus> = {
+  queued: "queued",
+  running: "working",
+  waiting_parent: "queued",
+  needs_review: "ready",
+  completed: "done",
+  failed: "failed",
+  canceled: "done",
+};
+
+export const workerRing = (
+  delegation: Pick<AgentDelegation, "status">,
+  needsYou: boolean,
+): RingStatus => (needsYou ? "needs-input" : WORKER_RING[delegation.status]);

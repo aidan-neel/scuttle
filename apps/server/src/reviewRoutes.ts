@@ -68,7 +68,7 @@ export const handleReviewApiRequest = (
       return null;
     }
     const match =
-      /^\/api\/reviews\/([^/]+)(?:\/(cancel|rerun|chat|post-pr)|\/findings\/([^/]+))?$/.exec(
+      /^\/api\/reviews\/([^/]+)(?:\/(cancel|rerun|chat|post-pr|proof)|\/findings\/([^/]+))?$/.exec(
         url.pathname,
       );
     if (!match?.[1]) return null;
@@ -91,8 +91,11 @@ export const handleReviewApiRequest = (
       if (method === "GET") return yield* respond(reviews.getReview(id));
       if (method === "DELETE") return yield* respondEmpty(reviews.deleteReview(id));
     }
+    if (method === "GET" && match[2] === "proof") return yield* respond(reviews.readProof(id));
     if (method !== "POST") return null;
     switch (match[2]) {
+      case "proof":
+        return yield* respond(reviews.runProof(id));
       case "cancel":
         return yield* respond(reviews.cancelReview(id));
       case "rerun":

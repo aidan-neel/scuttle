@@ -1,4 +1,6 @@
 import {
+  CleanupWorktreesInput,
+  ImportConductorInput,
   RemoveWorktreeInput,
   UpdateWorktreeSettingsInput,
   WorktreeHandoffInput,
@@ -22,6 +24,41 @@ const toErrorResponse = (error: { readonly message: string }): Response =>
   );
 
 const { respond, respondEmpty } = makeResponders(toErrorResponse);
+
+const handleFleetRequest = Effect.fn("worktreeRoutes.handleFleetRequest")(function* (
+  request: Request,
+  method: string,
+  projectId: ProjectId,
+  action: string,
+) {
+  const worktrees = yield* WorktreeService.WorktreeService;
+  switch (`${method} ${action}`) {
+    case "GET worktrees/slots":
+      return yield* respond(worktrees.projectSlots(projectId));
+    case "GET worktrees/disk-usage":
+      return yield* respond(worktrees.diskUsage(projectId));
+    case "GET worktrees/stale":
+      return yield* respond(worktrees.staleWorktrees(projectId));
+    case "GET worktrees/overlaps":
+      return yield* respond(worktrees.overlaps(projectId));
+    case "POST worktrees/cleanup":
+      return yield* respond(
+        readOptionalAndDecode(request, CleanupWorktreesInput, {}).pipe(
+          Effect.flatMap((input) => worktrees.cleanupWorktrees(projectId, input)),
+        ),
+      );
+    case "GET worktree-config":
+      return yield* respond(worktrees.projectConfig(projectId));
+    case "POST worktree-config/import":
+      return yield* respond(
+        readOptionalAndDecode(request, ImportConductorInput, {}).pipe(
+          Effect.flatMap((input) => worktrees.importConductor(projectId, input)),
+        ),
+      );
+    default:
+      return null;
+  }
+});
 
 export const handleWorktreeApiRequest = (
   request: Request,
@@ -61,6 +98,15 @@ export const handleWorktreeApiRequest = (
         );
       }
       return null;
+    }
+
+    const fleet = matchRoute(
+      pathname,
+      /^\/api\/projects\/([^/]+)\/(worktrees\/[a-z-]+|worktree-config(?:\/import)?)$/,
+    );
+    if (fleet !== null) {
+      const [id, action] = fleet;
+      return yield* handleFleetRequest(request, method, ProjectId.make(id!), action!);
     }
 
     const threadWorktree = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/worktree$/);

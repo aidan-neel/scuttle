@@ -19,6 +19,7 @@ import { startScuttleServer } from "../../src/server.ts";
 import { until } from "../support/crewHarness.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
 import { removeDir } from "../support/removeDir.ts";
+import { signedInFetch } from "../support/signedIn.ts";
 
 describe("Agent HTTP routes", () => {
   let tempDir = "";
@@ -50,7 +51,7 @@ describe("Agent HTTP routes", () => {
 
     const server = await startScuttleServer({ port: 0, ...isolatedConfig() });
     const req = async (method: string, path: string, body?: unknown) => {
-      const res = await fetch(`${server.url}${path}`, {
+      const res = await signedInFetch(server)(`${server.url}${path}`, {
         method,
         ...(body !== undefined
           ? {

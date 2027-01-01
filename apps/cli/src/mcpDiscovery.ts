@@ -57,6 +57,20 @@ function desktopDataRoot(deps: CliDeps): string {
   return deps.env.XDG_DATA_HOME || join(deps.homeDir, ".local", "share");
 }
 
+/** Every running server this user started, newest first. */
+export function runningServers(deps: CliDeps) {
+  const explicit = explicitDataDir(deps, undefined);
+  const dataDirs = new Set([...(explicit === null ? [] : [explicit]), ...candidateDataDirs(deps)]);
+
+  return [...dataDirs]
+    .flatMap((dataDir) => {
+      const discovery = readQuietly(dataDir);
+
+      return discovery !== null && isRunning(deps, discovery) ? [{ dataDir, discovery }] : [];
+    })
+    .sort((a, b) => b.discovery.writtenAt.localeCompare(a.discovery.writtenAt));
+}
+
 export function resolveMcpDataDir(deps: CliDeps, flag: string | undefined): McpDataDir | null {
   const explicit = explicitDataDir(deps, flag);
 
@@ -66,15 +80,13 @@ export function resolveMcpDataDir(deps: CliDeps, flag: string | undefined): McpD
     return { dataDir: explicit, discovery: isRunning(deps, discovery) ? discovery : null };
   }
 
-  const candidates = candidateDataDirs(deps);
-  const running = candidates
-    .map((dataDir) => ({ dataDir, discovery: readQuietly(dataDir) }))
-    .filter((entry) => isRunning(deps, entry.discovery))
-    .sort((a, b) => (b.discovery?.writtenAt ?? "").localeCompare(a.discovery?.writtenAt ?? ""));
+  const newest = runningServers(deps)[0];
 
-  if (running[0]) return running[0];
+  if (newest !== undefined) return newest;
 
-  const withToken = candidates.find((dataDir) => existsSync(botsMcpPaths(dataDir).tokenPath));
+  const withToken = candidateDataDirs(deps).find((dataDir) =>
+    existsSync(botsMcpPaths(dataDir).tokenPath),
+  );
 
   return withToken === undefined ? null : { dataDir: withToken, discovery: null };
 }

@@ -1,6 +1,7 @@
 import * as FS from "node:fs";
 import * as Path from "node:path";
 import * as Schema from "effect/Schema";
+import { HEALTH_PATH } from "../../auth/serverToken.ts";
 import type { desktopBuild } from "../../config.ts";
 import { buildStaticAssetCache } from "../../staticAssets.ts";
 import { computeWebBuildId } from "../updateHelpers.ts";
@@ -141,7 +142,7 @@ const probe = async (serverScriptPath: string, dir: string, append: (chunk: stri
         controller.signal.addEventListener("abort", () => reject(controller.signal.reason)),
       ),
     ]);
-    const response = await fetch(`http://127.0.0.1:${port}/api/health`, {
+    const response = await fetch(`http://127.0.0.1:${port}${HEALTH_PATH}`, {
       signal: controller.signal,
       redirect: "error",
     });

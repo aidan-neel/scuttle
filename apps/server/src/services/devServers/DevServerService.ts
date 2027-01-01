@@ -11,6 +11,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as EventBus from "../EventBus.ts";
 import { SqliteDatabase } from "../../persistence/Sqlite.ts";
+import { findSlotForCwd } from "../worktree/slotStore.ts";
 import { type FinishedThread, finishedOwners } from "./devServerLifetime.ts";
 import { spawnShell } from "./devServerProcess.ts";
 import { DevServerFailure } from "./devServerRecord.ts";
@@ -84,6 +85,7 @@ export const make = (options: DevServerServiceOptions = {}) =>
       spawn: spawnShell,
       findHost: findListeningHost,
       now: Date.now,
+      findSlot: (cwd) => findSlotForCwd(db, cwd),
       options: {
         maxServers: options.maxServers ?? 12,
         readyTimeoutMs: options.readyTimeoutMs ?? 60_000,

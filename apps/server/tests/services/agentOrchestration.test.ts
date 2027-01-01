@@ -16,29 +16,33 @@ describe("model stack orchestration", () => {
     );
   });
 
-  it("names every stack role and the delegate-by-default rule", () => {
+  it("names every stack role and works inline by default", () => {
     const text = AGENT_ORCHESTRATION_GUIDELINES;
     for (const role of STACK_ROLES) expect(text).toContain(`\`${role}\``);
-    expect(text).toContain(
-      "Delegate every concrete task to a worker with `scuttle_delegate_task`.",
-    );
-    expect(text).toContain("No workflow command is needed.");
-    expect(text).toContain("Stay inline only for casual chat, quick answers from context");
+    expect(text).toContain("Work inline by default: do a single focused task yourself");
+    expect(text).toContain("two or more independent tasks");
+    expect(text).toContain("when the user asks for workers, models or a workflow");
+    expect(text).toContain("noisy read-only exploration");
+    expect(text).not.toContain("Delegate every concrete task");
     expect(text).toContain("Never delegate recursively unless the brief explicitly allows it.");
     expect(text).toContain("never wrote the code");
     expect(text).toContain("Dispatch promptly with a self-contained brief");
-    expect(text).toContain("minimal reads to split work");
+    expect(text).toContain("only minimal reads to split work");
     expect(text).toContain("expensive uncommitted worktree state or a live process");
     expect(text).not.toContain("—");
   });
 
-  it("starts one worker per request unless the user asks for more", () => {
+  it("starts one worker per independent task", () => {
     const text = AGENT_ORCHESTRATION_GUIDELINES;
-    expect(text).toContain(
-      "Start one worker per request, with every task in its brief, even independent ones.",
-    );
-    expect(text).toContain("Start more only if the user asks for several workers or models");
+    expect(text).toContain("Start at most one worker per independent task");
     expect(text).not.toMatch(/in parallel workers|at most two workers/);
+  });
+
+  it("tells leads how a run's limits show up", () => {
+    expect(AGENT_ORCHESTRATION_GUIDELINES).toContain(
+      "Scuttle caps each run's spend, turns, review rounds and workers.",
+    );
+    expect(AGENT_ORCHESTRATION_GUIDELINES).toContain("the run is paused, end your turn");
   });
 
   it("splits the work evenly by context when the user asks for several models", () => {

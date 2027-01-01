@@ -4,6 +4,7 @@ import type {
   StartDevServerResult,
 } from "@scuttle/contracts";
 import { DevServerId, type ProjectId } from "@scuttle/shared/ids";
+import { isSlotPort } from "../worktree/slotStore.ts";
 import { type FinishedThread, releaseOwner } from "./devServerLifetime.ts";
 import { createLogBuffer, tailLogLines } from "./devServerOutput.ts";
 import { sleepMs } from "./devServerProcess.ts";
@@ -22,6 +23,12 @@ import {
   isHealthy,
   normalizeCommand,
 } from "./devServerRegistry.ts";
+import {
+  isOtherCheckout,
+  pickSlotPort,
+  refuseForeignPort,
+  refuseOtherCheckout,
+} from "./devServerSlot.ts";
 import { createDevServerSupervisor, type DevServerSupervisorInput } from "./devServerSupervisor.ts";
 
 export interface DevServerRuntimeInput extends DevServerSupervisorInput {
@@ -52,7 +59,7 @@ export const createDevServerRuntime = (input: DevServerRuntimeInput) => {
   };
 
   const { announce, finish, launch, relaunch, stopRecord, beginShutdown } =
-    createDevServerSupervisor({ ...input, onFinished: pruneFinished });
+    createDevServerSupervisor({ ...input, onFinished: pruneFinished, healthyRecords });
 
   const settleStart = async (record: ServerRecord) => {
     const deadline = Date.now() + options.startWaitMs;
@@ -109,8 +116,16 @@ export const createDevServerRuntime = (input: DevServerRuntimeInput) => {
     if (hit !== null) return records.get(DevServerId.make(hit.id)) ?? null;
     if (spec.port === null) return null;
 
-    return findPortOwner(healthyRecords(), spec.port);
+    const owner = findPortOwner(healthyRecords(), spec.port);
+    if (owner !== null && isOtherCheckout(owner.cwd, cwd)) {
+      throw refuseOtherCheckout(owner, spec.port, input.findSlot?.(cwd) ?? null);
+    }
+    return owner;
   };
+
+  const isUnclaimed = async (port: number) =>
+    !healthyRecords().some((r) => r.port === port || r.requestedPort === port) &&
+    (await findHost(port)) === null;
 
   const refreshExternal = async (record: ServerRecord) => {
     if (record.origin !== "external" || record.status !== "running" || record.port === null) return;
@@ -165,6 +180,12 @@ export const createDevServerRuntime = (input: DevServerRuntimeInput) => {
     if (existing !== null) return share(existing);
 
     const externalHost = reuse && port !== null ? await findHost(port) : null;
+    const slot = input.findSlot?.(cwd) ?? null;
+    if (externalHost !== null && port !== null && slot !== null && !isSlotPort(slot, port)) {
+      throw refuseForeignPort(port, slot);
+    }
+    const requestedPort =
+      port ?? (slot === null ? null : await pickSlotPort(cwd, slot, isUnclaimed));
     const raced = reuse ? reuseFor(cwd, spec) : null;
     if (raced !== null) return share(raced);
 
@@ -178,7 +199,7 @@ export const createDevServerRuntime = (input: DevServerRuntimeInput) => {
       command,
       cwd,
       env: request.env ?? {},
-      requestedPort: port,
+      requestedPort,
     };
     const id = DevServerId.make(`dev-${crypto.randomUUID()}`);
 

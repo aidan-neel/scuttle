@@ -5,6 +5,7 @@ import {
   filterFindings,
   filterReviews,
   findingLocation,
+  groupFindings,
   pipelineStates,
   reviewAttention,
   reviewOutcome,
@@ -12,6 +13,7 @@ import {
   sortReviews,
   targetLabel,
   targetTitle,
+  verdictCountLabel,
 } from "@/components/reviews/reviewModel.ts";
 import { counts, makeFinding, makeReview } from "./reviewFixtures.ts";
 
@@ -156,4 +158,62 @@ test("targets read as a short label and a full title", () => {
   expect(targetTitle(branch)).toBe("feat/stock into main");
   expect(targetLabel({ kind: "uncommitted", stagedOnly: false })).toBe("Uncommitted");
   expect(targetLabel({ kind: "uncommitted", stagedOnly: true })).toBe("Staged changes");
+});
+
+describe("groupFindings", () => {
+  const placed = (
+    id: string,
+    placement: "ranked" | "collapsed" | "suppressed",
+    severity: "high" | "low",
+  ) => makeFinding(id, { severity, adjudication: { placement, agreement: "single", votes: [] } });
+  const findings = [
+    placed("agreed-low", "ranked", "low"),
+    placed("lone-high", "ranked", "high"),
+    placed("nit", "collapsed", "low"),
+    placed("noise", "suppressed", "low"),
+    makeFinding("done", { state: "fixed" }),
+  ];
+
+  test("keeps the server's ranking instead of sorting by severity", () => {
+    const groups = groupFindings(findings, { state: "open", severity: "all" });
+    expect(ids(groups.ranked)).toEqual(["agreed-low", "lone-high"]);
+    expect(ids(groups.collapsed)).toEqual(["nit"]);
+    expect(ids(groups.suppressed)).toEqual(["noise"]);
+  });
+
+  test("filters each group by severity", () => {
+    const groups = groupFindings(findings, { state: "open", severity: "high" });
+    expect(ids(groups.ranked)).toEqual(["lone-high"]);
+    expect(groups.collapsed).toEqual([]);
+  });
+
+  test("lists handled and unadjudicated findings together", () => {
+    expect(ids(groupFindings(findings, { state: "fixed", severity: "all" }).ranked)).toEqual([
+      "done",
+    ]);
+    const plain = [
+      makeFinding("low", { severity: "low" }),
+      makeFinding("high", { severity: "high" }),
+    ];
+    expect(ids(groupFindings(plain, { state: "open", severity: "all" }).ranked)).toEqual([
+      "high",
+      "low",
+    ]);
+  });
+});
+
+describe("verdictCountLabel", () => {
+  const { metrics } = makeReview("counted");
+
+  test("counts findings and files, with the files left out", () => {
+    const label = (total: number, filesReviewed: number, filesOmitted = 0) =>
+      verdictCountLabel({
+        findingCounts: counts({ low: total }),
+        metrics: { ...metrics, filesReviewed, filesOmitted },
+      });
+
+    expect(label(3, 5)).toBe("3 findings in 5 files");
+    expect(label(1, 1)).toBe("1 finding in 1 file");
+    expect(label(0, 4, 2)).toBe("No findings in 4 files, 2 skipped");
+  });
 });

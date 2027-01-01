@@ -6,7 +6,7 @@ import { isSamePr } from "../prWatch/prPolling.ts";
  * A finished worker whose result Scuttle still checks. It stays `running`, so its parent keeps
  * waiting, but it runs nothing. A newer turn on its thread ends the hold.
  */
-const HELD_SQL = `(held_turn_id IS NOT NULL AND status = 'running' AND NOT EXISTS (
+export const HELD_SQL = `(held_turn_id IS NOT NULL AND status = 'running' AND NOT EXISTS (
   SELECT 1 FROM turns newer WHERE newer.thread_id = agent_delegations.child_thread_id
     AND newer.seq > (SELECT seq FROM turns held WHERE held.id = agent_delegations.held_turn_id)))`;
 

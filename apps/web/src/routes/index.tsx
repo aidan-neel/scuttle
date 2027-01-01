@@ -1,4 +1,3 @@
-import { Plus as PlusIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import {
   type Agent,
@@ -18,7 +17,6 @@ import {
 import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
 import { NewThreadEnvironmentPill } from "@/components/home/ComposerEnvironmentPill.tsx";
 import { HomeHero } from "@/components/home/HomeHero.tsx";
-import { HomeWaitingList } from "@/components/home/HomeWaitingList.tsx";
 import { useNewThreadCheckout } from "@/components/home/NewThreadCheckout.tsx";
 import {
   type EnvironmentPick,
@@ -37,7 +35,6 @@ import { warmHomeListing } from "@/components/home/useFolderListings.ts";
 import { useWarmListings } from "@/components/home/useWarmListings.ts";
 import { readCompactAtOverride, usePreferences } from "@/components/settings/preferences.ts";
 import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
-import { useOpenCreateAgent } from "@/components/shell/openCreateAgent.ts";
 import { LazyAddProjectDialog } from "@/components/shell/lazyDialogs.ts";
 import { markNewThreadArrival, offerComposerHandoff } from "@/components/thread/composerHandoff.ts";
 import {
@@ -47,8 +44,6 @@ import {
   startPendingThread,
 } from "@/components/thread/pendingThread.ts";
 import { COMPOSER_SURFACE } from "@/components/thread/threadArrival.ts";
-import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { registerHomeComposer } from "@/lens/homeDraftBridge.ts";
 import { useHiddenAgentIds } from "@/lib/hiddenAgents.ts";
@@ -68,7 +63,7 @@ export function HomePage() {
     select: (s) => s.location.state.newThread === true,
   });
   const [choice, setChoice] = useState<HomeTargetChoice>(AUTO_TARGET);
-  // Re-selecting Home or New thread can reuse the same history key.
+  // Re-selecting New thread can reuse the same history key.
   useEffect(
     () =>
       router.subscribe("onBeforeNavigate", ({ toLocation }) => {
@@ -77,7 +72,6 @@ export function HomePage() {
     [router],
   );
   const fleetAgents = useUnifiedAgents();
-  const openCreateAgent = useOpenCreateAgent();
   const orchestrators = orderedOrchestrators(fleetAgents.rows);
   const hiddenIds = useHiddenAgentIds();
   const orchestratorRow = resolveHomeOrchestrator(
@@ -323,7 +317,7 @@ export function HomePage() {
     <div className="relative flex min-h-0 flex-1 flex-col">
       <section
         ref={canvasRef}
-        className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-12"
+        className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 pt-[max(3rem,18dvh)] pb-12 [scrollbar-gutter:stable_both-edges]"
       >
         <motion.div
           data-home-hero=""
@@ -332,7 +326,7 @@ export function HomePage() {
           transition={
             software ? { duration: 0 } : { duration: reducedMotion ? 0.16 : 0.36, ease: easeOut }
           }
-          className="my-auto w-full max-w-home shrink-0"
+          className="w-full max-w-home shrink-0"
         >
           {submitError && (
             <div className="mb-3 rounded-card bg-danger/12 px-3.5 py-2.5 text-label text-danger">
@@ -397,17 +391,6 @@ export function HomePage() {
               filesRoot={filesRoot}
             />
           </WorkspaceBoundary>
-          <motion.div {...leavingFade}>
-            {!fleetAgents.loading && fleetAgents.rows.length === 0 && (
-              <div className="mt-4 flex justify-center">
-                <Button variant="ghost" onClick={openCreateAgent}>
-                  <Icon icon={PlusIcon} />
-                  Create an agent
-                </Button>
-              </div>
-            )}
-            <HomeWaitingList leadAgent={leadAgent} />
-          </motion.div>
         </motion.div>
         <LazyMount when={addProjectOpen} onDismiss={() => setAddProjectOpen(false)}>
           <LazyAddProjectDialog

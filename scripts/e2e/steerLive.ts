@@ -158,7 +158,7 @@ export const runSteerLive = async (options: SteerLiveOptions) => {
     agentId = getString(agent, "id", "agent");
     threadId = getString(agent, "primaryThreadId", "agent");
     const id = threadId;
-    driver = Driver.launch();
+    driver = Driver.launch(h);
     const page = await driver.newPage();
     await page.goto(`${h.webUrl}/bots/${agentId}`);
     await page.waitForSelector(COMPOSER, 30_000);

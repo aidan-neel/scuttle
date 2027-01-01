@@ -6,7 +6,7 @@ const SEND_OR_STOP = "form button[data-send-state]";
 const COMPOSER_FORM = "form:has([data-composer-input])";
 const COLUMN = "[data-transcript-scroller] > .max-w-composer";
 const ACTIVITY = `${RAIL} ol[aria-label="Activity"]`;
-const FILTER = `${RAIL} [aria-label="Filter activity"] [role="radio"]`;
+const FILTER = `${RAIL} [aria-label="Filter activity"] [role="tab"]`;
 const CONTROLS = ["button", "input", "textarea", "select", '[role="button"]']
   .map((control) => `[data-crew-rail-area] section ${control}`)
   .join(", ");

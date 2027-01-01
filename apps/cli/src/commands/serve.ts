@@ -2,6 +2,7 @@ import { isAbsolute, join, parse, resolve } from "node:path";
 
 import { scuttleHome } from "../creds.ts";
 import { type CliDeps, type RunningServer, say, warn } from "../deps.ts";
+import { signInLink } from "../localServer.ts";
 
 export const DEFAULT_SERVE_HOST = "127.0.0.1";
 
@@ -60,13 +61,11 @@ export async function serveCommand(
     warn(
       deps,
       `Warning: listening on ${host}, so other machines can reach this server. ` +
-        "Scuttle has no login. Anyone who reaches this port can read your projects and run agents here.",
+        "They need a sign-in link, but the connection is not encrypted.",
     );
   }
 
-  if (options.open && !(await deps.openUrl(url))) {
-    warn(deps, `Could not open a browser. Open ${url} yourself.`);
-  }
+  await offerSignIn(deps, { url, token: server.authToken, open: options.open });
 
   say(deps, "Press Ctrl-C to stop.");
   await untilAborted(deps.signal);
@@ -75,6 +74,21 @@ export async function serveCommand(
   say(deps, "Stopped.");
 
   return 0;
+}
+
+async function offerSignIn(
+  deps: CliDeps,
+  { url, token, open }: { url: string; token: string; open: boolean },
+): Promise<void> {
+  const link = open || deps.interactive ? await signInLink(deps, url, token) : null;
+
+  if (link !== null && deps.interactive) say(deps, `Sign in: ${link}`);
+
+  say(deps, "For a new sign-in link, run `scuttle open`.");
+
+  if (open && !(link !== null && (await deps.openUrl(link)))) {
+    warn(deps, "Could not open a browser. Run `scuttle open` for a link.");
+  }
 }
 
 const parsePort = (raw: string | undefined): number | null => {

@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { DEFAULT_SECTION, parseSectionId } from "@/components/settings/sections.ts";
+import { requestNeedsYouJump } from "@/components/inbox/needsYouJump.ts";
 import { GlobalVoiceIndicator } from "@/components/speech/GlobalVoiceIndicator.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
@@ -66,6 +67,8 @@ export function ShellLayout({
     location.pathname.includes("/threads/") ||
     location.pathname.startsWith("/bots/") ||
     location.pathname.startsWith("/cloud/agents/") ||
+    location.pathname === "/work" ||
+    location.pathname === "/agents" ||
     location.pathname === "/issues" ||
     location.pathname === "/pulls" ||
     location.pathname === "/reviews" ||
@@ -147,6 +150,12 @@ export function ShellLayout({
         break;
       case "new-thread":
         newThread();
+        break;
+      case "next-needs-you":
+        if (otherDialogOpen()) break;
+        setDrawerOpen(false);
+        requestNeedsYouJump();
+        if (location.pathname !== "/work") void navigate({ to: "/work" });
         break;
       case "toggle-settings":
         if (isSettings) {

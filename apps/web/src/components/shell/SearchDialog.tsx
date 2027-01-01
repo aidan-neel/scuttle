@@ -22,10 +22,12 @@ import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import { focusComposerWhenNavigated } from "./composerIds.ts";
 import { messageDestination } from "./searchDestination.ts";
 import { SearchMessagePreview } from "./SearchMessagePreview.tsx";
-import { matchSearchPages, type SearchPage } from "./searchPages.ts";
+import { matchSearchPages, SEARCH_TOOLS, type SearchPage, stepInToolGrid } from "./searchPages.ts";
+import { SearchPageRows, SearchToolGrid } from "./SearchPageGroups.tsx";
 import { ResultGroup, ResultRow } from "./SearchResultRow.tsx";
+import { useOpenSearchPage } from "./useOpenSearchPage.ts";
 
-const DEFAULT_AGENT_LIMIT = 8;
+const DEFAULT_AGENT_LIMIT = 5;
 const DEFAULT_PROJECT_LIMIT = 8;
 const THREAD_LIMIT = 12;
 const MESSAGE_LIMIT = 12;
@@ -112,6 +114,7 @@ function SearchDialogContent({
   const agentThreadIds = useWorkspaceSelector((s) => s.agentThreadIds);
   const { selectProject } = useWorkspaceActions();
   const navigate = useNavigate();
+  const pages = useOpenSearchPage();
   const baseId = useId();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -160,7 +163,8 @@ function SearchDialogContent({
     };
   }, [trimmed, q]);
 
-  const matchedPages = matchSearchPages(q);
+  const matchedPages = matchSearchPages(q).filter(pages.canOpen);
+  const tools = q.length === 0 ? SEARCH_TOOLS.filter(pages.canOpen) : [];
   const matchedAgents =
     q.length === 0
       ? agents.slice(0, DEFAULT_AGENT_LIMIT)
@@ -209,13 +213,15 @@ function SearchDialogContent({
   const results: ReadonlyArray<Result> = [
     ...matchedPages.map((page): Result => ({ kind: "page", page })),
     ...matchedAgents.map((agent): Result => ({ kind: "agent", agent })),
+    ...tools.map((page): Result => ({ kind: "page", page })),
     ...matchedThreads.map((thread): Result => ({ kind: "thread", thread })),
     ...filteredMessages.map((match): Result => ({ kind: "message", match })),
     ...matchedProjects.map((project): Result => ({ kind: "project", project })),
   ];
   const active = Math.min(activeIndex, Math.max(0, results.length - 1));
   const agentOffset = matchedPages.length;
-  const threadOffset = agentOffset + matchedAgents.length;
+  const toolOffset = agentOffset + matchedAgents.length;
+  const threadOffset = toolOffset + tools.length;
   const messageOffset = threadOffset + matchedThreads.length;
   const projectOffset = messageOffset + filteredMessages.length;
 
@@ -235,7 +241,7 @@ function SearchDialogContent({
   const choose = (result: Result) => {
     onOpenChange(false);
     if (result.kind === "page") {
-      void navigate(result.page.destination);
+      pages.open(result.page);
     } else if (result.kind === "agent") {
       void navigate({ to: "/bots/$agentId", params: { agentId: result.agent.id } });
     } else if (result.kind === "thread") {
@@ -251,7 +257,11 @@ function SearchDialogContent({
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (results.length === 0) return;
-    if (event.key === "ArrowDown") {
+    const inGrid = stepInToolGrid(event.key, active, { start: toolOffset, count: tools.length });
+    if (inGrid !== null) {
+      event.preventDefault();
+      moveTo((inGrid + results.length) % results.length);
+    } else if (event.key === "ArrowDown") {
       event.preventDefault();
       moveTo((active + 1) % results.length);
     } else if (event.key === "ArrowUp") {
@@ -322,22 +332,12 @@ function SearchDialogContent({
           <SearchInitialSkeleton />
         ) : (
           <>
-            {matchedPages.length > 0 && (
-              <ResultGroup label="Go to" spaced={false}>
-                {matchedPages.map((page, index) => (
-                  <ResultRow
-                    key={page.id}
-                    {...rowProps(index)}
-                    onChoose={() => choose({ kind: "page", page })}
-                  >
-                    <Icon icon={page.icon} className="size-4 shrink-0 text-fg-muted" />
-                    <span className="min-w-0 flex-1 truncate text-body font-medium text-fg">
-                      {page.label}
-                    </span>
-                  </ResultRow>
-                ))}
-              </ResultGroup>
-            )}
+            <SearchPageRows
+              pages={matchedPages}
+              offset={0}
+              rowProps={rowProps}
+              onChoose={(page) => choose({ kind: "page", page })}
+            />
 
             {matchedAgents.length > 0 && (
               <ResultGroup label="Agents" spaced={agentOffset > 0}>
@@ -358,6 +358,13 @@ function SearchDialogContent({
                 ))}
               </ResultGroup>
             )}
+
+            <SearchToolGrid
+              pages={tools}
+              offset={toolOffset}
+              rowProps={rowProps}
+              onChoose={(page) => choose({ kind: "page", page })}
+            />
 
             {matchedThreads.length > 0 && (
               <ResultGroup label="Threads" spaced={threadOffset > 0}>

@@ -1,3 +1,4 @@
+import { fakeReview } from "./fakeReviewer.ts";
 import { isRecord, type JsonRecord } from "./json.ts";
 
 const FAKE_MODELS = [
@@ -64,6 +65,8 @@ const MCP_DIRECTIVE = /\[mcp:(scuttle_\w+)\|([A-Za-z0-9+/=]+)\]/g;
 
 const PASTE_DIRECTIVE = /\[paste:([^\]]+)\]/;
 const STREAM_DIRECTIVE = /\[stream:([^\]]+)\]/;
+/** Asks for permission. `[permission:cat README.md]` names what it asks to run. */
+const PERMISSION_DIRECTIVE = /\[permission(?::([^\]]+))?\]/;
 const STREAM_PAUSE = "⏸";
 
 /** The silent turn a bot runs before it compacts, slowed so a scenario can watch the compaction. */
@@ -151,7 +154,7 @@ const runAgent = () => {
   let active: ActivePrompt | null = null;
   const permissions = new Map<string, () => void>();
 
-  const requestPermission = (sessionId: string) => {
+  const requestPermission = (sessionId: string, title: string) => {
     const id = `permission-${crypto.randomUUID().slice(0, 8)}`;
     const { promise, resolve } = Promise.withResolvers<void>();
     permissions.set(id, resolve);
@@ -160,7 +163,7 @@ const runAgent = () => {
       method: "session/request_permission",
       params: {
         sessionId,
-        toolCall: { toolCallId: id, title: "Run bun test", kind: "execute" },
+        toolCall: { toolCallId: id, title, kind: "execute" },
         options: [
           { optionId: "allow", name: "Allow once", kind: "allow_once" },
           { optionId: "reject", name: "Reject", kind: "reject_once" },
@@ -177,6 +180,13 @@ const runAgent = () => {
     const sessionId = typeof params.sessionId === "string" ? params.sessionId : "fake";
     const text = promptText(params);
     const lastLine = text.trim().split("\n").at(-1) ?? "";
+    const review = fakeReview(text);
+    if (review !== null) {
+      active = null;
+      chunk(sessionId, review);
+      write({ id, result: { stopReason: "end_turn" } });
+      return;
+    }
     if (!text.includes("[silent]")) {
       chunk(sessionId, `fake-acp model=${model} prompt="${lastLine.slice(0, 80)}"\n\n`);
     }
@@ -222,7 +232,8 @@ const runAgent = () => {
       await Bun.sleep(250);
       if (!current.cancelled && tick % 4 === 3) chunk(sessionId, `tick ${(tick + 1) / 4} `);
     }
-    if (text.includes("[permission]")) await requestPermission(sessionId);
+    const permission = PERMISSION_DIRECTIVE.exec(text);
+    if (permission !== null) await requestPermission(sessionId, permission[1] ?? "Run bun test");
     if (active === current) active = null;
     if (text.includes("[fail]")) {
       write({ id, error: { code: -32000, message: "Fake provider failure" } });

@@ -41,18 +41,18 @@ describe("cloud route origin guard", () => {
     });
   }
 
-  it("rejects a cross-site read of the account status", async () => {
+  it("rejects a read of the account status from another site or local port", async () => {
     await runCloudApp({ dataDir: dirs.make("scuttle-cloud-"), fake: makeFakeCloud() }, () =>
       Effect.gen(function* () {
-        const status = yield* rawCall("GET", "/api/cloud/status", {
-          headers: { Origin: "https://evil.example" },
-        });
-        expect(status.status).toBe(403);
+        for (const Origin of ["https://evil.example", "http://localhost:5173"]) {
+          const status = yield* rawCall("GET", "/api/cloud/status", { headers: { Origin } });
+          expect(status.status).toBe(403);
+        }
       }),
     );
   });
 
-  it("accepts the dev origin, the request's own origin, and no origin", async () => {
+  it("accepts the request's own origin and no origin", async () => {
     const fake = makeFakeCloud();
 
     await runCloudApp({ dataDir: dirs.make("scuttle-cloud-"), fake }, () =>
@@ -60,7 +60,7 @@ describe("cloud route origin guard", () => {
         yield* signIn;
         fake.setHandler(() => json(SETTINGS));
 
-        for (const origin of ["http://localhost:5173", "http://127.0.0.1", null]) {
+        for (const origin of ["http://127.0.0.1", null]) {
           const headers = origin === null ? JSON_HEADERS : { ...JSON_HEADERS, Origin: origin };
           const response = yield* rawCall("POST", "/api/cloud/settings/sync", {
             headers,

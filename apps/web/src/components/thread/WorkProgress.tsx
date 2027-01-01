@@ -24,6 +24,7 @@ import { crossfade } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
 import { CompactingNoticeContext, CompactingRow } from "./CompactingRow.tsx";
 import { TurnFailureMessage } from "./TurnFailure.tsx";
+import { WorkContract } from "./WorkContract.tsx";
 import { useWorkReveal, type WorkReveal } from "./workReveal.ts";
 
 const STATUS_LEAD: Record<ThreadTurn["status"], string> = {
@@ -211,9 +212,9 @@ function Thinking({ text, live }: { readonly text: string; readonly live: boolea
 }
 
 /**
- * The row starts collapsed. Opened while running, it shows the thinking and the latest steps under
- * the clock; once the turn settles it shows the full trace. The user's toggle holds for the rest
- * of the turn.
+ * The row starts collapsed, and opens by itself when the turn fails or waits on the user. Opened
+ * while running, it shows the thinking and the latest steps under the clock; once the turn settles
+ * it shows the full trace. The user's toggle holds for the rest of the turn.
  *
  * A lead says what it wants the user to know in its messages, so its row leaves the chat when it
  * finishes, unless the user opened it.
@@ -239,15 +240,15 @@ export function WorkProgress({
   const allSteps = turn.activities.filter(
     (activity) => activity.kind !== "thinking" && !isRunningCompaction(activity),
   );
-  const open = toggled ?? false;
+  const waiting =
+    working && (pendingSecret || turn.approvals.some((item) => item.status === "pending"));
+  const open = toggled ?? (waiting || turn.status === "failed");
   const live = working && allSteps.length > 0;
   const thinking = turn.thinkingText.trim();
   const steps = live ? allSteps.slice(-LIVE_STEP_LIMIT) : allSteps;
   const earlier = allSteps.length - steps.length;
   const hasTrace = allSteps.length > 0 || thinking.length > 0;
   const shown = open && hasTrace;
-  const waiting =
-    working && (pendingSecret || turn.approvals.some((item) => item.status === "pending"));
   const notice = use(CompactingNoticeContext);
   const compacting = working ? notice : null;
   const reveal = useWorkReveal(turn, waiting, inLeadChat);
@@ -269,7 +270,7 @@ export function WorkProgress({
         REVEAL_CLASS[reveal],
         failure && FAILURE_CARD,
         failure && (sender ? "ml-9 max-w-[min(calc(100%-2.25rem),38rem)]" : "max-w-full"),
-        !failure && sender && "ml-11 max-w-[38rem]",
+        !failure && sender && "ml-9 max-w-[38rem]",
       )}
     >
       <div className={cn("relative flex", headLayout(failure))}>
@@ -292,7 +293,7 @@ export function WorkProgress({
           data-work-head=""
           inert={compacting !== null}
           className={cn(
-            "flex min-w-0 items-center transition-opacity duration-150 ease-out motion-reduce:transition-none",
+            "flex min-w-0 items-center whitespace-nowrap transition-opacity duration-150 ease-out motion-reduce:transition-none",
             compacting !== null && "opacity-0",
           )}
         >
@@ -304,17 +305,26 @@ export function WorkProgress({
             aria-controls={hasTrace ? panelId : undefined}
             onClick={() => setToggled(!open)}
             className={cn(
-              "inline-flex max-w-full items-center gap-1 rounded-[0.25rem] text-[0.8125rem] leading-[1.125rem] font-normal outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
+              "inline-flex max-w-full min-w-0 items-center rounded-[0.25rem] text-[0.8125rem] leading-[1.125rem] font-normal outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
               headTone(turn, failure, working),
               "enabled:cursor-pointer",
             )}
           >
-            {waiting ? "Waiting for an answer" : <StatusClock turn={turn} spinner={!inLeadChat} />}
+            <span className="flex shrink-0 items-center gap-1">
+              {waiting ? (
+                "Waiting for an answer"
+              ) : (
+                <StatusClock turn={turn} spinner={!inLeadChat} />
+              )}
+            </span>
+            {compacting === null && turn.status !== "completed" && (
+              <WorkContract turn={turn} showStep={!shown && !waiting} />
+            )}
             {hasTrace && (
               <Icon
                 icon={ChevronRightIcon}
                 className={cn(
-                  "size-3 shrink-0 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
+                  "ml-1 size-3 shrink-0 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
                   open && "rotate-90",
                 )}
               />

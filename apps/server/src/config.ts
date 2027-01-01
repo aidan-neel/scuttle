@@ -6,6 +6,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import serverPackage from "../package.json";
+import { createToken } from "./auth/secretToken.ts";
 import { normalizeCloudUrl } from "./cloud/cloudUrl.ts";
 import { readServerLimits, type ServerLimits } from "./serverLimits.ts";
 
@@ -40,6 +41,8 @@ export interface ServerConfigValues {
   readonly version: string;
   readonly limits: ServerLimits;
   readonly apiBaseUrlRef: { url: string };
+  /** The bearer token that opens this launch's API. Never log it. */
+  readonly authToken: string;
   readonly cloud: CloudConfig;
 }
 
@@ -181,6 +184,7 @@ export const defaultServerConfig = (overrides?: ServerConfigOverrides): ServerCo
     apiBaseUrlRef: overrides?.apiBaseUrlRef ?? {
       url: `http://${host}:${resolvedPort > 0 ? resolvedPort : 4310}`,
     },
+    authToken: overrides?.authToken ?? createToken(),
     cloud: readCloudConfig(overrides?.cloud),
   };
 };

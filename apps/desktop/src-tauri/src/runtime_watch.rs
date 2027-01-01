@@ -147,7 +147,7 @@ impl RuntimeController {
                 }
                 Ok(started) => {
                     let server = started.verified(&self);
-                    let url = server.url.clone();
+                    let (url, entry_url) = (server.url.clone(), server.entry_url());
                     self.attach(server, target.clone());
                     self.update(|state| {
                         state.active_mode = target.mode();
@@ -161,7 +161,7 @@ impl RuntimeController {
                         json!({ "url": url, "attempt": attempt }),
                     );
                     if previous_url.as_deref() != Some(url.as_str()) {
-                        (self.sink)(RuntimeEvent::Navigate(url));
+                        (self.sink)(RuntimeEvent::Navigate(entry_url));
                     }
                     return;
                 }

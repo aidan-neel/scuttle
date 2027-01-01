@@ -19,6 +19,7 @@ import {
 } from "../../src/services/ModelTierService.ts";
 import { matchSkillInvocation, scanVendoredSkills } from "../../src/services/SkillService.ts";
 import { removeDir } from "../support/removeDir.ts";
+import { signedInFetch } from "../support/signedIn.ts";
 
 const VENDORED_ROOT = NodePath.resolve(import.meta.dir, "../../../../vendor/astack");
 
@@ -157,6 +158,7 @@ describe("astack vendored skills and scoped model tiers", () => {
       dbPath,
       skillsRoot: VENDORED_ROOT,
     });
+    const fetch = signedInFetch(server);
     try {
       const skillsRes = await fetch(`${server.url}/api/skills`);
       expect(skillsRes.status).toBe(200);

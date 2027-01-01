@@ -192,18 +192,17 @@ describe("a failed turn", () => {
     expect(detail?.getAttribute("aria-label")).toBe("Error details");
   });
 
-  test("opens the steps it ran inside the card", async () => {
+  test("shows the steps it ran inside the card, and folds them on a click", async () => {
     await render(failedTurn({ activities: [step("a", "completed"), step("b", "failed")] }));
     const toggle = headButton();
 
     expect(toggle?.disabled).toBe(false);
-    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(card()?.querySelectorAll("[data-work-steps] li")).toHaveLength(2);
 
     await act(async () => toggle?.click());
-    const steps = card()?.querySelectorAll("[data-work-steps] li");
 
-    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
-    expect(steps).toHaveLength(2);
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
     expect(card()?.querySelector("[data-turn-error]")?.textContent).toBe(AUTH);
   });
 

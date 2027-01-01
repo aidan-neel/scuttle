@@ -21,6 +21,7 @@ import { MOVE_MACHINE_SCENARIOS } from "./scenariosMoveMachine.ts";
 import { COMPOSER_PICKER_SCENARIOS } from "./scenariosComposerPickers.ts";
 import { COMPOSER_UNIFIED_SCENARIOS } from "./scenariosComposerUnified.ts";
 import { QUESTION_SUBMIT_SCENARIOS } from "./scenariosQuestionSubmit.ts";
+import { CONTROL_PLANE_SCENARIOS } from "./scenariosControlPlane.ts";
 import { CREW_SCENARIOS } from "./scenariosCrew.ts";
 import { CREW_APPROVAL_SCENARIOS } from "./scenariosCrewApprovals.ts";
 import { CREW_IDENTITY_SCENARIOS } from "./scenariosCrewIdentity.ts";
@@ -133,6 +134,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...CHAT_END_SCENARIOS,
   ...COMPACTION_SCENARIOS,
   ...BOT_INTRO_SCENARIOS,
+  ...CONTROL_PLANE_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

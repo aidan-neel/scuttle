@@ -78,7 +78,7 @@ export function CrewRow({
       ref={markFollowedRow}
       data-crew-row={present ? phase : "leaving"}
       {...{ [FOLLOWED_ROW]: "" }}
-      className={cn("flex flex-col", lead ? "items-center pt-3" : "items-start pt-1.5")}
+      className={cn("flex flex-col items-start pt-2", lead && "ml-9")}
     >
       <div data-crew-header="" className="flex max-w-full">
         <button
@@ -87,7 +87,7 @@ export function CrewRow({
           aria-expanded={open}
           aria-controls={listId}
           onClick={() => setOpen(!open)}
-          className="flex h-7 max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-chip px-2 text-label whitespace-pre text-fg-muted tabular-nums outline-none transition-colors duration-(--dur-hover) hover:text-fg focus-visible:shadow-focus"
+          className="-ml-2 flex h-7 max-w-[calc(100%+0.5rem)] min-w-0 cursor-pointer items-center gap-1 rounded-chip px-2 text-label whitespace-pre text-fg-muted tabular-nums outline-none transition-colors duration-(--dur-hover) hover:text-fg focus-visible:shadow-focus"
         >
           <span className="flex min-w-0 items-center overflow-hidden">
             <InlineShow when={live} transition={PHASE_SWAP}>

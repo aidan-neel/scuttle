@@ -167,6 +167,11 @@ export const makeAgentDelegationCore = (deps: {
       return yield* new AgentServiceError({ reason: "rejected", detail: tooDeep });
     }
 
+    yield* Effect.try({
+      try: () => threads.runs.admitWorker(input.parentThreadId, input),
+      catch: (error) => rejected(error instanceof Error ? error : new Error(String(error))),
+    });
+
     if (input.shareWorktreeWith)
       yield* deps.startup.waitForWorker(input.parentThreadId, input.shareWorktreeWith, {
         allowProjectMismatch: true,
@@ -453,7 +458,7 @@ export const makeAgentDelegationCore = (deps: {
 
   const delegate = Effect.fn("AgentService.delegateCore")(function* (input: DelegationRequest) {
     const plan = yield* resolve(input);
-    const created = yield* slots.withSlot((slot) => create(plan, slot));
+    const created = yield* slots.withSlot(input.parentThreadId, (slot) => create(plan, slot));
     if (created.delegation.status === "queued" || !plan.planned) return yield* start(created);
     markStarted(db, eventBus, created.delegation, created.automated);
     yield* deps.startup.start(

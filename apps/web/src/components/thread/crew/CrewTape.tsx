@@ -3,11 +3,13 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { WorkerFace } from "@/components/agents/WorkerFace.tsx";
 import type { WorkerLook } from "@/components/agents/workerLook.ts";
+import { shortPhrase } from "@/components/ui/CodePill.tsx";
+import { HairlineTabs, type TabOption } from "@/components/ui/HairlineTabs.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
-import { SegmentedControl, type SegmentOption } from "@/components/ui/SegmentedControl.tsx";
 import { isOpenAsk, type LiveTapeEntry } from "@/lib/liveStore.ts";
 import { plainPhrase } from "@/lib/livePresence.ts";
 import { fadeSwap, spring } from "@/lib/motion.ts";
+import { cn } from "@/lib/utils.ts";
 
 export type TapeFilter = "all" | "needs-me" | "workers";
 
@@ -17,10 +19,10 @@ export interface TapeActor {
   readonly isLead: boolean;
 }
 
-const FILTERS: ReadonlyArray<SegmentOption<TapeFilter>> = [
-  { value: "all", label: "All" },
-  { value: "needs-me", label: "Needs me" },
-  { value: "workers", label: "Workers" },
+const FILTERS: ReadonlyArray<TabOption<TapeFilter>> = [
+  { id: "all", label: "All" },
+  { id: "needs-me", label: "Needs me" },
+  { id: "workers", label: "Workers" },
 ];
 
 export const filterTape = (
@@ -46,11 +48,8 @@ const EMPTY: Record<TapeFilter, string> = {
 const CLOCK = new Intl.DateTimeFormat(undefined, {
   hour: "2-digit",
   minute: "2-digit",
-  second: "2-digit",
   hour12: false,
 });
-
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 export function CrewTape({
   tape,
@@ -76,18 +75,18 @@ export function CrewTape({
 
   return (
     <section aria-labelledby="crew-tape-heading" className="flex min-h-0 flex-1 flex-col">
-      <h3 id="crew-tape-heading" className="px-4 pb-2 text-label font-medium text-fg-muted">
+      <h3 id="crew-tape-heading" className="px-5 pb-1 text-label font-medium text-fg">
         Activity
       </h3>
       <AnimatePresence initial={false}>
         {hasActivity && (
           <HeightReveal key="filter" className="shrink-0">
-            <SegmentedControl
+            <HairlineTabs
               label="Filter activity"
+              tabs={FILTERS}
               value={filter}
-              options={FILTERS}
-              onValueChange={setFilter}
-              className="mx-4 mb-2"
+              onChange={setFilter}
+              className="mx-5 mb-2 border-b-[0.5px] border-edge"
             />
           </HeightReveal>
         )}
@@ -113,14 +112,23 @@ export function CrewTape({
                       ? { ...spring.smooth, delay: fadeSwap.exit.transition.duration }
                       : spring.smooth
                   }
-                  className="flex min-w-0 items-center gap-2.5 rounded-chip px-2 py-1"
+                  className="flex h-8 min-w-0 items-center gap-2.5 px-3"
                 >
                   <WorkerFace look={actor.look} size="sm" />
-                  <p className="min-w-0 flex-1 truncate text-label text-fg-muted">
-                    <span className="text-fg">{actor.name}</span>{" "}
-                    <span className={isOpenAsk(entry, byThread) ? "text-attention" : undefined}>
-                      {lowerFirst(plainPhrase(entry.phrase))}
+                  <p
+                    title={`${actor.name}: ${plainPhrase(entry.phrase)}`}
+                    className="flex h-5 min-w-0 flex-1 flex-wrap gap-x-1.5 overflow-hidden text-label leading-5"
+                  >
+                    <span
+                      className={cn(
+                        "max-w-full truncate",
+                        isOpenAsk(entry, byThread) ? "text-attention" : "text-fg-secondary",
+                      )}
+                    >
+                      {shortPhrase(plainPhrase(entry.phrase))}
                     </span>
+                    {/* Wraps out of sight when it does not fit, rather than show half a name. */}
+                    <span className="max-w-full truncate text-fg-muted">{actor.name}</span>
                   </p>
                   <time
                     dateTime={new Date(entry.at).toISOString()}
@@ -138,7 +146,7 @@ export function CrewTape({
             <motion.p
               key={empty}
               {...fadeSwap}
-              className="pointer-events-none absolute inset-x-0 top-0 px-4 py-3 text-label text-fg-muted"
+              className="pointer-events-none absolute inset-x-0 top-0 px-5 py-2 text-label text-fg-muted"
             >
               {empty}
             </motion.p>

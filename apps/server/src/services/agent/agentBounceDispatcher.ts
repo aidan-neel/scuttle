@@ -176,7 +176,7 @@ export const buildThreadDelegationBrief = (input: {
           "",
           "## Asking Your Parent Thread",
           ASK_PARENT_TOOL_HINT,
-          `Ask your parent thread if blocked (budget ${input.maxBounces}): \`POST "$SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/ask"\` with \`{"kind":"missing_context","question":"...","attempted":"...","context":"..."}\`. Poll \`GET "$SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/questions"\` on disconnect.`,
+          `Ask your parent thread if blocked (budget ${input.maxBounces}): \`POST "$SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/ask"\` with \`{"kind":"missing_context","question":"...","attempted":"...","context":"..."}\`. Poll \`GET "$SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/questions"\` on disconnect. Send \`-H "$SCUTTLE_API_AUTH"\` with both.`,
         ]
       : []),
   ].join("\n");

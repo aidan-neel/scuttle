@@ -21,12 +21,16 @@ const forwardedPort = (args: ReadonlyArray<string>) =>
   Number(/^127\.0\.0\.1:(\d+):127\.0\.0\.1:4310$/.exec(args[args.indexOf("-L") + 1] ?? "")?.[1]);
 
 /** An SSH host whose tunnels really forward to `port`, the server `scuttle serve` would run. */
-export const makeFakeSshHost = (initial: { readonly port: number | null }) => {
-  let { port } = initial;
+export const makeFakeSshHost = (initial: {
+  readonly port: number | null;
+  readonly token?: string;
+}) => {
+  let { port, token } = initial;
   let facts = ok(HOST_FACTS);
   let onStart = () => {};
   const logins: string[] = [];
   const starts: string[] = [];
+  const tokenReads: string[] = [];
   const tunnels = new Set<() => void>();
 
   const runner: DeviceCommandRunner = (command, args) =>
@@ -37,6 +41,10 @@ export const makeFakeSshHost = (initial: { readonly port: number | null }) => {
         starts.push(script);
         onStart();
         return ok();
+      }
+      if (script.includes("scuttle-server-token")) {
+        tokenReads.push(script);
+        return ok(token === undefined ? "" : `Welcome to devbox\nscuttle-server-token ${token}\n`);
       }
       if (script.includes("tail -n")) return ok("Error: port 4310 is taken\n");
       logins.push(args.at(-2) ?? "");
@@ -77,12 +85,14 @@ export const makeFakeSshHost = (initial: { readonly port: number | null }) => {
     spawnSsh,
     logins,
     starts,
+    tokenReads,
     openTunnels: () => tunnels.size,
     dropTunnels: () => {
       for (const close of tunnels) close();
     },
-    serveOn: (next: number | null) => {
+    serveOn: (next: number | null, nextToken?: string) => {
       port = next;
+      token = nextToken;
     },
     onStart: (run: () => void) => {
       onStart = run;

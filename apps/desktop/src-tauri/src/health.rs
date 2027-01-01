@@ -38,7 +38,7 @@ pub async fn probe(
     instance: Option<&str>,
     limit: Duration,
 ) -> Probe {
-    let health = format!("{}/api/health", url.trim_end_matches('/'));
+    let health = format!("{}/healthz", url.trim_end_matches('/'));
     let response = match client.get(health).timeout(limit).send().await {
         Ok(response) => response,
         Err(error) if is_refused(&error) => return Probe::Refused,

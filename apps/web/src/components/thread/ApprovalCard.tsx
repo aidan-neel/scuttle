@@ -31,7 +31,7 @@ interface ApprovalCardProps {
  */
 const REVEAL_GAP = {
   turn: { outer: "", inner: "py-4" },
-  list: { outer: "-mt-8", inner: "pt-8" },
+  list: { outer: "-mt-6", inner: "pt-6" },
 } as const;
 
 type RevealGap = keyof typeof REVEAL_GAP;

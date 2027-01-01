@@ -81,9 +81,25 @@ const seedPage = (page: Page, scuttle: ScuttleInstance) => {
   );
 };
 
+const signedIn = ({ cookieName, cookieValue, serverUrl }: ScuttleInstance) => ({
+  cookies: [
+    {
+      name: cookieName,
+      value: cookieValue,
+      domain: new URL(serverUrl).hostname,
+      path: "/",
+      expires: -1,
+      httpOnly: true,
+      secure: false,
+      sameSite: "Lax" as const,
+    },
+  ],
+  origins: [],
+});
+
 // A cold Vite server transforms the whole module graph on first load, so warm it before tests time it.
 const warmUp = async (browser: Browser, scuttle: ScuttleInstance) => {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ storageState: signedIn(scuttle) });
   try {
     const page = await context.newPage();
     await seedPage(page, scuttle);
@@ -121,6 +137,10 @@ export const test = base.extend<object, ScuttleWorkerFixtures>({
 
   baseURL: async ({ scuttle }, use) => {
     await use(scuttle.webUrl);
+  },
+
+  storageState: async ({ scuttle }, use) => {
+    await use(signedIn(scuttle));
   },
 
   page: async ({ page, scuttle }, use) => {

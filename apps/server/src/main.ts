@@ -10,6 +10,9 @@ const isAddrInUseError = (err: unknown): boolean =>
 const config = defaultServerConfig();
 const endpoint = process.env.SCUTTLE_ENDPOINT_FILE;
 const owned = process.env.SCUTTLE_EXIT_ON_STDIN_EOF === "1";
+// Only a launcher that reads stdout itself asks for the token, because stdout often ends in a log.
+const announceToken = process.env.SCUTTLE_READY_TOKEN === "1";
+delete process.env.SCUTTLE_READY_TOKEN;
 const instance = endpoint ? crypto.randomUUID() : undefined;
 const options = instance ? { desktopInstance: instance } : {};
 
@@ -36,12 +39,13 @@ const withdraw =
         dbPath: config.dbPath,
         version: config.version,
         instance,
+        token: handle.authToken,
       })
     : undefined;
 installProcessGuard();
-process.stdout.write(
-  `SCUTTLE_SERVER_READY ${JSON.stringify({ host: handle.host, port: handle.port, url: handle.url })}\n`,
-);
+const { host, port, url } = handle;
+const ready = { host, port, url, ...(announceToken ? { token: handle.authToken } : {}) };
+process.stdout.write(`SCUTTLE_SERVER_READY ${JSON.stringify(ready)}\n`);
 await Effect.runPromise(Effect.logInfo(`Scuttle server listening at ${handle.url}`));
 
 const SHUTDOWN_DEADLINE_MS = 4_000;

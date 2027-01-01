@@ -1,20 +1,17 @@
-import {
-  ChevronDown as ChevronDownIcon,
-  QuestionCircle as QuestionCircleIcon,
-  ShieldCheck as ShieldCheckIcon,
-  XCircle as XCircleIcon,
-} from "@mynaui/icons-react";
-import type { ReviewFinding, ReviewVerificationStatus } from "@scuttle/contracts";
+import { ChevronDown as ChevronDownIcon } from "@mynaui/icons-react";
+import type { ReviewFinding } from "@scuttle/contracts";
 import { AnimatePresence } from "motion/react";
 import { useId } from "react";
 import { CodeBlock } from "@/components/thread/MarkdownCodeBlock.tsx";
 import { MarkdownView } from "@/components/thread/MarkdownView.tsx";
 import { InlineCodeText } from "@/components/ui/CodePill.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
-import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
+import { Icon } from "@/components/ui/Icon.tsx";
+import { MetaLine } from "@/components/ui/MetaLine.tsx";
 import { cn } from "@/lib/utils.ts";
 import { FindingActions } from "./FindingActions.tsx";
-import { SeverityPill, Tag } from "./ReviewBadges.tsx";
+import { agreementLabel, FindingVotes } from "./FindingVotes.tsx";
+import { SeverityText } from "./ReviewBadges.tsx";
 import {
   CATEGORY_LABEL,
   EVIDENCE_LABEL,
@@ -22,31 +19,14 @@ import {
   VERIFICATION_LABEL,
 } from "./reviewModel.ts";
 
-const VERIFICATION: Record<
-  ReviewVerificationStatus,
-  { readonly icon: UiIcon; readonly tone: string }
-> = {
-  verified: { icon: ShieldCheckIcon, tone: "text-success" },
-  unverified: { icon: QuestionCircleIcon, tone: "text-fg-muted" },
-  refuted: { icon: XCircleIcon, tone: "text-danger" },
-};
-
-function VerificationMark({ status }: { readonly status: ReviewVerificationStatus }) {
-  const { icon, tone } = VERIFICATION[status];
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1">
-      <Icon icon={icon} className={cn("size-3.5", tone)} />
-      {VERIFICATION_LABEL[status]}
-    </span>
-  );
-}
-
 function FindingBody({ finding }: { readonly finding: ReviewFinding }) {
   return (
     <div className="flex flex-col gap-4 px-4 pt-1 pb-4 text-body">
       <MarkdownView content={finding.summary} />
       <section className="flex flex-col items-start gap-1.5">
-        <Tag>{EVIDENCE_LABEL[finding.evidenceKind]}</Tag>
+        <h4 className="text-label font-medium text-fg-secondary">
+          {EVIDENCE_LABEL[finding.evidenceKind]}
+        </h4>
         <div className="w-full min-w-0 text-fg-secondary">
           <MarkdownView content={finding.evidence} />
         </div>
@@ -56,6 +36,7 @@ function FindingBody({ finding }: { readonly finding: ReviewFinding }) {
           </p>
         )}
       </section>
+      {finding.adjudication !== undefined && <FindingVotes votes={finding.adjudication.votes} />}
       {finding.suggestedPatch !== undefined && (
         <section aria-label="Suggested patch" className="min-w-0">
           <h4 className="mb-1.5 text-label font-medium text-fg-secondary">Suggested patch</h4>
@@ -86,6 +67,7 @@ export function FindingCard({
 }) {
   const bodyId = useId();
   const location = findingLocation(finding);
+  const agreement = agreementLabel(finding.adjudication?.agreement);
 
   return (
     <article data-finding={finding.id} className="scroll-m-4 rounded-card bg-panel">
@@ -98,7 +80,6 @@ export function FindingCard({
           onClick={onToggle}
           className="flex w-full cursor-pointer items-start gap-2.5 text-left outline-none after:absolute after:inset-0 after:rounded-card after:transition-colors after:duration-(--dur-hover) focus-visible:after:shadow-focus"
         >
-          <SeverityPill severity={finding.severity} />
           <span className="min-w-0 flex-1 text-body leading-5 font-medium text-pretty wrap-anywhere text-fg">
             <InlineCodeText text={finding.title} />
           </span>
@@ -112,11 +93,15 @@ export function FindingCard({
             />
           </span>
         </button>
-        <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-muted">
-          <span className="shrink-0">{CATEGORY_LABEL[finding.category]}</span>
-          <VerificationMark status={finding.verificationStatus} />
+        <MetaLine className="mt-1 text-label text-fg-muted">
+          <SeverityText severity={finding.severity} />
+          <span>{CATEGORY_LABEL[finding.category]}</span>
+          <span className={finding.verificationStatus === "refuted" ? "text-danger" : undefined}>
+            {VERIFICATION_LABEL[finding.verificationStatus]}
+          </span>
+          {agreement !== null && <span>{agreement}</span>}
           {onOpenLocation === null ? (
-            <span title={location} className="min-w-0 truncate font-mono">
+            <span title={location} className="min-w-0 truncate font-mono text-meta">
               {location}
             </span>
           ) : (
@@ -126,12 +111,12 @@ export function FindingCard({
               title={location}
               aria-label={`Show ${location} in the diff`}
               onClick={onOpenLocation}
-              className="relative z-10 -mx-1 min-w-0 cursor-pointer truncate rounded-chip px-1 font-mono text-fg-secondary underline decoration-fg-faint underline-offset-2 outline-none transition-colors duration-(--dur-hover) hover:text-fg hover:decoration-fg focus-visible:shadow-focus"
+              className="relative z-10 min-w-0 cursor-pointer truncate rounded-[0.25rem] font-mono text-meta outline-none transition-colors duration-(--dur-hover) hover:text-fg focus-visible:shadow-focus"
             >
               {location}
             </button>
           )}
-        </div>
+        </MetaLine>
       </div>
       <div id={bodyId}>
         <AnimatePresence initial={false}>

@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config.ts";
+import { WEBHOOK_ROUTE_PREFIX } from "../services/schedule/webhook.ts";
 import { normalizeCloudUrl } from "./cloudUrl.ts";
 import { makeCredsSignal, type MachineCreds, readMachineCreds } from "./machineCreds.ts";
 
@@ -11,8 +12,16 @@ type Reply = Extract<RelayFrame, { t: "http.res" }>;
 type Send = (frame: RelayFrame) => void;
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(RelayFrame));
 
-const localHeaders = (raw: Record<string, string>) => {
-  const headers = new Headers(raw);
+/** Reads the token of the server behind the tunnel, which changes when that server restarts. */
+type ReadToken = () => string | null;
+
+const bearerHeaders = (readToken: ReadToken): Record<string, string> => {
+  const token = readToken();
+  return token === null ? {} : { Authorization: `Bearer ${token}` };
+};
+
+const localHeaders = (frame: RequestFrame, readToken: ReadToken) => {
+  const headers = new Headers(frame.headers);
   for (const key of [
     "host",
     "connection",
@@ -23,8 +32,18 @@ const localHeaders = (raw: Record<string, string>) => {
     "content-length",
     "proxy-authorization",
     "accept-encoding",
+    "origin",
+    "referer",
+    "sec-fetch-site",
+    "sec-fetch-mode",
+    "sec-fetch-dest",
+    "sec-fetch-user",
   ])
     headers.delete(key);
+
+  // A webhook call comes from outside and proves itself with its own token.
+  if (!frame.path.startsWith(`${WEBHOOK_ROUTE_PREFIX}/`))
+    for (const [name, value] of Object.entries(bearerHeaders(readToken))) headers.set(name, value);
 
   return headers;
 };
@@ -48,7 +67,12 @@ const readResponse = async (response: Response) => {
   return Buffer.concat(chunks, total);
 };
 
-const forward = async (local: string, frame: RequestFrame, signal: AbortSignal): Promise<Reply> => {
+const forward = async (
+  local: string,
+  readToken: ReadToken,
+  frame: RequestFrame,
+  signal: AbortSignal,
+): Promise<Reply> => {
   const { id, method, path } = frame;
   const error = (status: number, message: string): Reply => ({
     t: "http.res",
@@ -70,7 +94,7 @@ const forward = async (local: string, frame: RequestFrame, signal: AbortSignal):
   try {
     const response = await fetch(url, {
       method,
-      headers: localHeaders(frame.headers),
+      headers: localHeaders(frame, readToken),
       redirect: "manual",
       signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
       ...(method !== "GET" && frame.bodyBase64
@@ -102,7 +126,7 @@ const forward = async (local: string, frame: RequestFrame, signal: AbortSignal):
   }
 };
 
-const bridge = (base: string, send: Send) => {
+const bridge = (base: string, readToken: ReadToken, send: Send) => {
   const clients = new Map<string, { socket: WebSocket; queue: string[]; bytes: number }>();
   const controller = new AbortController();
   let inFlight = 0;
@@ -113,7 +137,9 @@ const bridge = (base: string, send: Send) => {
       return;
     }
 
-    const socket = new WebSocket(`${base.replace(/^http/, "ws")}/ws`);
+    const socket = new WebSocket(`${base.replace(/^http/, "ws")}/ws`, {
+      headers: bearerHeaders(readToken),
+    });
     const queue: string[] = [];
     clients.set(sid, { socket, queue, bytes: 0 });
     socket.onopen = () => {
@@ -143,7 +169,7 @@ const bridge = (base: string, send: Send) => {
           return;
         }
         inFlight++;
-        void forward(base, frame, controller.signal).then((reply) => {
+        void forward(base, readToken, frame, controller.signal).then((reply) => {
           inFlight--;
           if (!controller.signal.aborted) send(reply);
         });
@@ -187,7 +213,12 @@ const bridge = (base: string, send: Send) => {
   return { handle, close };
 };
 
-export const startTunnel = (creds: MachineCreds, localUrl: string, random = Math.random) => {
+export const startTunnel = (
+  creds: MachineCreds,
+  localUrl: string,
+  readToken: ReadToken,
+  random = Math.random,
+) => {
   const server = normalizeCloudUrl(creds.server);
   const local = URL.parse(localUrl);
   if (
@@ -218,7 +249,7 @@ export const startTunnel = (creds: MachineCreds, localUrl: string, random = Math
     const ws = new WebSocket(endpoint, {
       headers: { Authorization: `Bearer ${creds.machineToken}` },
     });
-    const session = bridge(base, (frame) => {
+    const session = bridge(base, readToken, (frame) => {
       if (ws.readyState !== WebSocket.OPEN) return;
       if (ws.bufferedAmount > RELAY_FRAME_LIMIT) return ws.close();
       ws.send(JSON.stringify(frame));
@@ -281,7 +312,7 @@ export const layer = (credsPath: string | null, signal = makeCredsSignal()) =>
           return;
         stop?.();
         active = creds;
-        stop = creds ? startTunnel(creds, local) : null;
+        stop = creds ? startTunnel(creds, local, () => config.authToken) : null;
       });
 
       yield* Effect.addFinalizer(() => Effect.sync(() => stop?.()));

@@ -416,7 +416,7 @@ const main = async (argv: ReadonlyArray<string>): Promise<number> => {
     keepTemp: false,
     log: () => undefined,
   });
-  const driver = Driver.launch();
+  const driver = Driver.launch(h);
   try {
     const webUrl = h.webUrl ?? h.serverUrl;
     const fx = await setupFixture(h);

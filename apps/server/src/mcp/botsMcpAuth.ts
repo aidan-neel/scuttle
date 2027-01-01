@@ -8,8 +8,8 @@ import {
   BotsMcpDiscovery,
 } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
-
-const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,256}$/;
+import { readIfExists, writePrivateFile } from "../auth/privateFile.ts";
+import { bearerToken, createToken, digest, parseToken } from "../auth/secretToken.ts";
 
 export interface BotsMcpPaths {
   readonly dir: string;
@@ -31,37 +31,18 @@ const ensurePrivateDir = (dir: string): void => {
   NodeFS.chmodSync(dir, 0o700);
 };
 
-/** Writes through a temp file so a reader never sees half a file, with owner-only access. */
-const writePrivateFile = (path: string, text: string): void => {
+const writeToPrivateDir = (path: string, text: string): void => {
   ensurePrivateDir(NodePath.dirname(path));
-  const temp = `${path}.${NodeCrypto.randomUUID()}.tmp`;
-  const fd = NodeFS.openSync(temp, "wx", 0o600);
-  try {
-    NodeFS.writeSync(fd, text);
-  } finally {
-    NodeFS.closeSync(fd);
-  }
-  NodeFS.renameSync(temp, path);
-  NodeFS.chmodSync(path, 0o600);
-};
-
-const readIfExists = (path: string): string | null => {
-  try {
-    return NodeFS.readFileSync(path, "utf8");
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
-    throw error;
-  }
+  writePrivateFile(path, text);
 };
 
 export const readBotsMcpToken = (tokenPath: string): string | null => {
-  const token = readIfExists(tokenPath)?.trim() ?? null;
-  return token !== null && TOKEN_PATTERN.test(token) ? token : null;
+  return parseToken(readIfExists(tokenPath));
 };
 
 export const rotateBotsMcpToken = (dataDir: string): string => {
-  const token = NodeCrypto.randomBytes(32).toString("base64url");
-  writePrivateFile(botsMcpPaths(dataDir).tokenPath, `${token}\n`);
+  const token = createToken();
+  writeToPrivateDir(botsMcpPaths(dataDir).tokenPath, `${token}\n`);
   return token;
 };
 
@@ -72,13 +53,6 @@ export const ensureBotsMcpToken = (dataDir: string): void => {
     return;
   }
   NodeFS.chmodSync(tokenPath, 0o600);
-};
-
-const digest = (text: string): Buffer => NodeCrypto.createHash("sha256").update(text).digest();
-
-const bearerToken = (authorization: string | null): string | null => {
-  const match = /^Bearer\s+(\S+)\s*$/i.exec(authorization ?? "");
-  return match?.[1] ?? null;
 };
 
 /**
@@ -123,7 +97,7 @@ export const writeBotsMcpDiscovery = (
     pid: input.pid,
     writtenAt: input.now.toISOString(),
   };
-  writePrivateFile(discoveryPath, `${JSON.stringify(discovery, null, 2)}\n`);
+  writeToPrivateDir(discoveryPath, `${JSON.stringify(discovery, null, 2)}\n`);
   return discovery;
 };
 

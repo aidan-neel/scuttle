@@ -159,4 +159,22 @@ describe("Scuttle tool approval cards", () => {
       },
     ]);
   });
+
+  it("runs a plan as the reader rewrote it", async () => {
+    const answered = async (customText?: string) => {
+      const { emitted, written } = requestTool("ExitPlanMode", { plan: "Port a.ts" }, plan);
+      const [request] = emitted;
+      if (request?.kind !== "approval.requested") throw new Error("No approval was requested.");
+      request.resolve({ optionId: "allow", customText });
+      await Bun.sleep(0);
+      return written[0];
+    };
+
+    expect(await answered("Port b.ts")).toMatchObject({
+      response: { response: { behavior: "allow", updatedInput: { plan: "Port b.ts" } } },
+    });
+    expect(await answered()).toMatchObject({
+      response: { response: { behavior: "allow", updatedInput: { plan: "Port a.ts" } } },
+    });
+  });
 });

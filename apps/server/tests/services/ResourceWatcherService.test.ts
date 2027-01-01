@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Logger from "effect/Logger";
 import { makeWorkerSlots } from "../../src/services/agent/agentWorkerSlots.ts";
@@ -94,8 +95,9 @@ test("critical pressure queues claims through the recovery margin and grants one
   const { poll, watcher } = fixture();
   using db = new Database(":memory:");
   db.run(
-    "CREATE TABLE agent_delegations (status TEXT, environment_id TEXT, child_thread_id TEXT, held_turn_id TEXT); CREATE TABLE turns (id TEXT, thread_id TEXT, seq INTEGER)",
+    "CREATE TABLE agent_delegations (parent_thread_id TEXT, status TEXT, environment_id TEXT, child_thread_id TEXT, held_turn_id TEXT); CREATE TABLE turns (id TEXT, thread_id TEXT, seq INTEGER)",
   );
+  const parent = ThreadId.make("lead");
   let now = 0;
   const slots = makeWorkerSlots(
     db,
@@ -104,27 +106,27 @@ test("critical pressure queues claims through the recovery margin and grants one
     () => now,
   );
   await poll({ available: 0.03 });
-  expect(await Effect.runPromise(slots.withSlot((slot) => Effect.succeed(slot.reason)))).toBe(
-    "memory",
-  );
+  expect(
+    await Effect.runPromise(slots.withSlot(parent, (slot) => Effect.succeed(slot.reason))),
+  ).toBe("memory");
   expect(
     await Effect.runPromise(
-      slots.withSlots([1, 2], (claims) => Effect.succeed(claims.map((c) => c.slot.reason))),
+      slots.withSlots(parent, [1, 2], (claims) => Effect.succeed(claims.map((c) => c.slot.reason))),
     ),
   ).toEqual(["memory", "memory"]);
-  await expect(Effect.runPromise(slots.requireFree())).rejects.toThrow("memory pressure");
-  expect(slots.admission()).toBe("memory");
+  await expect(Effect.runPromise(slots.requireFree(parent))).rejects.toThrow("memory pressure");
+  expect(slots.admission(parent)).toBe("memory");
   now = 120000;
-  expect(slots.admission()).toBe("fallback");
-  expect(slots.admission()).toBe("memory");
-  db.run("INSERT INTO agent_delegations(status) VALUES ('running')");
+  expect(slots.admission(parent)).toBe("fallback");
+  expect(slots.admission(parent)).toBe("memory");
+  db.run("INSERT INTO agent_delegations(parent_thread_id, status) VALUES ('lead', 'running')");
   now += 120000;
-  expect(slots.admission()).toBe("memory");
+  expect(slots.admission(parent)).toBe("memory");
   await poll({ available: 0.5, cpuUsed: 0.98 });
   await poll({ cpuUsed: 0.94 });
-  expect(slots.admission()).toBe("cpu");
+  expect(slots.admission(parent)).toBe("cpu");
   await poll({ cpuUsed: 0.8 });
-  expect(slots.admission()).toBeNull();
+  expect(slots.admission(parent)).toBeNull();
 });
 
 test("sums descendants once, excluding unrelated and malformed rows", () => {
