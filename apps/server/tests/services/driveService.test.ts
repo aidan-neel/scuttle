@@ -65,9 +65,28 @@ test("nested file edits, no-op, deletion and forward restore", () =>
       expect(history).toHaveLength(3);
       expect(history[2]).toMatchObject({
         id: first.revisionId,
+        author: "Scuttle Drive",
         message: "First",
         changedPaths: ["projects/p/" + p],
       });
+      expect(yield* d.readFileAtRevision("project", "p", first.revisionId!, p)).toEqual({
+        ...first,
+        revisionId: history[2]!.id,
+        updatedAt: history[2]!.timestamp,
+      });
+      for (const [id, file] of [
+        ["HEAD", p],
+        ["--help", p],
+        [history[0]!.id, p],
+        [first.revisionId!, "pages"],
+        [first.revisionId!, "../p/" + p],
+        [first.revisionId!, "/absolute"],
+      ] as const) {
+        expect(yield* Effect.flip(d.readFileAtRevision("project", "p", id, file))).toBeInstanceOf(
+          DriveError,
+        );
+      }
+      expect(yield* d.listEntries("project", "p", "pages")).toEqual([]);
       const restored = yield* d.restoreRevision("project", "p", first.revisionId!, p);
       expect(restored.message).toContain("Restore");
       expect(yield* d.readFile("project", "p", p)).toMatchObject({

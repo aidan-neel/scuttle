@@ -199,3 +199,24 @@ test("rolls back the ask and publishes nothing when the swarm insert fails", () 
   expect(ask()).toBeNull();
   expect(events).toEqual([]);
 });
+
+test("clamps edited limits to the current captain limits and preserves omitted fields", () => {
+  const { service: s, db } = setup();
+  const first = run(s.proposeSwarm(captain, plan));
+  db.query("UPDATE thread_captains SET limits_json=?").run(
+    JSON.stringify({ ...limits, maxTurns: 3 }),
+  );
+  const result = run(
+    s.resolveSwarmProposal(first.id, "approve", {
+      plannedWorkers: 8,
+      maxBudgetUsd: null,
+      maxTurnsPerWorker: 6,
+    }),
+  );
+  expect(result.swarm).toMatchObject({ plannedWorkers: 4, maxBudgetUsd: 10, maxTurnsPerWorker: 3 });
+  expect(run(s.listSwarms(captain))).toEqual([result.swarm]);
+  const second = run(s.proposeSwarm(captain, plan));
+  expect(
+    run(s.resolveSwarmProposal(second.id, "approve", { maxBudgetUsd: 0 })).swarm,
+  ).toMatchObject({ plannedWorkers: 4, maxBudgetUsd: 0, maxTurnsPerWorker: 3 });
+});

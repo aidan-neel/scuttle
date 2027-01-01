@@ -82,7 +82,7 @@ export const listDriveRevisions = Effect.fn("DriveGit.list")(function* (
     "log",
     `-n${limit}`,
     "-z",
-    "--format=%x00%H%x00%cI%x00%s",
+    "--format=%x00%H%x00%cI%x00%an%x00%s",
     "--name-only",
     "--no-renames",
     "--",
@@ -94,13 +94,33 @@ export const listDriveRevisions = Effect.fn("DriveGit.list")(function* (
 function parseRevisions(log: string) {
   const revisions: DriveRevision[] = [];
   for (const record of log.slice(1).split("\0\0")) {
-    const [id, timestamp, message, ...files] = record.split("\0");
-    if (!id || !timestamp || message === undefined) continue;
+    const [id, timestamp, author, message, ...files] = record.split("\0");
+    if (!id || !timestamp || !author || message === undefined) continue;
     const changedPaths = files.filter(Boolean).map((file) => file.replace(/^\n/, ""));
-    revisions.push({ id: DriveRevisionId.make(id), timestamp, message, changedPaths });
+    revisions.push({ id: DriveRevisionId.make(id), timestamp, author, message, changedPaths });
   }
   return revisions;
 }
+
+const validRevision = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+
+export const readDriveFileAtRevision = Effect.fn("DriveGit.readFileAtRevision")(function* (
+  root: string,
+  prefix: string,
+  id: string,
+  relativePath: string,
+) {
+  if (!validRevision.test(id)) return yield* new DriveError({ message: "Invalid Drive revision" });
+  const target = `${prefix}/${relativePath}`;
+  yield* Effect.try({ try: () => checkedPath(root, target), catch: driveError });
+  yield* ensureDriveGit(root);
+  const entry = yield* git(root, ["ls-tree", "-z", id + "^{commit}", "--", target]);
+  if (!/^100(?:644|755) blob /.test(entry))
+    return yield* new DriveError({ message: "File missing from Drive revision" });
+  const content = yield* git(root, ["show", `${id}:${target}`]);
+  const updatedAt = (yield* git(root, ["show", "-s", "--format=%cI", id])).trim();
+  return { path: relativePath, revisionId: DriveRevisionId.make(id), updatedAt, content };
+});
 
 export const restoreDriveRevision = Effect.fn("DriveGit.restore")(function* (
   root: string,
@@ -110,8 +130,7 @@ export const restoreDriveRevision = Effect.fn("DriveGit.restore")(function* (
 ) {
   const target = relativePath === undefined ? prefix : `${prefix}/${relativePath}`;
   yield* Effect.try({ try: () => checkedPath(root, target), catch: driveError });
-  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(id))
-    return yield* new DriveError({ message: "Invalid Drive revision" });
+  if (!validRevision.test(id)) return yield* new DriveError({ message: "Invalid Drive revision" });
   yield* ensureDriveGit(root);
   const snapshot = yield* git(root, ["ls-tree", "-z", id + "^{commit}", "--", target]);
   if (!snapshot) {
@@ -137,7 +156,7 @@ export const restoreDriveRevision = Effect.fn("DriveGit.restore")(function* (
     "log",
     "-1",
     "-z",
-    "--format=%x00%H%x00%cI%x00%s",
+    "--format=%x00%H%x00%cI%x00%an%x00%s",
     "--name-only",
     "--no-renames",
   ]);

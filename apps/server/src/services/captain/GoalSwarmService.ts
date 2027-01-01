@@ -9,7 +9,7 @@ import {
   UpdateGoalRequest,
   type SwarmStatus,
 } from "@scuttle/contracts";
-import { GoalId, GoalPointId, SwarmId, ThreadAskId, type ThreadId } from "@scuttle/shared/ids";
+import { GoalId, GoalPointId, SwarmId, ThreadAskId, ThreadId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -56,6 +56,12 @@ const options = [
   { id: "cancel", label: "Cancel" },
 ] as const;
 type Decision = (typeof options)[number]["id"];
+
+export const SwarmOverrides = Schema.Struct({
+  plannedWorkers: Schema.optionalKey(ProposeSwarmRequest.fields.plannedWorkers),
+  maxBudgetUsd: Schema.optionalKey(ProposeSwarmRequest.fields.maxBudgetUsd),
+  maxTurnsPerWorker: Schema.optionalKey(ProposeSwarmRequest.fields.maxTurnsPerWorker),
+});
 
 const make = Effect.gen(function* () {
   const { db } = yield* SqliteDatabase;
@@ -198,8 +204,10 @@ const make = Effect.gen(function* () {
       )
       .get(threadId);
     if (!row) return input;
-    const { allowedModels, maxBudgetUsd, maxConcurrentCrew } = decodeLimits(row.limits_json);
-    if (!maxConcurrentCrew) throw new Error("Crew disabled");
+    const { allowedModels, maxBudgetUsd, maxConcurrentCrew, maxTurns } = decodeLimits(
+      row.limits_json,
+    );
+    if (!maxConcurrentCrew || maxTurns === 0) throw new Error("Crew disabled");
     if (
       allowedModels.length &&
       (!input.models.length ||
@@ -218,6 +226,10 @@ const make = Effect.gen(function* () {
     return {
       ...input,
       plannedWorkers: Math.min(input.plannedWorkers, maxConcurrentCrew),
+      maxTurnsPerWorker:
+        maxTurns === null
+          ? input.maxTurnsPerWorker
+          : Math.min(input.maxTurnsPerWorker ?? maxTurns, maxTurns),
       maxBudgetUsd:
         maxBudgetUsd === null
           ? input.maxBudgetUsd
@@ -272,25 +284,65 @@ const make = Effect.gen(function* () {
         return id;
       }, true),
   );
+  const attachCrew = (id: SwarmId, ids: readonly ThreadId[]) => {
+    const swarm = readSwarm(id);
+    if (swarm.status !== "running") throw new Error("Swarm is not running");
+    const crew = [...new Set([...swarm.crewThreadIds, ...ids])];
+    if (crew.length > swarm.plannedWorkers) throw new Error("Crew exceeds approved size");
+    const owned = db.query("SELECT 1 FROM threads WHERE id = ? AND captain_thread_id = ?");
+    if (ids.some((thread) => !owned.get(thread, swarm.captainThreadId)))
+      throw new Error("Invalid crew thread");
+    db.query("UPDATE captain_swarms SET crew_thread_ids_json = ?, updated_at = ? WHERE id = ?").run(
+      JSON.stringify(crew),
+      now(),
+      id,
+    );
+    return id;
+  };
+  const attachCrewThreads = Effect.fn("GoalSwarmService.attachCrewThreads")(
+    (id: SwarmId, ids: readonly ThreadId[]) => writeSwarm(() => attachCrew(id, ids)),
+  );
+  const createCrew = (plan: CaptainSwarm, count: number, time: string) => {
+    const insert = db.query(`INSERT INTO threads (id, title, project_id, project_name, runtime,
+      branch, cwd, worktree_path, provider_id, provider_kind, model, effort, runtime_mode,
+      interaction_mode, status_json, created_at, updated_at, captain_thread_id)
+      SELECT ?, ?, project_id, project_name, runtime, branch, cwd, worktree_path, provider_id,
+      provider_kind, model, effort, runtime_mode, interaction_mode, '{"kind":"idle"}', ?, ?, id
+      FROM threads WHERE id = ? AND EXISTS (SELECT 1 FROM thread_captains WHERE thread_id = threads.id)`);
+    const ids: ThreadId[] = [];
+    for (let i = 1; i <= count; i++) {
+      const id = ThreadId.make(crypto.randomUUID());
+      if (!insert.run(id, `${plan.title} · ${i}`, time, time, plan.captainThreadId).changes)
+        throw new Error("Captain not found");
+      ids.push(id);
+    }
+    attachCrew(plan.id, ids);
+  };
   const resolveSwarmProposal = Effect.fn("GoalSwarmService.resolveSwarmProposal")(function* (
     id: SwarmId,
     decision: Decision,
+    overrides?: typeof SwarmOverrides.Type,
+    launchCrew = false,
   ) {
     const swarm = yield* writeSwarm(() => {
       const plan = readSwarm(id);
       if (!options.some((option) => option.id === decision)) throw new Error("Unknown decision");
       if (plan.status !== "proposed" || !plan.proposalAskId) throw new Error("No pending proposal");
       const cancel = decision === "cancel";
-      const workers =
+      const edited = { ...plan, ...Schema.decodeUnknownSync(SwarmOverrides)(overrides ?? {}) };
+      const requested =
         decision === "half_workers"
-          ? Math.max(1, Math.floor(plan.plannedWorkers / 2))
-          : plan.plannedWorkers;
-      if (!cancel) {
-        const allowed = constrain(plan.captainThreadId, { ...plan, plannedWorkers: workers });
-        if (allowed.plannedWorkers !== workers || allowed.maxBudgetUsd !== plan.maxBudgetUsd) {
-          throw new Error("Proposal exceeds current limits");
-        }
-      }
+          ? { ...edited, plannedWorkers: Math.max(1, Math.floor(edited.plannedWorkers / 2)) }
+          : edited;
+      const approved = cancel ? plan : constrain(plan.captainThreadId, requested);
+      if (
+        !cancel &&
+        !overrides &&
+        (approved.plannedWorkers !== requested.plannedWorkers ||
+          approved.maxBudgetUsd !== requested.maxBudgetUsd ||
+          approved.maxTurnsPerWorker !== requested.maxTurnsPerWorker)
+      )
+        throw new Error("Proposal exceeds current limits");
       const time = now();
       const result = db
         .query(`UPDATE thread_asks SET status = ?, selected_option_id = ?, resolved_at = ?
@@ -304,28 +356,23 @@ const make = Effect.gen(function* () {
         );
       if (!result.changes) throw new Error("No pending budget ask");
       db.query(
-        "UPDATE captain_swarms SET status = ?, planned_workers = ?, updated_at = ? WHERE id = ?",
-      ).run(cancel ? "canceled" : "running", workers, time, id);
+        `UPDATE captain_swarms SET status = ?, planned_workers = ?, max_budget_usd = ?,
+          max_turns_per_worker = ?, updated_at = ? WHERE id = ?`,
+      ).run(
+        cancel ? "canceled" : "running",
+        approved.plannedWorkers,
+        approved.maxBudgetUsd,
+        approved.maxTurnsPerWorker,
+        time,
+        id,
+      );
+      if (launchCrew && !cancel) createCrew(plan, approved.plannedWorkers, time);
       return id;
     }, true);
+    if (swarm.crewThreadIds.length)
+      bus.publishSync({ kind: "thread.captain.changed", threadId: swarm.captainThreadId });
     return { swarm, workersToSpawn: swarm.status === "running" ? swarm.plannedWorkers : 0 };
   });
-  const attachCrewThreads = Effect.fn("GoalSwarmService.attachCrewThreads")(
-    (id: SwarmId, ids: readonly ThreadId[]) =>
-      writeSwarm(() => {
-        const swarm = readSwarm(id);
-        if (swarm.status !== "running") throw new Error("Swarm is not running");
-        const crew = [...new Set([...swarm.crewThreadIds, ...ids])];
-        if (crew.length > swarm.plannedWorkers) throw new Error("Crew exceeds approved size");
-        const owned = db.query("SELECT 1 FROM threads WHERE id = ? AND captain_thread_id = ?");
-        if (ids.some((thread) => !owned.get(thread, swarm.captainThreadId)))
-          throw new Error("Invalid crew thread");
-        db.query(
-          "UPDATE captain_swarms SET crew_thread_ids_json = ?, updated_at = ? WHERE id = ?",
-        ).run(JSON.stringify(crew), now(), id);
-        return id;
-      }),
-  );
   const updateSwarmStatus = Effect.fn("GoalSwarmService.updateSwarmStatus")(
     (id: SwarmId, status: SwarmStatus) =>
       writeSwarm(() => {

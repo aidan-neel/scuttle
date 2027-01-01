@@ -319,6 +319,15 @@ test("goals include history and swarms return a worker count", async () => {
   await check(() => api.proposeSwarm(id, proposal), ["POST", root + "/swarms", proposal], swarm);
   await check(() => api.listSwarms(id), ["GET", root + "/swarms"], [swarm]);
   await check(
+    () => api.resolveSwarmProposal(swarm.id, "approve", { maxBudgetUsd: null }),
+    [
+      "POST",
+      "/api/swarms/s%3F/resolve",
+      { decision: "approve", overrides: { maxBudgetUsd: null } },
+    ],
+    { swarm: { ...swarm, status: "running" }, workersToSpawn: 2 },
+  );
+  await check(
     () => api.resolveSwarmProposal(swarm.id, "half_workers"),
     ["POST", "/api/swarms/s%3F/resolve", { decision: "half_workers" }],
     { swarm: { ...swarm, status: "running", plannedWorkers: 1 }, workersToSpawn: 1 },
@@ -350,7 +359,18 @@ test("Drive paths, commit messages, revisions and missing digests", async () => 
   );
   await check(() => drive.readFile("captain", id, path), ["GET", url], file);
   await check(() => drive.deleteFile("captain", id, path), ["DELETE", url]);
-  const rev = { id: file.revisionId, message: "Save", timestamp: "now", changedPaths: [path] };
+  await check(
+    () => drive.readFileAtRevision("captain", id, file.revisionId, path),
+    ["GET", base + "/revision-file?revisionId=rev&path=dir%20%26%2Fa%23%3F.md"],
+    file,
+  );
+  const rev = {
+    author: "Scuttle Drive",
+    id: file.revisionId,
+    message: "Save",
+    timestamp: "now",
+    changedPaths: [path],
+  };
   await check(() => drive.listRevisions("captain", id), ["GET", base + "/revisions"], [rev]);
   const restore = { revisionId: rev.id, path };
   await check(

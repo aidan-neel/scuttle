@@ -6,7 +6,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Semaphore from "effect/Semaphore";
 import { ServerConfig } from "../../config.ts";
-import { commitDriveChange, listDriveRevisions, restoreDriveRevision } from "./driveGit.ts";
+import {
+  commitDriveChange,
+  listDriveRevisions,
+  readDriveFileAtRevision,
+  restoreDriveRevision,
+} from "./driveGit.ts";
 import { driveError, resolveDriveFile, scopeRoot } from "./drivePaths.ts";
 import { captainDirectories, captainTemplates, type CaptainStarter } from "./driveTemplates.ts";
 
@@ -139,6 +144,16 @@ function make(root: string) {
       });
     }, serial),
     readFile: (scope: DriveScope, scopeId: string, p: string) => serial(read(scope, scopeId, p)),
+    readFileAtRevision: Effect.fn("DriveService.readFileAtRevision")(function* (
+      scope: DriveScope,
+      scopeId: string,
+      id: string,
+      p: string,
+    ) {
+      const prefix = yield* io(() => relative(scopeRoot(root, scope, scopeId)));
+      const file = yield* readDriveFileAtRevision(root, prefix, id, p);
+      return { scope, scopeId, ...file } satisfies DriveFileContent;
+    }, serial),
     writeFile: Effect.fn("DriveService.writeFile")(function* (
       scope: DriveScope,
       scopeId: string,

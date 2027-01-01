@@ -7,12 +7,13 @@ import { CaptainService } from "./services/captain/CaptainService.ts";
 import { FolderService } from "./services/captain/FolderService.ts";
 import { ThreadAskService } from "./services/captain/ThreadAskService.ts";
 import { WorkSplitService } from "./services/captain/WorkSplitService.ts";
-import { GoalSwarmService } from "./services/captain/GoalSwarmService.ts";
+import { GoalSwarmService, SwarmOverrides } from "./services/captain/GoalSwarmService.ts";
 import * as Ops from "./services/captain/captainOperations.ts";
 
 const { respond, respondEmpty } = badRequest;
 const Reorder = Schema.Struct({ orderedIds: Schema.Array(FolderId) });
 const Decision = Schema.Struct({
+  overrides: Schema.optionalKey(SwarmOverrides),
   decision: Schema.Literals(["approve", "half_workers", "cancel"]),
 });
 const Quiet = Schema.Struct({
@@ -84,7 +85,9 @@ export const handleCaptainApiRequest = (request: Request, url: URL) =>
       }
       const goals = yield* GoalSwarmService;
       return yield* respond(
-        body(Decision, (a) => goals.resolveSwarmProposal(SwarmId.make(resolve[1]!), a.decision)),
+        body(Decision, (a) =>
+          goals.resolveSwarmProposal(SwarmId.make(resolve[1]!), a.decision, a.overrides, true),
+        ),
       );
     }
     const versions = matchRoute(pathname, /^\/api\/turns\/([^/]+)\/versions$/);

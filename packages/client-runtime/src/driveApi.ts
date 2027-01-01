@@ -41,6 +41,11 @@ export const createDriveApi = (baseUrl?: string, options?: ClientRequestOptions)
       json(`${drivePath(scope, id)}/entries${subPath ? `?subPath=${enc(subPath)}` : ""}`, entries),
     readFile: (scope: DriveScope, id: string, path: string) =>
       json(filePath(scope, id, path), file),
+    readFileAtRevision: (scope: DriveScope, id: string, revisionId: string, path: string) =>
+      json(
+        `${drivePath(scope, id)}/revision-file?revisionId=${enc(revisionId)}&path=${enc(path)}`,
+        file,
+      ),
     writeFile: (scope: DriveScope, id: string, body: WriteInput) =>
       json(`${drivePath(scope, id)}/file`, file, putJson(body)),
     deleteFile: (scope: DriveScope, id: string, path: string) =>

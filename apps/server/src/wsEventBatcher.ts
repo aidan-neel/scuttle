@@ -71,6 +71,13 @@ export const matchesSubscribeFilter = (
   switch (event.kind) {
     case "thread.upserted":
       return threadIds.has(event.thread.id);
+    case "drive.changed":
+      return event.scope === "captain" && threadIds.has(event.scopeId);
+    case "thread.asks.changed":
+    case "thread.captain.changed":
+    case "goals.changed":
+    case "swarms.changed":
+    case "subagents.changed":
     case "thread.deleted":
       return threadIds.has(event.threadId);
     case "thread.rewound":

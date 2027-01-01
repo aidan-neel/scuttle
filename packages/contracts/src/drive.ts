@@ -25,6 +25,7 @@ export type DriveFileContent = typeof DriveFileContent.Type;
 export const DriveRevision = Schema.Struct({
   id: DriveRevisionId,
   message: Schema.String,
+  author: Schema.optionalKey(Schema.String),
   timestamp: Schema.String,
   changedPaths: Schema.Array(Schema.String),
 });

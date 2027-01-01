@@ -177,8 +177,13 @@ export const createCaptainApi = (baseUrl?: string, options?: ClientRequestOption
     listSwarms: (id: ThreadId) => json(`${threadPath(id)}/swarms`, swarms),
     proposeSwarm: (id: ThreadId, body: ProposeSwarmRequest) =>
       json(`${threadPath(id)}/swarms`, swarm, postJson(body)),
-    resolveSwarmProposal: (id: SwarmId, decision: "approve" | "half_workers" | "cancel") =>
-      json(`/api/swarms/${enc(id)}/resolve`, resolution, postJson({ decision })),
+    resolveSwarmProposal: (
+      id: SwarmId,
+      decision: "approve" | "half_workers" | "cancel",
+      overrides?: Partial<
+        Pick<ProposeSwarmRequest, "plannedWorkers" | "maxBudgetUsd" | "maxTurnsPerWorker">
+      >,
+    ) => json(`/api/swarms/${enc(id)}/resolve`, resolution, postJson({ decision, overrides })),
   };
 };
 export type ScuttleCaptainApi = ReturnType<typeof createCaptainApi>;

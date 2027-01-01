@@ -7,7 +7,7 @@ import type {
   ThreadTurn,
 } from "@scuttle/contracts";
 import { ActivityId, ProjectId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
-import { createWsEventBatcher } from "../src/wsEventBatcher.ts";
+import { createWsEventBatcher, matchesSubscribeFilter } from "../src/wsEventBatcher.ts";
 
 const THREAD = ThreadId.make("thread-1");
 const TURN = TurnId.make("turn-1");
@@ -306,4 +306,29 @@ describe("WebSocket event batcher", () => {
     expect(sent[0]?.kind === "turn.delta" ? sent[0].delta : null).toBe("ab");
     batcher.dispose();
   });
+});
+
+it("flushes before workspace changes and scopes worker notifications", () => {
+  const events: ServerPushEvent[] = [
+    { kind: "folders.changed" },
+    { kind: "drive.changed", scope: "captain", scopeId: THREAD },
+    { kind: "thread.asks.changed", threadId: THREAD },
+    { kind: "thread.captain.changed", threadId: THREAD },
+    { kind: "goals.changed", threadId: THREAD },
+    { kind: "swarms.changed", threadId: THREAD },
+    { kind: "subagents.changed", threadId: THREAD },
+  ];
+  const sent: unknown[] = [];
+  const batch = createWsEventBatcher((event) => sent.push(JSON.parse(JSON.stringify(event))));
+  batch.enqueue(delta(0, "a"));
+  for (const event of events) {
+    expect(matchesSubscribeFilter({ kind: "all" }, event)).toBe(true);
+    expect(matchesSubscribeFilter({ kind: "workers", threadIds: [THREAD] }, event)).toBe(
+      event.kind !== "folders.changed",
+    );
+    expect(matchesSubscribeFilter({ kind: "workers", threadIds: [] }, event)).toBe(false);
+    batch.enqueue(event);
+  }
+  expect(sent).toEqual([delta(0, "a"), ...events]);
+  batch.dispose();
 });

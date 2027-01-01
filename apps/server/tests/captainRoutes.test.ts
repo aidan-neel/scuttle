@@ -136,9 +136,15 @@ it("promotes and demotes a captain, hydrates crew, and restores versioned Drive 
     }),
   );
   await tool("scuttle_drive_write", { path: "NOTES.md", content: "second" });
+  const preview = drive + "/revision-file?path=NOTES.md&revisionId=";
+  expect(await api(preview + file.revisionId)).toMatchObject({
+    content: "first",
+    revisionId: file.revisionId,
+  });
+  await expect(api(preview + "HEAD")).rejects.toThrow("400");
   expect(await api(drive + "/file?path=NOTES.md")).toMatchObject({ content: "second" });
   expect(await api(drive + "/revisions")).toContainEqual(
-    expect.objectContaining({ message: "first version" }),
+    expect.objectContaining({ message: "first version", author: "Scuttle Drive" }),
   );
   await api(drive + "/restore", "POST", { revisionId: file.revisionId, path: file.path });
   expect(await tool("scuttle_drive_read", { path: file.path })).toMatchObject({ content: "first" });
@@ -290,8 +296,33 @@ it("records goal points and requires one budget decision before a swarm can run"
     { kind: "budget_proposal", id: swarm.proposalAskId },
   ]);
   const path = "swarms/" + swarm.id + "/resolve";
-  expect(await api(path, "POST", { decision: "half_workers" })).toMatchObject({
-    swarm: { status: "running" },
+  await expect(
+    api(path, "POST", { decision: "approve", overrides: { plannedWorkers: 0 } }),
+  ).rejects.toThrow("400");
+  const overrides = { plannedWorkers: 2, maxBudgetUsd: 3, maxTurnsPerWorker: 1 };
+  app.db.exec(
+    "CREATE TRIGGER fail_crew BEFORE INSERT ON threads BEGIN SELECT RAISE(ABORT,'failed'); END",
+  );
+  await expect(api(path, "POST", { decision: "approve", overrides })).rejects.toThrow("400");
+  app.db.exec("DROP TRIGGER fail_crew");
+  expect(await api(base + "/swarms")).toEqual([swarm]);
+  const result = await api(path, "POST", { decision: "approve", overrides });
+  const crew = Schema.decodeUnknownSync(Schema.Array(C.Thread))(await api(base + "/crew"));
+  expect(crew).toHaveLength(2);
+  const { thread } = Schema.decodeUnknownSync(Schema.Struct({ thread: C.Thread }))(await api(base));
+  for (const child of crew)
+    expect(child).toMatchObject({
+      captainThreadId: app.id,
+      cwd: thread.cwd,
+      projectId: thread.projectId,
+      modelSelection: thread.modelSelection,
+    });
+  expect(result).toMatchObject({
+    swarm: {
+      status: "running",
+      ...overrides,
+      crewThreadIds: expect.arrayContaining(crew.map((child) => child.id)),
+    },
     workersToSpawn: 2,
   });
   expect(await api("needs-you/asks")).toEqual([]);
