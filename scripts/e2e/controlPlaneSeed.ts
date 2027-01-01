@@ -59,7 +59,8 @@ const RETRY_AFTER = RETRY_BEFORE.replace(
 
 const PASSING_TITLE = "Back off between delivery retries";
 const FAILING_TITLE = "Rename the delivery states";
-export const SEEDED_TITLES = [PASSING_TITLE, FAILING_TITLE] as const;
+/** Worktrees with nothing to decide, whose cards show their branch and slot. */
+export const RESTING_TITLES = ["Log each delivery", "Trim old deliveries"] as const;
 
 const write = (root: string, files: Readonly<Record<string, string>>) => {
   for (const [path, content] of Object.entries(files)) {
@@ -137,6 +138,8 @@ export const seedControlPlane = async (h: Harness, base: Fixture): Promise<Contr
       'import { retry } from "../src/retry.ts";\n\nvoid retry;\nvoid "backs off";\n',
   });
   write(failing.path, { "lint-error": "", "src/retry.ts": RETRY_AFTER });
+
+  for (const title of RESTING_TITLES) await worktreeThread(h, fx, title);
 
   const review = (threadId: string) =>
     settledReview(h, {

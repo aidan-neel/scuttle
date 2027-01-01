@@ -3,11 +3,11 @@ import { COMPOSER, headerNewThread, openFromSearch, openHome } from "../helpers/
 
 const SETTINGS_SECTIONS = ["appearance", "shortcuts", "git", "providers", "projects", "stack"];
 
-test("the sidebar reaches its four pages and search reaches the rest", async ({ page }) => {
+test("the sidebar reaches its pages and search reaches the rest", async ({ page }) => {
   await openHome(page);
 
   const pages = page.getByRole("navigation", { name: "Pages" });
-  await expect(pages.getByRole("link")).toHaveText([/^Home/, /^Work/, /^Agents/, /^Reviews/]);
+  await expect(pages.getByRole("link")).toHaveText([/^Work/, /^Agents/, /^Reviews/]);
   await pages.getByRole("link", { name: "Work", exact: true }).click();
   await expect(page).toHaveURL(/\/work$/);
 

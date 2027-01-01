@@ -1,7 +1,7 @@
 import {
   type ControlPlaneSeed,
   planApprovalStub,
-  SEEDED_TITLES,
+  RESTING_TITLES,
   seedControlPlane,
   usageLimitsStub,
 } from "./controlPlaneSeed.ts";
@@ -9,8 +9,18 @@ import { getThreadDetail, turnsOf } from "./fixtures.ts";
 import { getString, records } from "./json.ts";
 import { bodyIncludes, js, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit.ts";
 
-const DESTINATIONS = ["/", "/work", "/agents", "/reviews"];
-const INBOX_ROW = '[data-inbox-row][data-inbox-kind="approval"]';
+const DESTINATIONS = ["/work", "/agents", "/reviews"];
+const COMPOSER = "[data-composer-input]";
+const DECISION = "[data-decision]";
+/** Words in the page below the composer's box. */
+const UNDER_COMPOSER = `(() => {
+  const bottom = document.querySelector("form:has([data-composer-input])").getBoundingClientRect().bottom;
+  return [...document.querySelectorAll("main *")]
+    .filter((el) => el.children.length === 0 && el.getBoundingClientRect().top >= bottom)
+    .map((el) => el.textContent.trim())
+    .join(" ")
+    .trim();
+})()`;
 const HUNK = "[data-hunk-state]";
 const PROJECT_BUTTON_TRACK = `(() => {
   const seen = (window.__projectButtonAt = []);
@@ -29,32 +39,56 @@ const open = async ({ page, url }: ScenarioContext, path: string, ready: string)
   await Bun.sleep(700);
 };
 
-const homeInbox = async (ctx: ScenarioContext, seed: ControlPlaneSeed) => {
-  const { h, page, check } = ctx;
+const newThread = async (ctx: ScenarioContext) => {
+  const { page, check } = ctx;
   await page.addInitScript(PROJECT_BUTTON_TRACK);
-  await open(ctx, "/", INBOX_ROW);
+  await open(ctx, "/", COMPOSER);
   const projectButtonAt = await page.eval("window.__projectButtonAt");
   check(
-    "The composer holds still while the inbox loads",
+    "The composer holds still while the page loads",
     Array.isArray(projectButtonAt) && projectButtonAt.length === 1,
     { projectButtonAt },
+  );
+  check(
+    "Nothing sits under the composer while requests wait",
+    (await page.eval(UNDER_COMPOSER)) === "",
+    await page.eval(UNDER_COMPOSER),
   );
   for (const path of DESTINATIONS) {
     check(`The sidebar links to ${path}`, await page.exists(`aside a[href="${path}"]`));
   }
+  check(
+    "New thread and Search lead the sidebar, with no Home",
+    (await page.count("[data-sidebar-actions] button")) === 2 &&
+      !(await page.exists('aside nav[aria-label="Pages"] a[href="/"]')),
+  );
   check("The quota gauge is in the sidebar", await page.exists("aside [data-quota-gauge]"));
-  await ctx.shot("home");
+  await ctx.shot("new-thread");
 
+  await page.click("aside [data-quota-gauge]");
+  await page.waitForSelector('[aria-label="Plan limits"]', 5_000);
+  await Bun.sleep(500);
+  await ctx.shot("quota");
+  await page.press("Escape");
+  await page.waitForGone('[aria-label="Plan limits"]', 5_000);
+};
+
+const decisions = async (ctx: ScenarioContext, seed: ControlPlaneSeed) => {
+  const { h, page, check } = ctx;
   await page.press("j", ["Control"]);
-  const focused = "document.activeElement?.matches('[data-inbox-row]') === true";
-  check("Ctrl+J focuses the inbox", await succeeds(page.waitFor(focused, 3_000)));
-  const activeRow = () => page.eval("document.activeElement?.dataset.inboxRow ?? null");
-  const first = await activeRow();
+  const opened = await succeeds(page.waitForSelector(DECISION, 10_000));
+  check(
+    "Ctrl+J opens the first decision on the board",
+    opened && (await page.eval("location.pathname")) === "/work",
+  );
+  const shown = () =>
+    page.eval(`document.querySelector(${js(DECISION)})?.dataset.decision ?? null`);
+  const position = () => page.text("[data-decision-position]");
+  const first = await shown();
   await page.press("j");
-  check("J moves to the next row", (await activeRow()) !== first, await activeRow());
+  check("J moves to the next decision", (await shown()) !== first, await position());
   await page.press("k");
-  check("K moves back", (await activeRow()) === first, await activeRow());
-  await ctx.shot("home-focused");
+  check("K moves back", (await shown()) === first, await position());
 
   const approvals = async () => {
     const details = await Promise.all(seed.asking.map((id) => getThreadDetail(h, id)));
@@ -62,28 +96,30 @@ const homeInbox = async (ctx: ScenarioContext, seed: ControlPlaneSeed) => {
   };
   const seeded = (await approvals()).map((approval) => `ask:${getString(approval, "id")}`);
   // Other scenarios can leave requests above the seeded ones.
-  const rows = await page.count("[data-inbox-row]");
-  for (let step = 0; step < rows && !seeded.includes(String(await activeRow())); step += 1) {
+  const total = Number(String(await position()).split(" of ")[1]);
+  for (let step = 1; step < total && !seeded.includes(String(await shown())); step += 1) {
     await page.press("j");
   }
-  const target = String(await activeRow());
+  const target = String(await shown());
   check("J reaches a seeded request", seeded.includes(target), { target, seeded });
+  check(
+    "The dialog shows the exact command",
+    /bun test|curl/.test(String(await page.text("[data-decision-command]"))),
+  );
+  await Bun.sleep(400);
+  await ctx.shot("decision");
 
   await page.press("a");
-  const answered = await succeeds(page.waitForGone(`[data-inbox-row=${js(target)}]`, 8_000));
-  check("A allows the focused request", answered, { target });
+  const answered = await succeeds(page.waitForGone(`[data-decision=${js(target)}]`, 8_000));
+  check("A allows the open request", answered, { target });
   const allowed = (await approvals()).filter((approval) => approval.selectedOptionId === "allow");
   check(
-    "Only the focused request was allowed",
+    "Only the open request was allowed",
     allowed.length === 1 && `ask:${getString(allowed[0] ?? {}, "id")}` === target,
     { target, allowed },
   );
-
-  await page.click("aside [data-quota-gauge]");
-  await page.waitForSelector('[aria-label="Plan limits"]', 5_000);
-  await Bun.sleep(500);
-  await ctx.shot("quota");
-  await page.press("Escape");
+  if (await page.exists(DECISION)) await page.press("Escape");
+  check("Escape closes the dialog", await succeeds(page.waitForGone(DECISION, 5_000)));
 };
 
 const workBoard = async (ctx: ScenarioContext) => {
@@ -91,7 +127,7 @@ const workBoard = async (ctx: ScenarioContext) => {
   await open(ctx, "/work", "[data-work-card]");
   await page.waitForSelector("[data-worktree-slot]", 10_000);
   const slots = await page.eval(
-    `${js(SEEDED_TITLES)}.map((title) => [...document.querySelectorAll("[data-work-card]")]
+    `${js(RESTING_TITLES)}.map((title) => [...document.querySelectorAll("[data-work-card]")]
       .find((card) => card.textContent.includes(title))
       ?.querySelector("[data-worktree-slot]")?.textContent ?? null)`,
   );
@@ -139,7 +175,7 @@ const reviewDetail = async (ctx: ScenarioContext, seed: ControlPlaneSeed) => {
   await page.click(reject ?? "");
   check(
     "Reject goes to the agent",
-    await succeeds(page.waitForSelector('[data-hunk-state="sent"]', 8_000)),
+    await succeeds(page.waitForSelector('[data-hunk-state="rejected"]', 8_000)),
   );
   const after = turnsOf(await getThreadDetail(h, seed.author)).length;
   check("The authoring thread got one message", after === turns + 1, { turns, after });
@@ -154,11 +190,26 @@ const planCheckpoint = async (ctx: ScenarioContext, seed: ControlPlaneSeed) => {
     const turns = turnsOf(await getThreadDetail(h, id));
     if (JSON.stringify(turns).includes('"status":"pending"')) waiting = id;
   }
+  await open(ctx, `/threads/${waiting}`, "[data-permission-card]");
+  check(
+    "Outside Plan Mode a plan is a plain request",
+    !(await page.exists("[data-plan-checkpoint]")),
+  );
+
+  await h.apiOk("PATCH", `/api/threads/${waiting}`, { interactionMode: "plan" });
   await page.goto(ctx.url(`/threads/${waiting}`));
-  const shown = await succeeds(page.waitForSelector("[data-plan-checkpoint]", 15_000));
-  check("A wide plan opens as editable steps", shown);
+  const shown = await succeeds(page.waitForSelector("[data-plan-text]", 15_000));
+  const text = String(await page.text("[data-plan-text]").catch(() => ""));
+  check("In Plan Mode the plan renders as Markdown", shown && !/##|`/.test(text), { text });
   await Bun.sleep(700);
   await ctx.shot("plan");
+
+  const edit = await page.pick("[data-plan-checkpoint] button", { text: "Edit", exact: true });
+  await page.click(edit ?? "");
+  check(
+    "Edit opens the plan line by line",
+    await succeeds(page.waitForSelector("[data-plan-step]", 5_000)),
+  );
 };
 
 const controlPlane: Scenario = {
@@ -170,7 +221,8 @@ const controlPlane: Scenario = {
     await page.resize(1600, 900);
     await page.addInitScript(usageLimitsStub());
 
-    await homeInbox(ctx, seed);
+    await newThread(ctx);
+    await decisions(ctx, seed);
     await workBoard(ctx);
     await open(ctx, "/agents", "main h1, main h2");
     await ctx.shot("agents");
