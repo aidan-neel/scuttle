@@ -14,6 +14,7 @@ import { AgentService } from "../../AgentService.ts";
 import { resolveProject } from "../../projectResolve.ts";
 import { ProviderService } from "../../ProviderService.ts";
 import { readThreadById } from "../../threadStore.ts";
+import { createInboundAgent } from "./inboundAgentCreate.ts";
 import {
   originOf,
   readInboundParent,
@@ -280,6 +281,17 @@ export const orchestrateRemoteTool = Effect.fn("InboundDelegations.orchestrate")
   if (!isRemoteTool(input.tool)) return yield* invalid("Tool is not available remotely.");
 
   const { db } = yield* SqliteDatabase;
+  if (input.tool === "scuttle_agent_create") {
+    return yield* createInboundAgent(input).pipe(
+      Effect.match({
+        onFailure: (error): C.OrchestrateResult => ({
+          kind: "error",
+          message: errorMessage(error),
+        }),
+        onSuccess: (result): C.OrchestrateResult => ({ kind: "ok", result }),
+      }),
+    );
+  }
   const deps = yield* buildScuttleMcpDeps;
   return yield* toolSession(db, input).pipe(
     Effect.flatMap((session) =>

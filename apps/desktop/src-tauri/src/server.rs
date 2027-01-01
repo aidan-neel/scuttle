@@ -37,6 +37,8 @@ pub struct Ready {
     pub host: String,
     pub port: u16,
     pub url: String,
+    /// Missing from servers built before Scuttle had a login.
+    pub token: Option<String>,
 }
 
 pub fn parse_ready_line(line: &str) -> Option<Ready> {
@@ -95,6 +97,7 @@ enum Ownership {
 #[derive(Clone)]
 pub struct ServerHandle {
     pub url: String,
+    token: Option<String>,
     owner: Ownership,
 }
 
@@ -102,7 +105,29 @@ impl ServerHandle {
     pub fn attached(endpoint: Endpoint) -> Self {
         Self {
             url: endpoint.url,
+            token: endpoint.token,
             owner: Ownership::Service(endpoint.instance),
+        }
+    }
+
+    /// The address that signs the window in. It holds the token, so only the window may see it.
+    pub fn entry_url(&self) -> String {
+        self.token.as_ref().map_or_else(
+            || self.url.clone(),
+            |token| {
+                format!(
+                    "{}/auth/login?token={token}",
+                    self.url.trim_end_matches('/')
+                )
+            },
+        )
+    }
+
+    pub fn get(&self, client: &reqwest::Client, path: &str) -> reqwest::RequestBuilder {
+        let request = client.get(format!("{}{path}", self.url.trim_end_matches('/')));
+        match &self.token {
+            Some(token) => request.bearer_auth(token),
+            None => request,
         }
     }
 
@@ -218,13 +243,15 @@ pub async fn spawn(spec: ServerSpec, client: &reqwest::Client) -> Result<ServerH
     });
     let deadline = Instant::now() + spec.start_timeout;
     match await_ready(&process, ready_rx, deadline, client).await {
-        Ok(url) => Ok(ServerHandle {
-            url,
+        Ok(ready) => Ok(ServerHandle {
+            url: ready.url,
+            token: ready.token,
             owner: Ownership::Child(process),
         }),
         Err(message) => {
             let handle = ServerHandle {
                 url: String::new(),
+                token: None,
                 owner: Ownership::Child(process),
             };
             handle.stop(true).await;
@@ -238,7 +265,7 @@ async fn await_ready(
     ready_rx: oneshot::Receiver<Ready>,
     deadline: Instant,
     client: &reqwest::Client,
-) -> Result<String, String> {
+) -> Result<Ready, String> {
     let label = &process.label;
     let mut exit = process.exit.clone();
     let exited = |detail: Option<String>| {
@@ -267,7 +294,7 @@ async fn await_ready(
         }
         let seen = health::probe(client, &ready.url, None, STARTUP_PROBE_TIMEOUT).await;
         if seen == Probe::Healthy {
-            return Ok(ready.url);
+            return Ok(ready);
         }
         sleep(STARTUP_PROBE_INTERVAL).await;
     }

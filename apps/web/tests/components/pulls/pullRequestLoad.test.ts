@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { GitStatus, Project, PullRequest } from "@scuttle/contracts";
+import type { ForgeKind, ForgeStatus, GitStatus, Project, PullRequest } from "@scuttle/contracts";
 import {
   allProjectsFailed,
   loadPullRequests,
@@ -10,9 +10,26 @@ import { makePull, makeProject, repoStatus } from "../../support/pullRequestFixt
 
 type Outcome<T> = { readonly ok: T } | { readonly error: string };
 
+const forgeStatus = (forge: ForgeKind, connected: boolean): ForgeStatus => ({
+  forge,
+  connected,
+  authSource: connected ? "gh-cli" : "none",
+  host: `${forge}.com`,
+  username: null,
+  displayName: null,
+  avatarUrl: null,
+  scopes: [],
+  cliInstalled: connected,
+  cliVersion: null,
+  cliAuthenticated: connected,
+  hasStoredCredential: false,
+  oauthAvailable: false,
+});
+
 const fakeApi = (
   lists: Record<string, Outcome<ReadonlyArray<PullRequest>>>,
   statuses: Record<string, Outcome<GitStatus>> = {},
+  forges: Outcome<ReadonlyArray<ForgeStatus>> = { ok: [] },
 ): PullRequestGitApi => {
   const settle = <T>(outcome: Outcome<T> | undefined, id: string): Promise<T> => {
     if (outcome === undefined) return Promise.reject(new Error(`no fake for ${id}`));
@@ -27,6 +44,7 @@ const fakeApi = (
       items: await settle(lists[target.projectId], target.projectId),
     }),
     getGitStatus: (target) => settle(statuses[target.projectId], target.projectId),
+    listForges: () => settle(forges, "forges"),
   };
 };
 
@@ -95,4 +113,48 @@ describe("loadPullRequests", () => {
 
     expect(state).toMatchObject({ capped: ["sivir"] });
   });
+});
+
+describe("loadPullRequests for signed-in checkouts only", () => {
+  const glance = async (forges: Outcome<ReadonlyArray<ForgeStatus>>) => {
+    const api = fakeApi(
+      { sivir: { ok: [makePull()] } },
+      { sivir: { ok: repoStatus("github") }, local: { ok: repoStatus("none") } },
+      forges,
+    );
+    const asked: Array<string> = [];
+    const state = await loadPullRequests(
+      {
+        ...api,
+        listPullRequests: (target) => {
+          asked.push(target.projectId);
+          return api.listPullRequests(target);
+        },
+      },
+      [sivir, local],
+      { signedInOnly: true },
+    );
+    return { asked, state };
+  };
+
+  test("reads a checkout whose forge is signed in and leaves out one with no remote", async () => {
+    const { asked, state } = await glance({ ok: [forgeStatus("github", true)] });
+
+    expect(asked).toEqual(["sivir"]);
+    expect(state).toMatchObject({ loaded: 1, failures: [] });
+  });
+
+  test.each([
+    ["signed out", { ok: [forgeStatus("github", false)] }],
+    ["signed in to another forge", { ok: [forgeStatus("gitlab", true)] }],
+    ["unable to say", { error: "status down" }],
+  ] satisfies ReadonlyArray<[string, Outcome<ReadonlyArray<ForgeStatus>>]>)(
+    "asks for nothing when the machine is %s",
+    async (_, forges) => {
+      const { asked, state } = await glance(forges);
+
+      expect(asked).toEqual([]);
+      expect(state).toMatchObject({ entries: [], failures: [], loaded: 0 });
+    },
+  );
 });

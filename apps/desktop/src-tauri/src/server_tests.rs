@@ -12,9 +12,27 @@ fn parses_the_ready_line() {
         Some(Ready {
             host: "127.0.0.1".into(),
             port: 4312,
-            url: "http://127.0.0.1:4312".into()
+            url: "http://127.0.0.1:4312".into(),
+            token: None,
         })
     );
+}
+
+#[test]
+fn keeps_the_token_out_of_the_url_that_others_see() {
+    let mut handle = ServerHandle {
+        url: "http://127.0.0.1:4312".into(),
+        token: Some("t0k3n".into()),
+        owner: Ownership::Service("one".into()),
+    };
+    assert_eq!(handle.url, "http://127.0.0.1:4312");
+    assert_eq!(
+        handle.entry_url(),
+        "http://127.0.0.1:4312/auth/login?token=t0k3n"
+    );
+
+    handle.token = None;
+    assert_eq!(handle.entry_url(), handle.url);
 }
 
 #[test]
@@ -57,7 +75,8 @@ async fn starts_on_the_ready_line_and_exits_when_stdin_closes() -> Result<(), St
                 .await;
         }
     });
-    let ready = format!(r#"{READY_PREFIX}{{"host":"127.0.0.1","port":1,"url":"{url}"}}"#);
+    let ready =
+        format!(r#"{READY_PREFIX}{{"host":"127.0.0.1","port":1,"url":"{url}","token":"t0k3n"}}"#);
     let dir = scratch_dir("server");
     let log = RotatingLog::new(&dir, "server.log", 1024);
     let spec = ServerSpec {
@@ -75,6 +94,7 @@ async fn starts_on_the_ready_line_and_exits_when_stdin_closes() -> Result<(), St
     handle.stop(false).await;
 
     assert_eq!(handle.url, url);
+    assert!(handle.entry_url().ends_with("?token=t0k3n"));
     assert!(
         started.elapsed() < GRACEFUL_STOP,
         "stdin EOF should end the server"
@@ -82,6 +102,7 @@ async fn starts_on_the_ready_line_and_exits_when_stdin_closes() -> Result<(), St
     log.flush();
     let log = std::fs::read_to_string(dir.join("server.log")).unwrap_or_default();
     assert!(log.contains(READY_PREFIX));
+    assert!(!log.contains("t0k3n"), "{log}");
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }

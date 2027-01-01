@@ -1,5 +1,11 @@
 import type { Database } from "bun:sqlite";
-import type { Agent, EnvironmentBinding, ModelSelection, Project } from "@scuttle/contracts";
+import type {
+  Agent,
+  EnvironmentBinding,
+  ModelSelection,
+  Project,
+  RuntimeMode,
+} from "@scuttle/contracts";
 import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { AgentId } from "@scuttle/shared/ids";
 import { omitUndefined } from "@scuttle/shared/object";
@@ -30,6 +36,8 @@ export interface CreateAgentForProjectInput {
   readonly useGlobalContext?: boolean;
   readonly checkInIntervalMinutes?: number;
   readonly environment?: EnvironmentBinding | null;
+  readonly runtimeMode?: RuntimeMode;
+  readonly onInsert?: (agent: Agent) => void;
 }
 
 export const makeAgentCreator = (deps: {
@@ -63,6 +71,7 @@ export const makeAgentCreator = (deps: {
         runtime,
         branch: checkoutBranch ?? input.project.defaultBranch,
         modelSelection,
+        runtimeMode: input.runtimeMode,
         setupWorktree: runtime === "worktree",
         environment,
       })
@@ -99,7 +108,10 @@ export const makeAgentCreator = (deps: {
       createdAt: now,
       updatedAt: now,
     };
-    insertAgent(db, agent);
+    db.transaction(() => {
+      insertAgent(db, agent);
+      input.onInsert?.(agent);
+    })();
     eventBus.publishSync({ kind: "agent.upserted", agent });
     return agent;
   });

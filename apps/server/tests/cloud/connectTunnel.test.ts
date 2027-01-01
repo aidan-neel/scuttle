@@ -26,7 +26,7 @@ test("wildcard listeners prefer Tailscale, then LAN, without advertising loopbac
 
 test("a machine never dials a nonlocal plaintext Connect server", () => {
   expect(
-    startTunnel({ ...creds, server: "http://connect.test" }, "http://127.0.0.1:4310"),
+    startTunnel({ ...creds, server: "http://connect.test" }, "http://127.0.0.1:4310", () => null),
   ).toBeNull();
 });
 
@@ -93,14 +93,18 @@ test("tunnel authenticates, proxies only local API paths, and queues early messa
       },
     },
   });
-  const stop = startTunnel({ ...creds, server: cloud.url.origin }, `${local.url.origin}/local/`);
+  const stop = startTunnel(
+    { ...creds, server: cloud.url.origin },
+    `${local.url.origin}/local/`,
+    () => "local-token",
+  );
 
   try {
     await done.promise;
     expect(await closed.promise).toBe(4003);
     expect(auth).toBe("Bearer machine-test");
     expect(path).toBe("/v1/environments/env_box/tunnel");
-    expect(seen).toEqual(["POST /local/api/attachments?x=1 null"]);
+    expect(seen).toEqual(["POST /local/api/attachments?x=1 Bearer local-token"]);
     expect(received).toContainEqual({ t: "pong" });
     expect(received).toContainEqual({ t: "ws.msg", sid: "s", data: "{opaque" });
     expect(received.find((frame) => frame.t === "http.res" && frame.id === "a")).toMatchObject({
@@ -140,6 +144,7 @@ test("tunnel reconnects after an unexpected disconnect", async () => {
   const stop = startTunnel(
     { ...creds, server: cloud.url.origin },
     "http://127.0.0.1:4310",
+    () => null,
     () => 0,
   );
   try {

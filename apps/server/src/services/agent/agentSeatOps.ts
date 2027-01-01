@@ -113,7 +113,7 @@ export const makeSeatFanOut = (deps: {
     // Every seat is active before any starts, so a quick seat can neither wake the parent nor
     // move the linked issue ahead of the others.
     const created = keepSucceeded(
-      yield* core.withSlots(tracked, (claims) =>
+      yield* core.withSlots(request.parentThreadId, tracked, (claims) =>
         Effect.forEach(
           claims,
           ({ item: { label, plan }, slot }) =>

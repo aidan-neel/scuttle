@@ -98,12 +98,8 @@ export function ReviewChat({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div
-        role="log"
-        aria-label="Review chat"
-        className="scrollbar-thin min-h-0 flex-1 overflow-y-auto"
-      >
-        <div className="flex min-h-full w-full max-w-[52rem] flex-col gap-5 px-6 pt-3 pb-4">
+      <div role="log" aria-label="Review chat" className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex min-h-full w-full max-w-[52rem] flex-col gap-5 px-6 pt-5 pb-4">
           {messages.length === 0 && chat.sending === null && (
             <p className="m-auto text-body text-fg-muted">No messages yet</p>
           )}

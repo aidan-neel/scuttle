@@ -51,6 +51,7 @@ export class JsonRpcResponseError extends Error {
   constructor(
     message: string,
     readonly code: number | undefined,
+    readonly detail?: string,
   ) {
     super(message);
     this.name = "JsonRpcResponseError";
@@ -297,7 +298,8 @@ export class StdioJsonRpcProcess {
         const msg =
           typeof errObj?.message === "string" ? errObj.message : JSON.stringify(parsed.error);
         const code = typeof errObj?.code === "number" ? errObj.code : undefined;
-        call.reject(new JsonRpcResponseError(msg, code));
+        const detail = typeof errObj?.data === "string" ? errObj.data : undefined;
+        call.reject(new JsonRpcResponseError(msg, code, detail));
       } else {
         call.resolve(parsed.result);
       }

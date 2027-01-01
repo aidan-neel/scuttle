@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 import { startScuttleServer } from "../../src/server.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
 import { removeDir } from "../support/removeDir.ts";
+import { signedInFetch } from "../support/signedIn.ts";
 
 const decodeMemory = Schema.decodeUnknownSync(AgentMemory);
 const decodeMemories = Schema.decodeUnknownSync(Schema.Array(AgentMemory));
@@ -19,7 +20,7 @@ describe("Agent memory HTTP routes", () => {
   let server: Awaited<ReturnType<typeof startScuttleServer>>;
 
   const req = async (method: string, path: string, body?: unknown) => {
-    const res = await fetch(`${server.url}${path}`, {
+    const res = await signedInFetch(server)(`${server.url}${path}`, {
       method,
       ...(body === undefined
         ? {}

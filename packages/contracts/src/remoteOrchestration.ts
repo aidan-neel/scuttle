@@ -5,6 +5,8 @@ import {
   AgentDelegationKind,
   AgentDelegationQuestion,
   AgentModelRole,
+  AgentModelStack,
+  BotAvatar,
 } from "./agent.ts";
 import { EnvironmentBinding } from "./environment.ts";
 import {
@@ -19,6 +21,8 @@ import { PendingApproval, Thread, ThreadRuntime } from "./thread.ts";
 
 const NonEmpty = Schema.String.check(Schema.isMinLength(1));
 
+export const REMOTE_AGENT_CREATE_FEATURE = "agent-create";
+
 export const RemoteToolName = Schema.Literals([
   "scuttle_thread_launch",
   "scuttle_thread_send",
@@ -32,6 +36,7 @@ export const RemoteToolName = Schema.Literals([
   "scuttle_worktree_handoff",
   "scuttle_project_create",
   "scuttle_project_list",
+  "scuttle_agent_create",
   "scuttle_agent_list",
   "scuttle_agent_read",
   "scuttle_agent_message",
@@ -53,6 +58,26 @@ export const RemoteCaller = Schema.Struct({
   depth: Schema.Number,
 });
 export type RemoteCaller = typeof RemoteCaller.Type;
+
+export const RemoteAgentCreateOrigin = Schema.Literals(["agent", "user"]);
+export type RemoteAgentCreateOrigin = typeof RemoteAgentCreateOrigin.Type;
+
+export const RemoteAgentCreateArgs = Schema.Struct({
+  requestId: Schema.String.check(Schema.isBetweenLength(1, 200)),
+  origin: RemoteAgentCreateOrigin,
+  name: NonEmpty,
+  purpose: Schema.optionalKey(Schema.String),
+  instructionsMd: Schema.optionalKey(Schema.String),
+  useGlobalContext: Schema.optionalKey(Schema.Boolean),
+  runtime: Schema.optionalKey(ThreadRuntime),
+  modelSelection: Schema.optionalKey(ModelSelection),
+  project: ProjectTarget,
+  avatar: Schema.optionalKey(BotAvatar),
+  modelStack: Schema.optionalKey(AgentModelStack),
+  checkInIntervalMinutes: Schema.optionalKey(Schema.Number),
+  startOnboarding: Schema.optionalKey(Schema.Boolean),
+});
+export type RemoteAgentCreateArgs = typeof RemoteAgentCreateArgs.Type;
 
 export const InboundDelegationTask = Schema.Struct({
   title: NonEmpty,

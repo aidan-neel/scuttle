@@ -7,6 +7,7 @@ import { getPlatformApi, usePlatformEvents } from "@/lib/platformEvents.ts";
 import { loadPullRequests, type PullRequestListState } from "./pullRequestLoad.ts";
 
 let cachedList: PullRequestListState | null = null;
+let cachedFor = { projectKey: "", at: 0 };
 let cachedWatches: ReadonlyArray<PrWatch> = [];
 
 const failedList = (error: unknown): PullRequestListState => ({
@@ -22,7 +23,20 @@ const failedList = (error: unknown): PullRequestListState => ({
   capped: [],
 });
 
-export function usePullRequestList(projects: ReadonlyArray<Project>) {
+interface PullRequestListOptions {
+  /** A glance reuses a list this fresh and skips checkouts that are not signed in. */
+  readonly glanceMs?: number;
+}
+
+const isFresh = (projectKey: string, glanceMs: number | undefined) =>
+  glanceMs !== undefined &&
+  cachedFor.projectKey === projectKey &&
+  Date.now() - cachedFor.at < glanceMs;
+
+export function usePullRequestList(
+  projects: ReadonlyArray<Project>,
+  { glanceMs }: PullRequestListOptions = {},
+) {
   const [state, setState] = useState<PullRequestListState>(() => cachedList ?? { kind: "loading" });
   const [refreshing, setRefreshing] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -30,12 +44,14 @@ export function usePullRequestList(projects: ReadonlyArray<Project>) {
   const projectKey = repoProjects.map((project) => project.id).join(",");
 
   useEffect(() => {
+    if (revision === 0 && isFresh(projectKey, glanceMs)) return;
     let active = true;
     setRefreshing(true);
     void getGitApi()
-      .then((api) => loadPullRequests(api, repoProjects))
+      .then((api) => loadPullRequests(api, repoProjects, { signedInOnly: glanceMs !== undefined }))
       .then((next) => {
         cachedList = next;
+        cachedFor = { projectKey, at: Date.now() };
         if (!active) return;
         setState(next);
         setRefreshing(false);

@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 import { Thread } from "./thread.ts";
+import { WorktreeIsolation, WorktreeSlot } from "./worktreeSlots.ts";
 
 export const WorktreeInfo = Schema.Struct({
   path: Schema.String,
@@ -9,6 +10,7 @@ export const WorktreeInfo = Schema.Struct({
   isBare: Schema.Boolean,
   isDirty: Schema.optionalKey(Schema.Boolean),
   usedBy: Schema.optionalKey(Schema.Array(Schema.String)),
+  slot: Schema.optionalKey(Schema.Number),
 });
 export type WorktreeInfo = typeof WorktreeInfo.Type;
 
@@ -26,6 +28,7 @@ export const ThreadWorktreeStatus = Schema.Struct({
   cwd: Schema.String,
   movesAtNextTurn: Schema.Boolean,
   restorable: Schema.Boolean,
+  slot: Schema.optionalKey(WorktreeSlot),
 });
 export type ThreadWorktreeStatus = typeof ThreadWorktreeStatus.Type;
 
@@ -62,6 +65,7 @@ export const WorktreeHandoffResult = Schema.Struct({
   carriedChanges: Schema.Boolean,
   movesAtNextTurn: Schema.Boolean,
   setup: Schema.optionalKey(WorktreeSetupResult),
+  isolation: Schema.optionalKey(WorktreeIsolation),
   warnings: Schema.optionalKey(Schema.Array(WorktreeHandoffWarning)),
 });
 export type WorktreeHandoffResult = typeof WorktreeHandoffResult.Type;

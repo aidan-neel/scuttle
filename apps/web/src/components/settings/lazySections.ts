@@ -47,6 +47,10 @@ export const LazyMcpServersSection = preloadableLazy(() =>
   import("./McpServersSection.tsx").then((m) => m.McpServersSection),
 );
 
+export const LazyModelStackSection = preloadableLazy(() =>
+  import("./modelStack/ModelStackSection.tsx").then((m) => m.ModelStackSection),
+);
+
 export const LazySchedulesSection = preloadableLazy(() =>
   import("./SchedulesSection.tsx").then((m) => m.SchedulesSection),
 );
@@ -103,6 +107,7 @@ const PRELOADABLE = {
   secrets: LazySecretsSection,
   context: LazyContextMemorySection,
   mcp: LazyMcpServersSection,
+  stack: LazyModelStackSection,
   schedules: LazySchedulesSection,
   skills: LazySkillsSection,
   projects: LazyProjectsSection,

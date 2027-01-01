@@ -11,9 +11,10 @@ import { useWorkerLink } from "@/components/thread/workerLink.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { StatusRing } from "@/components/ui/StatusRing.tsx";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { STATUS_TONE, workerMood, workerStatus } from "./crewStatus.ts";
+import { STATUS_TONE, workerMood, workerRing, workerStatus } from "./crewStatus.ts";
 import { findParentAgent } from "./crewModel.ts";
 import { SwapText } from "./InlineMotion.tsx";
 import { WorkerFace } from "./WorkerFace.tsx";
@@ -150,6 +151,7 @@ function CrewRowWorker({
               />
               <span className="sr-only">{`${name}: `}</span>
               <span className="min-w-0 flex-1 truncate text-fg">{delegation.title}</span>
+              <StatusRing status={workerRing(delegation, needsYou)} label="" />
               {permission === undefined && (
                 <span data-worker-phrase={status.tone} className="grid shrink-0 justify-items-end">
                   <AnimatePresence initial={false}>

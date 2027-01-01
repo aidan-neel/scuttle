@@ -9,11 +9,13 @@ import * as NodePath from "node:path";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import { machineCredsPath } from "./cloud/machineCreds.ts";
+import { makeServerAuth } from "./auth/serverAuth.ts";
+import { publishServerToken, withdrawServerToken } from "./auth/serverToken.ts";
 import { bindOrRelease } from "./bindOrRelease.ts";
 import * as ServerConfig from "./config.ts";
 import { prepareHubSocket } from "./deviceRoutes.ts";
 import { makeAppLayer } from "./appLayer.ts";
-import { isAllowedLocalOrigin, maybeCompressJsonResponse, withCors } from "./httpResponse.ts";
+import { maybeCompressJsonResponse } from "./httpResponse.ts";
 import { handleApiRequest } from "./httpRoutes.ts";
 import { startBotsMcp } from "./mcp/botsMcpStartup.ts";
 import { makeMcpSessionRegistry } from "./mcp/McpSessionRegistry.ts";
@@ -48,6 +50,8 @@ export interface ScuttleServerHandle {
   readonly host: string;
   readonly port: number;
   readonly url: string;
+  /** The bearer token for this server's API. */
+  readonly authToken: string;
   readonly isBusy: () => Promise<boolean>;
   readonly stop: () => Promise<void>;
 }
@@ -85,30 +89,6 @@ const isLongRunningApiRequest = (method: string, pathname: string): boolean =>
       /^\/api\/devices\/(?:open|shutdown|hosts\/ssh\/test)$/.test(pathname) ||
       pathname === "/api/speech/models/download" ||
       pathname === "/api/speech/transcribe"));
-
-const mcpPreflightResponse = (origin: string | null): Response =>
-  new Response(null, {
-    status: 204,
-    headers: {
-      ...(isAllowedLocalOrigin(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
-      "Access-Control-Allow-Methods": "POST, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers":
-        "Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version",
-      "Access-Control-Expose-Headers": "Mcp-Session-Id",
-      Vary: "Origin",
-    },
-  });
-
-const apiPreflightResponse = (origin: string): Response =>
-  new Response(null, {
-    status: 204,
-    headers: {
-      "Access-Control-Allow-Origin": origin,
-      "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Attachment-Name",
-      Vary: "Origin",
-    },
-  });
 
 const initialStaticAssets = (
   webDistDir: string | undefined,
@@ -237,6 +217,7 @@ export const startScuttleServer = async (
     wsEvents.enqueue(event);
   });
 
+  const auth = makeServerAuth({ config, desktopInstance: startOptions.desktopInstance });
   const server = await bindOrRelease(
     () =>
       Bun.serve<WsClientData>({
@@ -245,7 +226,9 @@ export const startScuttleServer = async (
         idleTimeout: 255,
         async fetch(request, bunServer) {
           const url = new URL(request.url);
-          const origin = request.headers.get("origin");
+          const port = bunServer.port ?? config.port;
+          const intercepted = auth.intercept(request, url, port);
+          if (intercepted !== null) return intercepted;
 
           if (url.pathname === BOTS_MCP_PATH) {
             if (request.method.toUpperCase() === "POST") bunServer.timeout(request, 0);
@@ -253,15 +236,10 @@ export const startScuttleServer = async (
           }
 
           if (url.pathname === "/mcp") {
-            if (request.method === "OPTIONS") return mcpPreflightResponse(origin);
             if (request.method.toUpperCase() === "POST") {
               bunServer.timeout(request, 0);
             }
             return mcpHandler(request);
-          }
-
-          if (request.method === "OPTIONS" && isAllowedLocalOrigin(origin)) {
-            return apiPreflightResponse(origin);
           }
 
           if (
@@ -305,7 +283,7 @@ export const startScuttleServer = async (
             request.headers.get("upgrade")?.toLowerCase() === "websocket"
           ) {
             const plan = await runtime.runPromise(prepareHubSocket(request, url));
-            if (plan.kind === "reject") return withCors(plan.response, origin);
+            if (plan.kind === "reject") return plan.response;
             const upgraded = bunServer.upgrade(request, {
               data: { kind: "deviceHub", relay: plan.relay },
               ...(plan.protocol === null
@@ -316,7 +294,7 @@ export const startScuttleServer = async (
           }
 
           if (url.pathname === "/api/mcp/bots/connection" && request.method === "GET") {
-            return withCors(Response.json(botsMcp.connection()), origin);
+            return Response.json(botsMcp.connection());
           }
 
           if (url.pathname.startsWith("/api/")) {
@@ -324,13 +302,9 @@ export const startScuttleServer = async (
               bunServer.timeout(request, 0);
             const apiResponse = await runtime.runPromise(handleApiRequest(request, url));
             if (apiResponse !== null) {
-              if (url.pathname === "/api/health" && startOptions.desktopInstance) {
-                apiResponse.headers.set("X-Scuttle-Instance", startOptions.desktopInstance);
-              }
-              const compressed = await maybeCompressJsonResponse(request, url, apiResponse);
-              return withCors(compressed, origin);
+              return maybeCompressJsonResponse(request, url, apiResponse);
             }
-            return withCors(Response.json({ error: "Not found" }, { status: 404 }), origin);
+            return Response.json({ error: "Not found" }, { status: 404 });
           }
 
           if (staticAssetsHolder.current !== null) {
@@ -340,7 +314,7 @@ export const startScuttleServer = async (
               request.headers.get("accept-encoding"),
             );
             if (staticResponse !== null) {
-              return staticResponse;
+              return auth.guardPage(request, port, staticResponse);
             }
           }
 
@@ -413,6 +387,7 @@ export const startScuttleServer = async (
   const urlHost = config.host.includes(":") ? `[${config.host}]` : config.host;
   const boundUrl = `http://${urlHost}:${boundPort}`;
   config.apiBaseUrlRef.url = boundUrl;
+  publishServerToken(config.dataDir, config.authToken);
   botsMcp.announce(config.host, boundPort);
   // The woken turns call this server back, so it has to be listening first.
   await runtime.runPromise(
@@ -439,6 +414,7 @@ export const startScuttleServer = async (
     host: config.host,
     port: boundPort,
     url: boundUrl,
+    authToken: config.authToken,
     isBusy: () =>
       runtime.runPromise(
         Effect.flatMap(ThreadService.ThreadService, (threads) => threads.hasActiveRuns()),
@@ -449,6 +425,7 @@ export const startScuttleServer = async (
       wsEvents.dispose();
       clients.clear();
       botsMcp.withdraw();
+      withdrawServerToken(config.dataDir, config.authToken);
       await server.stop(true);
       const results = await Promise.allSettled([browserEngine.dispose(), runtime.dispose()]);
       const failure = results.find((result) => result.status === "rejected");

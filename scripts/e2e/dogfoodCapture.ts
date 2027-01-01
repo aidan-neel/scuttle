@@ -90,7 +90,7 @@ export const captureDogfoodScreens = async (
       .slice(0, 3)
       .map((key): readonly [string, string] => [`issue-${key}`, `/issues?issue=${key}`]),
   ];
-  const driver = Driver.launch();
+  const driver = Driver.launch(h);
   const errors: string[] = [];
   const hovers: HoverRecord[] = [];
   try {

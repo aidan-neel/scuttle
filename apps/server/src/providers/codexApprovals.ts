@@ -77,6 +77,8 @@ const askCodexUser = (
 ) => {
   const reason = asString(params.reason) ?? asString(params.message);
   const command = asString(params.command) ?? reason;
+  const server = asString(params.serverName);
+  const tool = server ? `mcp:${server}` : undefined;
   return new Promise<ApprovalDecision>((resolve) => {
     if (input.signal.aborted) {
       resolve({ optionId: "decline", dismissed: true });
@@ -88,6 +90,8 @@ const askCodexUser = (
       approvalKind: "permission",
       title: spec.title,
       ...omitUndefined({ description: reason, command }),
+      requestKind: spec.kind,
+      ...(tool ? { tool } : {}),
       options: spec.options,
       resolve,
     });

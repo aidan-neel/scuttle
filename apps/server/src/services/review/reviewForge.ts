@@ -11,7 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { parseRemoteUrl } from "../gitForge/gitParse.ts";
 import type { CommandRunner } from "../gitForge/processRunner.ts";
-import { priority } from "./reviewConsolidate.ts";
+import { isSuppressed, priority } from "./reviewAdjudicate.ts";
 import { command } from "./reviewDiff.ts";
 import { reviewError } from "./reviewError.ts";
 
@@ -179,6 +179,7 @@ export const postPullReview = Effect.fn("Review.postPull")(function* (
     (f) =>
       f.state === "open" &&
       f.verificationStatus === "verified" &&
+      !isSuppressed(f) &&
       !settings.ignoredPaths.some((glob) => new Bun.Glob(glob).match(f.filePath)),
   );
   let postedComments = 0;

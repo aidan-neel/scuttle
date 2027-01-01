@@ -22,6 +22,7 @@ import * as SpeechModelStore from "../../src/speech/SpeechModelStore.ts";
 import * as SpeechService from "../../src/speech/SpeechService.ts";
 import { createVoiceSocketSession } from "../../src/speech/speechStream.ts";
 import { removeDir } from "../support/removeDir.ts";
+import { bearer, signedInFetch } from "../support/signedIn.ts";
 
 const tempDirs: string[] = [];
 
@@ -111,6 +112,7 @@ describe("SpeechService and speechRoutes", () => {
       dataDir: tmpDir,
       seedCwdProject: false,
     });
+    const fetch = signedInFetch(server);
 
     try {
       const statusRes = await fetch(`${server.url}/api/speech/status`);
@@ -369,7 +371,7 @@ describe("SpeechService and speechRoutes", () => {
       const wsUrl = server.url.replace("http://", "ws://") + SPEECH_STREAM_PATH;
       const events: SpeechStreamEvent[] = [];
       const closed = await new Promise<{ code: number }>((resolve, reject) => {
-        const ws = new WebSocket(wsUrl);
+        const ws = new WebSocket(wsUrl, { headers: bearer(server.authToken) });
         ws.addEventListener("open", () => {
           ws.send(JSON.stringify({ type: "finish" }));
         });
@@ -399,6 +401,7 @@ describe("SpeechService and speechRoutes", () => {
       dataDir: tmpDir,
       seedCwdProject: false,
     });
+    const fetch = signedInFetch(server);
 
     try {
       const body = encodeSpeechPcmRequest(new Uint8Array(64), DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS);

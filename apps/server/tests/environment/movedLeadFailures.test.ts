@@ -181,7 +181,7 @@ it("refuses a machine with an older Scuttle before anything is written", async (
   await using t = await movedLeadHarness();
   const { laptop, workstation } = t;
   const { lead } = await t.leadWithWorker(laptop);
-  const capabilities = (await (await fetch(`${workstation.url()}/api/capabilities`)).json()) as {
+  const capabilities = (await workstation.get("/api/capabilities")) as {
     features: string[];
   };
   t.relay.intercept((call, phase) =>

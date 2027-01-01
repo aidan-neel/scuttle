@@ -3,10 +3,12 @@ import type { UserInputQuestion } from "@scuttle/contracts";
 import { asString, isObject, parseQuestionOptions } from "./guards.ts";
 import {
   describeScuttleToolApproval,
+  effectiveToolName,
   isAskModeAllowedScuttleTool,
   isScuttleSpeechTool,
 } from "./scuttleToolApproval.ts";
 import { type ApprovalRequestKind, approvalDisposition } from "./runtimePolicy.ts";
+import { isScuttleBridgeCurl } from "./scuttleBridgeCurl.ts";
 import type { ApprovalDecision, HarnessTurnInput } from "./types.ts";
 
 const parseClaudeQuestions = (raw: unknown): ReadonlyArray<UserInputQuestion> => {
@@ -47,52 +49,8 @@ const formatClaudeAnswers = (
   return answers;
 };
 
-const hasShellMetacharacters = (command: string): boolean => {
-  let inSingle = false;
-  let inDouble = false;
-  let escaped = false;
-  for (let i = 0; i < command.length; i += 1) {
-    const ch = command[i]!;
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-    if (!inSingle && ch === "\\") {
-      escaped = true;
-      continue;
-    }
-    if (!inDouble && ch === "'") {
-      inSingle = !inSingle;
-      continue;
-    }
-    if (!inSingle && ch === '"') {
-      inDouble = !inDouble;
-      continue;
-    }
-    if (!inSingle) {
-      if (ch === "`" || (ch === "$" && command[i + 1] === "(")) return true;
-      if (!inDouble && ";|&><\n\r".includes(ch)) return true;
-    }
-  }
-  return inSingle || inDouble;
-};
-
-export const isScuttleBridgeCurl = (
-  toolName: string,
-  command: string | undefined,
-  apiBaseUrl: string | undefined,
-): boolean => {
-  if (toolName !== "Bash" || !command || !apiBaseUrl) return false;
-  const trimmed = command.trim();
-  if (!/^curl(?:\s|$)/.test(trimmed)) return false;
-  if (hasShellMetacharacters(trimmed)) return false;
-  const base = apiBaseUrl.replace(/\/+$/, "");
-  return (
-    trimmed.includes(`${base}/api/`) ||
-    trimmed.includes("$SCUTTLE_API_URL/api/") ||
-    trimmed.includes("${SCUTTLE_API_URL}/api/")
-  );
-};
+/** Long enough for a real plan, since the reader edits and returns the whole text. */
+const PLAN_LIMIT = 16_000;
 
 const CLAUDE_EDIT_TOOLS: ReadonlySet<string> = new Set([
   "Edit",
@@ -132,7 +90,8 @@ export const handleClaudeControlRequest = async (deps: {
   const description = asString(request.description) ?? asString(request.decision_reason);
   const isPlanApproval = toolName === "ExitPlanMode";
   const plan = isPlanApproval ? asString(toolInput.plan)?.trim() : undefined;
-  const planPreview = plan && (plan.length > 1600 ? `${plan.slice(0, 1599)}…` : plan);
+  const planPreview =
+    plan && (plan.length > PLAN_LIMIT ? `${plan.slice(0, PLAN_LIMIT - 1)}…` : plan);
   const command = toolName === "Bash" ? asString(toolInput.command) : undefined;
   const isAskUserQuestion = toolName === "AskUserQuestion";
 
@@ -185,6 +144,7 @@ export const handleClaudeControlRequest = async (deps: {
       });
       return;
     }
+    const editedPath = asString(toolInput.file_path) ?? asString(toolInput.notebook_path);
     const scuttleTool = describeScuttleToolApproval(toolName, toolInput);
     const title = isPlanApproval
       ? "Approve plan"
@@ -200,6 +160,9 @@ export const handleClaudeControlRequest = async (deps: {
           (scuttleTool ? scuttleTool.description : planPreview || description) || undefined,
         command: command || undefined,
       }),
+      requestKind: claudeRequestKind(toolName),
+      tool: effectiveToolName(toolName, toolInput),
+      ...(editedPath ? { paths: [editedPath] } : {}),
       options: [
         { id: "allow", label: "Allow" },
         { id: "deny", label: "Deny" },
@@ -224,13 +187,17 @@ export const handleClaudeControlRequest = async (deps: {
   }
 
   const allow = decision.optionId === "allow" && !input.signal.aborted;
+  const rewritten = isPlanApproval ? decision.customText?.trim() : undefined;
   writeStdin({
     type: "control_response",
     response: {
       subtype: "success",
       request_id: requestId,
       response: allow
-        ? { behavior: "allow", updatedInput: toolInput }
+        ? {
+            behavior: "allow",
+            updatedInput: rewritten ? { ...toolInput, plan: rewritten } : toolInput,
+          }
         : { behavior: "deny", message: decision.customText ?? "Denied by user." },
     },
   });

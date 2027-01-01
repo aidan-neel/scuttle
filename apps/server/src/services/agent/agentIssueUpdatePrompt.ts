@@ -29,6 +29,6 @@ export const buildIssueUpdatePrompt = (
     ...(comment && comment.trim().length > 0 ? ["", comment.trim()] : []),
     ...describeIssueAttachments(db, issue),
     "",
-    `Update via REST with \`"actor":"agent"\`: PATCH \`$SCUTTLE_API_URL/api/agents/${issue.agentId}/issues/${issue.id}\` or comment via POST \`$SCUTTLE_API_URL/api/agents/${issue.agentId}/issues/${issue.id}/comments\`. Set \`"state":"needs_you"\` (and optionally \`"assignee":{"kind":"user"}\`) if you need user input.`,
+    `Update via REST with \`-H "$SCUTTLE_API_AUTH"\` and \`"actor":"agent"\`: PATCH \`$SCUTTLE_API_URL/api/agents/${issue.agentId}/issues/${issue.id}\` or comment via POST \`$SCUTTLE_API_URL/api/agents/${issue.agentId}/issues/${issue.id}/comments\`. Set \`"state":"needs_you"\` (and optionally \`"assignee":{"kind":"user"}\`) if you need user input.`,
   ].join("\n");
 };

@@ -1,7 +1,6 @@
 import {
   createScuttleReviewApi,
   describeApiError,
-  isResourceInFlight,
   resourceValue,
   type ScuttleReviewApi,
   type WorkspaceTarget,
@@ -12,6 +11,7 @@ import type {
   ReviewFinding,
   ReviewMessage,
   ReviewMode,
+  ReviewProof,
   ReviewSettings,
   ReviewSummary,
   ServerPushEvent,
@@ -20,7 +20,7 @@ import type {
 } from "@scuttle/contracts";
 import { upsertById } from "@/lib/collections.ts";
 import { subscribePlatformEvents } from "@/lib/platformEvents.ts";
-import { createResourceCache, type ResourceCache } from "@/lib/resourceCache.ts";
+import { createResourceCache, refetchLoaded } from "@/lib/resourceCache.ts";
 import { perWorkspace, targetBaseUrl } from "@/lib/workspaceScope.ts";
 import { mergeReviewSettings } from "./reviewSettingsPatch.ts";
 
@@ -30,13 +30,6 @@ export const SETTINGS_KEY = "settings";
 const LIST_LIMIT = 200;
 
 type ReviewList = ReadonlyArray<ReviewSummary>;
-
-const refetch = <V>(cache: ResourceCache<V>, key: string) => {
-  const entry = cache.get(key);
-  if (entry.kind === "idle") return;
-  if (isResourceInFlight(entry)) cache.invalidate(key);
-  else cache.refresh(key);
-};
 
 const createReviewStore = (target: WorkspaceTarget) => {
   let pendingApi: Promise<ScuttleReviewApi> | null = null;
@@ -58,6 +51,11 @@ const createReviewStore = (target: WorkspaceTarget) => {
   const details = createResourceCache<ReviewDetail>({
     fetch: async (reviewId) => (await getApi()).getReview(reviewId),
     describeError: (error) => describeApiError(error, "Could not load this review."),
+    maxEntries: 24,
+  });
+  const proofs = createResourceCache<ReviewProof>({
+    fetch: async (reviewId) => (await getApi()).getReviewProof(reviewId),
+    describeError: (error) => describeApiError(error, "Could not load the proof."),
     maxEntries: 24,
   });
   const settings = createResourceCache<ReviewSettings>({
@@ -102,7 +100,7 @@ const createReviewStore = (target: WorkspaceTarget) => {
         const saved = await (await getApi()).updateReviewSettings(patch);
         if (settingsWrites === 1) settings.patch(SETTINGS_KEY, () => saved);
       } catch (error) {
-        refetch(settings, SETTINGS_KEY);
+        refetchLoaded(settings, SETTINGS_KEY);
         throw error;
       } finally {
         settingsWrites -= 1;
@@ -116,7 +114,10 @@ const createReviewStore = (target: WorkspaceTarget) => {
     switch (event.kind) {
       case "review.upserted":
         applyReview(event.review);
-        refetch(details, event.review.id);
+        refetchLoaded(details, event.review.id);
+        return;
+      case "reviewProof.updated":
+        proofs.patch(event.reviewId, () => event.proof);
         return;
       case "review.deleted":
         forgetReview(event.reviewId);
@@ -135,6 +136,7 @@ const createReviewStore = (target: WorkspaceTarget) => {
   return {
     list,
     details,
+    proofs,
     settings,
     saveSettings,
     create: async (input: CreateReviewInput) => {
@@ -147,7 +149,7 @@ const createReviewStore = (target: WorkspaceTarget) => {
     rerun: async (reviewId: string, mode: ReviewMode) => {
       const review = await withApi((api) => api.rerunReview(reviewId, { mode }));
       applyReview(review);
-      refetch(details, review.id);
+      refetchLoaded(details, review.id);
       return review;
     },
     remove: async (reviewId: string) => {
@@ -162,6 +164,10 @@ const createReviewStore = (target: WorkspaceTarget) => {
     },
     updateFinding: async (reviewId: string, findingId: string, input: UpdateFindingInput) =>
       applyFinding(await withApi((api) => api.updateFinding(reviewId, findingId, input))),
+    runProof: async (reviewId: string) => {
+      const proof = await withApi((api) => api.runReviewProof(reviewId));
+      proofs.patch(reviewId, () => proof);
+    },
     postToPr: async (reviewId: string) => {
       const result = await withApi((api) => api.postReviewToPr(reviewId));
       const posted = <R extends ReviewSummary>(review: R): R =>

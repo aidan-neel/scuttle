@@ -24,23 +24,38 @@ export const formatQuotaPercent = (percent: number): string => `${Math.round(per
 
 const MINUTE_MS = 60_000;
 
+const formatTimeUntil = (iso: string | undefined, nowMs: number): string | null => {
+  if (iso === undefined) return null;
+  const untilMs = Date.parse(iso);
+  if (Number.isNaN(untilMs)) return null;
+
+  const minutes = Math.ceil((untilMs - nowMs) / MINUTE_MS);
+  if (minutes <= 0) return "now";
+  if (minutes < 60) return `in ${minutes}m`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `in ${hours}h ${minutes % 60}m`;
+
+  return `in ${Math.floor(hours / 24)}d ${hours % 24}h`;
+};
+
 export const formatResetCountdown = (
   resetsAt: string | undefined,
   nowMs: number,
 ): string | null => {
-  if (resetsAt === undefined) return null;
-  const resetMs = Date.parse(resetsAt);
-  if (Number.isNaN(resetMs)) return null;
-
-  const minutes = Math.ceil((resetMs - nowMs) / MINUTE_MS);
-  if (minutes <= 0) return "Resets now";
-  if (minutes < 60) return `Resets in ${minutes}m`;
-
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `Resets in ${hours}h ${minutes % 60}m`;
-
-  return `Resets in ${Math.floor(hours / 24)}d ${hours % 24}h`;
+  const until = formatTimeUntil(resetsAt, nowMs);
+  return until === null ? null : `Resets ${until}`;
 };
+
+export const formatRunsOut = (runsOutAt: string | undefined, nowMs: number): string | null => {
+  const until = formatTimeUntil(runsOutAt, nowMs);
+  return until === null ? null : `Runs out ${until}`;
+};
+
+export const formatRemaining = (window: UsageLimitWindow): string =>
+  window.status === "exhausted"
+    ? "None left"
+    : `${formatQuotaPercent(window.remainingPercent)} left`;
 
 /** The window the composer warns about: the fullest one limiting this model, once it nears its cap. */
 export const composerQuotaWindow = (

@@ -39,6 +39,9 @@ export interface Harness {
 export const json = (status: number, body?: unknown): Response =>
   new Response(body === undefined ? null : JSON.stringify(body), { status });
 
+/** A local server's own token, as it appears in the `server-token` file. */
+export const SERVER_TOKEN = "server_token_0123456789_0123456789_0123456789";
+
 export const TOKEN = "mt_secret_machine_token_0123456789";
 
 export const creds: Creds = {
@@ -95,6 +98,7 @@ export function makeHarness(responder: Responder, overrides: Partial<CliDeps> = 
     homeDir: home,
     stdin: (async function* () {})(),
     stdout: (text) => void out.push(text),
+    interactive: false,
     stderr: (text) => void err.push(text),
     sleep: async () => {},
     now: () => Date.parse("2026-12-06T12:00:00.000Z"),
@@ -123,7 +127,11 @@ export function makeHarness(responder: Responder, overrides: Partial<CliDeps> = 
     startServer: async (request) => {
       served.push(request);
 
-      return { port: request.port || 50123, stop: async () => void (stops += 1) };
+      return {
+        port: request.port || 50123,
+        authToken: SERVER_TOKEN,
+        stop: async () => void (stops += 1),
+      };
     },
     openUrl: async (url) => {
       opened.push(url);

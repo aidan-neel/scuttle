@@ -301,8 +301,8 @@ describe("WorkProgress row", () => {
     const button = await render(makeTurn({ activities: [step("running")] }), "Pip");
     const row = document.querySelector("[data-work-row]");
 
-    expect(row?.className).toContain("ml-11");
-    expect(button?.parentElement?.parentElement?.className).not.toContain("ml-11");
+    expect(row?.className).toContain("ml-9");
+    expect(button?.parentElement?.parentElement?.className).not.toContain("ml-9");
   });
 
   test("starts collapsed while a running turn has steps", async () => {

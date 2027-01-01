@@ -45,4 +45,12 @@ describe("Agent", () => {
     expect(() => decode({ ...FIELDS, kind: "admin" })).toThrow();
     expect(() => Schema.decodeUnknownSync(CreateAgentInput)({ kind: "admin" })).toThrow();
   });
+
+  test("accepts a create request id only when it is 1 to 200 characters", () => {
+    const decodeInput = Schema.decodeUnknownSync(CreateAgentInput);
+
+    expect(decodeInput({ name: "Editor", requestId: "draft-1" }).requestId).toBe("draft-1");
+    expect(() => decodeInput({ name: "Editor", requestId: "" })).toThrow();
+    expect(() => decodeInput({ name: "Editor", requestId: "x".repeat(201) })).toThrow();
+  });
 });

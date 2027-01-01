@@ -8,7 +8,6 @@ import {
   XCircle as XCircleIcon,
 } from "@mynaui/icons-react";
 import type { ReviewSeverity, ReviewSummary, ReviewTarget } from "@scuttle/contracts";
-import type { ReactNode } from "react";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
@@ -24,6 +23,13 @@ import {
   targetTitle,
 } from "./reviewModel.ts";
 
+const SEVERITY_TEXT: Record<ReviewSeverity, string> = {
+  high: "text-danger",
+  medium: "text-warning",
+  low: "text-input",
+  info: "text-fg-secondary",
+};
+
 const SEVERITY_TONE: Record<ReviewSeverity, string> = {
   high: "bg-danger/14 text-danger",
   medium: "bg-warning/14 text-warning",
@@ -31,12 +37,9 @@ const SEVERITY_TONE: Record<ReviewSeverity, string> = {
   info: "bg-fg/8 text-fg-secondary",
 };
 
-const SEVERITY_BASE =
-  "inline-flex h-5 shrink-0 items-center justify-center rounded-chip text-meta font-medium tabular-nums";
-
-export function SeverityPill({ severity }: { readonly severity: ReviewSeverity }) {
+export function SeverityText({ severity }: { readonly severity: ReviewSeverity }) {
   return (
-    <span className={cn(SEVERITY_BASE, "px-1.5", SEVERITY_TONE[severity])}>
+    <span className={cn("shrink-0 font-medium", SEVERITY_TEXT[severity])}>
       {SEVERITY_LABEL[severity]}
     </span>
   );
@@ -56,7 +59,10 @@ export function SeverityCounts({ counts }: { readonly counts: ReviewSummary["fin
           <span
             key={severity}
             aria-hidden
-            className={cn(SEVERITY_BASE, "min-w-5 px-1", SEVERITY_TONE[severity])}
+            className={cn(
+              "inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-chip px-1 text-meta font-medium tabular-nums",
+              SEVERITY_TONE[severity],
+            )}
           >
             {counts[severity]}
           </span>
@@ -110,27 +116,6 @@ export function TargetMark({ target }: { readonly target: ReviewTarget }) {
     <span title={targetTitle(target)} className="inline-flex min-w-0 items-center gap-1">
       <Icon icon={TARGET_ICON[target.kind]} className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate tabular-nums">{targetLabel(target)}</span>
-    </span>
-  );
-}
-
-export function Tag({
-  children,
-  tone = "neutral",
-}: {
-  readonly children: ReactNode;
-  readonly tone?: "neutral" | "success" | "danger";
-}) {
-  return (
-    <span
-      className={cn(
-        "inline-flex h-5 shrink-0 items-center gap-1 rounded-chip px-1.5 text-meta font-medium",
-        tone === "neutral" && "bg-fg/8 text-fg-secondary",
-        tone === "success" && "bg-success/14 text-success",
-        tone === "danger" && "bg-danger/14 text-danger",
-      )}
-    >
-      {children}
     </span>
   );
 }

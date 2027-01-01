@@ -94,7 +94,7 @@ export const makeWorkerDelivery = (deps: {
   ) {
     const reopens = isReopenable(delegation) || delegation.status === "canceled";
     // A held worker gave up its slot when it finished, and this message starts it again.
-    if (reopens || isHeld(db, delegation.id)) yield* slots.requireFree();
+    if (reopens || isHeld(db, delegation.id)) yield* slots.requireFree(delegation.parentThreadId);
     const reopened = reopens ? reopen(delegation) : delegation;
 
     const outcome = yield* send(delegation.childThreadId, prompt).pipe(

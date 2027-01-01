@@ -1,4 +1,5 @@
 import type {
+  FindingPlacement,
   ReviewBudget,
   ReviewCategory,
   ReviewCheckThreshold,
@@ -97,6 +98,18 @@ const TRIGGER_LABEL: Record<Exclude<ReviewTrigger, "manual">, string> = {
   auto_new_commits: "Started by new commits",
   auto_mention: "Started by a mention",
   auto_turn: "Started after an agent turn",
+};
+
+const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+/** `3 findings in 5 files`, with the files the review left out when there were any. */
+export const verdictCountLabel = ({
+  findingCounts,
+  metrics,
+}: Pick<ReviewSummary, "findingCounts" | "metrics">): string => {
+  const { total } = findingCounts;
+  const skipped = metrics.filesOmitted === 0 ? "" : `, ${metrics.filesOmitted} skipped`;
+  return `${total === 0 ? "No findings" : plural(total, "finding")} in ${plural(metrics.filesReviewed, "file")}${skipped}`;
 };
 
 export const triggerLabel = (trigger: ReviewTrigger): string | null =>
@@ -214,6 +227,33 @@ export const filterFindings = (
         a.filePath.localeCompare(b.filePath) ||
         (a.startLine ?? 0) - (b.startLine ?? 0),
     );
+
+export interface FindingGroups {
+  readonly ranked: ReadonlyArray<ReviewFinding>;
+  readonly collapsed: ReadonlyArray<ReviewFinding>;
+  readonly suppressed: ReadonlyArray<ReviewFinding>;
+}
+
+/** Splits open findings by placement, keeping the server's order, which puts the strongest first. */
+export const groupFindings = (
+  findings: ReadonlyArray<ReviewFinding>,
+  filter: { readonly state: ReviewFindingState; readonly severity: SeverityFilter },
+): FindingGroups => {
+  const sorted = filterFindings(findings, filter);
+  if (filter.state !== "open" || sorted.every((finding) => finding.adjudication === undefined)) {
+    return { ranked: sorted, collapsed: [], suppressed: [] };
+  }
+  const placed = (placement: FindingPlacement) =>
+    findings.filter(
+      (finding) =>
+        sorted.includes(finding) && (finding.adjudication?.placement ?? "ranked") === placement,
+    );
+  return {
+    ranked: placed("ranked"),
+    collapsed: placed("collapsed"),
+    suppressed: placed("suppressed"),
+  };
+};
 
 export const countFindings = (
   findings: ReadonlyArray<ReviewFinding>,

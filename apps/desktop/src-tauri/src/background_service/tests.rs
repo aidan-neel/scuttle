@@ -118,6 +118,7 @@ fn persists_the_choice_and_reuses_desktop_resources_without_stdin_ownership() ->
     let env = &service.definition.command.env;
     let value = |name: &str| env.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
     assert_eq!(value("SCUTTLE_EXIT_ON_STDIN_EOF"), None);
+    assert_eq!(value("SCUTTLE_READY_TOKEN"), None);
     assert_eq!(value("SCUTTLE_PORT"), Some("5444"));
     assert_eq!(value("PATH"), Some("/tools"));
     for (name, child) in [

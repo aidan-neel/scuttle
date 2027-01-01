@@ -32,6 +32,7 @@ import { ThreadService } from "../../src/services/ThreadService.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 import { SONNET_4_5 } from "../support/appRun.ts";
 import { waitUntil } from "../support/wait.ts";
+import { signedInFetch } from "../support/signedIn.ts";
 import { aId, bId, twoServerHarness } from "./twoServerHarness.ts";
 
 it("skips the SQLite read cache for a remote thread list", () => {
@@ -196,7 +197,7 @@ it("waits for all remote panel seats before waking once", async () => {
   using db = new Database(t.harness.bPath);
   expect(
     (
-      await fetch(t.harness.b.url + "/api/providers/claude", {
+      await signedInFetch(t.harness.b)(t.harness.b.url + "/api/providers/claude", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ enabled: true }),

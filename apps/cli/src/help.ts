@@ -5,6 +5,7 @@ Usage:
 
 Commands:
   serve      Run the Scuttle app and server for your browser
+  open       Sign in to the running Scuttle from your browser
   pair       Link this machine to your account and keep it online in the background
   status     Show whether this machine is linked, online, and running its service
   unpair     Unlink this machine, remove its service, and delete its credentials
@@ -23,7 +24,7 @@ Environment:
   SCUTTLE_HOME         Where credentials and app state live (default ~/.scuttle)
 
 Get started:
-  scuttle serve                 Use Scuttle in your browser at http://127.0.0.1:4310
+  scuttle serve --open          Use Scuttle in your browser
   scuttle pair                  Link this machine and keep it online, even after a restart
   scuttle service status        Check the always-on background service
 `;
@@ -36,13 +37,24 @@ Run it in a project folder to add that project on first start.
 
   --port N         Port to listen on (default 4310; 0 picks a free port)
   --host ADDR      Address to listen on (default 127.0.0.1). A non-loopback address
-                   lets other machines reach Scuttle, which has no login.
+                   lets other machines reach Scuttle over plain HTTP.
   --state-dir DIR  Where the database and worktrees live (default SCUTTLE_HOME, ~/.scuttle)
-  --open           Open the app in your browser
+  --open           Open the app in your browser, signed in
+
+Set SCUTTLE_ALLOWED_HOSTS to a comma-separated list of host names to reach Scuttle
+through a name of your own, such as a reverse proxy.
 
 To use this machine from Scuttle Connect, run \`scuttle pair\` once. It installs a
 background service that serves Scuttle at http://127.0.0.1:4310 and keeps the
 machine online, so you do not need to keep \`scuttle serve\` running.
+`,
+  open: `Usage: scuttle open [--data-dir DIR]
+
+Prints a sign-in link for the running Scuttle and opens it in your browser. The
+link works once, for 5 minutes. The browser then stays signed in for 90 days.
+
+  --data-dir    Scuttle's data folder (default: the running Scuttle app or server;
+                also read from SCUTTLE_DATA_DIR or SCUTTLE_DB_PATH)
 `,
   pair: `Usage: scuttle pair [--server URL] [--name NAME] [--force] [--no-service]
 

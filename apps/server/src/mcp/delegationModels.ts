@@ -217,18 +217,22 @@ export const fallBackOnQuota = Effect.fn("delegationModels.fallBackOnQuota")(fun
   const decision = yield* deps.modelTiers.resolveQuotaAwareSeat({
     ...choice.tierSeat,
     limits: yield* deps.usageLimits.cached(),
-    // Only a used-up window moves the worker off the seat the user configured, not a low one.
+    // Only a used-up window moves the worker off a configured seat, unless a preset asks for more.
     minRemainingPercent: 0,
   });
   if (decision.kind !== "fallback") return choice;
   const { size, skipped, fallbackSize, pressure, selection } = decision;
   const resets = pressure.resetsAt ? `, which resets at ${pressure.resetsAt}` : "";
-  const message = `The ${size} seat (${skipped.model}) has used up its ${pressure.windowLabel} limit${resets}, so the worker runs on the ${fallbackSize} seat (${selection.model}). Pass providerId and model to pick the worker yourself.`;
+  const spent =
+    pressure.reason === "exhausted"
+      ? `has used up its ${pressure.windowLabel} limit${resets}`
+      : `has ${Math.floor(pressure.remainingPercent)}% of its ${pressure.windowLabel} limit left${resets}`;
+  const message = `The ${size} seat (${skipped.model}) ${spent}, so the worker runs on the ${fallbackSize} seat (${selection.model}). Pass providerId and model to pick the worker yourself.`;
   return {
     ...choice,
     selection: effort ? { ...selection, effort } : selection,
     warning: { code: "quota_fallback" as const, message },
-    ruledOut: [ruleOut(skipped, `It has used up its ${pressure.windowLabel} limit${resets}.`)],
+    ruledOut: [ruleOut(skipped, `It ${spent}.`)],
   };
 });
 

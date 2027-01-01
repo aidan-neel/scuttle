@@ -1,17 +1,21 @@
 import { expect, test } from "../helpers/scuttleFixture.ts";
-import { COMPOSER, headerNewThread, openHome } from "../helpers/ui.ts";
+import { COMPOSER, headerNewThread, openFromSearch, openHome } from "../helpers/ui.ts";
 
-const SETTINGS_SECTIONS = ["appearance", "shortcuts", "git", "providers", "projects"];
+const SETTINGS_SECTIONS = ["appearance", "shortcuts", "git", "providers", "projects", "stack"];
 
-test("the sidebar links reach issues and home", async ({ page }) => {
+test("the sidebar reaches its pages and search reaches the rest", async ({ page }) => {
   await openHome(page);
 
-  await page.getByRole("link", { name: "Issues", exact: true }).click();
+  const pages = page.getByRole("navigation", { name: "Pages" });
+  await expect(pages.getByRole("link")).toHaveText([/^Work/, /^Agents/, /^Reviews/]);
+  await pages.getByRole("link", { name: "Work", exact: true }).click();
+  await expect(page).toHaveURL(/\/work$/);
+
+  await openFromSearch(page, "Issues");
   await expect(page).toHaveURL(/\/issues$/);
   await expect(page.getByRole("heading", { level: 1, name: "Issues" })).toBeVisible();
-
-  await expect(page.getByRole("link", { name: "Pull requests", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Skills", exact: true })).toBeVisible();
+  await openFromSearch(page, "Skills");
+  await expect(page).toHaveURL(/\/skills$/);
 
   await headerNewThread(page).click();
   await expect(page).toHaveURL(/\/$/);
@@ -34,14 +38,23 @@ test("settings sections open from the cog and close back home", async ({ page })
   await expect(page.locator(COMPOSER)).toBeVisible();
 });
 
-test("old Model stack links open General without a Model stack navigation entry", async ({
-  page,
-}) => {
-  await page.goto("/settings/stack?scope=agent&agentId=ag-1");
-  await expect(page).toHaveURL(/\/settings\/general$/);
-  await expect(page.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Model stack" })).toHaveCount(0);
-  await expect(page.locator('a[href="/settings/stack"]')).toHaveCount(0);
+test("the model stack keeps its roles behind Advanced", async ({ page }) => {
+  await page.goto("/settings/stack");
+  await expect(page.getByRole("heading", { level: 1, name: "Model stack" })).toBeVisible();
+
+  const toggle = page.getByRole("switch", { name: "Enable model stack" });
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByRole("button", { name: "Advanced" })).toHaveCount(0);
+
+  await toggle.click();
+  await expect(page.getByRole("heading", { level: 2, name: "Tiers" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Advanced" }).click();
+  for (const group of ["Tiers", "Custom roles", "Review seats"]) {
+    await expect(page.getByRole("heading", { level: 2, name: group })).toBeVisible();
+  }
+
+  await toggle.click();
+  await expect(page.getByRole("button", { name: "Advanced" })).toHaveCount(0);
 });
 
 test("the expanded sidebar keeps text off masked and transform layers", async ({ page }) => {

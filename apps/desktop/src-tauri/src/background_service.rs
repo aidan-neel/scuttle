@@ -97,7 +97,7 @@ impl Service {
         };
         command
             .env
-            .retain(|(k, _)| k != "SCUTTLE_EXIT_ON_STDIN_EOF");
+            .retain(|(k, _)| k != "SCUTTLE_EXIT_ON_STDIN_EOF" && k != "SCUTTLE_READY_TOKEN");
         command.env.extend(launcher.forwarded_env.clone());
         command.env.extend(service_vars);
         let mut files = vec![command.program.clone(), command.script.clone()];

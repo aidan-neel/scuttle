@@ -141,7 +141,7 @@ export const runScenarioSuite = async (options: {
     keepTemp: options.keepTemp,
     log,
   });
-  const driver = Driver.launch();
+  const driver = Driver.launch(h);
   try {
     const fx = await setupFixture(h);
     log(`fixture repo ${fx.repoDir}, fake provider ${fx.model.providerId}`);

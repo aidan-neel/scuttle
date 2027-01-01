@@ -7,7 +7,7 @@ import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { jsonError, makeResponders, readAndDecode } from "./httpHelpers.ts";
-import { isAllowedLocalOrigin } from "./httpResponse.ts";
+import { isTrustedOrigin } from "./trustedOrigin.ts";
 import { ProviderAuthService } from "./providers/ProviderAuthService.ts";
 import { ProviderAuthError } from "./providers/providerAuthError.ts";
 
@@ -26,21 +26,6 @@ const decodeSegments = (path: string): ReadonlyArray<string> | null => {
   } catch {
     return null;
   }
-};
-
-const originHost = (origin: string): string | null => {
-  try {
-    return new URL(origin).host;
-  } catch {
-    return null;
-  }
-};
-
-/** A page on another site can send simple cross-origin POSTs here; only Scuttle's own pages may change auth. */
-const isForeignOrigin = (req: Request, url: URL): boolean => {
-  const origin = req.headers.get("origin");
-  if (origin === null || isAllowedLocalOrigin(origin)) return false;
-  return originHost(origin) !== url.host;
 };
 
 const respondWith = (status: number, message: string) => Effect.succeed(jsonError(message, status));
@@ -109,7 +94,7 @@ export const handleProviderAuthRoute = (
     ((action === "api-key" || action === "sign-out") && sessionId === undefined);
   if (!owned) return Effect.succeed(null);
 
-  if (MUTATING_METHODS.has(method) && isForeignOrigin(req, url))
+  if (MUTATING_METHODS.has(method) && !isTrustedOrigin(req.headers.get("origin"), url))
     return respondWith(403, "Requests from other sites can't change sign-in.");
 
   const id = ProviderId.make(rawId);

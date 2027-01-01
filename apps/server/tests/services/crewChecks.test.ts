@@ -140,26 +140,13 @@ describe("completion checks", () => {
   });
 });
 
-describe("no request caps", () => {
-  it("start any number of review rounds in one request", async () => {
+describe("reviewers that overlap", () => {
+  it("count as one review round", async () => {
     crew = await makeCrewHarness();
     const rounds = [];
     for (let round = 1; round <= 6; round += 1)
       rounds.push(await started(`Review ${round}`, round % 2 === 0 ? "task" : "review", "review"));
 
     expect(rounds.map((worker) => latest(worker)?.status)).toEqual(Array(6).fill("running"));
-  });
-
-  it("start new workers however much the request's workers spent", async () => {
-    crew = await makeCrewHarness();
-    const spender = await started("Spender", "task");
-    crew.finish("Spender");
-    await until(() => latest(spender)?.status === "completed");
-    crew.db
-      .query("UPDATE turns SET cost_usd = 10000 WHERE thread_id = ?")
-      .run(spender.childThreadId);
-
-    const another = await started("Another", "task");
-    expect(latest(another)?.status).toBe("running");
   });
 });

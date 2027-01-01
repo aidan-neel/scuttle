@@ -23,8 +23,9 @@ const createPersonalSkill = async (request: APIRequestContext, serverUrl: string
 };
 
 test.afterEach(async ({ request, scuttle }) => {
-  await setSkillsEnabled(request, scuttle.serverUrl, false);
+  // Turning skills off first would open the personal skill in the page as it is deleted.
   await request.delete(`${scuttle.serverUrl}/api/skills/${PERSONAL_SKILL}`);
+  await setSkillsEnabled(request, scuttle.serverUrl, false);
 });
 
 test("the Skills page lists built-in skills only while skills are on, without a reload", async ({

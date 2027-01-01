@@ -188,8 +188,19 @@ const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
     setupHint:
       "Install Grok Build (`curl -fsSL https://x.ai/cli/install.sh | bash`) and run `grok login` or set XAI_API_KEY.",
     fallbackModels: [
-      { slug: "grok-4.7", name: "Grok 4.7", isDefault: true, efforts: [] },
-      { slug: "grok-code-fast-1", name: "Grok Code Fast 1", efforts: [] },
+      {
+        slug: "grok-4.6",
+        name: "Grok 4.6",
+        isDefault: true,
+        efforts: ["low", "medium", "high", "xhigh"],
+        defaultEffort: "high",
+      },
+      {
+        slug: "grok-4.5",
+        name: "Grok 4.5",
+        efforts: ["low", "medium", "high"],
+        defaultEffort: "high",
+      },
     ],
   },
 ];

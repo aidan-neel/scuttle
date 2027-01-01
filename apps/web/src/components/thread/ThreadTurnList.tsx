@@ -272,7 +272,7 @@ export function ThreadTurnList({
   const list = (
     <FollowTravelContext value={scrollHold.travelLeft}>
       <PlaceKeeper window={turnWindow} held={held} scrollHold={scrollHold} />
-      <div ref={listRef} data-approval-scope={returnFocusId} className="flex flex-col gap-8">
+      <div ref={listRef} data-approval-scope={returnFocusId} className="flex flex-col gap-6">
         {earlierCount > 0 && (
           <div ref={sentinelRef} className="flex justify-center pb-1">
             <button

@@ -11,7 +11,6 @@ import { type ApprovalId, ThreadId, type TurnId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import { ResourceWatcherService } from "./ResourceWatcherService.ts";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
@@ -27,6 +26,7 @@ import { RemoteEnvironmentClient } from "./environment/remote/RemoteEnvironmentC
 import { makeThreadMoves } from "./environment/threadMoves.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
+import { makeRunGovernor } from "./governance/runGovernor.ts";
 import { makeLiveTracker } from "./live/liveTracker.ts";
 import { LiveActivityBuffer } from "./liveActivityBuffer.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
@@ -38,7 +38,7 @@ import { updateThreadState } from "./threadLocationUpdate.ts";
 import { makeThreadCleanup } from "./threadCleanup.ts";
 import { makeThreadQueueOps } from "./threadQueueOps.ts";
 import { makeThreadContextOps } from "./threadCompaction.ts";
-import { makeSessionRollovers } from "./sessionRollover.ts";
+import { makeThreadRollovers } from "./threadRollovers.ts";
 import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
 import {
   interruptThreadRun,
@@ -63,9 +63,9 @@ import {
   createThreadAndStartTurn,
   startPreparedTurn,
 } from "./threadTurnDispatch.ts";
-import { scuttleMcpServerFor } from "./scuttleMcpRegistry.ts";
 import { insertThreadWithProject } from "./threadInsert.ts";
 import { makeThreadTurnSend } from "./threadTurnSend.ts";
+import { turnLaunchConfig } from "./turnLaunchConfig.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 import * as VisualizationStore from "./VisualizationStore.ts";
 import * as WorktreeService from "./WorktreeService.ts";
@@ -132,24 +132,27 @@ const make = Effect.gen(function* () {
     return updated;
   };
 
-  const rollovers = makeSessionRollovers({
+  const { rollovers, turnRollovers } = yield* makeThreadRollovers({
     db,
     eventBus,
-    getProviderConfig: (id) =>
-      Effect.runPromise(
-        providers.getConfig(id).pipe(Effect.option, Effect.map(Option.getOrUndefined)),
-      ),
-    mcpServerFor: (claims) => scuttleMcpServerFor(config.apiBaseUrlRef, claims),
-    apiBaseUrl: () => config.apiBaseUrlRef.url,
-    skillsRoot: config.skillsRoot,
-    dataDir: config.dataDir,
+    providers,
+    config,
     isDisposed: () => disposed,
   });
-  yield* Effect.addFinalizer(() => Effect.sync(rollovers.dispose));
+
+  const runs = makeRunGovernor({
+    db,
+    eventBus,
+    activeRuns,
+    pendingApprovals,
+    updateThreadStatus,
+    startQueue: (threadId) => boundary.requestDrain(threadId),
+  });
 
   const { runnerDeps, drainQueue, boundary } = buildTurnRunnerDeps({
     db,
     eventBus,
+    governor: runs,
     git,
     worktrees,
     activeRuns,
@@ -163,15 +166,14 @@ const make = Effect.gen(function* () {
     providers,
     deletingThreads,
     apiBaseUrlRef: config.apiBaseUrlRef,
-    skillsRoot: config.skillsRoot,
-    personalSkillsDir: config.personalSkillsDir,
+    ...turnLaunchConfig(config),
     dataDir: config.dataDir,
     workerContext: (yield* ResourceWatcherService).workerContext,
     maxTurnMs: config.limits.maxTurnMs,
     updateThreadStatus,
     isDisposed: () => disposed,
     applyPendingEnvironmentMove: (threadId, after) => moves.pending.applyPending(threadId, after),
-    rollovers,
+    rollovers: turnRollovers,
   });
 
   const requireThread = Effect.fn("ThreadService.requireThread")(function* (threadId: ThreadId) {
@@ -207,8 +209,7 @@ const make = Effect.gen(function* () {
         origin: turnInput.origin ?? "user",
         providerConfig,
         apiBaseUrl: config.apiBaseUrlRef.url,
-        skillsRoot: config.skillsRoot,
-        personalSkillsDir: config.personalSkillsDir,
+        ...turnLaunchConfig(config),
         supersede,
         claim,
       });
@@ -228,16 +229,24 @@ const make = Effect.gen(function* () {
     };
   });
 
-  const createIdle = Effect.fn("ThreadService.createIdle")(
-    (input: Parameters<ThreadServiceShape["createIdle"]>[0]) =>
-      insertThreadWithProject({
-        db,
-        eventBus,
-        worktrees,
-        projects,
-        input: { ...input, initialStatus: { kind: "idle" } },
-      }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail }))),
-  );
+  const createIdle = Effect.fn("ThreadService.createIdle")(function* (
+    input: Parameters<ThreadServiceShape["createIdle"]>[0],
+  ) {
+    const project = yield* projects
+      .get(input.projectId)
+      .pipe(Effect.mapError((error) => new ThreadServiceError({ detail: error.message })));
+    const environment =
+      input.environment === undefined ? (project.environment ?? null) : input.environment;
+    const blocked = remoteStartBlockReason(environment);
+    if (blocked !== null) return yield* new ThreadServiceError({ detail: blocked });
+    return yield* insertThreadWithProject({
+      db,
+      eventBus,
+      worktrees,
+      projects,
+      input: { ...input, initialStatus: { kind: "idle" } },
+    }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
+  });
 
   const create = Effect.fn("ThreadService.create")(function* (input: CreateThreadInput) {
     const providerConfig = yield* requireEnabledProvider(input.modelSelection.providerId);
@@ -262,8 +271,7 @@ const make = Effect.gen(function* () {
       environment,
       providerConfig,
       apiBaseUrl: config.apiBaseUrlRef.url,
-      skillsRoot: config.skillsRoot,
-      personalSkillsDir: config.personalSkillsDir,
+      ...turnLaunchConfig(config),
     }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
   });
 
@@ -275,8 +283,7 @@ const make = Effect.gen(function* () {
     runnerDeps,
     locationDeps: { db, eventBus, git, worktrees, projects, updateThreadStatus },
     apiBaseUrl: () => config.apiBaseUrlRef.url,
-    skillsRoot: config.skillsRoot,
-    personalSkillsDir: config.personalSkillsDir,
+    ...turnLaunchConfig(config),
     rolloverInProgress: rollovers.inProgress,
     boundary,
     requireThread,
@@ -479,6 +486,7 @@ const make = Effect.gen(function* () {
     ...cleanup,
     respondApproval,
     askUser,
+    runs,
     sendToUser: (threadId, message) =>
       Effect.sync(() => activeRuns.get(threadId)?.say?.(message) ?? false),
   });

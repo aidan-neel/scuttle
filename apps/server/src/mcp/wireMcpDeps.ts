@@ -11,6 +11,7 @@ import { ModelStackSyncService } from "../cloud/ModelStackSyncService.ts";
 import { appendAssistantAttachment } from "../services/assistantAttachments.ts";
 import * as AgentService from "../services/AgentService.ts";
 import { authorAgent } from "../services/agent/agentAuthoring.ts";
+import { makeRemoteAgentCreator } from "../services/agent/agentRemoteCreate.ts";
 import { readAgentById } from "../services/agent/agentStore.ts";
 import { readAgentIdForThread } from "../services/agent/agentWorkStore.ts";
 import { readCallerProviderKind } from "../services/antigravityOrchestration.ts";
@@ -64,6 +65,8 @@ import { type McpExtension, readRunningTurn } from "./mcpExtensions.ts";
 import { automationIssueOwner, checkAutomation } from "./automationPolicy.ts";
 import { makeRemoteToolRouter } from "./remoteToolRouter.ts";
 import { EnvironmentTransport } from "../services/environment/remote/EnvironmentTransport.ts";
+import { RemoteEnvironmentClient } from "../services/environment/remote/RemoteEnvironmentClient.ts";
+import { environmentResolver } from "../services/environment/EnvironmentDirectory.ts";
 import { makeStartWorkerOnce } from "./startWorkerOnce.ts";
 import { makeMcpReadCache } from "./mcpReadCache.ts";
 import { buildAutomationMcpExtensions } from "./automationMcpWiring.ts";
@@ -147,6 +150,9 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
   ]);
   const routeRemote = yield* makeRemoteToolRouter;
   const { selfId } = yield* EnvironmentTransport;
+  const remoteClient = yield* RemoteEnvironmentClient;
+  const resolveEnvironment = yield* environmentResolver;
+  const remoteAgents = makeRemoteAgentCreator({ db, client: remoteClient, resolveEnvironment });
   const startWorkerOnce = makeStartWorkerOnce(db, () => run(selfId()));
   const threadWiring = yield* buildThreadMcpWiring;
   const automationExtensions = yield* buildAutomationMcpExtensions;
@@ -222,7 +228,15 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
       (_name, args, session) =>
         run(
           authoring.withPermit(
-            authorAgent(db, agentSvc, provSvc, projects, session, decodeAgentProfile(args)),
+            authorAgent(
+              db,
+              agentSvc,
+              provSvc,
+              projects,
+              session,
+              decodeAgentProfile(args),
+              remoteAgents,
+            ),
           ),
         ),
     ],

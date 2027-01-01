@@ -30,6 +30,7 @@ import {
   readTurnStartedAt,
 } from "../../src/services/turnQueries.ts";
 import { removeDir } from "../support/removeDir.ts";
+import { signedInFetch } from "../support/signedIn.ts";
 
 const MODEL_SELECTION: ModelSelection = {
   providerId: ProviderId.make("claude-default"),
@@ -314,7 +315,10 @@ describe("turnStore performance and query invariants", () => {
     insertTurnRow(db, 1, { ...largeTurn, threadId: ThreadId.make("thread-large") });
     db.close();
 
+    const allowedHosts = process.env.SCUTTLE_ALLOWED_HOSTS;
+    process.env.SCUTTLE_ALLOWED_HOSTS = "scuttle.lan";
     const server = await startScuttleServer({ port: 0, dbPath, webDistDir });
+    const fetch = signedInFetch(server);
     try {
       const assetRes = await fetch(`${server.url}/assets/main-abc123.js`);
       expect(assetRes.status).toBe(200);
@@ -337,7 +341,6 @@ describe("turnStore performance and query invariants", () => {
       const loopbackLargeRes = await fetch(`${server.url}/api/threads/thread-large`, {
         headers: {
           "Accept-Encoding": "gzip",
-          Origin: "http://localhost:5173",
         },
       });
       expect(loopbackLargeRes.status).toBe(200);
@@ -347,17 +350,12 @@ describe("turnStore performance and query invariants", () => {
         headers: {
           Host: "scuttle.lan:4310",
           "Accept-Encoding": "gzip",
-          Origin: "http://localhost:5173",
+          Origin: "http://scuttle.lan:4310",
         },
       });
       expect(remoteLargeRes.status).toBe(200);
       expect(remoteLargeRes.headers.get("content-encoding")).toBe("gzip");
-      expect(remoteLargeRes.headers.get("access-control-allow-origin")).toBe(
-        "http://localhost:5173",
-      );
-      const vary = remoteLargeRes.headers.get("vary") ?? "";
-      expect(vary).toContain("Accept-Encoding");
-      expect(vary).toContain("Origin");
+      expect(remoteLargeRes.headers.get("vary")).toContain("Accept-Encoding");
 
       const rejectedGzipRes = await fetch(`${server.url}/api/threads/thread-large`, {
         headers: {
@@ -378,6 +376,8 @@ describe("turnStore performance and query invariants", () => {
       expect(rejectedGzipDecimalRes.headers.get("content-encoding")).toBeNull();
     } finally {
       await server.stop();
+      if (allowedHosts === undefined) delete process.env.SCUTTLE_ALLOWED_HOSTS;
+      else process.env.SCUTTLE_ALLOWED_HOSTS = allowedHosts;
       removeDir(tmpDir);
     }
   });

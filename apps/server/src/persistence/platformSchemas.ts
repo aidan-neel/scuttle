@@ -82,12 +82,27 @@ export const ensurePlatformSchemas = (db: Database): void => {
   ensureColumn(db, "approvals", "assistant_message_offset", "INTEGER");
   // 1 while a question that outlives its turn is open, or answered with the answers not yet sent.
   ensureColumn(db, "approvals", "follow_up_owed", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, "approvals", "policy_json", "TEXT");
+  ensureColumn(db, "approvals", "budget_json", "TEXT");
   ensureEnvironmentSchemas(db);
   db.run(`
+    CREATE INDEX IF NOT EXISTS idx_approvals_policy ON approvals(created_at) WHERE policy_json IS NOT NULL;
     CREATE TABLE IF NOT EXISTS scuttle_worktrees (
       path TEXT PRIMARY KEY NOT NULL,
       project_id TEXT NOT NULL,
       created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS worktree_slots (
+      path TEXT PRIMARY KEY NOT NULL,
+      slot INTEGER NOT NULL UNIQUE,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      root_path TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_worktree_slots_project ON worktree_slots(project_id);
+    CREATE TABLE IF NOT EXISTS project_worktree_hooks (
+      project_id TEXT PRIMARY KEY NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      hooks_json TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS dev_servers (
       id TEXT PRIMARY KEY NOT NULL,

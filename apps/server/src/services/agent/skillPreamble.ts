@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { policyLines } from "../modelStack/policyText.ts";
 import {
   formatResolvedModelTiers,
   type ResolvedModelTiers,
@@ -58,6 +59,7 @@ export const formatSkillPreamble = (input: {
     "",
     "Effective Scuttle model stack (Head -> Project -> Global; nothing is set by default):",
     formatResolvedModelTiers(input.resolvedTiers),
+    ...policyLines(input.db),
     "</scuttle_skill>",
   ].join("\n");
   return remainder.length > 0 ? `${header}\n\n${remainder}` : header;

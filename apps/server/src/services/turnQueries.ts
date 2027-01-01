@@ -4,7 +4,6 @@ import {
   type ActivityItem,
   type ActivityKind,
   type ActivityStatus,
-  ApprovalOption,
   type ModelSelection,
   type PendingApproval,
   type Thread,
@@ -12,11 +11,9 @@ import {
   type ThreadTurn,
   type TurnOrigin,
   type TurnStatus,
-  UserInputAnswers,
-  UserInputQuestion,
 } from "@scuttle/contracts";
-import { ActivityId, ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
-import * as Schema from "effect/Schema";
+import { ActivityId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import { type ApprovalRow, rowToApproval } from "./approvalRows.ts";
 import { parseAssistantAttachments } from "./assistantAttachments.ts";
 import {
   lookupEnum,
@@ -25,11 +22,12 @@ import {
   parseThreadAttachments,
   promptChipsJson,
   parseTurnUsage,
-  safeJsonParse,
   TURN_ORIGINS,
 } from "./rowDecoders.ts";
 import type { TitleTurn } from "./threadTitle.ts";
 import { userNoteOf } from "./turnUserNote.ts";
+
+export { type ApprovalRow, rowToApproval };
 
 export interface TurnRow {
   readonly id: string;
@@ -69,24 +67,6 @@ export interface ActivityRow {
   readonly duration_ms: number | null;
 }
 
-export interface ApprovalRow {
-  readonly id: string;
-  readonly thread_id: string;
-  readonly turn_id: string;
-  readonly kind: string;
-  readonly title: string;
-  readonly description: string | null;
-  readonly command: string | null;
-  readonly options_json: string;
-  readonly questions_json?: string | null;
-  readonly assistant_message_offset: number | null;
-  readonly status: string;
-  readonly selected_option_id: string | null;
-  readonly answers_json?: string | null;
-  readonly dismissed?: number | null;
-  readonly created_at: string;
-}
-
 /** Scuttle started the turn itself, so it must not interrupt a run or bypass automation policy. */
 export const isAutomatedOrigin = (origin: TurnOrigin | undefined): boolean =>
   origin === "system" || origin === "bounce" || origin === "checkin";
@@ -121,10 +101,6 @@ const ACTIVITY_STATUSES = {
   failed: "failed",
 } as const satisfies Record<ActivityStatus, ActivityStatus>;
 
-const decodeApprovalOptions = Schema.decodeUnknownOption(Schema.Array(ApprovalOption));
-const decodeUserInputQuestions = Schema.decodeUnknownOption(Schema.Array(UserInputQuestion));
-const decodeUserInputAnswers = Schema.decodeUnknownOption(UserInputAnswers);
-
 export const rowToActivity = (row: ActivityRow): ActivityItem => ({
   id: ActivityId.make(row.id),
   turnId: TurnId.make(row.turn_id),
@@ -140,35 +116,6 @@ export const rowToActivity = (row: ActivityRow): ActivityItem => ({
     durationMs: row.duration_ms ?? undefined,
   }),
 });
-
-export const rowToApproval = (row: ApprovalRow): PendingApproval => {
-  const optionsOpt = decodeApprovalOptions(safeJsonParse(row.options_json));
-  const questionsOpt = row.questions_json
-    ? decodeUserInputQuestions(safeJsonParse(row.questions_json))
-    : null;
-  const answersOpt = row.answers_json
-    ? decodeUserInputAnswers(safeJsonParse(row.answers_json))
-    : null;
-  return {
-    id: ApprovalId.make(row.id),
-    threadId: ThreadId.make(row.thread_id),
-    turnId: TurnId.make(row.turn_id),
-    kind: row.kind === "question" ? "question" : "permission",
-    title: row.title,
-    ...omitUndefined({
-      assistantMessageOffset: row.assistant_message_offset ?? undefined,
-      description: row.description || undefined,
-      command: row.command || undefined,
-    }),
-    options: optionsOpt._tag === "Some" ? [...optionsOpt.value] : [],
-    ...(questionsOpt && questionsOpt._tag === "Some" ? { questions: [...questionsOpt.value] } : {}),
-    status: row.status === "resolved" ? "resolved" : "pending",
-    ...(row.selected_option_id ? { selectedOptionId: row.selected_option_id } : {}),
-    ...(answersOpt && answersOpt._tag === "Some" ? { answers: answersOpt.value } : {}),
-    ...(row.dismissed === 1 ? { dismissed: true } : {}),
-    createdAt: row.created_at,
-  };
-};
 
 export const rowToTurn = (
   row: TurnRow,

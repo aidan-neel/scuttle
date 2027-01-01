@@ -17,6 +17,7 @@ import { ThreadService } from "../../src/services/ThreadService.ts";
 import { initialProbingSnapshot } from "../../src/services/providerConfigHelpers.ts";
 import { bId, twoServerHarness } from "../environment/twoServerHarness.ts";
 import { SONNET_4_5, createProjectAgent } from "../support/appRun.ts";
+import { signedInFetch } from "../support/signedIn.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 import { gitSync } from "../support/gitRepo.ts";
 
@@ -36,11 +37,12 @@ const setup = async () => {
   const run = harness.a.runtime.runPromise;
   const profile = { kind: "orchestrator", name: "Scuttle" } as const;
   const orchestrator = await run(Effect.flatMap(AgentService, (agents) => agents.create(profile)));
-  await fetch(`${harness.b.url}/api/agents`, {
+  const created = await signedInFetch(harness.b)(`${harness.b.url}/api/agents`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(profile),
   });
+  expect(created.ok).toBe(true);
   const deps = await run(buildScuttleMcpDeps);
   const session = {
     agentId: orchestrator.id,

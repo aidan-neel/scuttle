@@ -30,6 +30,7 @@ import type { ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { EnvironmentMoveError, ThreadHost } from "./environment/remote/threadHost.ts";
+import type { RunGovernor } from "./governance/runGovernor.ts";
 import type { ThreadArchivedFilter, ThreadHistoryRole } from "./threadHistoryFilters.ts";
 
 export class ThreadServiceError extends Schema.TaggedError<ThreadServiceError>()(
@@ -234,5 +235,6 @@ export interface ThreadServiceShape {
     options?: { readonly signal?: AbortSignal },
   ) => Effect.Effect<AskUserResult, ThreadServiceError>;
   /** Sends a message from the lead's running turn. False when that turn answers in normal text. */
+  readonly runs: RunGovernor;
   readonly sendToUser: (threadId: ThreadId, message: string) => Effect.Effect<boolean>;
 }

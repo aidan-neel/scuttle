@@ -28,6 +28,7 @@ import {
   moveQueuedTurnToFront,
   readQueuedTurnById,
 } from "./threadQueueStore.ts";
+import { RunPausedError } from "./governance/runGovernor.ts";
 import { hasOpenQuestion, queueOwedAnswers } from "./openQuestions.ts";
 import { dismissPendingApprovalsForThread } from "./threadApprovals.ts";
 import { hasPendingThreadLocation } from "./threadLocationUpdate.ts";
@@ -381,6 +382,7 @@ export const drainNextQueuedTurn = async (input: {
       publishQueue(db, eventBus, threadId);
       return { kind: "started", turn };
     } catch (error) {
+      if (error instanceof RunPausedError) return { kind: "blocked", detail: error.message };
       return block(`Could not start the queued message: ${errorDetail(error)}`);
     }
   }

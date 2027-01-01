@@ -5,6 +5,7 @@ import { EnvironmentDirectory } from "../../src/services/environment/Environment
 import { EnvironmentTransport } from "../../src/services/environment/remote/EnvironmentTransport.ts";
 import { RemoteEnvironmentClient } from "../../src/services/environment/remote/RemoteEnvironmentClient.ts";
 import { waitUntil } from "../support/wait.ts";
+import { signedInFetch } from "../support/signedIn.ts";
 import { aId, bId, twoServerHarness } from "./twoServerHarness.ts";
 
 it("routes capabilities and project resolution through B's tunnel, skips self and guards fleet access", async () => {
@@ -65,7 +66,7 @@ it("shares B's event stream until the last unsubscribe and mints a new ticket on
   expect(relay.sockets()).toBe(1);
 
   const publish = async (enabled: boolean) => {
-    const response = await fetch(`${b.url}/api/model-tiers/enabled`, {
+    const response = await signedInFetch(b)(`${b.url}/api/model-tiers/enabled`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ enabled }),

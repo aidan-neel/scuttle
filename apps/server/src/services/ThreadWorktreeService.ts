@@ -71,6 +71,7 @@ const make = Effect.gen(function* () {
       ],
       { concurrency: "unbounded" },
     );
+    const slot = path === null ? null : worktrees.slotFor(path);
     return {
       attached: path !== null,
       path,
@@ -85,6 +86,7 @@ const make = Effect.gen(function* () {
       cwd: thread.cwd,
       movesAtNextTurn: path !== null && exists && canonicalPath(thread.cwd) !== canonicalPath(path),
       restorable,
+      ...(slot !== null ? { slot } : {}),
     };
   });
 
@@ -162,6 +164,7 @@ const make = Effect.gen(function* () {
       startedFromOrigin: created.startedFromOrigin,
       carriedChanges: created.carriedChanges,
       movesAtNextTurn: moved.cwd !== created.worktreePath,
+      isolation: created.isolation,
       ...(created.setup !== undefined ? { setup: created.setup } : {}),
       ...(setupFailure !== null
         ? { warnings: [{ code: "setup_failed" as const, message: setupFailure }] }

@@ -6,8 +6,11 @@ import { useHighlightedCode } from "@/components/thread/codeHighlight.ts";
 import type { HighlightedLines } from "@/components/thread/codeHighlightProtocol.ts";
 import { InlineCodeText } from "@/components/ui/CodePill.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { type DiffHunk, splitHunks } from "@/components/supervision/diffHunks.ts";
+import { HunkActions } from "@/components/supervision/HunkActions.tsx";
+import type { HunkVerdicts } from "@/components/supervision/useHunkVerdicts.ts";
 import { cn } from "@/lib/utils.ts";
-import { SeverityPill } from "./ReviewBadges.tsx";
+import { SeverityText } from "./ReviewBadges.tsx";
 import {
   annotateDiff,
   type AnnotatedRow,
@@ -66,10 +69,9 @@ function DiffFinding({
       onClick={() => onOpen(finding)}
       className="flex w-full scroll-m-24 cursor-pointer items-start gap-2.5 rounded-row bg-raised px-3 py-2.5 text-left font-sans outline-none transition-colors duration-(--dur-hover) hover:bg-hover focus-visible:shadow-focus"
     >
-      <SeverityPill severity={finding.severity} />
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="text-body leading-5 font-medium text-pretty wrap-anywhere text-fg">
-          <InlineCodeText text={finding.title} />
+          <SeverityText severity={finding.severity} /> <InlineCodeText text={finding.title} />
         </span>
         <span className="line-clamp-3 text-label leading-5 text-pretty wrap-anywhere text-fg-secondary">
           <InlineCodeText text={finding.summary} />
@@ -121,23 +123,71 @@ function CodeRow({
   );
 }
 
+function HunkRow({
+  hunk,
+  text,
+  first,
+  verdicts,
+}: {
+  readonly hunk: DiffHunk | undefined;
+  readonly text: string;
+  readonly first: boolean;
+  readonly verdicts: HunkVerdicts | null;
+}) {
+  if (hunk === undefined || verdicts === null) {
+    return first && text === "" ? null : (
+      <div className={cn(GRID, "h-8 items-center bg-fg/4 text-meta text-fg-muted")}>
+        <span className="col-start-4 truncate pr-4">{text === "" ? "…" : text}</span>
+      </div>
+    );
+  }
+  const { state, busy, error } = verdicts.entryOf(hunk);
+  return (
+    <div className="bg-fg/4">
+      <HunkActions
+        hunk={hunk}
+        state={state}
+        busy={busy}
+        error={error}
+        heading={`${hunk.range} ${text}`.trimEnd()}
+        inset="pl-[6.75rem]"
+        onKeep={verdicts.keep}
+        onReject={verdicts.reject}
+        onComment={verdicts.comment}
+        onUndo={verdicts.undo}
+      />
+    </div>
+  );
+}
+
 function DiffRows({
   rows,
+  hunks,
+  verdicts,
   highlighted,
   onOpenFinding,
 }: {
   readonly rows: ReadonlyArray<AnnotatedRow>;
+  /** In the order of the hunk rows. */
+  readonly hunks: ReadonlyArray<DiffHunk>;
+  readonly verdicts: HunkVerdicts | null;
   readonly highlighted: HighlightedLines | null;
   readonly onOpenFinding: OpenFinding;
 }) {
   let codeLine = -1;
+  let hunkIndex = -1;
 
   return rows.map(({ row, covering, anchored }, index) => {
     if (row.kind === "hunk") {
-      return index === 0 && row.text === "" ? null : (
-        <div key={index} className={cn(GRID, "bg-fg/4 text-fg-muted")}>
-          <span className="col-start-4 truncate pr-4">{row.text === "" ? "…" : row.text}</span>
-        </div>
+      hunkIndex += 1;
+      return (
+        <HunkRow
+          key={index}
+          hunk={hunks[hunkIndex]}
+          text={row.text}
+          first={index === 0}
+          verdicts={verdicts}
+        />
       );
     }
     codeLine += 1;
@@ -159,10 +209,12 @@ function DiffRows({
 function FileBody({
   file,
   findings,
+  verdicts,
   onOpenFinding,
 }: {
   readonly file: ReviewDiffFile;
   readonly findings: ReadonlyArray<ReviewFinding>;
+  readonly verdicts: HunkVerdicts | null;
   readonly onOpenFinding: OpenFinding;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -192,7 +244,13 @@ function FileBody({
       {rows.length === 0 ? (
         <p className="px-4 py-3 font-sans text-label text-fg-muted">No text changes</p>
       ) : (
-        <DiffRows rows={annotated} highlighted={highlighted} onOpenFinding={onOpenFinding} />
+        <DiffRows
+          rows={annotated}
+          hunks={splitHunks(file.path, file.patch)}
+          verdicts={verdicts}
+          highlighted={highlighted}
+          onOpenFinding={onOpenFinding}
+        />
       )}
     </div>
   );
@@ -202,11 +260,14 @@ export function DiffFileSection({
   file,
   findings,
   targeted,
+  verdicts,
   onOpenFinding,
 }: {
   readonly file: ReviewDiffFile;
   readonly findings: ReadonlyArray<ReviewFinding>;
   readonly targeted: boolean;
+  /** Null when no thread wrote this code, so nobody can act on a verdict. */
+  readonly verdicts: HunkVerdicts | null;
   readonly onOpenFinding: OpenFinding;
 }) {
   const [override, setOverride] = useState<boolean | null>(null);
@@ -248,7 +309,14 @@ export function DiffFileSection({
           </span>
         </button>
       </h3>
-      {open && <FileBody file={file} findings={findings} onOpenFinding={onOpenFinding} />}
+      {open && (
+        <FileBody
+          file={file}
+          findings={findings}
+          verdicts={verdicts}
+          onOpenFinding={onOpenFinding}
+        />
+      )}
     </section>
   );
 }

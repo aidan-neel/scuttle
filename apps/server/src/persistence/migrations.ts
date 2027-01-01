@@ -23,9 +23,11 @@ import {
   ensureThreadTriageSchemas,
   markSpawnedThreads,
 } from "./threadSchemas.ts";
+import { ensureVerificationSchemas } from "./verificationSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
-const CURRENT_SCHEMA_VERSION = 24;
+// 25: approval policy and budget. 26: worktree slots and hooks. 27: proofs, dismissals and quota handoffs.
+const CURRENT_SCHEMA_VERSION = 27;
 
 const removeRegistryProviders = (db: Database) => {
   db.run("DELETE FROM provider_configs WHERE kind = 'acp-registry'");
@@ -406,6 +408,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       ensurePerformanceSchema(db);
       ensurePlatformSchemas(db);
       ensureReviewSchemas(db);
+      ensureVerificationSchemas(db);
       ensureDelegationColumns(db);
       ensureRemoteOrchestrationSchemas(db);
       ensureThreadTriageSchemas(db);
@@ -447,6 +450,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       ensurePerformanceSchema(db);
       ensurePlatformSchemas(db);
       ensureReviewSchemas(db);
+      ensureVerificationSchemas(db);
       if (wasExisting) {
         migrateV0ColumnsAndBackfill(db, migrateDelegations, migrateQuestions);
         removeRegistryProviders(db);

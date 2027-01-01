@@ -212,4 +212,45 @@ describe("CreateAgentDialog", () => {
     expect(popup().querySelector('[role="alert"]')?.textContent).toContain("offline");
     expect(popup().querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
   });
+
+  test("keeps its request id when the same draft is retried, and changes it with the draft", async () => {
+    createAgent = mock(() => Promise.reject(new Error("Not confirmed.")));
+    await openWith([PROJECT]);
+
+    await submit();
+    await submit();
+    await typeName("Harbor");
+    await submit();
+
+    const [first, retry, edited] = createAgent.mock.calls.map(([input]) => input.requestId);
+    expect(first).toBeString();
+    expect(retry).toBe(first);
+    expect(edited).toBeString();
+    expect(edited).not.toBe(first);
+  });
+
+  test("uses a new request id for the next agent after one is created", async () => {
+    await openWith([PROJECT]);
+    const show = (open: boolean) =>
+      act(async () => {
+        root?.render(
+          <dialog.CreateAgentDialog
+            open={open}
+            onOpenChange={() => undefined}
+            createdHoldMs={60_000}
+          />,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+
+    await submit();
+    await show(false);
+    await show(true);
+    await submit();
+
+    const [first, next] = createAgent.mock.calls.map(([input]) => input.requestId);
+    expect(first).toBeString();
+    expect(next).toBeString();
+    expect(next).not.toBe(first);
+  });
 });

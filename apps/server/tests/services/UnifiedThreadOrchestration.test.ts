@@ -31,6 +31,7 @@ import {
 } from "../../src/services/agent/agentWorkStore.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 import { makeWaitUntil } from "../support/wait.ts";
+import { agentHeaders, signedInFetch } from "../support/signedIn.ts";
 
 const waitUntil = makeWaitUntil(4_000);
 
@@ -133,6 +134,7 @@ describe("Unified thread orchestration", () => {
               question: "Which env key should regular child use?",
               attempted: "Checked README.md",
             }),
+            headers: { ...agentHeaders(input.extraEnv), "Content-Type": "application/json" },
           });
           expect(askRes.status).toBe(200);
           const q = Schema.decodeUnknownSync(AgentDelegationQuestion)(await askRes.json());
@@ -156,6 +158,7 @@ describe("Unified thread orchestration", () => {
     );
 
     const server = await startScuttleServer({ port: 0, dbPath: ":memory:" });
+    const fetch = signedInFetch(server);
     try {
       const projRes = await fetch(
         `${server.url}/api/projects`,

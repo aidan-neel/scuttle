@@ -3,6 +3,7 @@ import {
   CAPABILITIES_PROTOCOL_VERSION,
   LEAD_HANDOFF_FEATURE,
   ProviderKind,
+  REMOTE_AGENT_CREATE_FEATURE,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -22,6 +23,7 @@ const FEATURES = [
   "project-resolve",
   "orchestrate",
   "delegate",
+  REMOTE_AGENT_CREATE_FEATURE,
   "handoff",
   LEAD_HANDOFF_FEATURE,
   "ws-subscribe",

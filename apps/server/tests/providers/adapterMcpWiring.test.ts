@@ -9,6 +9,7 @@ import { StdioJsonRpcProcess } from "../../src/providers/stdioJsonRpc.ts";
 import { startScuttleServer } from "../../src/server.ts";
 import { fakeProviderConfig, writeFakeScript } from "../support/fakeProvider.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
+import { signedInFetch } from "../support/signedIn.ts";
 
 const temp = useTempDirs();
 
@@ -354,7 +355,7 @@ rl.on("line", async (line) => {
     });
     try {
       const api = (path: string, method = "GET", body?: unknown) =>
-        fetch(`${handle.url}${path}`, {
+        signedInFetch(handle)(`${handle.url}${path}`, {
           method,
           headers: { "content-type": "application/json" },
           ...(body !== undefined ? { body: JSON.stringify(body) } : {}),

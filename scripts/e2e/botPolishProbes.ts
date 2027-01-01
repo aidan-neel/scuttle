@@ -63,15 +63,12 @@ export const FACE_MOTION = `(() => {
   return { faces: faces.length, ringed, moving };
 })()`;
 
-/** How far an element's centre sits from the reading column's centre, in whole px. */
-export const centreOffset = (selector: string) => `(() => {
+/** How far an element starts from the reading column's left edge, in px. */
+export const columnInset = (selector: string) => `(() => {
   const node = document.querySelector(${JSON.stringify(selector)});
   const column = document.querySelector("[data-reading-column]");
   if (!node || !column) return null;
-  const box = node.getBoundingClientRect();
-  const lane = column.getBoundingClientRect();
-  // CDP cannot return -0, which a centre a hair left of the column's rounds to.
-  return Math.round(box.left + box.width / 2 - (lane.left + lane.width / 2)) || 0;
+  return node.getBoundingClientRect().left - column.getBoundingClientRect().left;
 })()`;
 
 export const WORK_ROW_STYLE = `(() => {

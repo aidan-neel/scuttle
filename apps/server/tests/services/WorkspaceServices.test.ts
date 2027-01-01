@@ -9,6 +9,7 @@ import * as EventBus from "../../src/services/EventBus.ts";
 import * as GitService from "../../src/services/GitService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ProviderService from "../../src/services/ProviderService.ts";
+import { signedInFetch } from "../support/signedIn.ts";
 
 const makeTestLayer = () => {
   const configLayer = ServerConfig.layer({ dbPath: ":memory:" });
@@ -86,6 +87,7 @@ describe("Workspace server services", () => {
 
   it("serves /api/workspace and /api/providers over live HTTP", async () => {
     const server = await startScuttleServer({ port: 0, dbPath: ":memory:" });
+    const fetch = signedInFetch(server);
     try {
       const wsRes = await fetch(`${server.url}/api/workspace`);
       expect(wsRes.status).toBe(200);
@@ -116,6 +118,7 @@ describe("Workspace server services", () => {
       dbPath: ":memory:",
       seedCwdProject: false,
     });
+    const fetch = signedInFetch(server);
     try {
       const wsRes = await fetch(`${server.url}/api/workspace`);
       expect(wsRes.status).toBe(200);
@@ -132,6 +135,7 @@ describe("Workspace server services", () => {
 
   it("serves repeated workspace reads from cache and invalidates after a write", async () => {
     const server = await startScuttleServer({ port: 0, dbPath: ":memory:" });
+    const fetch = signedInFetch(server);
     try {
       const first = await (await fetch(`${server.url}/api/workspace`)).text();
       const second = await (await fetch(`${server.url}/api/workspace`)).text();

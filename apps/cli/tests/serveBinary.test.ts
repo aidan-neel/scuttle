@@ -3,6 +3,8 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { HAS_FILE_MODES } from "./fileMode.ts";
 
+import { loginUrl, readServerToken } from "@scuttle/server/serverToken";
+
 import pkg from "../package.json" with { type: "json" };
 import {
   compileIsolatedBinary,
@@ -63,9 +65,9 @@ async function startServe(argv: string[]): Promise<Served> {
   };
 }
 
-const rpcPing = (url: string) =>
+const rpcPing = (url: string, headers: Record<string, string>) =>
   new Promise<unknown>((resolve, reject) => {
-    const socket = new WebSocket(`${url.replace("http", "ws")}/ws`);
+    const socket = new WebSocket(`${url.replace("http", "ws")}/ws`, { headers });
     const timer = setTimeout(() => reject(new Error("no RPC reply on /ws")), 5_000);
 
     socket.onopen = () => socket.send(JSON.stringify({ kind: "ping", id: "ping-1" }));
@@ -89,14 +91,25 @@ describe("scuttle serve from the compiled binary, alone in an empty directory", 
     try {
       expect(served.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
 
-      const index = await fetch(`${served.url}/`);
+      const token = readServerToken(stateDir) ?? "";
+      const headers = { authorization: `Bearer ${token}` };
+
+      expect((await fetch(`${served.url}/`)).status).toBe(401);
+      expect((await fetch(`${served.url}/api/health`)).status).toBe(401);
+
+      const login = await fetch(loginUrl(served.url, token), { redirect: "manual" });
+      const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
+
+      expect(login.status).toBe(303);
+
+      const index = await fetch(`${served.url}/`, { headers: { cookie } });
 
       expect(index.status).toBe(200);
       expect(index.headers.get("content-type")).toBe("text/html; charset=utf-8");
       expect(index.headers.get("cache-control")).toBe("no-cache");
       expect(await index.text()).toBe(WEB_FILES["index.html"]);
 
-      const deepLink = await fetch(`${served.url}/threads/some-thread`);
+      const deepLink = await fetch(`${served.url}/threads/some-thread`, { headers: { cookie } });
 
       expect(deepLink.status).toBe(200);
       expect(await deepLink.text()).toBe(WEB_FILES["index.html"]);
@@ -114,7 +127,7 @@ describe("scuttle serve from the compiled binary, alone in an empty directory", 
         expect(await asset.text()).toBe(WEB_FILES[path]);
       }
 
-      const health = await fetch(`${served.url}/api/health`);
+      const health = await fetch(`${served.url}/api/health`, { headers });
 
       expect(health.status).toBe(200);
       expect(await health.json()).toMatchObject({
@@ -122,11 +135,13 @@ describe("scuttle serve from the compiled binary, alone in an empty directory", 
         version: pkg.version,
         databaseReady: true,
       });
-      expect(await (await fetch(`${served.url}/api/speech/status`)).json()).toMatchObject({
+      expect(
+        await (await fetch(`${served.url}/api/speech/status`, { headers })).json(),
+      ).toMatchObject({
         supported: false,
       });
-      expect((await fetch(`${served.url}/api/no-such-route`)).status).toBe(404);
-      expect(await rpcPing(served.url)).toMatchObject({ kind: "pong", id: "ping-1" });
+      expect((await fetch(`${served.url}/api/no-such-route`, { headers })).status).toBe(404);
+      expect(await rpcPing(served.url, headers)).toMatchObject({ kind: "pong", id: "ping-1" });
       expect(existsSync(join(stateDir, "state.sqlite"))).toBe(true);
 
       const skills = join(stateDir, "embedded-astack", "skills");
@@ -137,7 +152,7 @@ describe("scuttle serve from the compiled binary, alone in an empty directory", 
       if (HAS_FILE_MODES) {
         expect(statSync(join(skills, "demo/scripts/run.sh")).mode & 0o111).not.toBe(0);
       }
-      expect(await (await fetch(`${served.url}/api/skills`)).json()).toContainEqual(
+      expect(await (await fetch(`${served.url}/api/skills`, { headers })).json()).toContainEqual(
         expect.objectContaining({ id: "demo", description: "A demo skill." }),
       );
     } finally {

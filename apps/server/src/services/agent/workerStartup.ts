@@ -33,8 +33,10 @@ export const makeWorkerStartup = (
   const waitForWorker = Effect.fn("AgentService.waitForWorker")(function* (
     caller: ThreadId,
     target: string,
+    options?: { readonly allowProjectMismatch?: boolean },
   ) {
-    const peer = target.trim().toLowerCase() === "self" ? null : findCrewmate(db, caller, target);
+    const peer =
+      target.trim().toLowerCase() === "self" ? null : findCrewmate(db, caller, target, options);
     if (peer?.kind === "missing") return;
     const fiber = pending.get(peer?.delegation.childThreadId ?? caller);
     if (fiber) yield* Fiber.await(fiber);

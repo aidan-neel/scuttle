@@ -49,6 +49,7 @@ const extractFilePath = (input: Record<string, unknown> | undefined): string | u
     asString(input.filePath) ??
     asString(input.path) ??
     asString(input.Path) ??
+    asString(input.target_file) ??
     asString(input.filename)
   );
 };

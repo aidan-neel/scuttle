@@ -234,7 +234,7 @@ async fn waits_for_the_distro_listing_when_wsl_has_no_saved_distro() {
     assert!(resumed.is_ok());
 }
 
-/// Serves `/api/health` and starts `sh` servers whose first run crashes right after it is ready.
+/// Serves `/healthz` and starts `sh` servers whose first run crashes right after it is ready.
 #[cfg(unix)]
 struct CrashOnce {
     url: String,

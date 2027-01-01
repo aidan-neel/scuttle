@@ -37,6 +37,7 @@ import type { PendingContextEffects } from "./turnContextEffects.ts";
 import { formatMemoryLine, matchMemories } from "./memoryMatching.ts";
 import { addRepoTokens, composeContextHash, planRepoDelivery } from "./repoDelivery.ts";
 import { hashContext } from "./turnContextItems.ts";
+import { policyLines } from "../modelStack/policyText.ts";
 import { formatPreviousTurnInterruption } from "./previousTurnContext.ts";
 import { formatSkillPreamble } from "./skillPreamble.ts";
 import { assembleTurnNotes } from "./turnNotes.ts";
@@ -99,20 +100,21 @@ const buildStableContext = (input: {
     "",
     "Model Stack (Head -> Project -> Global; nothing is set by default):",
     formatModelStack(agent, resolvedTiers),
+    ...policyLines(db),
     ...(pinned === null ? [] : ["", "Pinned Invariants:", formatPinnedInvariants(pinned)]),
     ...(includeRestBridge
       ? [
           "",
-          `Scuttle Agent REST Bridge (also exported as SCUTTLE_API_URL, SCUTTLE_AGENT_ID${skillsEnabled ? ", SCUTTLE_SKILLS_DIR" : ""}):`,
-          "- Prefer the Scuttle MCP tools for issues and memories: scuttle_issue_list, scuttle_issue_create, scuttle_issue_update (also comments and escalation: state needs_you, assignee user), scuttle_memory_list (with query to search), scuttle_memory_save, scuttle_memory_delete, and your working scratchpad: scuttle_scratchpad_read, scuttle_scratchpad_write. Tools not loaded up front run through scuttle_tool_call; get their input schemas from scuttle_tool_search. Use REST only when MCP is unavailable.",
+          `Scuttle Agent REST Bridge (env: SCUTTLE_API_URL, SCUTTLE_AGENT_ID${skillsEnabled ? ", SCUTTLE_SKILLS_DIR" : ""}). Send -H "$SCUTTLE_API_AUTH":`,
+          "- Prefer the Scuttle MCP tools for issues and memories: scuttle_issue_list, scuttle_issue_create, scuttle_issue_update (also comments and escalation: state needs_you, assignee user), scuttle_memory_list (with query to search), scuttle_memory_save, scuttle_memory_delete, and for your scratchpad: scuttle_scratchpad_read, scuttle_scratchpad_write. Tools not loaded up front run through scuttle_tool_call; get their input schemas from scuttle_tool_search. Use REST only without MCP.",
           `- Update agent profile (name, purpose, instructionsMd, modelStack): curl -sS -X PATCH "${agentBase}" -H "Content-Type: application/json" -d '{"purpose":"...","instructionsMd":"..."}'`,
-          `- List available providers and models: curl -sS "${apiBaseUrl}/api/providers"`,
+          `- List providers and models: curl -sS "${apiBaseUrl}/api/providers"`,
           ...(skillsEnabled
             ? [`- List vendored /scuttle:* skills: curl -sS "${apiBaseUrl}/api/skills"`]
             : []),
-          `- Scoped model tiers (prefer scuttle_model_stack_get and scuttle_model_stack_update, change only on explicit user request): GET/PUT "${apiBaseUrl}/api/model-tiers"`,
-          `- Delegate worker (role: coding|worker|exploration|verification|debugging|design|kernel|ml|hard|escalation|review or a configured custom key; panel and council need the scuttle_delegate_task MCP tool): curl -sS -X POST "${agentBase}/delegations" -H "Content-Type: application/json" -d '{"role":"medium","kind":"pr","title":"...","brief":"...","runtime":"worktree"}' (returns a short "key" like ${keyPrefix}-42, shared with issue keys, and a ready "link"; put the "link" in your reply verbatim)`,
-          `- Delegation status or follow-up (prefer the scuttle_task_status / scuttle_task_answer / scuttle_task_message MCP tools): GET "${apiBaseUrl}/api/delegations/<delegationId>" returns id, key, status, title, childThreadId, modelSelection, resultSummary; POST "${apiBaseUrl}/api/delegations/<delegationId>/messages" with '{"message":"..."}' queues the message as a running worker's next turn, or reopens a settled or canceled worker (only when it holds uncommitted state or a live process). Don't poll: Scuttle starts a turn here as workers settle`,
+          `- Scoped model tiers (prefer scuttle_model_stack_get / scuttle_model_stack_update; change only when the user asks): GET/PUT "${apiBaseUrl}/api/model-tiers"`,
+          `- Delegate worker (role: coding|worker|exploration|verification|debugging|design|kernel|ml|hard|escalation|review or a configured custom key; panel and council need the scuttle_delegate_task MCP tool): curl -sS -X POST "${agentBase}/delegations" -H "Content-Type: application/json" -d '{"role":"medium","kind":"pr","title":"...","brief":"...","runtime":"worktree"}' (optional "providerId" and "model" pin the worker model; returns a "key" like ${keyPrefix}-42, shared with issues, and a "link" to put in your reply verbatim)`,
+          `- Delegation status or follow-up (prefer the scuttle_task_status / scuttle_task_answer / scuttle_task_message MCP tools): GET "${apiBaseUrl}/api/delegations/<delegationId>" returns its status and resultSummary; POST "${apiBaseUrl}/api/delegations/<delegationId>/messages" with '{"message":"..."}' queues the message as a running worker's next turn, or reopens a settled or canceled worker (only when it holds uncommitted state or a live process). Don't poll: Scuttle starts a turn here as workers settle`,
           `- REST fallback for issues and memories (always send "actor":"agent" / "source":"agent"): GET/POST ${agentBase}/issues, PATCH/DELETE ${agentBase}/issues/<issueId>, POST ${agentBase}/issues/<issueId>/comments, GET ${agentBase}/issues/<issueId>/activities (comments and state history; <issueId> is the id, not the key), GET ${agentBase}/memories?q=<query>, scratchpad GET/PUT ${agentBase}/scratchpad with '{"content":"...","mode":"replace"}'`,
           `- Trigger check-in: POST "${agentBase}/checkins"`,
         ]
@@ -140,6 +142,16 @@ const formatPinnedContext = (pinned: ReadonlyArray<AgentMemory>): string =>
     "</scuttle_pinned_invariants>",
   ].join("\n");
 
+const formatWorkerBrief = (delegation: AgentDelegation): string =>
+  [
+    `<scuttle_worker_brief delegationId="${delegation.id}">`,
+    `Task (${delegation.kind}): ${delegation.title}`,
+    "",
+    "## Brief",
+    delegation.brief,
+    "</scuttle_worker_brief>",
+  ].join("\n");
+
 const formatChildDelegationContext = (
   delegation: AgentDelegation,
   perfTrackingEnabled: boolean,
@@ -149,7 +161,7 @@ const formatChildDelegationContext = (
     Autonomy.WORKER_SCOPE,
     ...(delegation.maxBounces > 0
       ? [
-          `Bounce-back to parent thread (budget ${delegation.maxBounces}): POST $SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/ask (poll GET $SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/questions).`,
+          `Bounce-back to parent thread (budget ${delegation.maxBounces}): POST $SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/ask (poll GET $SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/questions). Send -H "$SCUTTLE_API_AUTH" with both.`,
         ]
       : []),
     `Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_team_list, scuttle_peer_message, scuttle_findings, scuttle_issue_update, scuttle_memory_save, ${perfTrackingEnabled ? "scuttle_perf_query, " : ""}scuttle_viz_render, scuttle_send_image. Get the schema of any you don't see listed from scuttle_tool_search, then run it with scuttle_tool_call.`,
@@ -285,6 +297,7 @@ export const wrapPromptForThread = (input: {
     const freshCtxSections = [
       ...ifPresent(planNotice),
       ...intro,
+      ...ifPresent(activeDelegation ? formatWorkerBrief(activeDelegation) : ""),
       ...repo.sections,
       ...notes.fresh,
       ...ifPresent(threadDelta.header),

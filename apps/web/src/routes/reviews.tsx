@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { PullDetailPage, PullDetailPane } from "@/components/pulls/PullDetailPane.tsx";
 import { useElementWidth } from "@/components/pulls/pullDetailWidth.ts";
 import { useDetailPaneFocus } from "@/components/pulls/useDetailPaneFocus.ts";
-import { AutoReviewBar, AutoReviewPill } from "@/components/reviews/AutoReviewBar.tsx";
+import { AutoReviewBar } from "@/components/reviews/AutoReviewBar.tsx";
 import type { TargetKind } from "@/components/reviews/newReviewDraft.ts";
 import { ReviewDetail } from "@/components/reviews/ReviewDetail.tsx";
 import {
@@ -22,8 +22,9 @@ import {
   ReviewsEmpty,
   ReviewsFilteredEmpty,
 } from "@/components/reviews/ReviewStates.tsx";
-import { ReviewTabStrip, type TabOption } from "@/components/reviews/ReviewTabStrip.tsx";
+import { HairlineTabs, type TabOption } from "@/components/ui/HairlineTabs.tsx";
 import { useReviews, useReviewSettings } from "@/components/reviews/useReviews.ts";
+import { ReviewSurfaceTabs } from "@/components/shell/ReviewSurfaceTabs.tsx";
 import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
 import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
@@ -134,14 +135,11 @@ function ReviewsPage() {
         contentClassName="pr-1"
         buttonClassName="-mr-0.5 ml-[max(-0.375rem,calc(var(--desktop-mac-canvas-inset)-1rem))]"
       />
-      <h1 className="mr-1 shrink-0 whitespace-nowrap text-[0.9375rem] font-medium tracking-[-0.01em] text-fg">
-        Reviews
-      </h1>
+      <ReviewSurfaceTabs current="reviews" />
       <div className="desktop-no-drag hidden @min-[36rem]/reviews:block">
-        <ReviewTabStrip label="Review filters" tabs={TABS} value={tab} onChange={setTab} />
+        <HairlineTabs label="Review filters" tabs={TABS} value={tab} onChange={setTab} />
       </div>
       <div className="flex-1" />
-      {reviewSettings !== null && <AutoReviewPill settings={reviewSettings} />}
       <ToolbarSearch label="Search reviews" value={query} onChange={setQuery} />
       <Menu.Root modal={false}>
         <Menu.Trigger
@@ -213,10 +211,10 @@ function ReviewsPage() {
         {(split || selectedId === undefined) && (
           <div className="@container/reviews flex min-h-0 min-w-0 flex-1 flex-col">
             {listHeader}
-            <div className="shrink-0 px-3 pb-1.5 @min-[36rem]/reviews:hidden">
-              <ReviewTabStrip label="Review filters" tabs={TABS} value={tab} onChange={setTab} />
+            <div className="shrink-0 px-5 pb-1.5 @min-[36rem]/reviews:hidden">
+              <HairlineTabs label="Review filters" tabs={TABS} value={tab} onChange={setTab} />
             </div>
-            <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
+            <div className="min-h-0 flex-1 overflow-y-auto">
               {reviewSettings !== null && (
                 <AutoReviewBar
                   settings={reviewSettings}

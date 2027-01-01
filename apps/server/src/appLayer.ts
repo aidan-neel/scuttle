@@ -251,7 +251,7 @@ export const makeAppLayer = (
     Layer.provide(eventBusLayer),
   );
   const threadLayer = ThreadService.layer.pipe(
-    Layer.provide(resourceLayer),
+    Layer.provide([resourceLayer, usageLimitLayer]),
     Layer.provide(remoteClientLayer),
     Layer.provide(supervisorLayer),
     Layer.provide(environmentDirectoryLayer),
@@ -292,6 +292,7 @@ export const makeAppLayer = (
     Layer.provide(resourceLayer),
     Layer.provide(worktreeLayer),
     Layer.provide(supervisorLayer),
+    Layer.provide(remoteClientLayer),
     Layer.provide(environmentDirectoryLayer),
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),

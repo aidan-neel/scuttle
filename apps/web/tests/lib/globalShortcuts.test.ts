@@ -13,6 +13,17 @@ const macDesktop = { isMac: true, isDesktop: true, isEditableTarget: false };
 const linuxWeb = { isMac: false, isDesktop: false, isEditableTarget: false };
 
 describe("resolveGlobalShortcut", () => {
+  test("⌘J and Ctrl+J jump to the next item that needs the reader", () => {
+    const jump = { kind: "next-needs-you" } as const;
+    expect(resolveGlobalShortcut({ ...baseEvent, key: "j", metaKey: true }, macDesktop)).toEqual(
+      jump,
+    );
+    expect(resolveGlobalShortcut({ ...baseEvent, key: "j", ctrlKey: true }, linuxWeb)).toEqual(
+      jump,
+    );
+    expect(resolveGlobalShortcut({ ...baseEvent, key: "j" }, linuxWeb)).toBeNull();
+  });
+
   test("resolves search, sidebar, settings, and new-thread chords", () => {
     expect(resolveGlobalShortcut({ ...baseEvent, key: "k", metaKey: true }, macDesktop)).toEqual({
       kind: "toggle-search",

@@ -201,13 +201,23 @@ const unsettleFromKeyboard = async (title: string) => {
   await act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
 };
 
-describe("Sidebar footer from the keyboard", () => {
-  test("Automations, Issues, Pull requests, Skills and Settings are in the WebKit Tab order", async () => {
-    await renderSidebar([OPEN]);
+describe("Sidebar destinations from the keyboard", () => {
+  test("the destinations and Settings are in the WebKit Tab order", async () => {
+    const host = await renderSidebar([OPEN]);
+    const destinations = [
+      ["Work", "/work"],
+      ["Agents", "/agents"],
+      ["Reviews", "/reviews"],
+    ] as const;
 
-    expect(byLabel("Automations").getAttribute("href")).toBe("/automations");
-    for (const label of ["Automations", "Issues", "Pull requests", "Skills", "Settings"]) {
+    for (const [label, href] of destinations) {
+      expect(byLabel(label).getAttribute("href")).toBe(href);
+    }
+    for (const label of [...destinations.map(([name]) => name), "Settings"]) {
       expect(byLabel(label).getAttribute("tabindex")).toBe("0");
+    }
+    for (const moved of ["Home", "Automations", "Issues", "Pull requests", "Skills"]) {
+      expect(host.querySelector(`a[aria-label="${moved}"]`)).toBeNull();
     }
   });
 

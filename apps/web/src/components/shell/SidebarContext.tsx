@@ -1,6 +1,7 @@
 import { PanelLeft as PanelLeftIcon } from "@mynaui/icons-react";
 import { type MotionValue, motion, motionValue, useTransform } from "motion/react";
 import { createContext, type ReactNode, use, useMemo } from "react";
+import { QuotaPill } from "@/components/quota/QuotaPill.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { expandButtonOpacity, expandSlotFraction } from "@/lib/sidebarMotion.ts";
@@ -73,6 +74,7 @@ export function ExpandSidebarButton({
         >
           <Icon icon={PanelLeftIcon} />
         </Button>
+        <QuotaPill side="bottom" className="desktop-no-drag" />
       </div>
     </motion.div>
   );

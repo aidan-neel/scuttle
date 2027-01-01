@@ -27,6 +27,7 @@ import type * as HealthService from "./services/HealthService.ts";
 import type * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
 import type * as RepoContextScanService from "./services/contextScan/RepoContextScanService.ts";
 import type * as ModelTierService from "./services/ModelTierService.ts";
+import type { ModelStackPresetService } from "./services/modelStack/ModelStackPresetService.ts";
 import type * as PreviewService from "./services/PreviewService.ts";
 import type * as ProjectService from "./services/ProjectService.ts";
 import type { ProviderAuthService } from "./providers/ProviderAuthService.ts";
@@ -80,6 +81,7 @@ type ApiServices =
   | MachineHeartbeat
   | ModelPerformanceService.ModelPerformanceService
   | ModelTierService.ModelTierService
+  | ModelStackPresetService
   | PreviewService.PreviewService
   | ProjectService.ProjectService
   | ProviderAuthService
@@ -185,6 +187,10 @@ const handleLocalImageApiRequest = lazyRoute(
   () => import("./localImageRoutes.ts"),
   "handleLocalImageApiRequest",
 );
+const handleModelStackApiRequest = lazyRoute(
+  () => import("./modelStackRoutes.ts"),
+  "handleModelStackApiRequest",
+);
 const handlePreviewApiRequest = lazyRoute(
   () => import("./previewRoutes.ts"),
   "handlePreviewApiRequest",
@@ -275,6 +281,7 @@ const API_ROUTES_BY_SEGMENT: ReadonlyMap<string, ReadonlyArray<ApiRouteHandler>>
   ["capabilities", [handleCapabilityApiRequest]],
   ["github-issues", [handleGithubIssueApiRequest]],
   ["git", [handleGitApiRequest]],
+  ["model-stack", [handleModelStackApiRequest]],
   ["worktree-settings", [handleWorktreeApiRequest]],
   ["performance", [handleThreadExtraApiRequest]],
   ["provider-auth", [handleProviderAuthApiRequest]],

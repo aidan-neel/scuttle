@@ -6,6 +6,7 @@
 import * as NodeFS from "node:fs";
 import { CdpBrowserEngine } from "../../apps/server/src/services/browser/CdpBrowserEngine.ts";
 import { AUTH_GATE_KEY } from "../e2e/authGateSeed.ts";
+import { setSessionCookie } from "../e2e/cdpDriver.ts";
 import { startHarness } from "../e2e/harness.ts";
 import { rendererBreakdown } from "./memoryBreakdown.ts";
 import { childrenOf, commandOf, type MemorySample, pageMb, sampleMemory } from "./memoryProbe.ts";
@@ -33,6 +34,7 @@ try {
   const serverPid = childrenOf(process.pid).find((pid) => commandOf(pid).includes("server"));
   if (serverPid === undefined) throw new Error("The server process was not found.");
   const handle = await engine.newPage({ width: 1440, height: 900, colorScheme: "dark" });
+  await setSessionCookie(handle.cdp, h);
   // Attached DevTools domains keep response bodies and node maps of their own.
   await handle.cdp.send("Network.disable");
   await handle.cdp.send("DOM.disable");

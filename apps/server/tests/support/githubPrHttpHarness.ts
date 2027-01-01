@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { unlimitedRuns } from "./unlimitedRuns.ts";
 import { unusedThreadHost } from "./unusedThreadHost.ts";
 import type { Project } from "@scuttle/contracts";
 import { ProjectId } from "@scuttle/shared/ids";
@@ -232,6 +233,7 @@ export const withGithubHttp = async (
     Layer.provide(
       Layer.mock(ThreadService.ThreadService, {
         localThreadHost: unusedThreadHost,
+        runs: unlimitedRuns,
         turnState: () => "free",
       }),
     ),

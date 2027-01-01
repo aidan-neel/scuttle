@@ -53,15 +53,21 @@ export const checkDelegationDepth = (db: Database, parentThreadId: ThreadId): st
     ? null
     : `Workers can nest at most ${MAX_DELEGATION_DEPTH} levels deep, and this thread is already at level ${MAX_DELEGATION_DEPTH}. Do this work here, or report it so your parent can delegate it.`;
 
-const isCrewmate = (db: Database, callerThreadId: ThreadId, target: AgentDelegation): boolean => {
+const isCrewmate = (
+  db: Database,
+  callerThreadId: ThreadId,
+  target: AgentDelegation,
+  allowProjectMismatch: boolean,
+): boolean => {
   const caller = readThreadById(db, callerThreadId);
   const child = readThreadById(db, target.childThreadId);
-  if (!caller || !child || caller.projectId !== child.projectId) return false;
+  if (!caller || !child) return false;
+  const sameProject = caller.projectId === child.projectId;
+  if (crewRoot(db, callerThreadId) === crewRoot(db, target.childThreadId))
+    return allowProjectMismatch || sameProject;
+  if (!sameProject) return false;
   const issueId = readDelegationByChildThreadId(db, callerThreadId)?.issueId;
-  return (
-    (issueId !== undefined && issueId === target.issueId) ||
-    crewRoot(db, callerThreadId) === crewRoot(db, target.childThreadId)
-  );
+  return issueId !== undefined && issueId === target.issueId;
 };
 
 /** Active delegations under a thread at any depth, nearest first. */
@@ -89,12 +95,14 @@ export const findCrewmate = (
   db: Database,
   callerThreadId: ThreadId,
   target: string,
+  options?: { readonly allowProjectMismatch?: boolean },
 ): CrewTarget => {
   const ref = target.trim();
   const direct =
     readDelegationByDelegationId(db, ref) ?? readDelegationByChildThreadId(db, ref) ?? undefined;
   const matches = direct ? [direct] : listDelegationsByKey(db, ref);
-  const delegation = matches.find((d) => isCrewmate(db, callerThreadId, d));
+  const allowProjectMismatch = options?.allowProjectMismatch === true;
+  const delegation = matches.find((d) => isCrewmate(db, callerThreadId, d, allowProjectMismatch));
   return delegation
     ? { kind: "found", delegation }
     : {
@@ -117,6 +125,7 @@ export const resolveSharedWorktree = (
   input: {
     readonly callerThreadId: ThreadId;
     readonly projectId: string;
+    readonly projectName: string;
     readonly target: string;
     readonly headBranch?: string | undefined;
     readonly runtime?: string | undefined;
@@ -130,13 +139,17 @@ export const resolveSharedWorktree = (
   if (input.runtime === "local")
     return invalid('shareWorktreeWith needs runtime "worktree". Leave runtime out.');
   const isSelf = input.target.trim().toLowerCase() === "self";
-  const crewmate = isSelf ? null : findCrewmate(db, input.callerThreadId, input.target);
+  const crewmate = isSelf
+    ? null
+    : findCrewmate(db, input.callerThreadId, input.target, { allowProjectMismatch: true });
   if (crewmate?.kind === "missing") return invalid(`shareWorktreeWith: ${crewmate.detail}`);
   const ownerThreadId = crewmate ? crewmate.delegation.childThreadId : input.callerThreadId;
   const owner = readThreadById(db, ThreadId.make(ownerThreadId));
   const label = isSelf ? "This thread" : `Worker "${input.target.trim()}"`;
   if (!owner || owner.projectId !== input.projectId)
-    return invalid(`${label} belongs to another project, so its worktree cannot be shared.`);
+    return invalid(
+      `${label} belongs to project "${owner?.projectName ?? "unknown"}", not "${input.projectName}", so its worktree cannot be shared.`,
+    );
   if (owner.runtime !== "worktree" || !owner.worktreePath)
     return invalid(
       `${label} does not run in a worktree, so there is none to share. Leave shareWorktreeWith out to start a new one.`,

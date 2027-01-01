@@ -1,7 +1,8 @@
 import { describeApiError } from "@scuttle/client-runtime";
-import type { PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
+import type { InteractionMode, PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
 import { type FocusEvent, type KeyboardEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
+import { useOptionalWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useApprovalFocusReturn } from "./approvalFocus.ts";
 import {
   type ApprovalAction,
@@ -10,9 +11,10 @@ import {
   ENTER_ARM_MS,
 } from "./approvalOptions.ts";
 import { MarkdownView } from "./MarkdownView.tsx";
+import { checkpointPlan, isPlanApproval, PlanApprovalBody } from "./PlanApprovalBody.tsx";
 
 const approvalTitle = (approval: PendingApproval) =>
-  approval.title === "Approve ExitPlanMode" ? "Approve plan" : approval.title;
+  isPlanApproval(approval) ? "Approve plan" : approval.title;
 
 /** What a screen reader hears on focus: who asks, when it isn't the thread's own agent, and what. */
 export const permissionLabel = (approval: PendingApproval, asker: string | null) =>
@@ -54,25 +56,32 @@ function KeyLegend({ actions }: { readonly actions: ReadonlyArray<ApprovalAction
   );
 }
 
-/**
- * One permission request: what is asked, the exact command when there is one, and the provider's
- * options in one row. With focus anywhere in the card, Enter picks the narrowest approval unless
- * a button has focus, and Escape picks the first refusal.
- */
-export function PermissionBody({
-  approval,
-  label,
-  tracked,
-  returnFocusId,
-  onRespond,
-}: {
+interface PermissionBodyProps {
   readonly approval: PendingApproval;
   readonly label: string;
   /** Marks the card for the scroll pill, which tracks the transcript's own cards only. */
   readonly tracked: boolean;
   readonly returnFocusId: string;
   readonly onRespond: (input: RespondApprovalInput) => Promise<void>;
-}) {
+}
+
+/** A plan asked for in Plan Mode can be edited before it starts. The rest are plain requests. */
+export function PermissionBody(props: PermissionBodyProps) {
+  const { threadId } = props.approval;
+  const interactionMode = useOptionalWorkspaceSelector<InteractionMode>(
+    (state) => state.threads.find((thread) => thread.id === threadId)?.interactionMode ?? "default",
+    "default",
+  );
+  const plan = checkpointPlan(props.approval, interactionMode);
+  return plan === null ? <RequestBody {...props} /> : <PlanApprovalBody {...props} plan={plan} />;
+}
+
+/**
+ * One permission request: what is asked, the exact command when there is one, and the provider's
+ * options in one row. With focus anywhere in the card, Enter picks the narrowest approval unless
+ * a button has focus, and Escape picks the first refusal.
+ */
+function RequestBody({ approval, label, tracked, returnFocusId, onRespond }: PermissionBodyProps) {
   const { cardRef, respond } = useApprovalFocusReturn(returnFocusId, onRespond);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -124,7 +133,7 @@ export function PermissionBody({
     >
       <p className="text-title font-medium break-words text-fg">{title}</p>
       {approval.description &&
-        (title === "Approve plan" ? (
+        (isPlanApproval(approval) ? (
           <MarkdownView content={approval.description} />
         ) : (
           <p className="whitespace-pre-line text-label break-words text-fg-secondary">

@@ -140,7 +140,7 @@ const h = await startHarness({
   log: (line) => console.error(line),
   env: rig.env,
 });
-const driver = Driver.launch();
+const driver = Driver.launch(h);
 let current: Page | null = null;
 
 try {

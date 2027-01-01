@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { BotMessaging } from "../services/botMessaging.ts";
-import { isAllowedLocalOrigin } from "../httpResponse.ts";
+import { isTrustedOrigin } from "../trustedOrigin.ts";
 import { createMcpHttpHandler, jsonRpcError, UnknownToolError } from "./mcpHttpTransport.ts";
 import type { McpToolDefinition } from "./mcpToolDefs.ts";
 
@@ -150,8 +150,7 @@ export const createBotsMcpHandler = (options: {
     serverName: "scuttleheads",
     instructions: INSTRUCTIONS,
     authorize: (req) => {
-      const origin = req.headers.get("origin");
-      if (origin !== null && !isAllowedLocalOrigin(origin)) {
+      if (!isTrustedOrigin(req.headers.get("origin"), new URL(req.url))) {
         return jsonRpcError(
           null,
           -32001,

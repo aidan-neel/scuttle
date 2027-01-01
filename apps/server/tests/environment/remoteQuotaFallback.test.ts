@@ -17,6 +17,7 @@ import { initialProbingSnapshot } from "../../src/services/providerConfigHelpers
 import { ThreadService } from "../../src/services/ThreadService.ts";
 import { SONNET_4_5 } from "../support/appRun.ts";
 import { waitUntil } from "../support/wait.ts";
+import { signedInFetch } from "../support/signedIn.ts";
 import { bId, twoServerHarness } from "./twoServerHarness.ts";
 
 const seat = (model: string) => ({
@@ -55,7 +56,7 @@ it("mirrors a linked machine's model switch onto the lead's worker", async () =>
       }),
     );
 
-    await fetch(`${harness.b.url}/api/providers/claude`, {
+    await signedInFetch(harness.b)(`${harness.b.url}/api/providers/claude`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ enabled: true }),

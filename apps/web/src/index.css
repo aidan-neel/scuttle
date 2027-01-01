@@ -6,6 +6,7 @@
 @import "@fontsource/geist-mono/latin-500.css";
 @import "@fontsource/geist-mono/latin-600.css";
 @import "./themes.css";
+@import "./reducedMotion.css";
 @import "./components/ui/botIdenticon.css";
 @import "./components/thread/messages.css";
 
@@ -386,15 +387,6 @@ html[data-resizing],
 html[data-resizing] * {
   cursor: col-resize !important;
   user-select: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  ::before,
-  ::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-  }
 }
 
 [data-workspace-canvas] {

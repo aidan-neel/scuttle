@@ -60,6 +60,7 @@ export const makeTurnRecorder = (input: {
   readonly contextBudget?: PreTurnBudget | undefined;
   /** The model's text stays private, and only `say` reaches the user. */
   readonly speaksThroughTools?: boolean;
+  readonly onUsageSaved?: () => void;
   readonly isClosed: () => boolean;
 }) => {
   const {
@@ -146,6 +147,7 @@ export const makeTurnRecorder = (input: {
         "UPDATE threads SET last_usage_json = ?, updated_at = ? WHERE id = ? AND session_epoch = ?",
       ).run(encoded, new Date().toISOString(), thread.id, turnEpoch);
     })();
+    if (!isClosed()) input.onUsageSaved?.();
   };
 
   const broadcastUsage = () => {

@@ -15,6 +15,7 @@ import {
   PARTIAL_WAKEUP_PROMPT,
 } from "@scuttle/shared/partialWakeup";
 import * as Effect from "effect/Effect";
+import { isRunPaused } from "../governance/runGovernor.ts";
 import { isInboundParentThread } from "../environment/remote/inboundParents.ts";
 import { logRuntimeEvent } from "../runtimeLog.ts";
 import { listQueuedTurnsByThread } from "../threadQueueStore.ts";
@@ -53,13 +54,23 @@ const previousWakeupPrompt = (nextWorkerStep: string): string =>
     "Give the user a concise final update only when the entire request is complete or genuinely blocked on a user decision or irreversible action.",
   ].join("\n");
 
-export const DELEGATION_WAKEUP_PROMPT = [
-  "Scuttle woke you: every worker you delegated has settled. Compare the Scuttle delta with the user's full request. Call scuttle_thread_read with compact: true only for missing details.",
-  REVIEW_RULE,
-  "Verify needs_review before relying on it. Leave canceled work alone unless repeated server restarts interrupted needed work. Resume that work with scuttle_task_message.",
-  "If requested work remains, continue right away without asking again. Start a fresh worker only for outstanding tasks or specific gaps. Reuse a settled worker only for uncommitted worktree state or a live process.",
-  "Give a concise final update only when the entire request is complete or genuinely blocked on a user decision or irreversible action.",
-].join("\n");
+const settledWakeupPrompt = (remainingWork: string): string =>
+  [
+    "Scuttle woke you: every worker you delegated has settled. Compare the Scuttle delta with the user's full request. Call scuttle_thread_read with compact: true only for missing details.",
+    REVIEW_RULE,
+    "Verify needs_review before relying on it. Leave canceled work alone unless repeated server restarts interrupted needed work. Resume that work with scuttle_task_message.",
+    `If requested work remains, continue right away without asking again. ${remainingWork} Reuse a settled worker only for uncommitted worktree state or a live process.`,
+    "Give a concise final update only when the entire request is complete or genuinely blocked on a user decision or irreversible action.",
+  ].join("\n");
+
+export const DELEGATION_WAKEUP_PROMPT = settledWakeupPrompt(
+  "Do what is small yourself. Start a fresh worker only for a larger independent task.",
+);
+
+// Wakeup turns persisted while leads delegated every task still carry this prompt.
+const DELEGATE_ALL_WAKEUP_PROMPT = settledWakeupPrompt(
+  "Start a fresh worker only for outstanding tasks or specific gaps.",
+);
 
 const PREVIOUS_DELEGATION_WAKEUP_PROMPT = previousWakeupPrompt(
   "Start a fresh worker, sized to the task, for each item left.",
@@ -82,6 +93,7 @@ const LEGACY_DELEGATION_WAKEUP_PROMPT = [
 
 const WAKEUP_PROMPTS: ReadonlySet<string> = new Set([
   DELEGATION_WAKEUP_PROMPT,
+  DELEGATE_ALL_WAKEUP_PROMPT,
   PREVIOUS_DELEGATION_WAKEUP_PROMPT,
   INLINE_DEFAULT_WAKEUP_PROMPT,
   LEGACY_DELEGATION_WAKEUP_PROMPT,
@@ -267,6 +279,8 @@ export const makeDelegationWakeup = (deps: {
           if (error.message.includes("already has a turn running")) {
             return Effect.sync(() => schedule(parentThreadId));
           }
+          // The user may continue the run, so the wakeup stays owed.
+          if (isRunPaused(error)) return Effect.void;
           return Effect.logWarning(
             `Delegation wakeup for thread ${parentThreadId} was not sent: ${error.message}`,
           ).pipe(
@@ -332,7 +346,10 @@ export const makeDelegationWakeup = (deps: {
       stopNotes.set(threadId, note);
       schedule(threadId);
     },
-    wakeOwedCoordinators: () => listOwedWakeups(db).forEach(startTimer),
+    wakeOwedCoordinators: (among?: ReadonlyArray<ThreadId>) =>
+      listOwedWakeups(db)
+        .filter((id) => among?.includes(id) ?? true)
+        .forEach(startTimer),
     parentTurnSettled: (turn: ThreadTurn) => {
       const { threadId, status } = turn;
       const wasDeferred = deferred.delete(threadId);

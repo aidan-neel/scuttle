@@ -168,8 +168,9 @@ describe("delegation wakeups", () => {
     expect(DELEGATION_WAKEUP_PROMPT).toContain("user's full request");
     expect(DELEGATION_WAKEUP_PROMPT).toContain("Verify needs_review");
     expect(DELEGATION_WAKEUP_PROMPT).toContain("continue right away without asking again");
-    expect(DELEGATION_WAKEUP_PROMPT).toContain("only for outstanding tasks or specific gaps");
-    expect(DELEGATION_WAKEUP_PROMPT).not.toContain("Work inline");
+    expect(DELEGATION_WAKEUP_PROMPT).toContain(
+      "Do what is small yourself. Start a fresh worker only",
+    );
     expect(DELEGATION_WAKEUP_PROMPT).toContain(
       "only when the entire request is complete or genuinely blocked",
     );
@@ -191,6 +192,10 @@ describe("delegation wakeups", () => {
     for (const userMessage of [
       DELEGATION_WAKEUP_PROMPT,
       PARTIAL_WAKEUP_PROMPT,
+      DELEGATION_WAKEUP_PROMPT.replace(
+        "Do what is small yourself. Start a fresh worker only for a larger independent task.",
+        "Start a fresh worker only for outstanding tasks or specific gaps.",
+      ),
       PREVIOUS_DELEGATION_WAKEUP_PROMPT,
       INLINE_DEFAULT_WAKEUP_PROMPT,
       LEGACY_DELEGATION_WAKEUP_PROMPT,

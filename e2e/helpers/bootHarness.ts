@@ -27,10 +27,13 @@ process.stdin.on("close", shutdown);
 process.stdin.resume();
 
 try {
+  if (h.sessionCookie === null) throw new Error("The server has no login.");
   const fx = await setupFixture(h);
   const instance: ScuttleInstance = {
     serverUrl: h.serverUrl,
     webUrl: h.webUrl ?? h.serverUrl,
+    cookieName: h.sessionCookie.name,
+    cookieValue: h.sessionCookie.value,
     repoDir: fx.repoDir,
     projectId: fx.projectId,
     providerId: fx.model.providerId,

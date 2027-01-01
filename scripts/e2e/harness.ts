@@ -6,7 +6,9 @@ import { startConnectStub } from "../../apps/cli/tests/connectStub.ts";
 import { superviseProvider } from "../../apps/server/src/providers/providerTree.ts";
 import { findChromiumExecutable } from "../../apps/server/src/services/browser/findChromium.ts";
 import type { DesktopBundleLayout } from "./desktopBundle.ts";
-import { asRecord, getNumber, getString, isRecord, type JsonRecord } from "./json.ts";
+import { connectEvents, type EventStream } from "./eventStream.ts";
+import { asRecord, getNumber, getString } from "./json.ts";
+import { type SessionCookie, type SignIn, signInTo } from "./signIn.ts";
 
 export const REPO_ROOT = NodePath.resolve(import.meta.dir, "../..");
 const WEB_DIR = NodePath.join(REPO_ROOT, "apps/web");
@@ -32,15 +34,6 @@ interface ApiResult {
   readonly body: unknown;
 }
 
-interface EventStream {
-  readonly events: ReadonlyArray<JsonRecord>;
-  readonly waitFor: (
-    predicate: (event: JsonRecord) => boolean,
-    timeoutMs?: number,
-  ) => Promise<JsonRecord>;
-  readonly close: () => void;
-}
-
 export interface Harness {
   readonly tempRoot: string;
   readonly dbPath: string;
@@ -48,6 +41,10 @@ export interface Harness {
   readonly homeDir: string;
   readonly serverUrl: string;
   readonly webUrl: string | null;
+  /** Signs a direct request in to the server. */
+  readonly authHeaders: SignIn["headers"];
+  /** Signs a browser page in to the server. */
+  readonly sessionCookie: SessionCookie | null;
   /** The in-memory Scuttle Connect stub the server talks to instead of the real service. */
   readonly connectUrl: string;
   readonly api: (method: string, path: string, body?: unknown) => Promise<ApiResult>;
@@ -244,18 +241,18 @@ const waitForHttp = async (url: string, timeoutMs: number) => {
   throw new Error(`Timed out waiting for ${url}: ${lastError}`);
 };
 
-const assertServesIndex = async (url: string, webDistDir: string) => {
-  const served = await (await fetch(url)).text();
+const assertServesIndex = async (url: string, webDistDir: string, { headers }: SignIn) => {
+  const served = await (await fetch(url, { headers })).text();
   if (served !== NodeFS.readFileSync(NodePath.join(webDistDir, "index.html"), "utf8")) {
     throw new Error(`${url} does not serve ${webDistDir}/index.html`);
   }
 };
 
 // Scenarios predate the one-time skills prompt; resolving it keeps it off the controls they click.
-const resolveSkillsPrompt = async (serverUrl: string) => {
+const resolveSkillsPrompt = async (serverUrl: string, { headers }: SignIn) => {
   const res = await fetch(`${serverUrl}/api/skill-settings`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
+    headers: { ...headers, "Content-Type": "application/json" },
     body: JSON.stringify({ optInPromptResolved: true }),
   });
   if (!res.ok) throw new Error(`Could not resolve the skills prompt: HTTP ${res.status}`);
@@ -267,52 +264,6 @@ const parseReadyLine = (line: string): string | null => {
   const payload = asRecord(JSON.parse(line.slice(prefix.length)), "ready");
   getNumber(payload, "port", "ready");
   return getString(payload, "url", "ready");
-};
-
-const connectEvents = async (serverUrl: string): Promise<EventStream> => {
-  const ws = new WebSocket(`${serverUrl.replace(/^http/, "ws")}/ws`);
-  const events: JsonRecord[] = [];
-  const waiters = new Set<{
-    match: (e: JsonRecord) => boolean;
-    resolve: (e: JsonRecord) => void;
-  }>();
-  ws.addEventListener("message", (message) => {
-    if (typeof message.data !== "string") return;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(message.data);
-    } catch {
-      return;
-    }
-    if (!isRecord(parsed)) return;
-    events.push(parsed);
-    for (const waiter of waiters) {
-      if (waiter.match(parsed)) {
-        waiters.delete(waiter);
-        waiter.resolve(parsed);
-      }
-    }
-  });
-  await new Promise<void>((resolve, reject) => {
-    ws.addEventListener("open", () => resolve(), { once: true });
-    ws.addEventListener("error", () => reject(new Error("Event WebSocket failed")), { once: true });
-  });
-  return {
-    events,
-    waitFor: (match, timeoutMs = 30_000) => {
-      const existing = events.find(match);
-      if (existing) return Promise.resolve(existing);
-      return new Promise((resolve, reject) => {
-        const waiter = { match, resolve };
-        waiters.add(waiter);
-        setTimeout(() => {
-          if (!waiters.delete(waiter)) return;
-          reject(new Error(`Timed out after ${timeoutMs}ms waiting for WebSocket event`));
-        }, timeoutMs);
-      });
-    },
-    close: () => ws.close(),
-  };
 };
 
 export const startHarness = async (options: HarnessOptions): Promise<Harness> => {
@@ -371,6 +322,7 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
   };
 
   let serverUrl: string;
+  let signIn: SignIn;
   let webUrl: string | null = null;
   try {
     serverUrl = await readLinesUntil(
@@ -380,10 +332,11 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
       60_000,
     );
     options.log(`server ${serverMain} ready at ${serverUrl} (db ${dbPath})`);
-    await resolveSkillsPrompt(serverUrl);
+    signIn = await signInTo(serverUrl, dataDir);
+    await resolveSkillsPrompt(serverUrl, signIn);
     if (webDistDir !== null) {
       webUrl = serverUrl;
-      await assertServesIndex(serverUrl, webDistDir);
+      await assertServesIndex(serverUrl, webDistDir, signIn);
     }
     if (options.web === "vite") {
       const port = freePort();
@@ -424,7 +377,10 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
   const api = async (method: string, path: string, body?: unknown): Promise<ApiResult> => {
     const res = await fetch(`${serverUrl}${path}`, {
       method,
-      headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      headers: {
+        ...signIn.headers,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const text = await res.text();
@@ -455,11 +411,13 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
     homeDir,
     serverUrl,
     webUrl,
+    authHeaders: signIn.headers,
+    sessionCookie: signIn.cookie,
     connectUrl: connect.url,
     api,
     apiOk,
     events: async () => {
-      const stream = await connectEvents(serverUrl);
+      const stream = await connectEvents(serverUrl, signIn.headers);
       streams.push(stream);
       return stream;
     },

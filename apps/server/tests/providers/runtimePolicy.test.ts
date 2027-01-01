@@ -71,8 +71,13 @@ describe("runtime policy table", () => {
     },
   );
 
-  it("allows every kind in auto when Scuttle is the only judge", () => {
-    expect(Object.values(dispositions("auto", "scuttle"))).toEqual(Array(4).fill("allow"));
+  it("sends everything but reads to the approval policy in auto when Scuttle is the only judge", () => {
+    expect(dispositions("auto", "scuttle")).toEqual({
+      read: "allow",
+      edit: "ask",
+      command: "ask",
+      other: "ask",
+    });
   });
 
   it("allows every kind in full-access whoever judges", () => {

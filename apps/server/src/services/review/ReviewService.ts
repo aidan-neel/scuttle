@@ -1,6 +1,9 @@
+import { slotValue } from "@scuttle/contracts";
 import type {
   CreateReviewInput,
+  ModelSelection,
   ReviewChatInput,
+  ReviewFinding,
   ReviewMessage,
   ReviewMode,
   ReviewSummary,
@@ -20,8 +23,12 @@ import { EventBus } from "../EventBus.ts";
 import type { CommandRunner } from "../gitForge/processRunner.ts";
 import { ProjectService } from "../ProjectService.ts";
 import { ProviderService } from "../ProviderService.ts";
+import { UsageLimitService } from "../UsageLimitService.ts";
+import { ModelTierService } from "../ModelTierService.ts";
+import { ProofService } from "./proof/ProofService.ts";
 import { ReviewSettingsStore } from "./ReviewSettingsStore.ts";
-import { findingCounts } from "./reviewConsolidate.ts";
+import { diffChapters } from "./reviewChapters.ts";
+import { makeDismissalStore } from "./reviewDismissals.ts";
 import { redactSecrets } from "./reviewDetectors.ts";
 import { reviewDiff, fileContext } from "./reviewDiff.ts";
 import { reviewError } from "./reviewError.ts";
@@ -30,7 +37,10 @@ import { reviewGuidelines } from "./reviewGuidelines.ts";
 import { makeReviewRunner, resolveModel, type ReviewRunner } from "./reviewModel.ts";
 import { initialMetrics, runReviewPipeline } from "./reviewPipeline.ts";
 import { chatPrompt } from "./reviewPrompts.ts";
+import { pickReviewSeats, readAuthorVendor } from "./reviewSeats.ts";
 import { makeReviewStore, type ReviewFilter } from "./reviewStore.ts";
+import { readReviewWorktree } from "./reviewWorktree.ts";
+import { settleFindings } from "./reviewVerdict.ts";
 
 const titleFor = (target: ReviewTarget) => {
   switch (target.kind) {
@@ -56,6 +66,11 @@ const make = (runner: CommandRunner, override?: ReviewRunner) =>
     const settingsStore = yield* ReviewSettingsStore;
     const projects = yield* ProjectService;
     const providers = yield* ProviderService;
+    const limits = yield* UsageLimitService;
+    const modelTiers = yield* ModelTierService;
+    const proofs = yield* ProofService;
+    const dismissals = makeDismissalStore(db);
+    const stores = { store, dismissals };
     const run = override ?? makeReviewRunner(providers, (yield* ServerConfig).dataDir);
     const scope = yield* Effect.scope;
     const running = new Map<ReviewId, { controller: AbortController; fiber: Fiber.Fiber<void> }>();
@@ -83,7 +98,34 @@ const make = (runner: CommandRunner, override?: ReviewRunner) =>
       return yield* Effect.sync(() => store.list(filter));
     });
     const getReview = Effect.fn("ReviewService.getReview")(function* (id: ReviewId) {
-      return store.detail(yield* get(id));
+      const detail = store.detail(yield* get(id));
+      return { ...detail, chapters: diffChapters(detail.diffFiles) };
+    });
+
+    const seatReview = Effect.fn("ReviewService.seatReview")(function* (
+      review: ReviewSummary,
+      projectPath: string,
+      pinnedVerifier: ModelSelection | null,
+    ) {
+      const tiers = yield* modelTiers.resolveFor({ projectId: review.projectId });
+      const seats = pickReviewSeats({
+        pinned: review.modelSelection,
+        pinnedVerifier,
+        authorVendor: readAuthorVendor(db, {
+          projectId: review.projectId,
+          projectPath,
+          checkout: review.worktreePath ?? projectPath,
+          target: review.target,
+        }),
+        panel: slotValue(tiers.panel) ?? [],
+        mode: review.mode,
+        providers: yield* providers.listSnapshots(),
+        limits: yield* limits.cached(),
+      });
+      return (
+        seats ??
+        (yield* reviewError("No review model is ready. Connect a provider or choose a model."))
+      );
     });
 
     const postReviewToPr = Effect.fn("ReviewService.postReviewToPr")(function* (id: ReviewId) {
@@ -116,10 +158,11 @@ const make = (runner: CommandRunner, override?: ReviewRunner) =>
 
     const execute = Effect.fn("ReviewService.execute")(function* (
       queued: ReviewSummary,
-      cwd: string,
+      projectPath: string,
       signal: AbortSignal,
     ) {
       const { id, mode, budget } = queued;
+      const cwd = queued.worktreePath ?? projectPath;
       if (signal.aborted || !store.get(id)) return;
       let review = store.save({ ...queued, status: "running", stage: "preparing" });
       const settings = yield* settingsStore.get();
@@ -134,16 +177,19 @@ const make = (runner: CommandRunner, override?: ReviewRunner) =>
       if (signal.aborted || !store.get(id)) return;
       const safe = files.map((file) => ({ ...file, patch: redactSecrets(file.patch) }));
       store.setDiff(id, safe);
-      const selection = yield* resolveModel(providers, review.modelSelection);
-      review = { ...review, modelSelection: selection };
+      const seats = yield* seatReview(review, projectPath, settings.verifierModelSelection);
+      review = { ...review, seats, modelSelection: seats.reviewers[0] ?? null };
+      // Checks run the change's own scripts, so a pull request's code waits for an explicit run.
+      if (queued.trigger === "manual" && mode !== "spark" && target.kind !== "pull_request")
+        yield* proofs.run(id).pipe(Effect.ignore);
       const guidelines = yield* reviewGuidelines(cwd, settings.guidelines);
-      const { findings, ...result } = yield* runReviewPipeline({
+      const { findings, metrics } = yield* runReviewPipeline({
         reviewId: id,
         files: safe,
         filesOmitted,
         mode,
         budget,
-        selection,
+        seats,
         settings,
         signal,
         run,
@@ -155,17 +201,24 @@ const make = (runner: CommandRunner, override?: ReviewRunner) =>
         },
       });
       if (signal.aborted || !store.get(id)) return;
+      const durationMs = Date.now() - Date.parse(review.createdAt);
+      const settled = settleFindings(
+        stores,
+        { ...review, metrics: { ...metrics, durationMs } },
+        findings,
+        yield* proofs.read(id),
+      );
       store.save(
         {
-          ...review,
-          ...result,
+          ...settled.review,
           status: "passed",
           stage: "completed",
           completedAt: completedAt(),
-          metrics: { ...result.metrics, durationMs: Date.now() - Date.parse(review.createdAt) },
         },
-        findings,
+        settled.findings,
       );
+      // The checks may have finished while the findings were being saved.
+      yield* proofs.read(id);
       if (target.kind !== "pull_request" || review.trigger === "manual") return;
       const latest = yield* settingsStore.get();
       if (
@@ -184,6 +237,10 @@ const make = (runner: CommandRunner, override?: ReviewRunner) =>
       const project = yield* projects.get(input.projectId);
       if (project.environment || project.folderMissing || !project.isGitRepo)
         return yield* reviewError("Choose an available local Git project.");
+      const checkout =
+        input.threadId === undefined
+          ? worktree
+          : yield* readReviewWorktree(db, project.id, input.threadId);
       const settings = yield* settingsStore.get();
       const id = ReviewId.make(crypto.randomUUID());
       const now = completedAt();
@@ -198,6 +255,7 @@ const make = (runner: CommandRunner, override?: ReviewRunner) =>
         budget: mode === "spark" ? "low" : (input.budget ?? settings.budget),
         modelSelection: input.modelSelection ?? settings.modelSelection,
         trigger: input.trigger ?? "manual",
+        ...omitUndefined({ worktreePath: checkout === project.path ? undefined : checkout }),
         status: "queued",
         stage: "queued",
         ...omitUndefined({ instructions: input.instructions }),
@@ -224,19 +282,17 @@ const make = (runner: CommandRunner, override?: ReviewRunner) =>
               : { ...current, error: `Posting failed. ${message}` },
           );
         });
-      const fiber = yield* slots
-        .withPermit(execute(queued, worktree ?? project.path, controller.signal))
-        .pipe(
-          Effect.catch((error) => fail(error.message)),
-          Effect.catchDefect(() => fail("Unexpected review failure.")),
-          Effect.ensuring(
-            Effect.sync(() => {
-              controller.abort();
-              running.delete(id);
-            }),
-          ),
-          Effect.forkIn(scope),
-        );
+      const fiber = yield* slots.withPermit(execute(queued, project.path, controller.signal)).pipe(
+        Effect.catch((error) => fail(error.message)),
+        Effect.catchDefect(() => fail("Unexpected review failure.")),
+        Effect.ensuring(
+          Effect.sync(() => {
+            controller.abort();
+            running.delete(id);
+          }),
+        ),
+        Effect.forkIn(scope),
+      );
       running.set(id, { controller, fiber });
       return queued;
     });
@@ -264,6 +320,7 @@ const make = (runner: CommandRunner, override?: ReviewRunner) =>
     });
     const deleteReview = Effect.fn("ReviewService.deleteReview")(function* (id: ReviewId) {
       yield* cancelReview(id);
+      yield* proofs.cancel(id);
       const task = running.get(id);
       if (task) yield* Fiber.interrupt(task.fiber);
       store.remove(id);
@@ -278,14 +335,20 @@ const make = (runner: CommandRunner, override?: ReviewRunner) =>
         const { headSha: _head, baseSha: _base, ...latest } = target;
         target = latest;
       }
-      return yield* createReview({
-        projectId: review.projectId,
-        target,
-        mode: input.mode ?? review.mode,
-        budget: review.budget,
-        modelSelection: review.modelSelection,
-        ...omitUndefined({ instructions: input.instructions ?? review.instructions }),
-      });
+      const next = yield* enqueue(
+        {
+          projectId: review.projectId,
+          target,
+          mode: input.mode ?? review.mode,
+          budget: review.budget,
+          // An automatic seat is picked again, so a new author still gets an outside reviewer.
+          ...(review.seats?.pinned === false ? {} : { modelSelection: review.modelSelection }),
+          ...omitUndefined({ instructions: input.instructions ?? review.instructions }),
+        },
+        [],
+        review.worktreePath,
+      );
+      return next ?? (yield* reviewError("Unable to enqueue the review."));
     });
     const updateFinding = Effect.fn("ReviewService.updateFinding")(function* (
       id: ReviewId,
@@ -296,7 +359,10 @@ const make = (runner: CommandRunner, override?: ReviewRunner) =>
       const found = store.getFinding(id, findingId);
       if (!found) return yield* reviewError("Finding was not found.");
       const { dismissReason: _old, ...item } = found;
-      const updated = {
+      if (input.state === "dismissed" && found.state !== "dismissed")
+        dismissals.learn(review.projectId, found);
+      if (input.state === "open") dismissals.forget(review.projectId, found);
+      const updated: ReviewFinding = {
         ...item,
         state: input.state,
         ...omitUndefined({
@@ -304,12 +370,12 @@ const make = (runner: CommandRunner, override?: ReviewRunner) =>
         }),
         updatedAt: completedAt(),
       };
-      const detail = store.detail(review);
-      const nextFindings = detail.findings.map((entry) =>
-        entry.id === findingId ? updated : entry,
-      );
-      store.save({ ...review, findingCounts: findingCounts(nextFindings) }, [updated]);
-      return updated;
+      const findings = store
+        .detail(review)
+        .findings.map((entry) => (entry.id === findingId ? updated : entry));
+      const settled = settleFindings(stores, review, findings, yield* proofs.read(id));
+      store.save(settled.review, settled.findings);
+      return store.getFinding(id, findingId) ?? updated;
     });
     const sendReviewChat = Effect.fn("ReviewService.sendReviewChat")(function* (
       id: ReviewId,
@@ -357,6 +423,8 @@ const make = (runner: CommandRunner, override?: ReviewRunner) =>
       updateFinding,
       sendReviewChat,
       postReviewToPr,
+      readProof: proofs.read,
+      runProof: proofs.run,
     };
   });
 

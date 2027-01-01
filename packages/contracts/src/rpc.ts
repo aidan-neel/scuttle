@@ -50,6 +50,7 @@ import { QueuedTurn, ThreadCheckpoint } from "./thread.ts";
 import { ThreadVisualization } from "./viz.ts";
 import { UpdateOverview } from "./update.ts";
 import { UsageLimitsUpdatedEvent } from "./usageLimits.ts";
+import { ReviewProofUpdatedEvent } from "./verification.ts";
 import { SelfDevStatusEvent } from "./selfDev.ts";
 import { ActivityItem, PendingApproval, Project, Thread, ThreadTurn } from "./workspace.ts";
 
@@ -452,6 +453,7 @@ export const ServerPushEvent = Schema.Union([
   SkillCatalogUpdatedEvent,
   PreviewTabUpdatedEvent,
   PreviewTabClosedEvent,
+  ReviewProofUpdatedEvent,
   GithubSyncUpdatedEvent,
   PrWatchUpdatedEvent,
   PrWatchDeletedEvent,

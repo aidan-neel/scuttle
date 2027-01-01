@@ -26,30 +26,31 @@ import { ThreadServiceError, type TurnState } from "./threadServiceTypes.ts";
 import { hasPendingEnvironmentMove, readThreadById } from "./threadStore.ts";
 import type { ThreadTurnBoundary } from "./threadTurnBoundary.ts";
 import { startPreparedTurn } from "./threadTurnDispatch.ts";
+import { type TurnLaunchConfig, turnLaunchConfig } from "./turnLaunchConfig.ts";
 import { isAutomatedOrigin } from "./turnQueries.ts";
 import type { ActiveRun, PendingApprovalResolver, TurnRunnerDeps } from "./turnRunner.ts";
 
-export const makeThreadTurnSend = (deps: {
-  readonly db: Database;
-  readonly eventBus: EventBus.EventBus["Service"];
-  readonly activeRuns: ReadonlyMap<string, ActiveRun>;
-  readonly pendingApprovals: Map<string, PendingApprovalResolver>;
-  readonly runnerDeps: TurnRunnerDeps;
-  readonly locationDeps: Parameters<typeof prepareThreadForTurn>[0];
-  readonly apiBaseUrl: () => string;
-  readonly skillsRoot: string;
-  readonly personalSkillsDir: string;
-  readonly rolloverInProgress: (threadId: ThreadId) => Promise<void> | undefined;
-  readonly boundary: ThreadTurnBoundary;
-  readonly requireThread: (threadId: ThreadId) => Effect.Effect<Thread, ThreadServiceError>;
-  readonly requireEnabledProvider: (
-    providerId: Thread["modelSelection"]["providerId"],
-  ) => Effect.Effect<ProviderConfig, ThreadServiceError>;
-  readonly steeringTurnStarter: (
-    existing: Thread,
-    providerConfig: ProviderConfig,
-  ) => StartSteeringTurn;
-}) => {
+export const makeThreadTurnSend = (
+  deps: {
+    readonly db: Database;
+    readonly eventBus: EventBus.EventBus["Service"];
+    readonly activeRuns: ReadonlyMap<string, ActiveRun>;
+    readonly pendingApprovals: Map<string, PendingApprovalResolver>;
+    readonly runnerDeps: TurnRunnerDeps;
+    readonly locationDeps: Parameters<typeof prepareThreadForTurn>[0];
+    readonly apiBaseUrl: () => string;
+    readonly rolloverInProgress: (threadId: ThreadId) => Promise<void> | undefined;
+    readonly boundary: ThreadTurnBoundary;
+    readonly requireThread: (threadId: ThreadId) => Effect.Effect<Thread, ThreadServiceError>;
+    readonly requireEnabledProvider: (
+      providerId: Thread["modelSelection"]["providerId"],
+    ) => Effect.Effect<ProviderConfig, ThreadServiceError>;
+    readonly steeringTurnStarter: (
+      existing: Thread,
+      providerConfig: ProviderConfig,
+    ) => StartSteeringTurn;
+  } & TurnLaunchConfig,
+) => {
   const { db, eventBus, activeRuns, pendingApprovals, requireThread } = deps;
   const runState = { db, activeRuns, pendingApprovals };
 
@@ -110,8 +111,7 @@ export const makeThreadTurnSend = (deps: {
       origin,
       providerConfig,
       apiBaseUrl: deps.apiBaseUrl(),
-      skillsRoot: deps.skillsRoot,
-      personalSkillsDir: deps.personalSkillsDir,
+      ...turnLaunchConfig(deps),
     });
     return Effect.succeed({ kind: "started", turn });
   };

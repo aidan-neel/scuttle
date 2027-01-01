@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { startTunnel } from "../../server/src/cloud/ConnectTunnel.ts";
 import type { Creds } from "./creds.ts";
 import type { CliDeps } from "./deps.ts";
+import { findServerToken } from "./localServer.ts";
 
 const decodeHealth = Schema.decodeUnknownOption(Schema.fromJsonString(HealthStatus));
 
@@ -22,7 +23,9 @@ export const cliTunnel = (deps: CliDeps, creds: Creds, localUrl: string) => {
     }
     const linked = health.value.linkedEnvironment;
     if (linked && linked.id !== creds.environmentId) return close();
-    if (!stop && !linked) stop = startTunnel(creds, localUrl, deps.random);
+    if (!stop && !linked) {
+      stop = startTunnel(creds, localUrl, () => findServerToken(deps, localUrl), deps.random);
+    }
   };
 
   return { probe, close };

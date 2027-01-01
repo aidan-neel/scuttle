@@ -77,6 +77,10 @@ const effectiveScuttleCall = (
     : { name: inner, input: isObject(input.arguments) ? input.arguments : {} };
 };
 
+/** The tool a call really runs, looking through Scuttle's `scuttle_tool_call` wrapper. */
+export const effectiveToolName = (toolName: string, input: Record<string, unknown>): string =>
+  effectiveScuttleCall(toolName, input)?.name ?? toolName;
+
 export const isAskModeAllowedScuttleTool = (
   toolName: string,
   input: Record<string, unknown>,

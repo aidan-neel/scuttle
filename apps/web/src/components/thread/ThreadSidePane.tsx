@@ -3,6 +3,7 @@ import type { DesignFileId } from "@scuttle/shared/ids";
 import { AnimatePresence } from "motion/react";
 import { type ReactNode, useState } from "react";
 import type { GitStatusState } from "@/components/git/useGitStatus.ts";
+import { useDesignPaneRequest } from "@/components/design/designPaneRequest.ts";
 import { useThreadDesign } from "@/components/design/useThreadDesign.ts";
 import { AnimatedRightPane } from "@/components/preview/AnimatedRightPane.tsx";
 import {
@@ -77,6 +78,8 @@ export function useThreadSidePane(threadId: string, mayOpen: () => boolean, agen
       if (mayOpen()) openDesign(file.id);
     },
   });
+
+  useDesignPaneRequest(threadId, () => openDesign(null));
 
   const close = () => {
     sidebar.setOpen(false);

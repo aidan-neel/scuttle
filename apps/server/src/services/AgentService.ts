@@ -17,6 +17,7 @@ import * as Sqlite from "../persistence/Sqlite.ts";
 import { pruneAttachments } from "./AttachmentService.ts";
 import { makeAgentEnvironmentMove } from "./environment/agentEnvironmentMove.ts";
 import { RemoteDelegationSupervisor } from "./environment/remote/RemoteDelegationSupervisor.ts";
+import { RemoteEnvironmentClient } from "./environment/remote/RemoteEnvironmentClient.ts";
 import { environmentResolver } from "./environment/EnvironmentDirectory.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitForgeService from "./GitForgeService.ts";
@@ -29,6 +30,7 @@ import * as ThreadService from "./ThreadService.ts";
 import { makeAgentQueries } from "./agent/agentQueries.ts";
 import { makeAgentCreator } from "./agent/agentCreate.ts";
 import { makeAgentCreateOp } from "./agent/agentCreateOp.ts";
+import { makeRemoteAgentCreator } from "./agent/agentRemoteCreate.ts";
 import { makeAgentBounceOps } from "./agent/agentBounceOps.ts";
 import { forkCheckInScheduler } from "./agent/agentCheckInScheduler.ts";
 import { advanceLinkedIssue } from "./agent/agentIssueTransitions.ts";
@@ -114,6 +116,11 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     const git = yield* GitService.GitService;
     const gitForge = yield* GitForgeService.GitForgeService;
     const resolveEnvironment = yield* environmentResolver;
+    const remoteClient = yield* Effect.serviceOption(RemoteEnvironmentClient);
+    const remoteAgents =
+      remoteClient._tag === "Some"
+        ? makeRemoteAgentCreator({ db, client: remoteClient.value, resolveEnvironment })
+        : null;
 
     const recovered = recoverStaleDelegations(db);
     for (const id of recovered.canceled) {
@@ -356,6 +363,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
         resolveEnvironment,
         createAgentForProject,
         startSetup,
+        remoteAgents,
       }),
       moveEnvironment: makeAgentEnvironmentMove({ db, threads }),
       update,

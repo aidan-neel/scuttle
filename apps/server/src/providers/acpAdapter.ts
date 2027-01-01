@@ -70,7 +70,7 @@ const acpToolStatus = (status: string | undefined) =>
       ? "failed"
       : "running";
 
-const makeAcpNotificationHandler = (
+export const makeAcpNotificationHandler = (
   input: HarnessTurnInput,
   onUsage: (usage: TurnUsage) => void,
   onFirstToken: () => void,
@@ -182,16 +182,46 @@ const REFUSAL = /reject|deny|decline|cancel|abort/i;
 const acpRequestKind = (kind: string | undefined): ApprovalRequestKind =>
   ACP_REQUEST_KINDS.get(kind ?? "") ?? "other";
 
+const acpCommand = (rawInput: unknown): string | undefined => {
+  if (!isObject(rawInput)) return undefined;
+  const { command, args } = rawInput;
+  const words = [command, args].flatMap((part) => (Array.isArray(part) ? part : [part]));
+  const text = words.filter((word) => typeof word === "string").join(" ");
+  return text.trim() ? text : undefined;
+};
+
+const acpRequestCommand = (
+  requestKind: ReturnType<typeof acpRequestKind>,
+  rawInput: unknown,
+  title: string,
+): string | undefined => {
+  if (requestKind === "command") return acpCommand(rawInput) ?? title;
+  return requestKind === "other" ? acpCommand(rawInput) : undefined;
+};
+
+const acpPaths = (toolCall: Record<string, unknown>): ReadonlyArray<string> =>
+  [toolCall.locations, toolCall.content].flatMap((entries) =>
+    (Array.isArray(entries) ? entries : []).flatMap((entry) =>
+      isObject(entry) && typeof entry.path === "string" ? [entry.path] : [],
+    ),
+  );
+
 export const handleAcpPermission = async (
   input: HarnessTurnInput,
   id: string | number,
   params: unknown,
+  known: {
+    readonly allow?: boolean;
+    readonly title?: string;
+    readonly description?: string;
+  } = {},
 ): Promise<unknown> => {
   if (!isObject(params)) return {};
   const options = parseAcpPermissionOptions(params.options);
 
   const toolCall = isObject(params.toolCall) ? params.toolCall : {};
   if (
+    known.allow ||
     SPEECH_TOOL_NAMES.has(asString(toolCall.name) ?? "") ||
     approvalDisposition(
       input.runtimeMode,
@@ -206,7 +236,9 @@ export const handleAcpPermission = async (
     if (allow) return selectedOutcome(allow.id);
   }
 
-  const title = asString(toolCall.title) ?? "Approve tool action";
+  const title = known.title ?? asString(toolCall.title) ?? "Approve tool action";
+  const requestKind = acpRequestKind(asString(toolCall.kind));
+  const command = acpRequestCommand(requestKind, toolCall.rawInput, title);
   const promptOptions =
     options.length > 0
       ? options.map((option) => ({ id: option.id, label: option.label }))
@@ -217,6 +249,10 @@ export const handleAcpPermission = async (
       requestId: String(id),
       approvalKind: "permission",
       title,
+      ...omitUndefined({ command, description: known.description }),
+      requestKind,
+      paths: acpPaths(toolCall),
+      tool: asString(toolCall.name) ?? title,
       options: promptOptions,
       resolve,
     });
@@ -231,7 +267,7 @@ const offersValue = (option: Record<string, unknown>, value: string) =>
   !Array.isArray(option.options) ||
   option.options.some((entry) => isObject(entry) && (entry.value ?? entry.id) === value);
 
-const applyAcpModelAndEffort = async (
+export const applyAcpModelAndEffort = async (
   rpc: StdioJsonRpcProcess,
   agentId: string,
   input: HarnessTurnInput,

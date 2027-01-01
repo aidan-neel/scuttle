@@ -14,6 +14,7 @@ import {
   LazyGitSection,
   LazyLimitsSection,
   LazyMcpServersSection,
+  LazyModelStackSection,
   LazyPerformanceSection,
   LazyProjectsSection,
   LazyProvidersSection,
@@ -27,6 +28,7 @@ import {
   LazyVoiceSection,
 } from "@/components/settings/lazySections.ts";
 import { RefreshLimits } from "@/components/settings/limits/RefreshLimits.tsx";
+import { ModelStackSwitch } from "@/components/settings/modelStack/ModelStackSwitch.tsx";
 import { SETTINGS_STACK, SettingsHeader } from "@/components/settings/primitives.tsx";
 import {
   DEFAULT_SECTION,
@@ -80,6 +82,8 @@ function SectionBody({
       return <LazyVoiceSection />;
     case "mcp":
       return <LazyMcpServersSection />;
+    case "stack":
+      return <LazyModelStackSection />;
     case "secrets":
       return <LazySecretsSection />;
     case "context":
@@ -107,6 +111,12 @@ function SectionBody({
     case "devices":
       return <LazyDevicesSettingsTab />;
   }
+}
+
+function SectionAction({ id }: { readonly id: SectionId }) {
+  if (id === "limits") return <RefreshLimits />;
+  if (id === "stack") return <ModelStackSwitch />;
+  return null;
 }
 
 function SectionSkeleton() {
@@ -163,10 +173,7 @@ function SettingsPage() {
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div key={section} className="scrollbar-none min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto flex w-full max-w-[47rem] flex-col gap-7 px-4 pt-8 pb-16 md:pt-10">
-            <SettingsHeader
-              title={entry.label}
-              action={section === "limits" ? <RefreshLimits /> : undefined}
-            />
+            <SettingsHeader title={entry.label} action={<SectionAction id={section} />} />
             <SkeletonSuspense
               id="settings-section"
               label={`Loading ${entry.label.toLowerCase()} settings`}

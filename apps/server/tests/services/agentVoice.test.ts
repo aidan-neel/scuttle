@@ -130,12 +130,12 @@ describe("agent voice", () => {
     db.close();
 
     expect(text).not.toMatch(
-      /two to four|2.3 short|texts per turn|announce line|Before you (?:dispatch|start a worker)|Explain the split|airy paragraphs|three or more distinct items|work inline by default|one paragraph/i,
+      /two to four|2.3 short|texts per turn|announce line|Before you (?:dispatch|start a worker)|Explain the split|airy paragraphs|three or more distinct items|one paragraph/i,
     );
     expect(AGENT_VOICE_GUIDELINES).toContain(
       "Examples:\n- On it: [SCUT-42](scuttle-thread://<childThreadId>) is fixing tabs.\n\n  Back with the PR.",
     );
-    expect(occurrences(text, "Delegate every concrete task to workers")).toBe(1);
+    expect(occurrences(text, "Work inline by default: do a single focused task yourself")).toBe(1);
     expect(occurrences(text, "Pass `role` to `scuttle_delegate_task`")).toBe(1);
   });
 

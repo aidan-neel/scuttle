@@ -269,6 +269,7 @@ describe("worktree support", () => {
           cwd: result.worktreePath,
           movesAtNextTurn: false,
           restorable: false,
+          slot: expect.objectContaining({ path: result.worktreePath, rootPath: repo }),
         });
         unsub();
         return { result, before };
