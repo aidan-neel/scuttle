@@ -37,12 +37,14 @@ const REVIEW_LABEL: Partial<
 function PullFacts({ item }: { readonly item: PullItem }) {
   const { pull } = item.entry;
   const { status } = pull;
-  const review = status.kind === "known" ? REVIEW_LABEL[status.review] : undefined;
+  const summary = statusSummary(pull);
+  const label = status.kind === "known" ? REVIEW_LABEL[status.review] : undefined;
+  const review = label !== undefined && summary.endsWith(label) ? undefined : label;
 
   return (
     <Facts>
       <Fact label="Status">
-        <span className={PULL_TONE[item.readiness]}>{statusSummary(pull)}</span>
+        <span className={PULL_TONE[item.readiness]}>{summary}</span>
       </Fact>
       {status.kind === "known" && (
         <Fact label="Changes">
@@ -125,7 +127,7 @@ export function DecisionFacts({ item }: { readonly item: InboxItem }) {
           {command.length > 0 && (
             <pre
               data-decision-command=""
-              className="scrollbar-thin max-h-56 overflow-auto rounded-card bg-fg/4 px-3.5 py-3 font-mono text-[0.8125rem] leading-5 whitespace-pre-wrap text-fg [overflow-wrap:anywhere]"
+              className="max-h-56 overflow-auto rounded-card bg-fg/4 px-3.5 py-3 font-mono text-[0.8125rem] leading-5 whitespace-pre-wrap text-fg [overflow-wrap:anywhere]"
             >
               {command}
             </pre>

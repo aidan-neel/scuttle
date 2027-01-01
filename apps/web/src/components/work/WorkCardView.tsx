@@ -1,4 +1,4 @@
-import { ChevronRight as ReviewIcon, GitBranch as BranchIcon } from "@mynaui/icons-react";
+import { ChevronRight as OpenIcon, GitBranch as BranchIcon } from "@mynaui/icons-react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { use } from "react";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
@@ -17,8 +17,8 @@ const PROOF_RING: Record<WorkProof["outcome"], RingStatus> = {
   running: "working",
 };
 
-const slotLabel = ({ slot, ports }: WorktreeSlot) =>
-  [`Slot ${slot}`, ...ports.map((port) => `:${port}`)].join(" ");
+const portsLabel = ({ ports }: WorktreeSlot) =>
+  ports.length === 1 ? `Port ${ports[0]}` : `Ports ${ports.join(", ")}`;
 
 function CrewRings({ crew }: { readonly crew: ReadonlyArray<WorkCrewMember> }) {
   const label = crew.map(({ title, ring }) => `${title}: ${RING_LABEL[ring]}`).join(", ");
@@ -51,10 +51,10 @@ function DecisionLine({ decisions }: Pick<WorkCard, "decisions">) {
       <StatusRing status={ring} label="" />
       <span className="truncate font-medium">{label}</span>
       {decisions.length > 1 && <span className="tabular-nums">+{decisions.length - 1}</span>}
-      <span className="ml-auto flex items-center gap-0.5 text-fg-faint transition-colors duration-(--dur-hover) group-hover/card:text-fg-secondary">
-        Review
-        <Icon icon={ReviewIcon} className="size-3.5" />
-      </span>
+      <Icon
+        icon={OpenIcon}
+        className="ml-auto size-3.5 shrink-0 text-fg-faint transition-[color,translate] duration-(--dur-hover) ease-hover group-hover/card:translate-x-0.5 group-hover/card:text-fg-secondary"
+      />
     </span>
   );
 }
@@ -72,8 +72,10 @@ export function WorkCardView({
   const { thread, owner } = card;
   const slot = thread === null ? null : slotOf(thread.id);
   const proof = thread === null ? null : proofOf(thread.id);
-  const branch = thread !== null && thread.runtime === "worktree" ? thread.branch : null;
-  const reason = card.decisions.length > 0 ? null : card.reason;
+  const deciding = card.decisions.length > 0;
+  const branch =
+    !deciding && thread !== null && thread.runtime === "worktree" ? thread.branch : null;
+  const reason = deciding ? null : card.reason;
   const failed = reason === "Failed" || reason === "Crew failed";
 
   return (
@@ -101,9 +103,10 @@ export function WorkCardView({
           {slot !== null && (
             <span
               data-worktree-slot=""
-              className="ml-auto shrink-0 rounded-chip bg-fg/6 px-1.5 py-0.5 text-fg-secondary tabular-nums"
+              title={slot.ports.length > 0 ? portsLabel(slot) : undefined}
+              className="ml-auto shrink-0 tabular-nums"
             >
-              {slotLabel(slot)}
+              Slot {slot.slot}
             </span>
           )}
         </span>

@@ -62,7 +62,7 @@ describe("Activity Needs me", () => {
     const state = storeWith(push(ask("p1")));
     expect(needsMe(state)).toHaveLength(1);
     const html = renderTape(state);
-    expect(html).toContain('<span class="text-attention">waiting for your OK: Approve bun test');
+    expect(html).toContain('text-attention">Waiting for your OK: Approve bun test');
   });
 
   test.each([

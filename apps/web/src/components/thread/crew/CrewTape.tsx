@@ -3,11 +3,13 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { WorkerFace } from "@/components/agents/WorkerFace.tsx";
 import type { WorkerLook } from "@/components/agents/workerLook.ts";
+import { shortPhrase } from "@/components/ui/CodePill.tsx";
 import { HairlineTabs, type TabOption } from "@/components/ui/HairlineTabs.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { isOpenAsk, type LiveTapeEntry } from "@/lib/liveStore.ts";
 import { plainPhrase } from "@/lib/livePresence.ts";
 import { fadeSwap, spring } from "@/lib/motion.ts";
+import { cn } from "@/lib/utils.ts";
 
 export type TapeFilter = "all" | "needs-me" | "workers";
 
@@ -48,8 +50,6 @@ const CLOCK = new Intl.DateTimeFormat(undefined, {
   minute: "2-digit",
   hour12: false,
 });
-
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 export function CrewTape({
   tape,
@@ -115,11 +115,20 @@ export function CrewTape({
                   className="flex h-8 min-w-0 items-center gap-2.5 px-3"
                 >
                   <WorkerFace look={actor.look} size="sm" />
-                  <p className="min-w-0 flex-1 truncate text-label text-fg-muted">
-                    <span className="text-fg">{actor.name}</span>{" "}
-                    <span className={isOpenAsk(entry, byThread) ? "text-attention" : undefined}>
-                      {lowerFirst(plainPhrase(entry.phrase))}
+                  <p
+                    title={`${actor.name}: ${plainPhrase(entry.phrase)}`}
+                    className="flex h-5 min-w-0 flex-1 flex-wrap gap-x-1.5 overflow-hidden text-label leading-5"
+                  >
+                    <span
+                      className={cn(
+                        "max-w-full truncate",
+                        isOpenAsk(entry, byThread) ? "text-attention" : "text-fg-secondary",
+                      )}
+                    >
+                      {shortPhrase(plainPhrase(entry.phrase))}
                     </span>
+                    {/* Wraps out of sight when it does not fit, rather than show half a name. */}
+                    <span className="max-w-full truncate text-fg-muted">{actor.name}</span>
                   </p>
                   <time
                     dateTime={new Date(entry.at).toISOString()}

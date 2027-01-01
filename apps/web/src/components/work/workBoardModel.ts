@@ -7,6 +7,7 @@ import {
 } from "@scuttle/contracts";
 import { isOpenWorker, workerRing } from "@/components/agents/crewStatus.ts";
 import type { InboxEntry } from "@/components/inbox/inboxModel.ts";
+import { reviewThread } from "@/components/reviews/reviewThread.ts";
 import type { RingStatus } from "@/components/ui/StatusRing.tsx";
 import { compareIsoDesc } from "@/lib/collections.ts";
 import {
@@ -195,6 +196,9 @@ const threadCard = (thread: Thread, facts: WorkFacts): WorkCard | null => {
 const decidesOn = (card: WorkCard, entry: InboxEntry): boolean => {
   if (entry.item.kind === "issue") {
     return card.kind === "issue" && card.issue.id === entry.item.issue.id;
+  }
+  if (entry.item.kind === "review" && card.thread !== null) {
+    return reviewThread([card.thread], entry.item.review) !== null;
   }
   const threadIds = decisionThreadIds(entry);
   return threadIds.some(

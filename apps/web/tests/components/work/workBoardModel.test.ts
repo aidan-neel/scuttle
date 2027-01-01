@@ -191,7 +191,14 @@ describe("decisions on the board", () => {
     ]);
   });
 
-  test("findings get their own card, and a pull request from elsewhere gets none", () => {
+  test("findings sit on the card of the thread that wrote the code", () => {
+    const origin = worktree("x", { worktreePath: "/work/x" });
+    expect(
+      placed({ threads: [origin], reviews: [makeReview(2, { worktreePath: "/work/x" })] }),
+    ).toEqual([["review", "thread:x", ["2 findings"]]]);
+  });
+
+  test("findings with no thread get their own card, and a pull request from elsewhere gets none", () => {
     expect(
       placed({ reviews: [makeReview(2)], pulls: [makeEntry(9, { status: MERGEABLE })] }),
     ).toEqual([["review", "decision:review:review-1", ["2 findings"]]]);

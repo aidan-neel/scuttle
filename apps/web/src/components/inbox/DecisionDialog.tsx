@@ -4,7 +4,14 @@ import {
   ChevronRight as NextIcon,
 } from "@mynaui/icons-react";
 import type { Agent } from "@scuttle/contracts";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import {
   DialogAlert,
@@ -126,17 +133,25 @@ interface DecisionPanelProps {
   readonly queue: DecisionQueue;
   readonly total: number;
   readonly verdicts: InboxVerdicts;
+  readonly panelRef: RefObject<HTMLDivElement | null>;
   readonly onOpen: (entry: InboxEntry) => void;
 }
 
 const isLead = ({ verdict }: VerdictAction) => verdict === "approve" || verdict === "retry";
 
-function DecisionPanel({ entry, owner, queue, total, verdicts, onOpen }: DecisionPanelProps) {
+function DecisionPanel({
+  entry,
+  owner,
+  queue,
+  total,
+  verdicts,
+  panelRef,
+  onOpen,
+}: DecisionPanelProps) {
   const { item } = entry;
   const [confirming, setConfirming] = useState<InboxVerdict | null>(null);
   const [writing, setWriting] = useState(false);
   const armed = useArmed(queue.slidIn);
-  const panelRef = useRef<HTMLDivElement>(null);
   const actions = verdictActions(item);
   const lead = item.kind === "question" ? undefined : actions.find(isLead);
   const refuse = findVerdict(item, "reject");
@@ -144,6 +159,9 @@ function DecisionPanel({ entry, owner, queue, total, verdicts, onOpen }: Decisio
   const busy = verdicts.busy.has(entry.id);
   const locked = busy || !armed;
   const error = verdicts.errors[entry.id];
+
+  // The panel that left took the focus with it, and the keys only work from inside this one.
+  useEffect(() => panelRef.current?.focus({ preventScroll: true }), [panelRef]);
 
   const give = (request: VerdictRequest) => {
     setConfirming(null);
@@ -205,13 +223,16 @@ function DecisionPanel({ entry, owner, queue, total, verdicts, onOpen }: Decisio
   const layout = (body: ReactNode, send: ReactNode) => (
     <div
       ref={panelRef}
+      role="group"
+      aria-label={inboxTitle(item)}
+      tabIndex={-1}
       data-decision={entry.id}
       data-decision-kind={item.kind}
       aria-busy={busy || undefined}
       onKeyDown={onKeyDown}
-      className="flex min-h-0 flex-1 flex-col"
+      className="flex min-h-0 flex-1 flex-col outline-none"
     >
-      <header className="flex shrink-0 items-start gap-3 pt-5 pr-12 pl-5">
+      <header className="flex shrink-0 items-start gap-3 pt-4 pr-36 pl-5">
         <span className="flex h-6 items-center">
           <InboxFace item={item} owner={owner} />
         </span>
@@ -235,7 +256,7 @@ function DecisionPanel({ entry, owner, queue, total, verdicts, onOpen }: Decisio
           </p>
         </div>
       </header>
-      <div className="scrollbar-thin flex min-h-24 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 pt-5 pb-5">
+      <div className="flex min-h-24 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 pt-5 pb-5">
         {body}
         {writing && (
           <InlineReply
@@ -277,7 +298,7 @@ function DecisionPanel({ entry, owner, queue, total, verdicts, onOpen }: Decisio
         {refuse !== undefined && verdictButton(refuse, false)}
         {lead !== undefined ? verdictButton(lead, true) : send}
       </footer>
-      <div className="absolute top-[0.4375rem] right-10">
+      <div className="absolute top-[0.875rem] right-11">
         <Pager queue={queue} total={total} />
       </div>
     </div>
@@ -311,7 +332,7 @@ export function DecisionDialog({
   readonly verdicts: InboxVerdicts;
   readonly onOpen: (entry: InboxEntry) => void;
 }) {
-  const popupRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const { entry } = queue;
 
   return (
@@ -320,11 +341,10 @@ export function DecisionDialog({
       onOpenChange={(open) => {
         if (!open) queue.close();
       }}
-      popupRef={popupRef}
-      initialFocus={popupRef}
+      initialFocus={panelRef}
       className="top-[14vh] max-h-[72vh] w-[min(37.5rem,calc(100vw-2rem))]"
     >
-      <DialogCloseButton />
+      <DialogCloseButton className="top-[0.9375rem] right-3.5" />
       {entry !== null && (
         <DecisionPanel
           key={entry.id}
@@ -333,6 +353,7 @@ export function DecisionDialog({
           queue={queue}
           total={total}
           verdicts={verdicts}
+          panelRef={panelRef}
           onOpen={onOpen}
         />
       )}

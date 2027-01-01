@@ -1,5 +1,6 @@
 import { isActiveDelegationStatus } from "@scuttle/contracts";
 import { workerRing, workerStatus } from "@/components/agents/crewStatus.ts";
+import { shortPhrase } from "@/components/ui/CodePill.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { StatusRing } from "@/components/ui/StatusRing.tsx";
 import { useLiveNow } from "@/lib/liveClock.ts";
@@ -58,7 +59,7 @@ function WorkerLine({ member }: { readonly member: CrewMember }) {
       title={presence.phrase}
       className={cn("truncate text-label", PHRASE_TONE[presence.tone])}
     >
-      {presence.phrase}
+      {shortPhrase(presence.phrase)}
     </span>
   );
 }

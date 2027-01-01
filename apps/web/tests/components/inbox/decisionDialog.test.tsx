@@ -143,6 +143,17 @@ describe("DecisionDialog", () => {
     expect(shown()).toBe("failed:broken");
   });
 
+  test("the keys work from the moment it opens and after each step", async () => {
+    await mount();
+    expect(document.activeElement).toBe(panel());
+
+    await press("j", {}, document.activeElement);
+    expect(shown()).toBe("ask:risky");
+    expect(document.activeElement).toBe(panel());
+    await press("j", {}, document.activeElement);
+    expect(shown()).toBe("failed:broken");
+  });
+
   test("a verdict opens the next decision, and the last one closes the dialog", async () => {
     const { given } = await mount();
     await click("Allow");

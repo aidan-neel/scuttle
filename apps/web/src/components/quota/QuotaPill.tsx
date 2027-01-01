@@ -83,7 +83,7 @@ export function QuotaPillView({
             aria-label="Plan limits"
             className={cn(
               POPUP_SURFACE_CLASS,
-              "scrollbar-thin max-h-(--available-height) w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto p-4",
+              "max-h-(--available-height) w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto p-4",
             )}
           >
             <QuotaAccountList accounts={accounts} nowMs={nowMs} />

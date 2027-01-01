@@ -85,6 +85,7 @@ export function DecisionQuestion({
               <button
                 key={option.id}
                 type="button"
+                tabIndex={0}
                 role={question.multiSelect === true ? "checkbox" : "radio"}
                 aria-checked={chosen}
                 disabled={busy}

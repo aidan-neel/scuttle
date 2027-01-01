@@ -70,7 +70,10 @@ export function CrewRail({
     ],
     ...crew.members.map(
       (member) =>
-        [member.childThreadId, { name: member.name, look: member.look, isLead: false }] as const,
+        [
+          member.childThreadId,
+          { name: member.isBot ? member.name : member.brief, look: member.look, isLead: false },
+        ] as const,
     ),
   ]);
 
@@ -80,7 +83,9 @@ export function CrewRail({
       closeLabel="Close live crew rail"
       className={className}
       title="Crew"
-      summary={<CrewRailSummary members={crew.members} scope={crew.scope} />}
+      summary={
+        crew.members.length > 0 && <CrewRailSummary members={crew.members} scope={crew.scope} />
+      }
     >
       {crew.members.length === 0 ? (
         <EmptyCrew leadName={leadName} />
