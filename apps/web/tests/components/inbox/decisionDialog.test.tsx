@@ -61,9 +61,11 @@ type Given = readonly [id: string, request: VerdictRequest | { readonly kind: "s
 const mount = async (initial: ReadonlyArray<InboxEntry> = REQUESTS) => {
   const given: Given[] = [];
   const opened: string[] = [];
+  let load: (next: ReadonlyArray<InboxEntry>) => void = () => {};
 
   function Harness() {
     const [entries, setEntries] = useState(initial);
+    load = setEntries;
     const queue = queueModule.useDecisionQueue(entries);
     jump.useNeedsYouJump(queue.openNext);
     const leave = (entry: InboxEntry) =>
@@ -101,7 +103,7 @@ const mount = async (initial: ReadonlyArray<InboxEntry> = REQUESTS) => {
   root = client.createRoot(host);
   await act(async () => root?.render(<Harness />));
   await requestJump();
-  return { given, opened };
+  return { given, opened, reload: (next: typeof initial) => act(async () => load(next)) };
 };
 
 const requestJump = () => act(async () => jump.requestNeedsYouJump());
@@ -246,6 +248,18 @@ describe("DecisionDialog", () => {
 describe("a question", () => {
   const ASK = makeQuestion("db");
   const entries = groupInboxItems(inboxOf({ threads: [askingThread(ASK)], asks: asksOf(ASK) }));
+
+  test("keeps the keys when its request loads after it opened", async () => {
+    const threads = [askingThread(ASK), askingThread(SAFE)];
+    const { reload } = await mount(groupInboxItems(inboxOf({ threads, asks: asksOf(SAFE) })));
+    await press("j");
+    expect(panel()?.dataset["decisionKind"]).toBe("unread");
+
+    await reload(groupInboxItems(inboxOf({ threads, asks: asksOf(SAFE, ASK) })));
+    expect(panel()?.dataset["decisionKind"]).toBe("question");
+    await press("k", {}, document.activeElement);
+    expect(shown()).toBe("ask:safe");
+  });
 
   test("sends the choice only on Send answer", async () => {
     const { given } = await mount(entries);

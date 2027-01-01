@@ -84,6 +84,11 @@ const decisions = async (ctx: ScenarioContext, seed: ControlPlaneSeed) => {
   const shown = () =>
     page.eval(`document.querySelector(${js(DECISION)})?.dataset.decision ?? null`);
   const position = () => page.text("[data-decision-position]");
+  // Other scenarios leave requests too, and the open one moves as they load in around it.
+  await succeeds(page.waitForSelector(`${DECISION}:not([data-decision-kind="unread"])`, 10_000));
+  const total = Number(String(await position()).split(" of ")[1]);
+  for (let step = 1; step < total; step += 1) await page.press("k");
+  check("K reaches the first decision", String(await position()).startsWith("1 of"));
   const first = await shown();
   await page.press("j");
   check("J moves to the next decision", (await shown()) !== first, await position());
@@ -95,8 +100,6 @@ const decisions = async (ctx: ScenarioContext, seed: ControlPlaneSeed) => {
     return details.flatMap(turnsOf).flatMap((turn) => records(turn.approvals ?? [], "approvals"));
   };
   const seeded = (await approvals()).map((approval) => `ask:${getString(approval, "id")}`);
-  // Other scenarios can leave requests above the seeded ones.
-  const total = Number(String(await position()).split(" of ")[1]);
   for (let step = 1; step < total && !seeded.includes(String(await shown())); step += 1) {
     await page.press("j");
   }

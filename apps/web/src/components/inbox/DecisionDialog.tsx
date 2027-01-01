@@ -347,7 +347,7 @@ export function DecisionDialog({
       <DialogCloseButton className="top-[0.9375rem] right-3.5" />
       {entry !== null && (
         <DecisionPanel
-          key={entry.id}
+          key={`${entry.id}:${entry.item.kind}`}
           entry={entry}
           owner={ownerOf(entry.item, agents, parents)}
           queue={queue}
