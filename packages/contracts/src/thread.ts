@@ -1,4 +1,6 @@
-import { ActivityId, ApprovalId, ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import { CaptainFacet, CaptainCrewSummary } from "./captain.ts";
+import { ThreadSplitKind } from "./workSplit.ts";
+import { ActivityId, ApprovalId, FolderId, ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
@@ -69,6 +71,15 @@ export type DirectoryListing = typeof DirectoryListing.Type;
 
 export const Thread = Schema.Struct({
   id: ThreadId,
+  captain: Schema.optionalKey(CaptainFacet),
+  captainSummary: Schema.optionalKey(CaptainCrewSummary),
+  captainThreadId: Schema.optionalKey(ThreadId),
+  folderId: Schema.optionalKey(FolderId),
+  pinned: Schema.optionalKey(Schema.Boolean),
+  tags: Schema.optionalKey(Schema.Array(Schema.String)),
+  splitKind: Schema.optionalKey(ThreadSplitKind),
+  parentThreadId: Schema.optionalKey(ThreadId),
+  keepAwake: Schema.optionalKey(Schema.Boolean),
   worker: Schema.optionalKey(Schema.Struct({ parentThreadId: ThreadId, title: Schema.String })),
   /** An agent started it, not the user. Thread lists leave it out, even once its delegation is gone. */
   spawned: Schema.optionalKey(Schema.Boolean),

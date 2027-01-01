@@ -1,3 +1,4 @@
+import { DriveScope } from "./drive.ts";
 import { ActivityId, ApprovalId, ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { ActivityKind } from "./thread.ts";
@@ -104,3 +105,19 @@ export type ThreadLive = typeof ThreadLive.Type;
 
 export const isLiveActive = (live: ThreadLive | undefined): live is ThreadLive =>
   live !== undefined && live.activity.kind !== "settled";
+
+export const WorkspaceChangedEvent = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("thread.asks.changed"), threadId: ThreadId }),
+  Schema.Struct({ kind: Schema.Literal("thread.captain.changed"), threadId: ThreadId }),
+  Schema.Struct({ kind: Schema.Literal("folders.changed") }),
+  Schema.Struct({
+    kind: Schema.Literal("drive.changed"),
+    scope: DriveScope,
+    scopeId: Schema.String,
+    path: Schema.optionalKey(Schema.String),
+  }),
+  Schema.Struct({ kind: Schema.Literal("goals.changed"), threadId: ThreadId }),
+  Schema.Struct({ kind: Schema.Literal("swarms.changed"), threadId: ThreadId }),
+  Schema.Struct({ kind: Schema.Literal("subagents.changed"), threadId: ThreadId }),
+]);
+export type WorkspaceChangedEvent = typeof WorkspaceChangedEvent.Type;

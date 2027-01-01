@@ -113,7 +113,19 @@ export const TreeBinding = Schema.Struct({
 });
 export type TreeBinding = typeof TreeBinding.Type;
 
+export const BrowserProof = Schema.Struct({
+  url: Schema.String,
+  screenshotPath: Schema.String,
+  capturedAt: Schema.String,
+  consoleErrorCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  failedRequestCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  consoleErrors: Schema.Array(Schema.String),
+  failedRequests: Schema.Array(Schema.String),
+});
+export type BrowserProof = typeof BrowserProof.Type;
+
 export const ProofBundle = Schema.Struct({
+  browserProof: Schema.optionalKey(BrowserProof),
   reviewId: ReviewId,
   binding: TreeBinding,
   status: Schema.Literals(["running", "passed", "failed", "interrupted"]),

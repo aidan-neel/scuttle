@@ -1,3 +1,7 @@
+import * as Schema from "effect/Schema";
+import { WorkspaceChangedEvent } from "./live.ts";
+import * as Rpc from "./rpc.ts";
+
 export * from "./agent.ts";
 export * from "./agentIssue.ts";
 export * from "./astack.ts";
@@ -68,3 +72,21 @@ export * from "./threadContext.ts";
 export * from "./turnUsage.ts";
 export * from "./promptChips.ts";
 export * from "./threadAttachments.ts";
+export * from "./captain.ts";
+export * from "./drive.ts";
+export * from "./folder.ts";
+export * from "./goalSwarm.ts";
+export * from "./threadAsk.ts";
+export * from "./workSplit.ts";
+
+export const ServerPushEvent = Schema.Union([
+  ...Rpc.ServerPushEvent.members,
+  ...WorkspaceChangedEvent.members,
+]);
+export type ServerPushEvent = typeof ServerPushEvent.Type;
+
+export const ServerWsMessage = Schema.Union([
+  ...Rpc.ServerWsMessage.members,
+  ...WorkspaceChangedEvent.members,
+]);
+export type ServerWsMessage = typeof ServerWsMessage.Type;

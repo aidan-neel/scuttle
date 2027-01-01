@@ -85,6 +85,33 @@ export type ReviewFindingId = typeof ReviewFindingId.Type;
 export const ReviewMessageId = NonEmptyString.pipe(Schema.brand("ReviewMessageId"));
 export type ReviewMessageId = typeof ReviewMessageId.Type;
 
+export const FolderId = NonEmptyString.pipe(Schema.brand("FolderId"));
+export type FolderId = typeof FolderId.Type;
+
+export const ThreadAskId = NonEmptyString.pipe(Schema.brand("ThreadAskId"));
+export type ThreadAskId = typeof ThreadAskId.Type;
+
+export const GoalId = NonEmptyString.pipe(Schema.brand("GoalId"));
+export type GoalId = typeof GoalId.Type;
+
+export const GoalPointId = NonEmptyString.pipe(Schema.brand("GoalPointId"));
+export type GoalPointId = typeof GoalPointId.Type;
+
+export const SwarmId = NonEmptyString.pipe(Schema.brand("SwarmId"));
+export type SwarmId = typeof SwarmId.Type;
+
+export const DriveRevisionId = NonEmptyString.pipe(Schema.brand("DriveRevisionId"));
+export type DriveRevisionId = typeof DriveRevisionId.Type;
+
+export const HunkVerdictId = NonEmptyString.pipe(Schema.brand("HunkVerdictId"));
+export type HunkVerdictId = typeof HunkVerdictId.Type;
+
+export const SubagentRunId = NonEmptyString.pipe(Schema.brand("SubagentRunId"));
+export type SubagentRunId = typeof SubagentRunId.Type;
+
+export const MessageVersionId = NonEmptyString.pipe(Schema.brand("MessageVersionId"));
+export type MessageVersionId = typeof MessageVersionId.Type;
+
 export const isProjectId = Schema.is(ProjectId);
 export const isThreadId = Schema.is(ThreadId);
 export const isAgentId = Schema.is(AgentId);
