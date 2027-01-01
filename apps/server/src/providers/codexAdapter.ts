@@ -288,6 +288,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
     env: { ...runtime.env, ...input.extraEnv },
     replaceEnv: true,
     onStarted: input.onProviderStarted,
+    killTreeOnFinish: input.threadRole === "worker",
     onNotification: ({ method, params }) => {
       if (isObject(params)) onNotification(method, params);
     },

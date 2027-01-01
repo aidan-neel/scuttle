@@ -121,11 +121,47 @@ rl.on("line", (line) => {
     const mcpPath = captured.argv[captured.argv.indexOf("--mcp-config") + 1]!;
     expect(mcpPath.endsWith(".json")).toBe(true);
     expect(NodeFS.existsSync(mcpPath)).toBe(false);
+    expect(captured.argv).not.toContain("--strict-mcp-config");
     expect(JSON.parse(captured.mcpFileContents!).mcpServers.scuttle).toMatchObject({
       type: "http",
       url: "http://127.0.0.1:4310/mcp",
       headers: { Authorization: "Bearer tok-claude" },
     });
+  });
+
+  it("passes --strict-mcp-config for workers", async () => {
+    const dir = temp.make("scuttle-claude-mcp-worker-");
+    const capturePath = NodePath.join(dir, "captured.json");
+
+    const script = writeFakeScript(
+      dir,
+      "fake-claude-worker.ts",
+      `import * as NodeFS from "node:fs";
+const rl = (await import("node:readline")).createInterface({ input: process.stdin });
+rl.on("line", (line) => {
+  if (!line.trim()) return;
+  NodeFS.writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify({ argv: process.argv.slice(2) }));
+  process.stdout.write(JSON.stringify({ type: "result", session_id: "claude-sess-2", is_error: false, result: "Done." }) + "\\n");
+});`,
+    );
+
+    const result = await claudeAdapter.runTurn({
+      config: fakeProviderConfig("claude", "claude", script),
+      cwd: dir,
+      prompt: "Worker prompt",
+      model: "claude-sonnet-5-5",
+      runtimeMode: "auto",
+      interactionMode: "default",
+      threadRole: "worker",
+      mcpServer: mcpFor("tok-claude-worker", "th-2"),
+      signal: new AbortController().signal,
+      emit: () => {},
+    });
+
+    expect(result.finalText).toBe("Done.");
+    const captured = JSON.parse(NodeFS.readFileSync(capturePath, "utf8")) as { argv: string[] };
+    expect(captured.argv).toContain("--mcp-config");
+    expect(captured.argv).toContain("--strict-mcp-config");
   });
 });
 

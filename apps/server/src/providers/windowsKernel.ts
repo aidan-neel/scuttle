@@ -13,6 +13,7 @@ const SYNCHRONIZE = 0x0010_0000;
 const WAIT_TIMEOUT = 0x102;
 const SNAPSHOT_PROCESSES = 0x2;
 const PROCESS_ENTRY = { bytes: 568, pidAt: 8, parentPidAt: 32 } as const;
+const PROCESS_MEMORY_COUNTERS = { bytes: 72, workingSetAt: 16 } as const;
 const FILETIME_TICKS_PER_MS = 10_000n;
 const FILETIME_UNIX_EPOCH_MS = 11_644_473_600_000n;
 const TERMINATED_EXIT_CODE = 1;
@@ -26,6 +27,7 @@ const KERNEL_FUNCTIONS = {
   CreateJobObjectW: { args: ["ptr", "ptr"], returns: FFIType.i64_fast },
   CreateToolhelp32Snapshot: { args: ["u32", "u32"], returns: FFIType.i64_fast },
   GetProcessTimes: { args: ["i64", "ptr", "ptr", "ptr", "ptr"], returns: "i32" },
+  K32GetProcessMemoryInfo: { args: ["i64", "ptr", "u32"], returns: "i32" },
   OpenProcess: { args: ["u32", "i32", "u32"], returns: FFIType.i64_fast },
   Process32FirstW: { args: ["i64", "ptr"], returns: "i32" },
   Process32NextW: { args: ["i64", "ptr"], returns: "i32" },
@@ -57,11 +59,17 @@ const withProcess = <A>(pid: number, access: number, use: (process: Handle) => A
 // An exited process stays openable while anyone holds a handle to it.
 const isRunning = (process: Handle) => kernel32().WaitForSingleObject(process, 0) === WAIT_TIMEOUT;
 
-const creationTime = (process: Handle): number | null => {
+const processTimes = (process: Handle): BigUint64Array | null => {
   const times = new BigUint64Array(4);
   const [created, exited, kernelTime, userTime] = [0, 8, 16, 24].map((at) => ptr(times, at));
   if (!kernel32().GetProcessTimes(process, created!, exited!, kernelTime!, userTime!)) return null;
 
+  return times;
+};
+
+const creationTime = (process: Handle): number | null => {
+  const times = processTimes(process);
+  if (!times) return null;
   return Number(times[0]! / FILETIME_TICKS_PER_MS - FILETIME_UNIX_EPOCH_MS);
 };
 
@@ -116,6 +124,62 @@ export const windowsTree = (root: WindowsProcess): ReadonlyArray<WindowsProcess>
     }
   }
   return members;
+};
+
+export interface WindowsProcessMetrics {
+  readonly pid: number;
+  readonly rssBytes: number;
+  readonly cpuTimeMs: number;
+}
+
+/** Working set and total CPU time of a running process, or null once it has exited. */
+export const windowsProcessMetrics = (pid: number): WindowsProcessMetrics | null =>
+  withProcess(pid, PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, (process) => {
+    if (!isRunning(process)) return null;
+    const counters = new DataView(new ArrayBuffer(PROCESS_MEMORY_COUNTERS.bytes));
+    counters.setUint32(0, PROCESS_MEMORY_COUNTERS.bytes, true);
+    if (!kernel32().K32GetProcessMemoryInfo(process, ptr(counters), PROCESS_MEMORY_COUNTERS.bytes))
+      return null;
+    const times = processTimes(process);
+    if (!times) return null;
+    return {
+      pid,
+      rssBytes: Number(counters.getBigUint64(PROCESS_MEMORY_COUNTERS.workingSetAt, true)),
+      cpuTimeMs: Number((times[2]! + times[3]!) / FILETIME_TICKS_PER_MS),
+    };
+  });
+
+/** Metrics for the living processes in the trees rooted at these pids, with each pid counted once. */
+export const windowsTreeMetrics = (
+  roots: ReadonlyArray<number>,
+): ReadonlyArray<WindowsProcessMetrics> => {
+  if (roots.length === 0) return [];
+  const children = readChildren();
+  const seen = new Set<number>();
+  const living: number[] = [];
+  for (const pid of roots) {
+    if (seen.has(pid)) continue;
+    const startedAt = windowsStartTime(pid);
+    if (startedAt === null) continue;
+    seen.add(pid);
+    const members = [{ pid, startedAt }];
+    for (const parent of members) {
+      for (const child of children.get(parent.pid) ?? []) {
+        if (seen.has(child)) continue;
+        const childStartedAt = windowsStartTime(child);
+        if (childStartedAt === null || childStartedAt < parent.startedAt) continue;
+        seen.add(child);
+        members.push({ pid: child, startedAt: childStartedAt });
+      }
+    }
+    for (const member of members) living.push(member.pid);
+  }
+  const metrics: WindowsProcessMetrics[] = [];
+  for (const pid of living) {
+    const found = windowsProcessMetrics(pid);
+    if (found) metrics.push(found);
+  }
+  return metrics;
 };
 
 /** Ends exactly this process: the pid is checked and ended through one handle, so it cannot be reused in between. */

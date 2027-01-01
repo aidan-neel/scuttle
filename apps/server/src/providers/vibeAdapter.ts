@@ -14,6 +14,7 @@ import {
   tokenizeLaunchArgs,
 } from "./catalog.ts";
 import { safeErrorLine } from "./loginOutput.ts";
+import { ABORTED_RUN_WAIT_MS } from "./processTermination.ts";
 import { superviseProvider } from "./providerTree.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "./types.ts";
 import {
@@ -129,7 +130,7 @@ const runTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
     detached: process.platform !== "win32",
     windowsHide: true,
   });
-  const tree = superviseProvider(proc);
+  const tree = superviseProvider(proc, { killTreeOnExit: input.threadRole === "worker" });
   input.onProviderStarted?.(tree);
   trackWorker(proc, input.extraEnv?.SCUTTLE_DELEGATION_ID);
 
@@ -149,6 +150,9 @@ const runTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
   } finally {
     input.signal.removeEventListener("abort", stop);
     if (proc.exitCode === null && proc.signalCode === null) stop();
+    if (input.threadRole === "worker") {
+      await Promise.race([tree.ended, Bun.sleep(ABORTED_RUN_WAIT_MS)]);
+    }
   }
 };
 

@@ -338,6 +338,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       env: { ...runtime.env, ...input.extraEnv },
       replaceEnv: true,
       onStarted: input.onProviderStarted,
+      killTreeOnFinish: input.threadRole === "worker",
       onNotification: ({ method, params }) => onNotification(method, params),
       onRequest: ({ id, method, params }) =>
         method === "session/request_permission"
@@ -374,10 +375,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       activeSessionId = sessionId;
       if (kind === "antigravity")
         await setAntigravityMode(rpc, sessionId, sessionResult, input.runtimeMode);
-      await Promise.all([
-        applyAcpModelAndEffort(rpc, kind, input, sessionId, sessionResult),
-        kind === "opencode" ? hideOpenCodeSession(executable, runtime.env, sessionId) : undefined,
-      ]);
+      await applyAcpModelAndEffort(rpc, kind, input, sessionId, sessionResult);
 
       const attachments = filterImageAttachments(input.resolvedAttachments);
       const promptResult = await rpc.request(
@@ -408,6 +406,13 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       input.signal.removeEventListener("abort", onAbort);
       if (kind === "antigravity") await rpc.close();
       else await rpc.finish();
+      if (
+        kind === "opencode" &&
+        activeSessionId &&
+        activeSessionId !== input.providerSessionId &&
+        !input.signal.aborted
+      )
+        await hideOpenCodeSession(executable, runtime.env, activeSessionId).catch(() => {});
     }
   },
 });

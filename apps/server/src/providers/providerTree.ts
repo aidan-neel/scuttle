@@ -144,12 +144,20 @@ const controlPosixTree = ({ pid }: Subprocess): TreeControl => {
   };
 };
 
+export interface SuperviseProviderOptions {
+  readonly killTreeOnExit?: boolean | undefined;
+}
+
 /**
  * Ties a freshly spawned provider process and everything it starts to this server: `stop` ends the
  * whole tree, and so does the server's own death. When the provider exits by itself, processes it
- * detached on purpose are let go. On POSIX the process must be spawned `detached`.
+ * detached on purpose are let go unless `killTreeOnExit` is set. On POSIX the process must be
+ * spawned `detached`.
  */
-export const superviseProvider = (proc: Subprocess): ProviderTree => {
+export const superviseProvider = (
+  proc: Subprocess,
+  options?: SuperviseProviderOptions,
+): ProviderTree => {
   const control = IS_WINDOWS ? controlWindowsTree(proc) : controlPosixTree(proc);
   const ended = Promise.withResolvers<void>();
   let hasEnded = false;
@@ -175,6 +183,15 @@ export const superviseProvider = (proc: Subprocess): ProviderTree => {
   let stopRequested = false;
   void proc.exited.then(() => {
     if (stopRequested) return;
+    if (options?.killTreeOnExit) {
+      stopRequested = true;
+      void (stopping ??= endTree()).then((gone) => {
+        if (gone) return;
+        control.release();
+        finish();
+      });
+      return;
+    }
     control.release();
     finish();
   });

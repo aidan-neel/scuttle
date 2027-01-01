@@ -26,6 +26,7 @@ interface StdioJsonRpcOptions {
   readonly onRequest?: (request: JsonRpcIncomingRequest) => Promise<unknown>;
   readonly onStderr?: (text: string) => void;
   readonly onStarted?: OnProviderStarted | undefined;
+  readonly killTreeOnFinish?: boolean | undefined;
 }
 
 const summarizeStderr = (stderr: string): string => {
@@ -96,6 +97,7 @@ export class StdioJsonRpcProcess {
   private readonly proc: Subprocess<"pipe", "pipe", "pipe">;
   private readonly tree: ProviderTree;
   private readonly runsBehindLauncher: boolean;
+  private readonly killTreeOnFinish: boolean;
   private readonly pending = new Map<string, PendingRpcCall>();
   private nextId = 1;
   private closed = false;
@@ -127,7 +129,8 @@ export class StdioJsonRpcProcess {
     });
 
     this.runsBehindLauncher = isBatchLauncher(target.command);
-    this.tree = superviseProvider(this.proc);
+    this.killTreeOnFinish = Boolean(options.killTreeOnFinish);
+    this.tree = superviseProvider(this.proc, { killTreeOnExit: options.killTreeOnFinish });
     options.onStarted?.(this.tree);
     trackWorker(this.proc, options.env?.SCUTTLE_DELEGATION_ID);
     void this.readStdout();
@@ -202,6 +205,9 @@ export class StdioJsonRpcProcess {
     } finally {
       clearTimeout(timer);
       this.kill();
+      if (this.killTreeOnFinish) {
+        await Promise.race([this.tree.ended, Bun.sleep(ABORTED_RUN_WAIT_MS)]);
+      }
     }
   }
 
@@ -209,18 +215,18 @@ export class StdioJsonRpcProcess {
   kill(): void {
     if (!this.closeStdin()) return;
     // Ending a cmd.exe launcher alone would leave the provider behind it running.
-    if (this.runsBehindLauncher) void this.tree.stop();
+    if (this.runsBehindLauncher || this.killTreeOnFinish) void this.tree.stop();
     else terminateProcess(this.proc);
   }
 
   /**
    * `kill` for the end of a turn. On Windows a process locks its folder until it is gone, which it
    * soon is, so this waits for that. Elsewhere nothing is locked, and a slow exit must not delay
-   * the turn.
+   * the turn unless the tree has to be killed.
    */
   async finish(): Promise<void> {
     this.kill();
-    if (process.platform !== "win32") return;
+    if (process.platform !== "win32" && !this.killTreeOnFinish) return;
     await Promise.race([this.tree.ended, Bun.sleep(ABORTED_RUN_WAIT_MS)]);
   }
 

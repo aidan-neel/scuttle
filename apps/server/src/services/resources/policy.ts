@@ -10,8 +10,8 @@ const PRESSURE_IDLE_MS = 3 * 60_000;
 export const resourceLimits = (env: Readonly<Record<string, string | undefined>>) => ({
   intervalMs: 10_000,
   previewIdleMs: positive(env.SCUTTLE_PREVIEW_IDLE_MINUTES ?? "15") * 60_000,
-  previewRssBytes: positive(env.SCUTTLE_PREVIEW_MAX_RSS_MB ?? "2048") * 1024 ** 2,
-  memory: { warning: 0.88, critical: 0.95, margin: 0.03 },
+  previewRssBytes: positive(env.SCUTTLE_PREVIEW_MAX_RSS_MB ?? "1024") * 1024 ** 2,
+  memory: { warning: 0.8, critical: 0.88, margin: 0.03 },
   cpu: { warning: 0.85, critical: 0.97, margin: 0.05 },
 });
 

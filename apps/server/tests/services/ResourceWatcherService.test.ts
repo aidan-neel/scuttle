@@ -54,12 +54,13 @@ const fixture = () => {
 test("warns once per memory transition and holds each threshold until recovery", async () => {
   const { poll, logs } = fixture();
   expect((await poll()).memory).toBe("normal");
-  expect((await poll({ available: 0.12 })).memory).toBe("warning");
-  expect((await poll({ available: 0.14 })).memory).toBe("warning");
-  expect((await poll({ available: 0.05 })).memory).toBe("critical");
-  expect((await poll({ available: 0.07 })).memory).toBe("critical");
-  expect((await poll({ available: 0.1 })).memory).toBe("warning");
-  expect((await poll({ available: 0.16 })).memory).toBe("normal");
+  expect((await poll({ available: 0.2 })).memory).toBe("warning");
+  expect((await poll({ available: 0.23 })).memory).toBe("warning");
+  expect((await poll({ available: 0.12 })).memory).toBe("critical");
+  expect((await poll({ available: 0.15 })).memory).toBe("critical");
+  expect((await poll({ available: 0.2 })).memory).toBe("warning");
+  expect((await poll({ available: 0.23 })).memory).toBe("warning");
+  expect((await poll({ available: 0.24 })).memory).toBe("normal");
   expect(logs).toEqual(["Warn", "Warn", "Warn", "Info"]);
 });
 
@@ -76,14 +77,14 @@ test("sweeps idle tabs and recycles the sampled browser on tree RSS or critical 
   expect(cutoffs).toEqual([100_000]);
   expect(recycled).toEqual([]);
   await poll({ preview: { ...preview, rssBytes: limits.previewRssBytes } });
-  await poll({ browserPid: 43, preview: null, available: 0.04 });
+  await poll({ browserPid: 43, preview: null, available: 0.12 });
   await poll({ browserPid: null });
   expect(recycled).toEqual([42, 43]);
 });
 
 test("closes unused preview tabs sooner while memory is short", async () => {
   const { poll, cutoffs } = fixture();
-  await poll({ available: 0.1 });
+  await poll({ available: 0.12 });
   await poll({ available: 0.5 });
   expect(cutoffs).toEqual([1_000_000 - 3 * 60_000, 1_000_000 - 15 * 60_000]);
   const short = resourceLimits({ SCUTTLE_PREVIEW_IDLE_MINUTES: "2" });
@@ -103,7 +104,7 @@ test("critical pressure queues claims through the recovery margin and grants one
     watcher.workerBlock,
     () => now,
   );
-  await poll({ available: 0.03 });
+  await poll({ available: 0.12 });
   expect(await Effect.runPromise(slots.withSlot((slot) => Effect.succeed(slot.reason)))).toBe(
     "memory",
   );
@@ -134,6 +135,7 @@ test("sums descendants once, excluding unrelated and malformed rows", () => {
 });
 
 test("preview overrides are positive bounded integers", () => {
+  expect(limits.previewRssBytes).toBe(1024 * 1024 ** 2);
   expect(
     resourceLimits({ SCUTTLE_PREVIEW_IDLE_MINUTES: "2", SCUTTLE_PREVIEW_MAX_RSS_MB: "500" }),
   ).toMatchObject({ previewIdleMs: 120_000, previewRssBytes: 500 * 1024 ** 2 });

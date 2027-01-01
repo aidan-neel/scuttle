@@ -105,6 +105,7 @@ const runTurn: ProbeableAdapter["runTurn"] = async (input) => {
     env: { ...runtime.env, ...input.extraEnv },
     replaceEnv: true,
     onStarted: input.onProviderStarted,
+    killTreeOnFinish: input.threadRole === "worker",
     onNotification: ({ method, params }) => {
       if (!sessionId || !isObject(params) || params.sessionId !== sessionId) return;
       if (turnId && params.turnId && params.turnId !== turnId) return;
