@@ -86,7 +86,7 @@ const pill = () => document.querySelector<HTMLButtonElement>('button[aria-label^
 
 const openPill = async () => {
   await act(async () => pill()?.click());
-  await waitForText(document.body, "Linked machines");
+  await waitForText(document.body, "Link another machine…");
 };
 
 const pickMenuRadio = async (name: string) => {
