@@ -1,5 +1,6 @@
 import {
   EditOne as EditOneIcon,
+  GitPullRequest,
   Kanban as KanbanIcon,
   Search as SearchIcon,
   Users as UsersIcon,
@@ -22,7 +23,7 @@ interface SidebarQuickLinksProps {
 }
 
 interface DestinationLinkProps {
-  readonly to: "/work" | "/agents";
+  readonly to: "/work" | "/agents" | "/pulls";
   readonly label: string;
   readonly icon: UiIcon;
   readonly active: boolean;
@@ -93,6 +94,12 @@ export function SidebarQuickLinks({ onNewThread, onSearch, newThreadRef }: Sideb
           label="Agents"
           icon={UsersIcon}
           active={current === "agents"}
+        />
+        <DestinationLink
+          to="/pulls"
+          label="Pull requests"
+          icon={GitPullRequest}
+          active={current === "pulls"}
         />
         <ReviewsNavLink active={current === "reviews"} />
       </nav>

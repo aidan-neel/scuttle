@@ -1,4 +1,4 @@
-export type PrimaryDestination = "new-thread" | "work" | "agents" | "reviews";
+export type PrimaryDestination = "new-thread" | "work" | "agents" | "reviews" | "pulls";
 
 const DESTINATION_BY_PATH: Readonly<Record<string, PrimaryDestination>> = {
   "/": "new-thread",
@@ -6,7 +6,7 @@ const DESTINATION_BY_PATH: Readonly<Record<string, PrimaryDestination>> = {
   "/issues": "work",
   "/agents": "agents",
   "/reviews": "reviews",
-  "/pulls": "reviews",
+  "/pulls": "pulls",
 };
 
 export const primaryDestinationOf = (pathname: string): PrimaryDestination | null =>

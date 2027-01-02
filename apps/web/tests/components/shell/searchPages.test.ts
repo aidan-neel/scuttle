@@ -109,14 +109,14 @@ describe("stepInToolGrid", () => {
 });
 
 describe("primaryDestinationOf", () => {
-  test("lights one of four destinations, and keeps the old routes under theirs", () => {
+  test("keeps pull requests separate from reviews", () => {
     expect(["/", "/work", "/agents", "/reviews"].map(primaryDestinationOf)).toEqual([
       "new-thread",
       "work",
       "agents",
       "reviews",
     ]);
-    expect(primaryDestinationOf("/pulls")).toBe("reviews");
+    expect(primaryDestinationOf("/pulls")).toBe("pulls");
     expect(primaryDestinationOf("/issues")).toBe("work");
     expect(primaryDestinationOf("/settings/general")).toBeNull();
   });

@@ -245,7 +245,7 @@ export function HatchGroup() {
         : null;
 
   return (
-    <SettingsGroup title="hatch machines">
+    <SettingsGroup title="Hatch machines">
       {status?.kind === "disconnected" && (
         <>
           <p className="px-4 pt-2 text-label text-fg-muted">

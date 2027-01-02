@@ -31,7 +31,6 @@ import { allProjectsFailed } from "@/components/pulls/pullRequestLoad.ts";
 import { matchesPullQuery } from "@/components/pulls/pullRequestSearch.ts";
 import { useDetailPaneFocus } from "@/components/pulls/useDetailPaneFocus.ts";
 import { usePrWatches, usePullRequestList } from "@/components/pulls/usePullRequests.ts";
-import { ReviewSurfaceTabs } from "@/components/shell/ReviewSurfaceTabs.tsx";
 import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
 import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
@@ -112,7 +111,7 @@ function PullRequestsPage() {
         contentClassName="pr-1"
         buttonClassName="-mr-0.5 ml-[max(-0.375rem,calc(var(--desktop-mac-canvas-inset)-1rem))]"
       />
-      <ReviewSurfaceTabs current="pulls" />
+      <h1 className="mr-4 shrink-0 text-title font-semibold text-fg">Pull requests</h1>
       <div className="desktop-no-drag flex items-center">
         <PullTabs
           tab={tab}
