@@ -92,13 +92,19 @@ function useRevealFade(target: RefObject<HTMLElement | null>, opacity: MotionVal
 }
 
 /** The work row of a turn that lands, which its opening uncovers last. */
-function FadingWorkRow({ children }: { readonly children: ReactNode }) {
+function FadingWorkRow({
+  className,
+  children,
+}: {
+  readonly className: string | undefined;
+  readonly children: ReactNode;
+}) {
   const row = useRef<HTMLDivElement | null>(null);
   const opacity = useMotionValue(0);
   useRevealFade(row, opacity);
 
   return (
-    <motion.div ref={row} style={{ opacity }} className="empty:hidden">
+    <motion.div ref={row} style={{ opacity }} className={cn("empty:hidden", className)}>
       {children}
     </motion.div>
   );
@@ -106,20 +112,22 @@ function FadingWorkRow({ children }: { readonly children: ReactNode }) {
 
 function LandingWorkRow({
   entering,
+  className,
   children,
 }: {
   readonly entering: boolean;
+  readonly className: string | undefined;
   readonly children: ReactNode;
 }) {
   const [fades] = useState(entering);
   if (!fades)
     return (
-      <div style={{ opacity: 1 }} className="empty:hidden">
+      <div style={{ opacity: 1 }} className={cn("empty:hidden", className)}>
         {children}
       </div>
     );
 
-  return <FadingWorkRow>{children}</FadingWorkRow>;
+  return <FadingWorkRow className={className}>{children}</FadingWorkRow>;
 }
 
 /**
@@ -268,8 +276,12 @@ function TurnContent({
   if (firstPermission === "none" && permissions.length > 0) setFirstPermission("live");
 
   const workAtEnd = !lead && streaming;
+  // A lead's row sits in the gap above its reply, so the reply never moves when the row leaves.
+  const gapAbove = isSystem ? "-mt-1.5" : isAgent ? "-mt-4" : "-mt-4.5";
+  const workRowRoom =
+    !lead || hidePrompt ? undefined : turn.status === "failed" ? "mb-2" : gapAbove;
   const work = (
-    <LandingWorkRow key="work" entering={landing && opening}>
+    <LandingWorkRow key="work" entering={landing && opening} className={workRowRoom}>
       <WorkProgress turn={turn} sender={lead?.name} pendingSecret={pendingSecret} />
     </LandingWorkRow>
   );

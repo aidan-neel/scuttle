@@ -47,7 +47,7 @@ export function UserPrompt({
       data-user-message=""
       onPointerEnter={() => setPointed(true)}
       onFocus={() => setPointed(true)}
-      className="relative mb-3 flex flex-col items-end gap-1.5"
+      className={cn("relative flex flex-col items-end gap-1.5", texting ? "mb-4.5" : "mb-3")}
     >
       {images.length > 0 && (
         <ImageAttachmentList attachments={images} className="max-w-[78%] justify-end" />
@@ -60,9 +60,6 @@ export function UserPrompt({
             !texting && "mr-1.5",
           )}
         >
-          {hasText && (
-            <LiveMessageVersions turn={turn} enabled={pointed} shown={shown} onShow={setShown} />
-          )}
           {!texting && (
             <time
               dateTime={turn.startedAt}
@@ -89,6 +86,9 @@ export function UserPrompt({
             >
               <Icon icon={RewindIcon} />
             </Button>
+          )}
+          {hasText && (
+            <LiveMessageVersions turn={turn} enabled={pointed} shown={shown} onShow={setShown} />
           )}
         </div>
         {hasText && (

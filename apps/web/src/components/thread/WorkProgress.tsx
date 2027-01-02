@@ -62,8 +62,11 @@ const headTone = (turn: ThreadTurn, failure: boolean, working: boolean): string 
     : "text-fg-faint enabled:hover:text-fg-muted";
 };
 
-const headLayout = (failure: boolean): string =>
-  failure ? "h-7 items-center gap-2" : "h-6 items-center";
+/** A lead's row is exactly as tall as the gap under a prompt, which it sits in while it runs. */
+const headLayout = (failure: boolean, inLeadChat: boolean): string => {
+  if (failure) return "h-7 items-center gap-2";
+  return inLeadChat ? "h-4.5 items-center" : "h-6 items-center";
+};
 
 const settledMs = (turn: ThreadTurn): number => {
   if (turn.durationMs !== undefined) return turn.durationMs;
@@ -221,6 +224,7 @@ export function WorkProgress({
   const [toggled, setToggled] = useState<boolean | null>(null);
   const panelId = useId();
   const working = turn.status === "running";
+  const [mountedRunning] = useState(working);
   const allSteps = turn.activities.filter(
     (activity) => activity.kind !== "thinking" && !isRunningCompaction(activity),
   );
@@ -239,9 +243,12 @@ export function WorkProgress({
   const error = failureError(turn);
   const failure = error.length > 0;
 
-  const leaves = inLeadChat && turn.status === "completed" && toggled === null;
+  if (inLeadChat && turn.status === "completed" && toggled === null) {
+    // Keep the live row's space so the reply and closing approval stay anchored.
+    return mountedRunning ? <div aria-hidden="true" className="h-4.5" /> : null;
+  }
 
-  const row = (
+  return (
     <div
       data-work-row={working ? "working" : "receipt"}
       data-work-reveal={reveal}
@@ -254,7 +261,7 @@ export function WorkProgress({
         !failure && sender && "ml-9 max-w-[38rem]",
       )}
     >
-      <div className={cn("relative flex", headLayout(failure))}>
+      <div className={cn("relative flex", headLayout(failure, inLeadChat))}>
         <AnimatePresence initial={false}>
           {compacting !== null && !inLeadChat && (
             <motion.div
@@ -331,6 +338,7 @@ export function WorkProgress({
               data-work-steps={live ? "live" : "trace"}
               className={cn(
                 "flex flex-col gap-1 pt-1",
+                inLeadChat && "pb-2",
                 failure && "mt-2.5 border-t border-line pt-2",
               )}
             >
@@ -356,17 +364,5 @@ export function WorkProgress({
         )}
       </AnimatePresence>
     </div>
-  );
-
-  if (!inLeadChat) return row;
-
-  return (
-    <AnimatePresence initial={false}>
-      {!leaves && (
-        <HeightReveal key="row" className="overflow-x-visible">
-          <div className="pb-2">{row}</div>
-        </HeightReveal>
-      )}
-    </AnimatePresence>
   );
 }

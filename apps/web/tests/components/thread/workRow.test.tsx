@@ -230,15 +230,17 @@ describe("WorkProgress row", () => {
     expect(document.body.firstElementChild?.childElementCount).toBe(0);
   });
 
-  test("a live bot row closes its space when it finishes", async () => {
+  test("a bot row keeps its height without a label when it finishes, so the reply holds still", async () => {
     const turn = makeTurn({ assistantMessage: "Hi" });
     const button = await render(turn, "Pip");
-    expect(button).not.toBeNull();
+    expect(button?.closest(".h-4\\.5")).not.toBeNull();
 
     await render({ ...turn, status: "completed" }, "Pip");
-    await act(async () => Bun.sleep(50));
 
-    expect(document.body.firstElementChild?.childElementCount).toBe(0);
+    const slot = document.body.firstElementChild?.firstElementChild;
+    expect(slot?.classList.contains("h-4.5")).toBe(true);
+    expect(slot?.getAttribute("aria-hidden")).toBe("true");
+    expect(slot?.textContent).toBe("");
   });
 
   test("a running bot turn still reads Working for with its clock", async () => {
