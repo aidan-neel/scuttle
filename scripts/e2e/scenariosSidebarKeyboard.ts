@@ -68,7 +68,16 @@ const keepOnlyThreads = async ({ h }: ScenarioContext, keep: ReadonlyArray<strin
 };
 
 const footerLinks = async ({ page, check }: ScenarioContext) => {
-  await checkTabbable(page, check, "The page icons are tabbable", NAV_LINKS, 6);
+  await checkTabbable(page, check, "The page icons are tabbable", NAV_LINKS, 5);
+  check(
+    "The account and page icons share one row",
+    (await page.eval(`(() => {
+      const footer = document.querySelector("[data-sidebar-footer]");
+      const pages = footer?.querySelector('nav[aria-label="Pages"]');
+      return !!pages && footer.scrollWidth <= footer.clientWidth &&
+        Math.abs(pages.getBoundingClientRect().y - footer.querySelector("button").getBoundingClientRect().y) < 5;
+    })()`)) === true,
+  );
   await checkTabbable(page, check, "The Scuttle logo link is tabbable", LOGO_LINK, 1);
 };
 

@@ -7,10 +7,14 @@ test("the sidebar reaches its pages and search reaches the rest", async ({ page 
   await openHome(page);
 
   const pages = page.getByRole("navigation", { name: "Pages" });
-  await expect(pages.getByRole("link")).toHaveCount(6);
+  await expect(pages.getByRole("link")).toHaveCount(5);
   await pages.getByRole("link", { name: "Drive", exact: true }).click();
   await expect(page).toHaveURL(/\/drive$/);
   await pages.getByRole("button", { name: "More", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Threads", exact: true })).toHaveAttribute(
+    "href",
+    "/",
+  );
   await page.getByRole("menuitem", { name: "Work", exact: true }).click();
   await expect(page).toHaveURL(/\/work$/);
 

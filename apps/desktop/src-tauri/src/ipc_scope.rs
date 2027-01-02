@@ -58,6 +58,8 @@ fn server_capability(origin: &str) -> Result<CapabilityBuilder, String> {
     Ok(grant
         .permissions
         .into_iter()
+        // Only the bundled boot page may request the sign-in URL.
+        .filter(|permission| permission != "allow-get-boot-state")
         .fold(base, CapabilityBuilder::permission))
 }
 
@@ -144,6 +146,9 @@ mod tests {
         assert!(!capability.local);
         assert_eq!(capability.windows, [MAIN_LABEL]);
         assert!(capability.permissions.len() > 10);
+        let permissions =
+            serde_json::to_value(capability.permissions).map_err(|e| e.to_string())?;
+        assert!(!permissions.to_string().contains("allow-get-boot-state"));
         assert!(matches("http://127.0.0.1:4312/"));
         assert!(matches("http://127.0.0.1:4312/settings?tab=1#x"));
         assert!(!matches("http://127.0.0.1:3000/"));

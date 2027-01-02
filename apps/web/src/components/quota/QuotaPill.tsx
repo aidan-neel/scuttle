@@ -23,6 +23,7 @@ const TONE: Record<QuotaTone, string> = {
 };
 
 interface QuotaPillProps {
+  readonly compact?: boolean;
   /** Which way the popover opens from the pill. */
   readonly side?: "top" | "bottom";
   readonly className?: string;
@@ -41,6 +42,7 @@ export function QuotaPillView({
   providers,
   nowMs,
   side = "top",
+  compact = false,
   className,
 }: QuotaPillProps & {
   readonly providers: ReadonlyArray<ProviderUsageLimitSnapshot>;
@@ -62,6 +64,7 @@ export function QuotaPillView({
         className={cn(
           "flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-row px-1.5 text-meta tabular-nums outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/4 focus-visible:shadow-focus data-popup-open:bg-fg/4",
           TONE[quotaTone(usedPercent)],
+          compact && "size-6 justify-center p-0 @min-[18rem]:size-7",
           className,
         )}
       >
@@ -75,7 +78,7 @@ export function QuotaPillView({
             className="stroke-current"
           />
         </svg>
-        {formatQuotaPercent(usedPercent)}
+        {!compact && formatQuotaPercent(usedPercent)}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side={side} align="start" sideOffset={8} className="z-50 outline-none">

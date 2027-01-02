@@ -247,7 +247,6 @@ describe("Sidebar destinations from the keyboard", () => {
   test("the destinations and Settings are in the WebKit Tab order", async () => {
     const host = await renderSidebar([OPEN]);
     const destinations = [
-      ["Threads", "/"],
       ["Issues", "/issues"],
       ["Pull requests", "/pulls"],
       ["Automations", "/automations"],
@@ -260,7 +259,8 @@ describe("Sidebar destinations from the keyboard", () => {
       expect(pageLink(label).getAttribute("tabindex")).toBe("0");
     }
     expect(byLabel("Settings").getAttribute("tabindex")).toBe("0");
-    for (const moved of ["Work", "Agents", "Reviews"]) {
+    expect(byLabel("More").tabIndex).toBe(0);
+    for (const moved of ["Threads", "Work", "Agents", "Reviews"]) {
       expect(host.querySelector(`a[aria-label="${moved}"]`)).toBeNull();
     }
   });

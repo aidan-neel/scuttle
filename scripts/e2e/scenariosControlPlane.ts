@@ -56,16 +56,16 @@ const newThread = async (ctx: ScenarioContext) => {
   );
   await page.click('nav[aria-label="Pages"] button[aria-label="More"]');
   await page.waitForSelector('[role="menu"] a[href="/work"]', 5000);
+  check("More links to Threads", (await page.text('[role="menu"] a[href="/"]')) === "Threads");
   for (const path of DESTINATIONS) {
     check(`The sidebar links to ${path}`, await page.exists(`[role="menu"] a[href="${path}"]`));
   }
   await page.press("Escape");
   await page.waitForGone('[role="menu"]', 5000);
   check(
-    "The sidebar has New thread, Search and a Threads shortcut",
+    "The sidebar has New thread and Search",
     (await page.exists('aside header button[aria-label="New thread"]')) &&
-      (await page.exists('aside header button[aria-label="Search"]')) &&
-      (await page.exists('aside nav[aria-label="Pages"] a[aria-label="Threads"][href="/"]')),
+      (await page.exists('aside header button[aria-label="Search"]')),
   );
   check("The quota gauge is in the sidebar", await page.exists("aside [data-quota-gauge]"));
   await ctx.shot("new-thread");

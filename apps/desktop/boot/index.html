@@ -390,9 +390,9 @@
         const state = await invoke("get_boot_state").catch(() => null);
         if (leaving) return;
         if (state && state.flavor === "dev") document.documentElement.dataset.flavor = state.flavor;
-        if (state && state.serverUrl) {
+        if (state && state.entryUrl) {
           leaving = true;
-          location.replace(state.serverUrl);
+          location.replace(state.entryUrl);
           return;
         }
         if (state && state.error) show(true, "Scuttle’s backend did not start.", state.error);

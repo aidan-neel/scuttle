@@ -150,6 +150,13 @@ const checkLightbox = async (ctx: ScenarioContext) => {
     (await page.eval(`document.querySelector("${LIGHTBOX} img").naturalWidth`)) === 640 &&
       String(await page.text(LIGHTBOX)).includes("Before"),
   );
+  check(
+    "The preview fits the image without filling the window",
+    (await page.eval(`(() => {
+      const box = document.querySelector("${LIGHTBOX}");
+      return box.clientWidth <= 640 && box.clientHeight <= innerHeight * 0.81;
+    })()`)) === true,
+  );
   await ctx.shot("lightbox");
   await page.press("ArrowRight");
   await waitForCounter(ctx, "ArrowRight moves to 2 / 3", "2 / 3");

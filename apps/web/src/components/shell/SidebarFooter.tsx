@@ -1,6 +1,7 @@
 import { Cog as CogIcon } from "@mynaui/icons-react";
 import { Link } from "@tanstack/react-router";
 import { SidebarAccount } from "@/components/account/SidebarAccount.tsx";
+import { SidebarIconBar } from "@/components/captains/sidebar/SidebarIconBar.tsx";
 import { QuotaPill } from "@/components/quota/QuotaPill.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
@@ -11,7 +12,7 @@ const ICON_STROKE = 1.7;
 
 const footerLinkClass = (active: boolean) =>
   cn(
-    "grid size-[1.875rem] shrink-0 place-items-center rounded-row outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
+    "grid size-6 shrink-0 place-items-center rounded-row outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus @min-[18rem]:size-7",
     active ? "bg-fg/9 text-fg" : "text-fg-muted hover:bg-fg/4 hover:text-fg",
   );
 
@@ -25,7 +26,8 @@ export function SidebarFooter({ isSettings, onPrefetchSettings }: SidebarFooterP
     <SidebarAccount
       actions={
         <>
-          <QuotaPill />
+          <QuotaPill compact={!isSettings} />
+          {!isSettings && <SidebarIconBar />}
           <Tooltip content="Settings">
             <Link
               to="/settings/$section"
@@ -37,7 +39,7 @@ export function SidebarFooter({ isSettings, onPrefetchSettings }: SidebarFooterP
               onFocus={onPrefetchSettings}
               className={footerLinkClass(isSettings)}
             >
-              <Icon icon={CogIcon} strokeWidth={ICON_STROKE} className="size-4.5" />
+              <Icon icon={CogIcon} strokeWidth={ICON_STROKE} className="size-4" />
             </Link>
           </Tooltip>
           <SidebarUpdateBadge />

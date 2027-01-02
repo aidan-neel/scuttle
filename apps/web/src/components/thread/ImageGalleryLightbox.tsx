@@ -144,11 +144,11 @@ export function ImageGalleryLightbox({
       }}
       popupRef={returnFocus.popupRef}
       finalFocus={returnFocus.finalFocus}
-      className="inset-y-0 my-auto h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)]"
+      className="inset-y-0 my-auto h-fit w-fit min-w-[min(24rem,92vw)] max-w-[min(60rem,92vw)]"
     >
       {image && (
-        <div data-image-lightbox="" className="flex min-h-0 flex-auto flex-col">
-          <header className="flex h-11 shrink-0 items-center gap-2 border-b border-dialog-line pr-1.5 pl-4">
+        <div data-image-lightbox="" className="flex flex-col">
+          <header className="flex h-11 shrink-0 items-center gap-2 border-b border-dialog-line pr-1.5 pl-4 [contain:inline-size]">
             <Icon icon={ImageIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
             <Dialog.Title className="min-w-0 truncate text-label font-medium text-fg">
               {image.alt || image.name}
@@ -252,6 +252,7 @@ export function ImageGalleryLightbox({
             </Dialog.Close>
           </header>
           <ImageLightboxStage
+            fitContent
             zoom={zoom}
             imageId={imageKey(image)}
             src={src}
