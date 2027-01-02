@@ -87,21 +87,20 @@ export const nextRoutedTurn = (db: Database, queue: ReadonlyArray<QueuedTurn>) =
 };
 
 export const continuationState = (db: Database, threadId: string, turnId: string | undefined) => {
+  const link = turnId ? readRouting(db, "turns", turnId) : undefined;
+  const root = link?.kind === "continuation" ? link.originalTurnId : turnId;
   const pending = pendingContinuation(db, threadId);
   const route = pending && readRouting(db, "queued_turns", pending.id);
-  if (
-    route?.kind === "continuation" &&
-    (!turnId || route.originalTurnId === turnId || route.previousTurnId === turnId)
-  )
+  if (route?.kind === "continuation" && (!root || route.originalTurnId === root))
     return { pending: true, turnId: route.originalTurnId };
-  if (!turnId) return { pending: false, turnId };
+  if (!root) return { pending: false, turnId };
   const next = db
     .query<{ id: string }, [string, string]>(
       `SELECT id FROM turns WHERE thread_id=?1 AND json_valid(routing_json)
       AND json_extract(routing_json,'$.kind')='continuation'
-      AND (json_extract(routing_json,'$.originalTurnId')=?2 OR json_extract(routing_json,'$.previousTurnId')=?2)
+      AND json_extract(routing_json,'$.originalTurnId')=?2
       ORDER BY seq DESC LIMIT 1`,
     )
-    .get(threadId, turnId);
+    .get(threadId, root);
   return { pending: false, turnId: next?.id ?? turnId };
 };

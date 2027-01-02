@@ -345,10 +345,13 @@ export const readMessageReply = (db: Database, turnId: string, messageId: string
     : undefined;
 };
 
+export const publicFinalReport =
+  "CASE WHEN routing_json IS NULL OR origin != 'agent' THEN final_report END";
+
 export const readTurnFinalReport = (db: Database, turnId: string): string | undefined =>
   db
     .query<{ readonly final_report: string | null }, [string]>(
-      "SELECT final_report FROM turns WHERE id = ? AND (routing_json IS NULL OR origin != 'agent')",
+      `SELECT ${publicFinalReport} AS final_report FROM turns WHERE id = ?`,
     )
     .get(turnId)?.final_report ?? undefined;
 

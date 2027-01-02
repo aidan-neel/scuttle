@@ -17,7 +17,7 @@ import { readScratchpad } from "../services/agent/agentScratchpadStore.ts";
 import { listMemories } from "../services/agent/agentStore.ts";
 import { listEnvironmentHandoffs } from "../services/environment/environmentHandoffStore.ts";
 import { safeJsonParse } from "../services/rowDecoders.ts";
-import type { TurnRow } from "../services/turnQueries.ts";
+import { publicFinalReport, type TurnRow } from "../services/turnQueries.ts";
 
 const withoutImages = (text: string) =>
   text.replace(/data:image\/[^,\s]+;base64,[a-z0-9+/=]+/gi, "[image]");
@@ -41,7 +41,7 @@ interface RecordBinding {
 export const turnRecords = (db: Database, thread: CloudThread) => {
   const rows = db
     .query<TurnRow & { final_report: string | null }, [string, number]>(
-      `SELECT id, thread_id, seq, user_message, assistant_message, final_report, status, error,
+      `SELECT id, thread_id, seq, user_message, assistant_message, ${publicFinalReport} AS final_report, status, error,
       model_selection_json, usage_json, cost_usd, started_at, completed_at FROM turns
       WHERE thread_id=? AND status IN ('completed','failed','interrupted') ORDER BY seq DESC LIMIT ?`,
     )

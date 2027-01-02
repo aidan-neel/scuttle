@@ -158,6 +158,9 @@ export const makeThreadTurnSend = (
       : yield* deferDuringRollover(threadId, input, origin);
     if (deferred) return deferred;
     if (activeRuns.has(threadId)) {
+      const active = activeRuns.get(threadId);
+      if (active && input.routing?.kind === "agentMessage")
+        deps.runnerDeps.liveActivityBuffer?.flushTurn(active.turnId);
       const outcome = yield* startingTurn(() =>
         dispatchMidRunTurn({
           db,

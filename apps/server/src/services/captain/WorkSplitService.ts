@@ -1,3 +1,4 @@
+import { publicFinalReport } from "../turnQueries.ts";
 import {
   CreateSideChatRequest,
   ForkThreadRequest,
@@ -27,7 +28,7 @@ const versionColumns =
 const decodeRun = Schema.decodeUnknownSync(SubagentRun);
 const decodeVersion = Schema.decodeUnknownSync(TurnMessageVersion);
 const turnFields = `seq,origin,session_epoch,user_message,assistant_message,thinking_text,status,started_at,completed_at,
- duration_ms,cost_usd,usage_json,error,model_selection_json,attachments_json,cost_detail_json,final_report,assistant_attachments_json,prompt_chips_json`;
+ duration_ms,cost_usd,usage_json,error,model_selection_json,attachments_json,cost_detail_json,assistant_attachments_json,prompt_chips_json`;
 const make = Effect.gen(function* () {
   const { db } = yield* SqliteDatabase;
   const bus = yield* EventBus;
@@ -82,8 +83,8 @@ const make = Effect.gen(function* () {
         parentThreadId,
       );
       if (splitKind === "fork") {
-        db.query(`INSERT INTO turns(id,thread_id,${turnFields})
- SELECT lower(hex(randomblob(16))),?,${turnFields} FROM turns WHERE thread_id=? AND seq<=? ORDER BY seq`).run(
+        db.query(`INSERT INTO turns(id,thread_id,${turnFields},final_report)
+ SELECT lower(hex(randomblob(16))),?,${turnFields},${publicFinalReport} FROM turns WHERE thread_id=? AND seq<=? ORDER BY seq`).run(
           id,
           parentThreadId,
           seq,
