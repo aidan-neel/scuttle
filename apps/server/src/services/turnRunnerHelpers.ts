@@ -28,6 +28,7 @@ import {
 } from "./turnQueries.ts";
 import { userNoteOf } from "./turnUserNote.ts";
 import type { ActiveRun, TurnRunnerDeps } from "./turnRunner.ts";
+import type { HarnessEvent } from "../providers/types.ts";
 
 export function turnFinishReason(
   run: ActiveRun,
@@ -40,6 +41,22 @@ export function turnFinishReason(
   if (run.parked !== undefined) return "run_limit";
   return run.controller.signal.aborted ? "aborted" : "provider_interrupted";
 }
+
+/** Keeps a private answer out of the transcript and holds it for the sender. */
+export const collectPrivateAnswer = () => {
+  let answer = "";
+  return {
+    text: () => answer,
+    unfinished: (status: TurnStatus, run: ActiveRun) =>
+      status === "interrupted" || run.superseded === true,
+    take: (event: HarnessEvent) => {
+      if (event.kind !== "assistant.delta" && event.kind !== "assistant.replace") return false;
+      answer = event.kind === "assistant.delta" ? answer + event.text : event.text;
+      return true;
+    },
+  };
+};
+
 const ACTIVITY_COLUMNS =
   "id, turn_id, thread_id, seq, kind, label, active_label, detail, status, started_at, completed_at, duration_ms";
 const ACTIVITY_PLACEHOLDERS = "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?";

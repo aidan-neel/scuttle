@@ -1,3 +1,5 @@
+import { routedPrompt, visibleRouting } from "./turnRouting.ts";
+import { pendingContinuation } from "./agentMessageSteer.ts";
 import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
@@ -36,7 +38,7 @@ import {
   type QueueDrainOutcome,
   startingTurn,
   type SupersedeRun,
-  turnStartError,
+  keepQueued,
 } from "./threadQueueDispatch.ts";
 import type {
   AfterPendingMove,
@@ -82,6 +84,7 @@ const stageThreadTurn = (
     readonly runnerDeps: TurnRunnerDeps;
     readonly thread: Thread;
     readonly startedAt: string;
+    readonly routing?: TurnMessageInput["routing"];
     readonly prompt: string;
     readonly attachments: ReadonlyArray<ThreadAttachment> | undefined;
     readonly promptChips: PromptChips | undefined;
@@ -114,6 +117,7 @@ const stageThreadTurn = (
     ...(origin === "user" ? {} : { origin }),
     sessionEpoch: thread.sessionEpoch ?? 0,
     userMessage: prompt,
+    ...visibleRouting(input.routing),
     ...turnPromptChips(prompt, attachments.persisted, input.promptChips),
     assistantMessage: "",
     thinkingText: "",
@@ -125,14 +129,17 @@ const stageThreadTurn = (
     approvals: [],
   };
 
-  insertTurnRow(db, seq, turn);
+  insertTurnRow(db, seq, turn, input.routing);
 
   const wrapped = wrapPromptForThread({
     workerContext: runnerDeps.workerContext,
     dataDir: runnerDeps.dataDir,
     db,
     thread,
-    userPrompt: prompt.trim().length > 0 ? prompt : ATTACHMENT_ONLY_PROMPT,
+    userPrompt: routedPrompt(
+      prompt.trim().length > 0 ? prompt : ATTACHMENT_ONLY_PROMPT,
+      input.routing,
+    ),
     apiBaseUrl,
     skillsRoot,
     personalSkillsDir: input.personalSkillsDir,
@@ -188,17 +195,18 @@ const stageThreadTurn = (
     });
 
     launchTurnExecution(runnerDeps, thread, turn, fullPrompt, providerConfig, extraEnv, {
+      privateReply: input.routing?.kind === "agentMessage",
       freshSessionPrompt,
       systemPromptAppend: wrapped.systemPromptAppend,
       resolvedAttachments: attachments.images,
       mcpServer,
       externalMcpServers,
       contextBudget,
-      // The user never sees a bounce turn, so results it carries stay due for a visible one.
       pendingEffects:
-        origin === "bounce" ? { ...wrapped.pendingEffects, results: [] } : wrapped.pendingEffects,
+        origin === "bounce" || input.routing?.kind === "agentMessage"
+          ? { ...wrapped.pendingEffects, results: [] }
+          : wrapped.pendingEffects,
       waitBeforeStart,
-      // Another agent or a waiting worker reads the turn's normal reply, so it stays public there.
       speech:
         wrapped.speaksThroughTools && origin !== "agent" && origin !== "bounce"
           ? { mayStaySilent: isWakeup(origin, prompt) }
@@ -275,6 +283,7 @@ export const startPreparedTurn = (
       runnerDeps: input.runnerDeps,
       thread: readThreadById(db, existing.id) ?? rolledThread,
       startedAt,
+      routing: turnInput.routing,
       prompt: turnInput.prompt,
       attachments: turnInput.attachments,
       promptChips: turnInput.promptChips,
@@ -327,12 +336,6 @@ export const buildTurnRunnerDeps = (
   readonly drainQueue: (threadId: ThreadId, queuedId?: string) => Promise<QueueDrainOutcome>;
   readonly boundary: ThreadTurnBoundary;
 } => {
-  const keepQueued = (threadId: ThreadId) => (error: unknown) =>
-    Effect.runFork(
-      Effect.logWarning(
-        `Kept the queued message on thread ${threadId}. ${turnStartError(error).detail}`,
-      ),
-    );
   const boundary = makeThreadTurnBoundary((threadId) => {
     void drainQueue(threadId).catch(keepQueued(threadId));
   });
@@ -396,6 +399,8 @@ export const buildTurnRunnerDeps = (
       const recovery = deps.rollovers?.afterTurnFailed(threadId, turn) ?? Promise.resolve(false);
       void recovery.then((recovered) => {
         if (deps.isDisposed()) return;
+        if (pendingContinuation(deps.db, threadId))
+          return void drainQueue(threadId).catch(keepQueued(threadId));
         if (!recovered) {
           void boundary.run(threadId, () => applyPendingMove(threadId, "hold"));
           return;

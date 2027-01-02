@@ -1,3 +1,4 @@
+import { continuationState } from "../services/agentMessageSteer.ts";
 import type { Database } from "bun:sqlite";
 import {
   type CreateThreadInput,
@@ -343,11 +344,13 @@ export const sendToThread = (
 
 export const waitForThreadTurn = async (deps: ThreadOrchestrationDeps, input: WaitArgs) => {
   const target = requireThread(deps.db, input.threadId);
+  const tracking = () => continuationState(deps.db, target.id, input.turnId);
   const turnSettled = () => {
+    if (tracking().pending) return false;
     const thread = requireThread(deps.db, target.id);
     if (thread.status.kind === "needs-input") return true;
     if (input.turnId === undefined) return !isBusy(thread);
-    return readTurnRow(deps.db, target.id, input.turnId)?.status !== "running";
+    return readTurnRow(deps.db, target.id, tracking().turnId)?.status !== "running";
   };
   const settled = await waitForThread(
     deps,
@@ -357,7 +360,7 @@ export const waitForThreadTurn = async (deps: ThreadOrchestrationDeps, input: Wa
   );
 
   const thread = requireThread(deps.db, target.id);
-  const turn = readTurnRow(deps.db, target.id, input.turnId);
+  const turn = tracking().pending ? null : readTurnRow(deps.db, target.id, tracking().turnId);
   const output = turn ? readTurnOutput(deps.db, turn.id) : ({ kind: "none" } as const);
   const finalText = turn ? (readTurnFinalReport(deps.db, turn.id) ?? turn.assistant_message) : "";
 

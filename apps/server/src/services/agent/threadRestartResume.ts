@@ -1,5 +1,7 @@
+import { nextRoutedTurn, pendingContinuation } from "../agentMessageSteer.ts";
+import { hasOpenQuestion } from "../openQuestions.ts";
 import type { Database } from "bun:sqlite";
-import type { ThreadId } from "@scuttle/shared/ids";
+import { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { isInboundParentThread } from "../environment/remote/inboundParents.ts";
 import { takeOwedRestartResumes } from "../restartResumeStore.ts";
@@ -29,7 +31,7 @@ export const makeThreadRestartResume = (deps: {
   const resumeOne = Effect.fn("AgentService.resumeInterruptedThread")(function* (
     threadId: ThreadId,
   ) {
-    const [queued] = listQueuedTurnsByThread(db, threadId);
+    const queued = nextRoutedTurn(db, listQueuedTurnsByThread(db, threadId));
     if (queued) yield* threads.promoteQueuedTurn(threadId, queued.id);
     else yield* threads.sendTurn(threadId, { prompt: THREAD_RESUME_PROMPT }, { origin: "system" });
     logRuntimeEvent({ event: "thread.resumed", threadId, queued: queued !== undefined });
@@ -37,8 +39,16 @@ export const makeThreadRestartResume = (deps: {
 
   const resumeInterruptedThreads = Effect.fn("AgentService.resumeInterruptedThreads")(function* () {
     const owedWakeups = new Set(listOwedWakeups(db));
-    const resumable = takeOwedRestartResumes(db).filter(
-      (threadId) => !owedWakeups.has(threadId) && isResumable(db, threadId),
+    const routed = db
+      .query<{ thread_id: string }, []>(
+        "SELECT DISTINCT thread_id FROM queued_turns WHERE status='queued' AND routing_json IS NOT NULL",
+      )
+      .all()
+      .map((row) => ThreadId.make(row.thread_id));
+    const resumable = [...new Set([...takeOwedRestartResumes(db), ...routed])].filter(
+      (threadId) =>
+        (pendingContinuation(db, threadId) || !owedWakeups.has(threadId)) &&
+        isResumable(db, threadId, routed.includes(threadId)),
     );
     yield* Effect.forEach(
       resumable,
@@ -57,10 +67,11 @@ export const makeThreadRestartResume = (deps: {
 
 // A thread that restarts keep cutting off is left for the user, so a turn that brings the server
 // down cannot restart it forever.
-const isResumable = (db: Database, threadId: ThreadId): boolean => {
+const isResumable = (db: Database, threadId: ThreadId, routed: boolean): boolean => {
   const restarts = countTrailingRestarts(db, threadId);
   return (
-    restarts > 0 &&
+    (restarts > 0 || routed) &&
+    (!routed || !hasOpenQuestion(db, threadId)) &&
     restarts <= MAX_RESTART_RESUMES &&
     readDelegationByChildThreadId(db, threadId) === null &&
     !isInboundParentThread(db, threadId)

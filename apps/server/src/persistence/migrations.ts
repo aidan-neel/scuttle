@@ -28,7 +28,7 @@ import { ensureVerificationSchemas } from "./verificationSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
 // 25: approval policy and budget. 26: worktree slots and hooks. 27: proofs, dismissals and quota handoffs. 28: model instructions and external skills.
-// 29: captain facets, crew, folders, asks, goals, swarms and work splits. 30: captain status. 31: cache telemetry and steering messages.
+// 29: captain facets, crew, folders, asks, goals, swarms and work splits. 30: captain status. 31: cache telemetry and steering messages. 32: agent message routing.
 
 const removeRegistryProviders = (db: Database) => {
   db.run("DELETE FROM provider_configs WHERE kind = 'acp-registry'");
@@ -391,6 +391,11 @@ const ensureV3Columns = (db: Database): void => {
   ensureDelegationColumns(db);
 };
 
+const ensureTurnRouting = (db: Database) => {
+  ensureColumn(db, "turns", "routing_json", "TEXT");
+  ensureColumn(db, "queued_turns", "routing_json", "TEXT");
+};
+
 export const applyScuttleMigrations = (db: Database): boolean => {
   const version =
     db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
@@ -425,6 +430,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       ensureDelegationCorrelationIndexes(db);
       ensureCaptainSchemas(db);
       if (version < 29) migrateAgentsToCaptains(db);
+      if (version < 32) ensureTurnRouting(db);
     })();
     finishMigration(db, CURRENT_SCHEMA_VERSION);
     return version < CURRENT_SCHEMA_VERSION;
@@ -470,6 +476,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       ensureDelegationCorrelationIndexes(db);
       ensureCaptainSchemas(db);
       if (wasExisting) migrateAgentsToCaptains(db);
+      ensureTurnRouting(db);
     })();
   } finally {
     if (fkEnabled) db.run("PRAGMA foreign_keys = ON;");

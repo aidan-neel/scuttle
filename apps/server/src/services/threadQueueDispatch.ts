@@ -1,3 +1,7 @@
+import { readPendingMoveRequestId } from "./environment/pendingEnvironmentMoveStore.ts";
+import { requeuePrivateAnswer } from "./agentMessageRecovery.ts";
+import { afterMovePrefix, nextRoutedTurn, prepareContinuation } from "./agentMessageSteer.ts";
+import { readRouting } from "./turnRouting.ts";
 import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
@@ -6,6 +10,7 @@ import type {
   ProviderConfig,
   QueuedTurn,
   SendTurnInput,
+  TurnRouting,
   SendTurnMode,
   SendTurnResult,
   Thread,
@@ -34,11 +39,12 @@ import { dismissPendingApprovalsForThread } from "./threadApprovals.ts";
 import { hasPendingThreadLocation } from "./threadLocationUpdate.ts";
 import { interruptThreadRun } from "./threadRewind.ts";
 import { ThreadServiceError } from "./threadServiceTypes.ts";
-import { readThreadById } from "./threadStore.ts";
+import { hasPendingEnvironmentMove, readThreadById } from "./threadStore.ts";
 import { isAutomatedOrigin } from "./turnQueries.ts";
 import type { TurnMessageInput } from "./turnRunInput.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 
+export type DispatchInput = SendTurnInput & { readonly routing?: TurnRouting };
 type SteeringTurnInput = TurnMessageInput & { readonly origin?: TurnOrigin };
 
 /** Stops the run a new turn replaces. Resolves once that run has ended. */
@@ -52,6 +58,26 @@ export type StartSteeringTurn = (
   supersede: SupersedeRun,
   claim?: ClaimQueuedTurn,
 ) => ThreadTurn;
+
+export const preservePrivateAnswer =
+  (
+    db: Database,
+    eventBus: EventBus.EventBus["Service"],
+    activeRuns: ReadonlyMap<string, ActiveRun>,
+    threadId: ThreadId,
+    start: StartSteeringTurn,
+  ): StartSteeringTurn =>
+  (input, supersede, claim) => {
+    const active = activeRuns.get(threadId);
+    if (active?.origin !== "agent") return start(input, supersede, claim);
+    let requeued = false;
+    const turn = start(input, supersede, () => {
+      claim?.();
+      requeued = !!requeuePrivateAnswer(db, active.turnId);
+    });
+    if (requeued) publishQueue(db, eventBus, threadId);
+    return turn;
+  };
 
 const sameProviderModel = (a: ModelSelection, b: ModelSelection): boolean =>
   a.providerId === b.providerId && a.model === b.model;
@@ -135,14 +161,20 @@ export const queueTurn = (input: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly threadId: ThreadId;
-  readonly turnInput: SendTurnInput;
+  readonly turnInput: DispatchInput;
   readonly origin: TurnOrigin;
 }): SendTurnResult => {
   const { db, turnInput, origin } = input;
+  const move =
+    turnInput.routing?.kind === "agentMessage" && hasPendingEnvironmentMove(db, input.threadId)
+      ? readPendingMoveRequestId(db, input.threadId)
+      : null;
   const queuedTurn = enqueueTurn(db, {
+    ...(move ? { id: afterMovePrefix(move) + crypto.randomUUID() } : {}),
     threadId: input.threadId,
     prompt: turnInput.prompt,
     ...omitUndefined({
+      routing: turnInput.routing,
       attachments: turnInput.attachments,
       promptChips: turnInput.promptChips,
       modelSelection: turnInput.modelSelection,
@@ -167,6 +199,7 @@ export const queueRetryFirst = (input: {
     threadId,
     prompt: turn.userMessage,
     ...omitUndefined({
+      routing: readRouting(db, "turns", turn.id),
       attachments: turn.attachments,
       promptChips: turn.promptChips,
       origin: turn.origin,
@@ -193,7 +226,7 @@ export const dispatchMidRunTurn = (input: {
   readonly activeRuns: ReadonlyMap<string, ActiveRun>;
   readonly pendingApprovals: Map<string, PendingApprovalResolver>;
   readonly existing: Thread;
-  readonly turnInput: SendTurnInput;
+  readonly turnInput: DispatchInput;
   readonly origin: TurnOrigin;
   readonly startSteeringTurn: StartSteeringTurn;
 }): { readonly error?: string; readonly result?: SendTurnResult } => {
@@ -202,6 +235,30 @@ export const dispatchMidRunTurn = (input: {
     return {
       error: "This thread already has a turn running. Stop it before sending another message.",
     };
+  }
+  if (turnInput.routing?.kind === "agentMessage") {
+    const thread = readThreadById(db, existing.id);
+    const active = input.activeRuns.get(existing.id);
+    const resume = thread && prepareContinuation(db, thread, active);
+    if (resume) {
+      try {
+        const turn = input.startSteeringTurn(
+          { ...turnInput, origin },
+          () => supersedeActiveRun(input.activeRuns, input.pendingApprovals, existing.id),
+          resume,
+        );
+        publishQueue(db, eventBus, existing.id);
+        return { result: { kind: "steered", turn } };
+      } catch (error) {
+        // Once launch committed, a notification failure must never enqueue a second copy.
+        if (
+          input.activeRuns.get(existing.id) !== active ||
+          db.query("SELECT 1 FROM queued_turns WHERE id=?").get("resume:" + active?.turnId)
+        )
+          throw error;
+      }
+    }
+    return { result: queueTurn({ db, eventBus, threadId: existing.id, turnInput, origin }) };
   }
   const mode = midRunMode(db, input.activeRuns, existing.id, turnInput);
   if (mode !== "queue" && hasPendingThreadLocation(db, existing.id)) {
@@ -222,9 +279,10 @@ export const dispatchMidRunTurn = (input: {
   return { result: { kind: "steered", turn } };
 };
 
-const queuedTurnInput = (item: QueuedTurn): SteeringTurnInput => ({
+const queuedTurnInput = (db: Database, item: QueuedTurn): SteeringTurnInput => ({
   prompt: item.prompt,
   ...omitUndefined({
+    routing: readRouting(db, "queued_turns", item.id),
     attachments: item.attachments,
     promptChips: item.promptChips,
     modelSelection: item.modelSelection,
@@ -258,7 +316,7 @@ export const promoteQueuedTurnOnThread = (input: {
     !hasPendingThreadLocation(db, thread.id)
   ) {
     const turn = startSteeringTurn(
-      queuedTurnInput(item),
+      queuedTurnInput(db, item),
       () => supersedeActiveRun(input.activeRuns, input.pendingApprovals, thread.id),
       () => claimQueuedTurn(db, thread.id, queuedId),
     );
@@ -314,7 +372,14 @@ const fromUser = (item: QueuedTurn) => (item.origin ?? "user") === "user";
 /** The user's queued messages wait for their answer to an open question. Other turns do not. */
 const nextQueuedTurn = (db: Database, threadId: ThreadId): QueuedTurn | undefined => {
   const queue = listQueuedTurnsByThread(db, threadId);
-  return hasOpenQuestion(db, threadId) ? queue.find((item) => !fromUser(item)) : queue[0];
+  return hasOpenQuestion(db, threadId)
+    ? queue.find(
+        (item) =>
+          !fromUser(item) &&
+          !item.id.startsWith("resume:") &&
+          !readRouting(db, "queued_turns", item.id),
+      )
+    : nextRoutedTurn(db, queue);
 };
 
 /**
@@ -372,10 +437,12 @@ export const drainNextQueuedTurn = async (input: {
     if (cannotStart()) break;
     const item = readQueuedTurnById(db, threadId, next.id);
     if (!item) continue;
+    if (!queuedId && item.id.startsWith("resume:") && nextQueuedTurn(db, threadId)?.id !== item.id)
+      continue;
     if (prepared.kind === "failed") return block(`Could not switch runtime: ${prepared.detail}`);
 
     try {
-      const turn = input.startTurn(prepared.thread, queuedTurnInput(item), providerConfig, () =>
+      const turn = input.startTurn(prepared.thread, queuedTurnInput(db, item), providerConfig, () =>
         claimQueuedTurn(db, threadId, item.id),
       );
       if (fromUser(item)) closeQuestionsForMessage(input);
@@ -388,3 +455,10 @@ export const drainNextQueuedTurn = async (input: {
   }
   return { kind: "idle" };
 };
+
+export const keepQueued = (threadId: ThreadId) => (error: unknown) =>
+  Effect.runFork(
+    Effect.logWarning(
+      `Kept the queued message on thread ${threadId}. ${turnStartError(error).detail}`,
+    ),
+  );

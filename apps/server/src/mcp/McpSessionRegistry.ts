@@ -1,4 +1,4 @@
-import type { AgentKind } from "@scuttle/contracts";
+import type { AgentKind, MessageSender } from "@scuttle/contracts";
 import { omitUndefined } from "@scuttle/shared/object";
 import * as Crypto from "node:crypto";
 
@@ -14,6 +14,7 @@ export interface IssueMcpTokenInput {
 }
 
 export interface McpSessionContext extends IssueMcpTokenInput {
+  readonly remoteSender?: MessageSender;
   readonly createdAt: number;
   readonly lastSeenAt: number;
 }

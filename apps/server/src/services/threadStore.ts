@@ -1,3 +1,4 @@
+import { recoverAgentMessages } from "./agentMessageRecovery.ts";
 import { readCaptains } from "./captain/captainStore.ts";
 import * as Schema from "effect/Schema";
 import { omitUndefined } from "@scuttle/shared/object";
@@ -260,6 +261,7 @@ export const recoverInterruptedThreads = (db: Database): void => {
   db.transaction(() => {
     if (hasRunningTurns) {
       recordRecoveredTurnCosts(db, now);
+      recoverAgentMessages(db, now);
       oweRestartResumes(db);
       db.query(
         `UPDATE turns

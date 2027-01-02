@@ -112,8 +112,9 @@ const presentInterAgentMessage = (
         detail: asString(input?.message),
       };
     }
+    case "scuttle_agent_message":
     case "scuttle_head_message": {
-      const target = asString(input?.bot) ?? "an agent";
+      const target = asString(input?.agent) ?? asString(input?.bot) ?? "an agent";
       const labelTarget = truncate(target, 48);
       return {
         activityKind: "tool",
@@ -197,7 +198,10 @@ export const presentToolActivity = (
   const baseName = stripMcpPrefix(name);
   const description = asString(input?.description) ?? asString(input?.toolSummary);
 
-  const interAgent = presentInterAgentMessage(baseName, input);
+  const interAgent =
+    baseName === "scuttle_tool_call" && input?.name === "scuttle_agent_message"
+      ? presentInterAgentMessage(input.name, asRecord(input.arguments))
+      : presentInterAgentMessage(baseName, input);
   if (interAgent !== undefined) return interAgent;
 
   if (COMMAND_TOOLS.has(name)) {

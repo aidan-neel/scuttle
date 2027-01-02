@@ -7,7 +7,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, use, useId, useState } from "react";
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { WorkerFace } from "@/components/agents/WorkerFace.tsx";
-import type { WorkerLook } from "@/components/agents/workerLook.ts";
+import { CaptainFace } from "@/components/captains/stream/CaptainFace.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Shimmer } from "@/components/ui/Shimmer.tsx";
@@ -55,21 +55,29 @@ function useSelf(
   directory: AgentDirectory,
 ): Pick<Counterparty, "name" | "look"> | undefined {
   const lead = use(LeadIdentityContext);
+  const self = resolveThreadSelf(threadId, directory);
+  if (self) return self;
   if (lead != null) return { name: lead.name, look: { kind: "bot", avatar: lead.avatar } };
 
-  return resolveThreadSelf(threadId, directory);
+  return undefined;
 }
 
 function HandoffFace({
   look,
   direction,
 }: {
-  readonly look: WorkerLook;
+  readonly look: Counterparty["look"];
   readonly direction: "received" | "sent";
 }) {
   return (
     <span className="relative mb-1.5 shrink-0">
-      <WorkerFace look={look} size="chat" />
+      {look.kind === "captain" ? (
+        <CaptainFace avatar={look.avatar} size="sidebar" />
+      ) : look.kind === "unknown" ? (
+        <span aria-hidden className="block size-7 rounded-full bg-fg-faint/20" />
+      ) : (
+        <WorkerFace look={look} size="chat" />
+      )}
       <span
         aria-hidden="true"
         className="absolute -right-1.5 -bottom-1.5 grid size-3.5 place-items-center rounded-full bg-raised text-fg ring-2 ring-canvas"
@@ -193,7 +201,7 @@ export function ReceivedAgentMessage({
   const reduced = useReducedMotion() === true;
   const directory = useAgentDirectory();
   const self = useSelf(threadId, directory);
-  const sender = resolveAgentCounterparty(message.rawAuthor, directory);
+  const sender = resolveAgentCounterparty(message.rawAuthor, directory, message.sender);
   const words = handoffWords(message.kind === "steer" ? "steer" : "message");
   const clock = formatClockTime(startedAt);
 
@@ -295,6 +303,7 @@ export function SentAgentMessageList({
 }) {
   const directory = useAgentDirectory();
   const self = useSelf(threadId, directory);
+  if (!self) return null;
 
   return (
     <ol aria-label="Messages sent to agents" className="my-1.5 flex flex-col gap-4">
@@ -310,11 +319,10 @@ export function SentAgentMessageList({
               className="overflow-clip [overflow-clip-margin:0.5rem]"
             >
               <div className="flex max-w-[86%] items-end gap-2">
-                <HandoffFace look={self?.look ?? recipient.look} direction="sent" />
+                <HandoffFace look={self.look} direction="sent" />
                 <div className="flex min-w-0 flex-col items-start gap-1">
                   <HandoffLabel steer={cluster.verb === "steer"}>
-                    {self === undefined ? words.toNobody : `${self.name} ${words.between}`}{" "}
-                    <PartyName party={recipient} />
+                    {self.name} {words.between} <PartyName party={recipient} />
                   </HandoffLabel>
                   {cluster.messages.map((message, index) => (
                     <SentMessage

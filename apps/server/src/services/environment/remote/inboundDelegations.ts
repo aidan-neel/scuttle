@@ -272,7 +272,15 @@ const executeRemoteTool = (
   )
     guard.assertThread(args.threadId, "controlling a thread");
 
-  return executeMcpTool(tool, args, session, deps);
+  const sender = input.caller.sender;
+  if (sender && sender.threadId !== input.caller.threadId)
+    throw new Error("Invalid remote sender.");
+  return executeMcpTool(
+    tool,
+    args,
+    sender ? { ...session, remoteSender: { ...sender, linked: true } } : session,
+    deps,
+  );
 };
 
 export const orchestrateRemoteTool = Effect.fn("InboundDelegations.orchestrate")(function* (

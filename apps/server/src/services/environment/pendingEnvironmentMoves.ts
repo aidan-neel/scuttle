@@ -1,3 +1,4 @@
+import { beforeMove } from "../agentMessageSteer.ts";
 import type { Database } from "bun:sqlite";
 import {
   environmentLabel,
@@ -106,7 +107,8 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
   const moving = new Map<ThreadId, PendingEnvironmentMove["to"]>();
   const retries = new Map<ThreadId, Retry>();
 
-  const isRunning = (thread: Thread) => deps.activeRuns.has(thread.id) || isBusy(thread);
+  const isRunning = (thread: Thread) =>
+    deps.activeRuns.has(thread.id) || isBusy(thread) || !!beforeMove(db, thread.id);
 
   const stopRetrying = (threadId: ThreadId) => {
     const retry = retries.get(threadId);
@@ -194,6 +196,7 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
       case "queue":
         yield* checkMovable(db, threadId);
         yield* checkTarget(thread, target, input);
+        if (!deps.activeRuns.has(threadId) && !isBusy(thread)) boundary.requestDrain(threadId);
         return {
           kind: "queued",
           thread: save(thread, decision.pending),
@@ -261,7 +264,12 @@ export const makePendingEnvironmentMoves = (deps: PendingEnvironmentMoveDeps) =>
     if (!hasPendingEnvironmentMove(db, threadId)) return { kind: "none" };
     const thread = readThreadById(db, threadId);
     const pending = thread?.pendingEnvironmentMove;
-    if (thread === null || pending === undefined || isRunning(thread)) return { kind: "none" };
+    if (thread === null || pending === undefined || deps.activeRuns.has(threadId) || isBusy(thread))
+      return { kind: "none" };
+    if (beforeMove(db, threadId)) {
+      if (after === "hold") boundary.requestDrain(threadId);
+      return { kind: "none" };
+    }
 
     const early = retries.get(threadId)?.kind === "waiting";
     const requestId = readPendingMoveRequestId(db, threadId);

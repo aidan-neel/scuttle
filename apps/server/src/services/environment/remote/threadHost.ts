@@ -1,3 +1,4 @@
+import { readRouting } from "../../turnRouting.ts";
 import type { Database } from "bun:sqlite";
 import type {
   HandoffAbortInput,
@@ -59,9 +60,14 @@ export const handoffQueue = (
   db: Database,
   threadId: ThreadId,
 ): ReadonlyArray<HandoffQueuedMessage> =>
-  listQueuedTurnsByThread(db, threadId)
-    .filter((item) => !isAutomatedOrigin(item.origin) && item.prompt.trim() !== "")
-    .map(({ id, prompt, origin }) => ({ id, content: prompt, ...(origin ? { origin } : {}) }));
+  listQueuedTurnsByThread(db, threadId).flatMap(({ id, prompt, origin }) => {
+    const routing = readRouting(db, "queued_turns", id);
+    if ((isAutomatedOrigin(origin) && routing?.kind !== "continuation") || !prompt.trim())
+      return [];
+    return [
+      { id, content: prompt, ...(origin ? { origin } : {}), ...(routing ? { routing } : {}) },
+    ];
+  });
 
 /** Takes the queue off a lead that leaves. The rows stay, because attachments don't travel. */
 export const shelveQueue = (db: Database, threadId: ThreadId): void => {
@@ -104,7 +110,13 @@ export const restoreHandoffQueue = (
       id: message.id,
       threadId,
       prompt: message.content,
-      origin: message.origin === "agent" ? "agent" : "user",
+      origin:
+        message.routing?.kind === "continuation"
+          ? message.routing.origin
+          : message.origin === "agent"
+            ? "agent"
+            : "user",
+      ...(message.routing ? { routing: message.routing } : {}),
     });
   }
 };

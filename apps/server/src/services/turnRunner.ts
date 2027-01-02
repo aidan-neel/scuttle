@@ -48,6 +48,7 @@ import { makeTurnRecorder } from "./turnRecorder.ts";
 import {
   ingestReplyImages,
   persistFirstUserTurnTitle,
+  collectPrivateAnswer,
   persistSettledTurn,
   turnActivitySummary,
   turnFinishReason,
@@ -111,6 +112,7 @@ export interface TurnLaunchOptions extends Pick<
   | "mcpServer"
   | "externalMcpServers"
 > {
+  readonly privateReply?: boolean;
   readonly pendingEffects?: PendingContextEffects | undefined;
   readonly contextBudget?: PreTurnBudget | undefined;
   readonly waitBeforeStart?: Promise<void> | undefined;
@@ -175,6 +177,7 @@ export const launchTurnExecution = (
   });
   if (speech !== undefined) activeRun.say = recorder.say;
 
+  const privateAnswer = launchOptions?.privateReply ? collectPrivateAnswer() : undefined;
   const stillOwnsThread = () => !activeRun.superseded && activeRuns.get(thread.id) === activeRun;
   const receipt = trackPromptReceipt(
     db,
@@ -241,7 +244,7 @@ export const launchTurnExecution = (
       deps,
       thread,
       turn.id,
-      outcome.finalMessage,
+      privateAnswer ? "" : outcome.finalMessage,
       result?.finalText,
     );
     if (isClosed()) return;
@@ -250,9 +253,8 @@ export const launchTurnExecution = (
     });
 
     // Readers prefer the final report over the reply, and a lead's final text is a private note.
-    const trimmedReport = speech ? undefined : (report ?? result?.finalText)?.trim();
-    const finalReport =
-      trimmedReport !== undefined && trimmedReport.length > 0 ? trimmedReport : undefined;
+    const fullReport = report ?? result?.finalText ?? privateAnswer?.text();
+    const finalReport = (speech ? undefined : fullReport?.trim()) || undefined;
     const { assistantText, thinkingText, noteChars, turnTotals, firstTokenMs, toolChars } =
       recorder.output();
     const budgetedUsage = withContextBreakdown(
@@ -305,7 +307,9 @@ export const launchTurnExecution = (
             costUsd,
             finalMessage,
             thinkingText,
-            finalReport,
+            finalReport: privateAnswer?.unfinished(outcome.status, activeRun)
+              ? undefined
+              : finalReport,
             completedAt,
             durationMs,
             nextStatus: ownsThread ? settledStatus : undefined,
@@ -379,7 +383,7 @@ export const launchTurnExecution = (
     }
     eventBus.publishSync({ kind: "turn.upserted", turn: settledTurn });
     if (ownsThread && outcome.status !== "failed") {
-      if (outcome.status === "completed" && turn.origin !== "bounce") {
+      if (!privateAnswer && outcome.status === "completed" && turn.origin !== "bounce") {
         const summary = turnActivitySummary(turn, finalMessage);
         if (summary.length > 0) onProjectActivity(thread, summary);
       }
@@ -427,6 +431,7 @@ export const launchTurnExecution = (
       },
       emit: (event) => {
         if (showsModelWork(event)) receipt.accept();
+        if (privateAnswer?.take(event)) return;
         recorder.handleEvent(event);
       },
     });

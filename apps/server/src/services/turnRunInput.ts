@@ -6,6 +6,7 @@ import {
   type ProviderConfig,
   type SendTurnInput,
   sessionWindowTokens,
+  type TurnRouting,
   type Thread,
   type ThreadAttachment,
 } from "@scuttle/contracts";
@@ -110,7 +111,7 @@ export const resolveTurnAttachments = (
   return { persisted, images, textOnly };
 };
 
-export type TurnMessageInput = Pick<
+export type TurnMessageInput = { readonly routing?: TurnRouting } & Pick<
   SendTurnInput,
   "prompt" | "attachments" | "promptChips" | "modelSelection" | "runtimeMode" | "interactionMode"
 >;

@@ -1,3 +1,4 @@
+import { TurnRouting } from "./agentMessage.ts";
 import { ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { CloudProjectId } from "./cloud.ts";
@@ -14,6 +15,7 @@ export const LEAD_HANDOFF_FEATURE = "lead-handoff";
 const Version = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 
 export const HandoffQueuedMessage = Schema.Struct({
+  routing: Schema.optionalKey(TurnRouting),
   id: Schema.String,
   content: Schema.String,
   origin: Schema.optionalKey(Schema.String),

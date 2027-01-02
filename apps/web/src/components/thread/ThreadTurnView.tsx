@@ -248,9 +248,9 @@ function TurnContent({
   const isSystem = turn.origin === "system";
   const isAgent = turn.origin === "agent";
   const inboundAgent = isAgent
-    ? parseInboundAgentMessage(turn.userMessage, agentPromptAuthor)
+    ? { ...parseInboundAgentMessage(turn.userMessage, agentPromptAuthor), sender: turn.sender }
     : undefined;
-  const sentAgentMessages = lead ? extractSentAgentMessages(turn.activities) : [];
+  const sentAgentMessages = extractSentAgentMessages(turn.activities);
   const questions = turn.approvals.filter(isQuestionApproval);
   const following = hasReply || sentImages.length > 0;
   const showsTyping = lead !== null && typing;
@@ -358,7 +358,7 @@ function TurnContent({
           {timestamp}
         </p>
       )}
-      {hidePrompt ? null : isSystem ? null : inboundAgent !== undefined ? (
+      {hidePrompt || turn.continuation || isSystem ? null : inboundAgent !== undefined ? (
         <ReceivedAgentMessage
           message={inboundAgent}
           startedAt={turn.startedAt}

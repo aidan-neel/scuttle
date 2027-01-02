@@ -1,3 +1,4 @@
+import { readRouting } from "../turnRouting.ts";
 import type { Database } from "bun:sqlite";
 import type { Agent, ThreadTurn } from "@scuttle/contracts";
 import type * as EventBus from "../EventBus.ts";
@@ -8,7 +9,11 @@ import { readAgentByPrimaryThreadId, updateAgentRow } from "./agentStore.ts";
 export const AGENT_SUMMARY_LIMIT = 400;
 
 const turnReplySummary = (db: Database, turn: ThreadTurn): string | undefined => {
-  if (turn.status !== "completed") return undefined;
+  if (
+    turn.status !== "completed" ||
+    (turn.origin === "agent" && readRouting(db, "turns", turn.id)?.kind === "agentMessage")
+  )
+    return undefined;
   const reply =
     turn.origin === "bounce"
       ? (turn.userNote ?? "")

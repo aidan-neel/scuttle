@@ -22,6 +22,7 @@ import type {
   ThreadLive,
   ThreadTurn,
   ThreadVisualization,
+  TurnRouting,
   TurnOrigin,
   UpdateThreadInput,
   UserInputAnswers,
@@ -155,7 +156,7 @@ export interface ThreadServiceShape {
   readonly dispatchTurn: (
     threadId: ThreadId,
     input: SendTurnInput,
-    options?: { readonly origin?: TurnOrigin },
+    options?: { readonly origin?: TurnOrigin; readonly routing?: TurnRouting },
   ) => Effect.Effect<SendTurnResult, ThreadServiceError>;
   readonly interrupt: (
     threadId: ThreadId,

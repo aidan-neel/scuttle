@@ -1,4 +1,5 @@
-import type { Agent, Thread, ThreadStatus, ThreadTurn } from "@scuttle/contracts";
+import type { MessageTarget } from "./messageDirectory.ts";
+import type { Thread, ThreadStatus, ThreadTurn } from "@scuttle/contracts";
 
 export type BotStatus = "idle" | "running" | "waiting" | "failed";
 
@@ -26,7 +27,11 @@ export const clipText = (text: string, limit: number): string => {
 
 const latest = (a: string, b: string | undefined): string => (b !== undefined && b > a ? b : a);
 
-export const describeBot = (agent: Agent, thread: Thread | null, queuedMessages: number) => ({
+export const describeBot = (
+  agent: MessageTarget,
+  thread: Thread | null,
+  queuedMessages: number,
+) => ({
   id: agent.id,
   name: agent.name,
   project: agent.projectName,
@@ -56,10 +61,10 @@ export const describeTurn = (turn: ThreadTurn, finalReport: string | undefined) 
 const normalizeName = (name: string) => name.trim().toLowerCase();
 
 export type BotMatch =
-  | { readonly kind: "found"; readonly agent: Agent }
+  | { readonly kind: "found"; readonly agent: MessageTarget }
   | { readonly kind: "missing"; readonly detail: string };
 
-export const matchBot = (agents: ReadonlyArray<Agent>, target: string): BotMatch => {
+export const matchBot = (agents: ReadonlyArray<MessageTarget>, target: string): BotMatch => {
   const byId = agents.find((agent) => agent.id === target.trim());
   if (byId) return { kind: "found", agent: byId };
 

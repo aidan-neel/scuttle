@@ -1,3 +1,4 @@
+import { beforeMove } from "../agentMessageSteer.ts";
 import type { Database } from "bun:sqlite";
 import * as NodePath from "node:path";
 import {
@@ -108,7 +109,7 @@ export const makeEnvironmentMover = (deps: EnvironmentMoverDeps) => {
       target,
       requestedCwd: input.targetCwd,
       finishMove: input.finishMove,
-      isRunning: deps.activeRuns.has(thread.id) || isBusy(thread),
+      isRunning: deps.activeRuns.has(thread.id) || isBusy(thread) || !!beforeMove(db, thread.id),
       isLocalDirectory,
       expandLocalPath,
     });

@@ -1,3 +1,4 @@
+import { MessageSender } from "./agentMessage.ts";
 import { CaptainFacet, CaptainCrewSummary } from "./captain.ts";
 import { ThreadSplitKind } from "./workSplit.ts";
 import { ActivityId, ApprovalId, ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
@@ -214,6 +215,8 @@ export const ThreadTurn = Schema.Struct({
   origin: Schema.optionalKey(TurnOrigin),
   sessionEpoch: Schema.optionalKey(Schema.Number),
   userMessage: Schema.String,
+  sender: Schema.optionalKey(MessageSender),
+  continuation: Schema.optionalKey(Schema.Boolean),
   promptChips: Schema.optionalKey(PromptChips),
   assistantMessage: Schema.String,
   userNote: Schema.optionalKey(Schema.String),

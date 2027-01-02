@@ -1,6 +1,5 @@
 import type {
   CreateThreadInput,
-  ProviderConfig,
   RespondApprovalInput,
   RewindThreadInput,
   Thread,
@@ -33,7 +32,8 @@ import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as ProviderService from "./ProviderService.ts";
 import { listCheckpointsByThread } from "./threadCheckpointStore.ts";
-import type { StartSteeringTurn } from "./threadQueueDispatch.ts";
+import { cancelContinuation } from "./agentMessageSteer.ts";
+import { publishQueue } from "./threadQueueDispatch.ts";
 import { updateThreadState } from "./threadLocationUpdate.ts";
 import { makeThreadCleanup } from "./threadCleanup.ts";
 import { makeThreadQueueOps } from "./threadQueueOps.ts";
@@ -58,11 +58,7 @@ import {
   ThreadServiceError,
   type ThreadServiceShape,
 } from "./threadServiceTypes.ts";
-import {
-  buildTurnRunnerDeps,
-  createThreadAndStartTurn,
-  startPreparedTurn,
-} from "./threadTurnDispatch.ts";
+import { buildTurnRunnerDeps, createThreadAndStartTurn } from "./threadTurnDispatch.ts";
 import { insertThreadWithProject } from "./threadInsert.ts";
 import { makeThreadTurnSend } from "./threadTurnSend.ts";
 import { turnLaunchConfig } from "./turnLaunchConfig.ts";
@@ -197,23 +193,6 @@ const make = Effect.gen(function* () {
     return providerConfig;
   });
 
-  const steeringTurnStarter =
-    (existing: Thread, providerConfig: ProviderConfig): StartSteeringTurn =>
-    (turnInput, supersede, claim) =>
-      startPreparedTurn({
-        db,
-        eventBus,
-        runnerDeps,
-        existing: readThreadById(db, existing.id) ?? existing,
-        turnInput,
-        origin: turnInput.origin ?? "user",
-        providerConfig,
-        apiBaseUrl: config.apiBaseUrlRef.url,
-        ...turnLaunchConfig(config),
-        supersede,
-        claim,
-      });
-
   const pageOps = makeThreadPageOps({ db, liveTurnBuffer, liveActivityBuffer, requireThread });
 
   const getDetail = Effect.fn("ThreadService.getDetail")(function* (threadId: ThreadId) {
@@ -275,7 +254,7 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
   });
 
-  const { dispatchTurn, sendTurn, turnState } = makeThreadTurnSend({
+  const { dispatchTurn, sendTurn, turnState, steeringTurnStarter } = makeThreadTurnSend({
     db,
     eventBus,
     activeRuns,
@@ -288,11 +267,12 @@ const make = Effect.gen(function* () {
     boundary,
     requireThread,
     requireEnabledProvider,
-    steeringTurnStarter,
   });
 
   const interrupt = (threadId: ThreadId, expectedTurnId?: TurnId) =>
     Effect.sync(() => {
+      if (cancelContinuation(db, threadId, activeRuns.get(threadId), expectedTurnId))
+        publishQueue(db, eventBus, threadId);
       rollovers.stop(threadId);
       return interruptThreadRun(activeRuns, pendingApprovals, threadId, expectedTurnId);
     });

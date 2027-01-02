@@ -1,3 +1,4 @@
+import { pendingContinuation } from "./agentMessageSteer.ts";
 import { readWorktreeStart } from "./agent/workerWorktreeStore.ts";
 import { readActiveDelegationByChildThread } from "./agent/agentWorkStore.ts";
 import type { Database } from "bun:sqlite";
@@ -7,6 +8,7 @@ import type {
   SendTurnResult,
   Thread,
   TurnOrigin,
+  TurnRouting,
 } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -16,11 +18,13 @@ import { liveSteer } from "./liveSteering.ts";
 import { hasOpenQuestion } from "./openQuestions.ts";
 import {
   closeQuestionsForMessage,
+  preservePrivateAnswer,
   dispatchMidRunTurn,
   midRunMode,
   deferDuringRollover as deferQueued,
   queueTurn,
   startingTurn,
+  type DispatchInput,
   type StartSteeringTurn,
   stopRunForPendingLocation,
 } from "./threadQueueDispatch.ts";
@@ -47,14 +51,30 @@ export const makeThreadTurnSend = (
     readonly requireEnabledProvider: (
       providerId: Thread["modelSelection"]["providerId"],
     ) => Effect.Effect<ProviderConfig, ThreadServiceError>;
-    readonly steeringTurnStarter: (
-      existing: Thread,
-      providerConfig: ProviderConfig,
-    ) => StartSteeringTurn;
   } & TurnLaunchConfig,
 ) => {
   const { db, eventBus, activeRuns, pendingApprovals, requireThread } = deps;
   const runState = { db, activeRuns, pendingApprovals };
+
+  const steeringTurnStarter = (
+    existing: Thread,
+    providerConfig: ProviderConfig,
+  ): StartSteeringTurn =>
+    preservePrivateAnswer(db, eventBus, activeRuns, existing.id, (turnInput, supersede, claim) =>
+      startPreparedTurn({
+        db,
+        eventBus,
+        runnerDeps: deps.runnerDeps,
+        existing: readThreadById(db, existing.id) ?? existing,
+        turnInput,
+        origin: turnInput.origin ?? "user",
+        providerConfig,
+        apiBaseUrl: deps.apiBaseUrl(),
+        ...turnLaunchConfig(deps),
+        supersede,
+        claim,
+      }),
+    );
 
   // A message that asks for the queue waits for the answer. Any other one replaces it.
   const closeQuestionsFor = (threadId: ThreadId, turnInput: SendTurnInput, origin: TurnOrigin) => {
@@ -64,7 +84,7 @@ export const makeThreadTurnSend = (
 
   // A person's message queued during a rollover asks for the queue, as it does on a held thread,
   // so it still starts when the rollover was a move's handoff after a failed turn.
-  const deferDuringRollover = (threadId: ThreadId, turnInput: SendTurnInput, origin: TurnOrigin) =>
+  const deferDuringRollover = (threadId: ThreadId, turnInput: DispatchInput, origin: TurnOrigin) =>
     Effect.promise(async () => {
       const rolling = deps.rolloverInProgress(threadId);
       const queued = await deferQueued(rolling, { db, eventBus, threadId, turnInput, origin });
@@ -83,12 +103,12 @@ export const makeThreadTurnSend = (
 
   const startOrHold = (
     prepared: Thread,
-    input: SendTurnInput,
+    input: DispatchInput,
     origin: TurnOrigin,
     providerConfig: ProviderConfig,
   ): Effect.Effect<SendTurnResult, ThreadServiceError> => {
     const threadId = prepared.id;
-    const held = turnState(threadId) !== "free";
+    const held = turnState(threadId) !== "free" || !!pendingContinuation(db, threadId);
     if (held && isAutomatedOrigin(origin)) {
       return Effect.fail(
         new ThreadServiceError({
@@ -97,7 +117,7 @@ export const makeThreadTurnSend = (
       );
     }
     closeQuestionsFor(threadId, input, origin);
-    if (held || (origin === "user" && hasOpenQuestion(db, threadId))) {
+    if (held || ((origin === "user" || input.routing) && hasOpenQuestion(db, threadId))) {
       const queued = queueTurn({ db, eventBus, threadId, turnInput: input, origin });
       // An empty drain would hold the turn boundary against the next turn.
       if (held) deps.boundary.requestDrain(threadId);
@@ -120,9 +140,12 @@ export const makeThreadTurnSend = (
 
   const dispatchTurn = Effect.fn("ThreadService.dispatchTurn")(function* (
     threadId: ThreadId,
-    input: SendTurnInput,
-    options?: { readonly origin?: TurnOrigin },
+    message: SendTurnInput,
+    options?: { readonly origin?: TurnOrigin; readonly routing?: TurnRouting },
   ) {
+    const input: DispatchInput = options?.routing
+      ? { ...message, routing: options.routing }
+      : message;
     const existing = yield* requireThread(threadId);
     const worker = readActiveDelegationByChildThread(db, threadId);
     if (worker?.status === "queued")
@@ -140,7 +163,8 @@ export const makeThreadTurnSend = (
     const origin = options?.origin ?? "user";
     const early = yield* deferDuringRollover(threadId, input, origin);
     if (early) return early;
-    yield* Effect.promise(() => stopRunForPendingLocation(runState, threadId, input, origin));
+    if (!input.routing)
+      yield* Effect.promise(() => stopRunForPendingLocation(runState, threadId, input, origin));
     const prepared = activeRuns.has(threadId)
       ? existing
       : yield* prepareThreadForTurn(
@@ -153,7 +177,14 @@ export const makeThreadTurnSend = (
       : yield* deferDuringRollover(threadId, input, origin);
     if (deferred) return deferred;
     if (activeRuns.has(threadId)) {
-      if (!isAutomatedOrigin(origin) && midRunMode(db, activeRuns, threadId, input) !== "queue") {
+      const active = activeRuns.get(threadId);
+      if (active && input.routing?.kind === "agentMessage")
+        deps.runnerDeps.liveActivityBuffer?.flushTurn(active.turnId);
+      if (
+        !input.routing &&
+        !isAutomatedOrigin(origin) &&
+        midRunMode(db, activeRuns, threadId, input) !== "queue"
+      ) {
         const steer = liveSteer(deps, prepared, input, origin);
         const turn = steer ? yield* steer : undefined;
         if (turn) return { kind: "steered" as const, turn };
@@ -167,7 +198,7 @@ export const makeThreadTurnSend = (
           existing: prepared,
           turnInput: input,
           origin,
-          startSteeringTurn: deps.steeringTurnStarter(prepared, providerConfig),
+          startSteeringTurn: steeringTurnStarter(prepared, providerConfig),
         }),
       );
       if (outcome.error !== undefined || !outcome.result) {
@@ -201,5 +232,5 @@ export const makeThreadTurnSend = (
     return outcome.turn;
   });
 
-  return { dispatchTurn, sendTurn, turnState };
+  return { dispatchTurn, sendTurn, turnState, steeringTurnStarter };
 };

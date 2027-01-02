@@ -1,3 +1,4 @@
+export * from "./agentMessage.ts";
 import * as Schema from "effect/Schema";
 import { WorkspaceChangedEvent } from "./live.ts";
 import * as Rpc from "./rpc.ts";

@@ -169,6 +169,11 @@ describe("dispatch outcome", () => {
 });
 
 describe("QueuedTurnBubbles", () => {
+  test("routed turns allow removal but not editing", () => {
+    const html = renderBubbles([queued("a", 0, { origin: "agent" }), queued("resume:t", 1)]);
+    expect(html).not.toContain("Edit queued message");
+    expect(html).toContain("Remove queued message 2");
+  });
   test("renders no bubbles when the queue is empty", () => {
     expect(renderBubbles([])).not.toContain("<li");
   });

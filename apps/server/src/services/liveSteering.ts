@@ -8,6 +8,7 @@ import { hasPendingThreadLocation } from "./threadLocationUpdate.ts";
 import { publishQueue, turnStartError } from "./threadQueueDispatch.ts";
 import { readQueuedTurnById } from "./threadQueueStore.ts";
 import { readTurnById } from "./threadStore.ts";
+import { readRouting } from "./turnRouting.ts";
 import type { TurnMessageInput } from "./turnRunInput.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 
@@ -36,6 +37,9 @@ export function liveSteer(
     !Bun.deepEquals(run.startedWith.modelSelection, thread.modelSelection) ||
     run.settling ||
     run.controller.signal.aborted ||
+    // A routed message needs its own turn, and a private answer must not take on other work.
+    (queuedId && readRouting(db, "queued_turns", queuedId)) ||
+    readRouting(db, "turns", run.turnId)?.kind === "agentMessage" ||
     (run.origin !== origin &&
       !(origin === "agent" && run.origin === "user" && thread.captainThreadId)) ||
     !input.prompt.trim() ||

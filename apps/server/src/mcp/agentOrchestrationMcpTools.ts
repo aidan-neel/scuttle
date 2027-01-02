@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { Agent } from "@scuttle/contracts";
+import { messageSender, messageTargets, type MessageTarget } from "../services/messageDirectory.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { AgentService } from "../services/AgentService.ts";
@@ -27,7 +27,12 @@ export const AGENT_ORCHESTRATION_MCP_TOOLS = [
     description:
       "Read a persistent agent's status, last summary and recent turns here or on a linked machine.",
     inputSchema: obj(
-      { environmentId, agent, messages: { type: "integer", minimum: 1, maximum: 20, default: 6 } },
+      {
+        environmentId,
+        agent,
+        messageId: str(undefined, 1),
+        messages: { type: "integer", minimum: 1, maximum: 20, default: 6 },
+      },
       ["agent"],
     ),
   },
@@ -35,7 +40,7 @@ export const AGENT_ORCHESTRATION_MCP_TOOLS = [
     name: "scuttle_agent_message",
     title: "Message a persistent agent",
     description:
-      "Delegate work or send a message to another persistent agent here or on a linked machine. Starts immediately if idle, queues if busy. Optionally wait for a reply.",
+      "Delegate work or send a message to another persistent agent here or on a linked machine. Starts if idle. Steering interrupts the current step and may cut off a command. If unsafe, the message queues. Wait for a reply or pass the returned messageId to scuttle_agent_read.",
     inputSchema: obj(
       {
         environmentId,
@@ -60,7 +65,11 @@ const decodeList = Schema.decodeUnknownSync(
   Schema.Struct({ projectId: Schema.optionalKey(nonEmpty) }),
 );
 const decodeRead = Schema.decodeUnknownSync(
-  Schema.Struct({ agent: nonEmpty, messages: Schema.optionalKey(integer(20)) }),
+  Schema.Struct({
+    agent: nonEmpty,
+    messageId: Schema.optionalKey(nonEmpty),
+    messages: Schema.optionalKey(integer(20)),
+  }),
 );
 const decodeMessage = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -72,7 +81,7 @@ const decodeMessage = Schema.decodeUnknownSync(
   }),
 );
 
-const identity = (target: Agent) => ({
+const identity = (target: MessageTarget) => ({
   agentId: target.id,
   name: target.name,
   projectId: target.projectId,
@@ -80,7 +89,7 @@ const identity = (target: Agent) => ({
   primaryThreadId: target.primaryThreadId,
   link: formatThreadLink(target.name, target.primaryThreadId),
 });
-const summary = (target: Agent, bot: BotSummary) => ({
+const summary = (target: MessageTarget, bot: BotSummary) => ({
   ...identity(target),
   kind: target.kind,
   projectPath: target.projectPath,
@@ -107,7 +116,7 @@ export const dispatchAgentOrchestration = async (
     guard: AntigravityGuard;
   },
 ) => {
-  const agents = await Effect.runPromise(agentSvc.list());
+  const agents = messageTargets(db, await Effect.runPromise(agentSvc.list()));
   if (name === "scuttle_agent_list") {
     const { projectId } = decodeList(args);
     return {
@@ -130,9 +139,10 @@ export const dispatchAgentOrchestration = async (
   if (match.kind === "missing")
     throw new Error(match.detail.replace("scuttle_heads_list", "scuttle_agent_list"));
   const target = match.agent;
+  const sender = session.remoteSender ?? messageSender(db, session.threadId);
   if (!("message" in input)) {
     const { bot, ...detail } = await Effect.runPromise(
-      messaging.readBot(target.id, input.messages ?? 6),
+      messaging.readBot(target.id, input.messages ?? 6, session.threadId, input.messageId),
     );
     return { agent: summary(target, bot), ...detail };
   }
@@ -143,7 +153,9 @@ export const dispatchAgentOrchestration = async (
     messaging.messageBot({
       bot: target.id,
       message: input.message,
-      from: input.from ?? "another Scuttle agent",
+      sender,
+      replyTo: session.threadId,
+      from: sender?.name ?? input.from ?? "another Scuttle agent",
       waitMs: input.wait ? (input.timeoutSeconds ?? 60) * 1000 : undefined,
     }),
   );

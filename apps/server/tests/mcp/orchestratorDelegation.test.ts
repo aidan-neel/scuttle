@@ -60,6 +60,9 @@ const setup = async () => {
     call,
     orchestrator,
     remotePath: harness.bPath,
+    relay: harness.relay,
+    peer: harness.b,
+    turn,
     [Symbol.asyncDispose]: async () => {
       await harness.stop();
       turn.mockRestore();
@@ -172,7 +175,70 @@ describe("orchestrator tools", () => {
       agent: { link },
     });
     expect(await t.call("scuttle_agent_read", target)).toMatchObject({ agent: { link } });
+    using remoteDb = new Database(t.remotePath, { readonly: true });
+    expect(
+      remoteDb
+        .query(
+          "SELECT json_extract(routing_json,'$.sender.id') AS sender,json_extract(routing_json,'$.sender.linked') AS linked FROM turns WHERE thread_id=?",
+        )
+        .get(orchestrator.primaryThreadId),
+    ).toEqual({ sender: t.orchestrator.id, linked: 1 });
+    t.relay.intercept((path, phase) =>
+      phase === "request" && path.endsWith("/orchestrate")
+        ? Response.json({ kind: "ok", result: { delivered: true, delivery: "queued" } })
+        : undefined,
+    );
+    expect(
+      await t.call("scuttle_agent_message", { ...target, message: "Older host" }),
+    ).toMatchObject({ delivery: "queued" });
   });
+  it("steers a linked captain and reads only its addressed answer", async () => {
+    await using t = await setup();
+    const ready = Promise.withResolvers<void>();
+    const resumed = Promise.withResolvers<void>();
+    t.turn.mockImplementation(async (input) => {
+      input.emit({ kind: "session", providerSessionId: "linked-session" });
+      if (input.prompt.includes("Answer only the sending agent"))
+        return { finalText: "linked answer" };
+      if (input.prompt.includes("Resume the interrupted work below")) {
+        resumed.resolve();
+        return { finalText: "original work done" };
+      }
+      ready.resolve();
+      await new Promise<void>((resolve) =>
+        input.signal.addEventListener("abort", () => resolve(), { once: true }),
+      );
+      return { interrupted: true };
+    });
+    const { agents } = Schema.decodeUnknownSync(
+      Schema.Struct({
+        agents: Schema.Array(Schema.Struct({ agentId: Schema.String, kind: Schema.String })),
+      }),
+    )(await t.call("scuttle_agent_list", { environmentId: bId }));
+    const agent = agents.find((a) => a.kind === "orchestrator")!.agentId;
+    const started = await signedInFetch(t.peer)(t.peer.url + "/api/agents/" + agent + "/turns", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ prompt: "Original work" }),
+    });
+    expect(started.ok).toBe(true);
+    await ready.promise;
+    const target = { agent, environmentId: bId };
+    const result = await t.call("scuttle_agent_message", {
+      ...target,
+      message: "Question",
+      wait: true,
+      timeoutSeconds: 5,
+    });
+    expect(result).toMatchObject({ delivery: "steered", reply: "linked answer" });
+    const { messageId } = Schema.decodeUnknownSync(Schema.Struct({ messageId: Schema.String }))(
+      result,
+    );
+    await resumed.promise;
+    expect(await t.call("scuttle_agent_read", { ...target, messageId })).toMatchObject({
+      messages: [{ messageId, reply: "linked answer" }],
+    });
+  }, 15000);
   it("routes a remote-bound local project ID by checkout path", async () => {
     await using t = await setup();
     const { repo } = temp.gitRepo("orchestrator-remote-");
