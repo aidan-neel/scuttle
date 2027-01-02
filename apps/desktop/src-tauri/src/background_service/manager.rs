@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
@@ -146,7 +147,12 @@ impl Definition {
         {
             return Err(error);
         }
-        fs::remove_file(&self.path).map_err(|e| e.to_string())?;
+        // Removing the file tells the supervisor to stop. An earlier attempt may have removed it.
+        if let Err(error) = fs::remove_file(&self.path)
+            && error.kind() != ErrorKind::NotFound
+        {
+            return Err(format!("Cannot remove {}: {error}", self.path.display()));
+        }
         timeout(Duration::from_secs(10), async {
             while self.active().await {
                 sleep(Duration::from_millis(100)).await;
