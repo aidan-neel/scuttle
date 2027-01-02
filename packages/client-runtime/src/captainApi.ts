@@ -6,11 +6,9 @@ import {
   CaptainGoal,
   CaptainQuietRun,
   CaptainSwarm,
-  type CreateFolderRequest,
   type CreateGoalRequest,
   type CreateSideChatRequest,
   type CreateThreadAskRequest,
-  Folder,
   type ForkThreadRequest,
   GoalMetricPoint,
   HunkVerdict,
@@ -24,12 +22,10 @@ import {
   type ThreadAskStatus,
   TurnMessageVersion,
   type UpdateCaptainRequest,
-  type UpdateFolderRequest,
   type UpdateGoalRequest,
   type UpsertHunkVerdictRequest,
 } from "@scuttle/contracts";
 import {
-  type FolderId,
   type GoalId,
   type SwarmId,
   type ThreadAskId,
@@ -61,8 +57,6 @@ const captains = lazyDecode(
 const captain = lazyDecode(CaptainFacet);
 const crew = lazyDecode(Schema.Array(Thread));
 const quietRuns = lazyDecode(Schema.Array(CaptainQuietRun));
-const folders = lazyDecode(Schema.Array(Folder));
-const folder = lazyDecode(Folder);
 const archived = lazyDecode(Schema.Array(ThreadId));
 const counts = lazyDecode(
   Schema.Struct({
@@ -119,13 +113,6 @@ export const createCaptainApi = (baseUrl?: string, options?: ClientRequestOption
     setKeepAwake: (id: ThreadId, enabled: boolean) =>
       empty(`${threadPath(id)}/keep-awake`, putJson({ enabled })),
 
-    listFolders: () => json("/api/folders", folders),
-    createFolder: (body: CreateFolderRequest) => json("/api/folders", folder, postJson(body)),
-    updateFolder: (id: FolderId, body: UpdateFolderRequest) =>
-      json(`/api/folders/${enc(id)}`, folder, patchJson(body)),
-    deleteFolder: (id: FolderId) => empty(`/api/folders/${enc(id)}`, remove),
-    reorderFolders: (orderedIds: ReadonlyArray<FolderId>) =>
-      json("/api/folders/reorder", folders, postJson({ orderedIds })),
     applyBulkThreadAction: (body: BulkThreadActionRequest) =>
       empty("/api/threads/bulk-action", postJson(body)),
     archiveSettledWithoutOpenPrs: () => json("/api/threads/archive-settled", archived, postJson()),

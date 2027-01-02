@@ -310,7 +310,6 @@ describe("WebSocket event batcher", () => {
 
 it("flushes before workspace changes and scopes worker notifications", () => {
   const events: ServerPushEvent[] = [
-    { kind: "folders.changed" },
     { kind: "drive.changed", scope: "captain", scopeId: THREAD },
     { kind: "thread.asks.changed", threadId: THREAD },
     { kind: "thread.captain.changed", threadId: THREAD },
@@ -323,9 +322,7 @@ it("flushes before workspace changes and scopes worker notifications", () => {
   batch.enqueue(delta(0, "a"));
   for (const event of events) {
     expect(matchesSubscribeFilter({ kind: "all" }, event)).toBe(true);
-    expect(matchesSubscribeFilter({ kind: "workers", threadIds: [THREAD] }, event)).toBe(
-      event.kind !== "folders.changed",
-    );
+    expect(matchesSubscribeFilter({ kind: "workers", threadIds: [THREAD] }, event)).toBe(true);
     expect(matchesSubscribeFilter({ kind: "workers", threadIds: [] }, event)).toBe(false);
     batch.enqueue(event);
   }
@@ -342,7 +339,6 @@ it("streams only watched threads to a watching client and tells it everything el
     turnUpserted(),
     threadUpserted("Renamed"),
     live(runningTool("a-1", "Reading")),
-    { kind: "folders.changed" },
   ];
 
   for (const event of streaming) {

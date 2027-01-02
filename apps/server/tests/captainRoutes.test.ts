@@ -258,23 +258,22 @@ it("sets the sidebar status with the captain tool and posts nothing in chat", as
 
 it("hydrates bulk changes and archives settled threads", async () => {
   const { api, id, base } = app;
-  const folder = Schema.decodeUnknownSync(C.Folder)(await api("folders", "POST", { name: "Work" }));
-  await api("folders/" + folder.id, "PATCH", { collapsed: true });
-  await api("folders/reorder", "POST", { orderedIds: [folder.id] });
-  expect(await api("folders")).toMatchObject([{ name: "Work", collapsed: true }]);
+  app.db.run("INSERT INTO folders(id,name,created_at,updated_at) VALUES ('old','Old','now','now')");
+  app.db.query("UPDATE threads SET folder_id='old' WHERE id=?").run(id);
   for (const action of [
-    { action: "folder", folderId: folder.id },
     { action: "pin", pinned: true },
     { action: "tag", tag: "todo" },
   ])
     await api("threads/bulk-action", "POST", { threadIds: [id], ...action });
   expect(await api(base)).toMatchObject({
-    thread: { folderId: folder.id, tags: ["todo"], pinned: true },
+    thread: { tags: ["todo"], pinned: true },
+  });
+  expect(await api(base)).not.toHaveProperty("thread.folderId");
+  expect(app.db.query("SELECT folder_id FROM threads WHERE id=?").get(id)).toEqual({
+    folder_id: "old",
   });
   await api(base + "/organize", "POST", { action: "unpin" });
   expect(await api(base)).toMatchObject({ thread: { pinned: false } });
-  await api("folders/" + folder.id, "DELETE");
-  expect(await api("folders")).toEqual([]);
   await api("threads/bulk-action", "POST", { action: "settle", threadIds: [id] });
   expect(await api("threads/archive-settled", "POST")).toEqual([id]);
 });
