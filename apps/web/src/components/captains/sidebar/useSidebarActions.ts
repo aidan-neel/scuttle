@@ -67,12 +67,6 @@ export function useSidebarActions(): { actions: SidebarActions; failed: boolean 
       promote: (thread: Thread) =>
         changeList(() => mutate((api) => api.promoteCaptain(thread.id, { name: thread.title }))),
       demote: (captainId) => changeList(() => mutate((api) => api.demoteCaptain(captainId))),
-      createFolder: (name) => attempt(() => mutate((api) => api.createFolder({ name }))),
-      renameFolder: (folderId, name) =>
-        attempt(() => mutate((api) => api.updateFolder(folderId, { name }))),
-      collapseFolder: (folderId, collapsed) =>
-        attempt(() => mutate((api) => api.updateFolder(folderId, { collapsed }))),
-      deleteFolder: (folderId) => changeList(() => mutate((api) => api.deleteFolder(folderId))),
     },
   };
 }

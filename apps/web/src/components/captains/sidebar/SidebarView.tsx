@@ -1,6 +1,6 @@
-import { EditOne, FolderPlus, PanelLeft, Search } from "@mynaui/icons-react";
+import { EditOne, PanelLeft, Search } from "@mynaui/icons-react";
 import type { Thread } from "@scuttle/contracts";
-import type { FolderId, ThreadId } from "@scuttle/shared/ids";
+import type { ThreadId } from "@scuttle/shared/ids";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { SettleToast } from "@/components/shell/SettleToast.tsx";
@@ -11,10 +11,9 @@ import { ScuttleMark } from "@/components/ui/ScuttleLogo.tsx";
 import type { UnifiedThreadRow } from "@/lib/fleetSelectors.ts";
 import { rootLocation } from "@/lib/workspaceScope.ts";
 import { cn } from "@/lib/utils";
-import { type PrChipState, SectionHeader } from "../primitives/index.ts";
+import { type PrChipState, ROW_LIST, SectionHeader } from "../primitives/index.ts";
 import { BulkActionBar } from "./BulkActionBar.tsx";
 import { CaptainSection } from "./CaptainSection.tsx";
-import { FolderSection } from "./FolderSection.tsx";
 import { RemoteThreadRow } from "./RemoteThreadRow.tsx";
 import { RowMenu } from "./RowMenu.tsx";
 import { SETTLED_PAGE, SettledSection } from "./SettledSection.tsx";
@@ -41,6 +40,7 @@ import {
 } from "./sidebarModel.ts";
 import { type SidebarPrefs, useSidebarPrefs } from "./sidebarPrefs.ts";
 import { ThreadRow } from "./ThreadRow.tsx";
+import { ThreadsEmptyState } from "./ThreadsEmptyState.tsx";
 import { useSelection } from "./useSelection.ts";
 import { useSettle } from "./useSettle.ts";
 
@@ -98,10 +98,8 @@ export function SidebarView({
   readonly failed: boolean;
 }) {
   const [prefs, setPrefs] = useSidebarPrefs();
-  const [creatingFolder, setCreatingFolder] = useState(false);
   const [filters, setFilters] = useState<SidebarFilters>(NO_FILTERS);
   const [confirm, setConfirm] = useState<SidebarConfirm | null>(null);
-  const [renamingFolderId, setRenamingFolderId] = useState<FolderId | null>(null);
   const [settledOpen, setSettledOpen] = useState(false);
   const [settledShown, setSettledShown] = useState(SETTLED_PAGE);
 
@@ -114,7 +112,6 @@ export function SidebarView({
   const unfiltered = isFiltering(filters) ? buildSidebar(input, prefs.groupBy, NO_FILTERS) : model;
   const selectable: ReadonlyArray<ThreadItem> = [
     ...model.pinned,
-    ...model.folders.flatMap(({ folder, items }) => (folder.collapsed ? [] : items)),
     ...model.groups.flatMap(({ items }) => items),
     ...(settledOpen ? model.settled.slice(0, settledShown) : []),
   ];
@@ -134,7 +131,6 @@ export function SidebarView({
         prStates,
         captains: unfiltered.captains,
         visibleCaptains: new Map(model.captains.map((item) => [item.threadId, item])),
-        folders: input.folders,
         tags: model.tags,
         selection,
         actions,
@@ -153,8 +149,6 @@ export function SidebarView({
             reopen: () => actions.changeRemote(row, "unsettle"),
           }),
         confirm: setConfirm,
-        renamingFolderId,
-        setRenamingFolderId,
         onOpenCaptainSettings,
         rowExtras,
       }}
@@ -241,28 +235,10 @@ export function SidebarView({
               <ThreadList items={model.pinned} remote={model.pinnedRemote} />
             </section>
           )}
-          {prefs.groupBy !== "none" && (
-            <FolderSection
-              folders={model.folders}
-              creating={creatingFolder}
-              onClose={() => setCreatingFolder(false)}
-            />
-          )}
           <section aria-label="Threads" className="mt-2.5 first:mt-0">
             <div className="relative">
               <SectionHeader title="Threads" />
-              <div className="absolute inset-y-0 right-0.5 flex items-center">
-                {prefs.groupBy !== "none" && (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="New folder"
-                    className="text-fg-muted"
-                    onClick={() => setCreatingFolder(true)}
-                  >
-                    <Icon icon={FolderPlus} className="size-3.5" />
-                  </Button>
-                )}
+              <div className="absolute inset-y-0 right-1.5 flex items-center">
                 <SidebarControls
                   prefs={prefs}
                   onPrefsChange={setPrefs}
@@ -285,9 +261,11 @@ export function SidebarView({
               ),
             )}
             {noThreads && !loading && (
-              <p className="flex h-7 items-center px-2 text-label text-fg-muted">
-                {isFiltering(filters) ? "No matches" : "No threads"}
-              </p>
+              <ThreadsEmptyState
+                filtered={isFiltering(filters)}
+                onNewThread={onNewThread}
+                onClearFilters={() => setFilters(NO_FILTERS)}
+              />
             )}
           </section>
           <SettledSection
@@ -327,7 +305,7 @@ function ThreadList({
   readonly remote: ReadonlyArray<RemoteItem>;
 }) {
   return (
-    <ul>
+    <ul className={ROW_LIST}>
       {mergeRemote(items, remote).map((entry) =>
         entry.kind === "local" ? (
           <ThreadRow key={entry.item.thread.id} item={entry.item} />

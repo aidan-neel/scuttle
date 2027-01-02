@@ -12,15 +12,6 @@ const copyFor = (confirm: SidebarConfirm) => {
         confirmLabel: "Delete",
       };
     }
-    case "delete-folder":
-      return {
-        title: `Delete ${confirm.folder.name}?`,
-        description:
-          confirm.count === 1
-            ? "Its thread moves back to Threads."
-            : `Its ${confirm.count} threads move back to Threads.`,
-        confirmLabel: "Delete",
-      };
     case "demote":
       return {
         title: `Make ${confirm.captain.name} a regular thread?`,
@@ -34,8 +25,6 @@ const run = (confirm: SidebarConfirm, actions: SidebarActions): Promise<boolean>
   switch (confirm.kind) {
     case "delete-threads":
       return actions.deleteThreads(confirm.threadIds);
-    case "delete-folder":
-      return actions.deleteFolder(confirm.folder.id);
     case "demote":
       return actions.demote(confirm.captain.threadId);
   }

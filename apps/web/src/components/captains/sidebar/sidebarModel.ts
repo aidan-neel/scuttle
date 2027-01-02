@@ -1,4 +1,4 @@
-import type { CaptainAvatar, Folder, Thread } from "@scuttle/contracts";
+import type { CaptainAvatar, Thread } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import type { UnifiedThreadRow } from "@/lib/fleetSelectors.ts";
 import { isAgentStarted, isOpenUserThread, type SpawnedThreadIds } from "@/lib/sidebarThreads.ts";
@@ -21,7 +21,6 @@ export interface SidebarInput {
   readonly threads: ReadonlyArray<Thread>;
   /** Undefined until the Captain list loads; thread facets stand in for it. */
   readonly captains: ReadonlyArray<CaptainListEntry> | undefined;
-  readonly folders: ReadonlyArray<Folder>;
   readonly spawned: SpawnedThreadIds;
   readonly unreadThreadIds: ReadonlySet<string>;
   /** Open questions per thread. */
@@ -63,11 +62,6 @@ export interface CrewItem extends ThreadItem {
   readonly place: number;
 }
 
-export interface FolderItem {
-  readonly folder: Folder;
-  readonly items: ReadonlyArray<ThreadItem>;
-}
-
 export interface ThreadGroup {
   readonly key: string;
   readonly label: string | null;
@@ -79,7 +73,6 @@ export interface SidebarModel {
   readonly captains: ReadonlyArray<CaptainItem>;
   readonly pinned: ReadonlyArray<ThreadItem>;
   readonly pinnedRemote: ReadonlyArray<RemoteItem>;
-  readonly folders: ReadonlyArray<FolderItem>;
   readonly groups: ReadonlyArray<ThreadGroup>;
   readonly settled: ReadonlyArray<ThreadItem>;
   readonly tags: ReadonlyArray<string>;
@@ -289,29 +282,15 @@ export const buildSidebar = (
   const unpinned = open.filter((item) => !isPinned(item.thread));
   const pinnedRemote = remote.filter(({ row }) => isPinnedRow(row));
   const looseRemote = remote.filter(({ row }) => !isPinnedRow(row));
-  const folderIds = new Set<string>(
-    groupBy === "none" ? [] : input.folders.map((folder) => folder.id),
-  );
-  const loose = unpinned.filter(
-    ({ thread }) => thread.folderId === undefined || !folderIds.has(thread.folderId),
-  );
 
   return {
     captains,
     pinned,
     pinnedRemote,
-    folders: input.folders
-      .filter((folder) => folderIds.has(folder.id))
-      .toSorted((a, b) => a.sortOrder - b.sortOrder)
-      .map((folder) => ({
-        folder,
-        items: unpinned.filter(({ thread }) => thread.folderId === folder.id),
-      }))
-      .filter(({ items }) => items.length > 0 || !isFiltering(filters)),
     groups:
       groupBy === "projects"
-        ? byProject(loose, looseRemote)
-        : [{ key: "all", label: null, items: loose, remote: looseRemote }],
+        ? byProject(unpinned, looseRemote)
+        : [{ key: "all", label: null, items: unpinned, remote: looseRemote }],
     settled,
     tags: [...new Set(input.threads.flatMap((thread) => thread.tags ?? []))].toSorted(),
   };

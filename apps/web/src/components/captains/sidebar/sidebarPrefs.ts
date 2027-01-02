@@ -5,18 +5,24 @@ import { useState } from "react";
 const STORAGE_KEY = "scuttle.captainsSidebar";
 
 export const SidebarPrefs = Schema.Struct({
-  groupBy: Schema.Literals(["projects", "folders", "none"]),
+  groupBy: Schema.Literals(["projects", "none"]),
   density: Schema.Literals(["detailed", "compact"]),
 });
 export type SidebarPrefs = typeof SidebarPrefs.Type;
 
-export const DEFAULT_PREFS: SidebarPrefs = { groupBy: "folders", density: "detailed" };
+export const DEFAULT_PREFS: SidebarPrefs = { groupBy: "none", density: "detailed" };
 
-const decode = Schema.decodeUnknownOption(Schema.fromJsonString(SidebarPrefs));
+/** Earlier versions could also group by thread folders. */
+const StoredPrefs = Schema.Struct({
+  ...SidebarPrefs.fields,
+  groupBy: Schema.Literals(["projects", "folders", "none"]),
+});
+const decode = Schema.decodeUnknownOption(Schema.fromJsonString(StoredPrefs));
 
-const readPrefs = (): SidebarPrefs => {
+export const readPrefs = (): SidebarPrefs => {
   try {
-    return Option.getOrElse(decode(localStorage.getItem(STORAGE_KEY)), () => DEFAULT_PREFS);
+    const stored = Option.getOrElse(decode(localStorage.getItem(STORAGE_KEY)), () => DEFAULT_PREFS);
+    return { ...stored, groupBy: stored.groupBy === "projects" ? "projects" : "none" };
   } catch {
     return DEFAULT_PREFS;
   }

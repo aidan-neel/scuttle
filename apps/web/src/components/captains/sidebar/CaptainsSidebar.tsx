@@ -4,7 +4,7 @@ import { collectDelegatedThreadIds } from "@/lib/sidebarThreads.ts";
 import { isThreadUnread, useSeenMarks } from "@/lib/threadSeen.ts";
 import { useUnifiedThreads } from "@/lib/useFleetThreads.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { useCaptainsList, useFoldersList, useNeedsYouSummary, usePendingAsksList } from "../api.ts";
+import { useCaptainsList, useNeedsYouSummary, usePendingAsksList } from "../api.ts";
 import type { SidebarInput } from "./sidebarModel.ts";
 import { type SidebarShellProps, SidebarView } from "./SidebarView.tsx";
 import { useSidebarActions } from "./useSidebarActions.ts";
@@ -20,7 +20,6 @@ export function CaptainsSidebar(props: CaptainsSidebarProps) {
   const agentWork = useWorkspaceSelector((state) => state.agentWork);
   const threadDelegations = useWorkspaceSelector((state) => state.threadDelegations);
   const captains = resourceValue(useCaptainsList());
-  const folders = resourceValue(useFoldersList());
   const asks = resourceValue(usePendingAsksList());
   const needsYou = useNeedsYouSummary();
   const seen = useSeenMarks();
@@ -39,7 +38,6 @@ export function CaptainsSidebar(props: CaptainsSidebarProps) {
   const input: SidebarInput = {
     threads,
     captains,
-    folders: folders ?? [],
     spawned: {
       agentThreadIds,
       delegatedThreadIds: collectDelegatedThreadIds(links, agentWork, threadDelegations),

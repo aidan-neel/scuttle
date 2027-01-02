@@ -1,8 +1,10 @@
 import { ChevronRight as ChevronRightIcon, EyeOff as EyeOffIcon } from "@mynaui/icons-react";
 import { AnimatePresence, motion } from "motion/react";
 import { type ReactNode, useState } from "react";
+import { ROW_LIST } from "@/components/captains/primitives/index.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { heightReveal } from "@/lib/motion";
+import { cn } from "@/lib/utils.ts";
 import { NavRowLabel } from "./NavRowLabel.tsx";
 
 interface HiddenAgentsProps {
@@ -43,7 +45,7 @@ export function HiddenAgents({ count, needsYou, children }: HiddenAgentsProps) {
       <AnimatePresence initial={false}>
         {expanded && (
           <motion.div key="hidden-agents" {...heightReveal} className="overflow-hidden">
-            <ul>{children}</ul>
+            <ul className={cn(ROW_LIST, "pt-0.5")}>{children}</ul>
           </motion.div>
         )}
       </AnimatePresence>

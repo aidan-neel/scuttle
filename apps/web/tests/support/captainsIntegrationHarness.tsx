@@ -210,7 +210,6 @@ export function installCaptainsIntegration() {
     };
     world.routes = {
       "GET /api/captains": () => [{ threadId: ROOK.id, captain: FACET, captainSummary: SUMMARY }],
-      "GET /api/folders": () => [],
       "GET /api/needs-you/asks": () => [],
       "GET /api/threads/rook/asks": () => [],
       "GET /api/threads/rook/quiet-runs": () => [],

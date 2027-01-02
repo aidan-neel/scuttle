@@ -1,5 +1,5 @@
-import type { BulkThreadActionRequest, Folder, Thread } from "@scuttle/contracts";
-import type { FolderId, ThreadId } from "@scuttle/shared/ids";
+import type { BulkThreadActionRequest, Thread } from "@scuttle/contracts";
+import type { ThreadId } from "@scuttle/shared/ids";
 import { createContext, use } from "react";
 import type { UnifiedThreadRow } from "@/lib/fleetSelectors.ts";
 import type { PrChipState } from "../primitives/index.ts";
@@ -25,15 +25,10 @@ export interface SidebarActions {
   readonly archiveSettled: () => Promise<boolean>;
   readonly promote: (thread: Thread) => Promise<boolean>;
   readonly demote: (captainId: ThreadId) => Promise<boolean>;
-  readonly createFolder: (name: string) => Promise<boolean>;
-  readonly renameFolder: (folderId: FolderId, name: string) => Promise<boolean>;
-  readonly collapseFolder: (folderId: FolderId, collapsed: boolean) => Promise<boolean>;
-  readonly deleteFolder: (folderId: FolderId) => Promise<boolean>;
 }
 
 export type SidebarConfirm =
   | { readonly kind: "delete-threads"; readonly threadIds: ReadonlyArray<ThreadId> }
-  | { readonly kind: "delete-folder"; readonly folder: Folder; readonly count: number }
   | { readonly kind: "demote"; readonly captain: CaptainItem };
 
 /** Row menu entries whose dialogs live outside the sidebar. */
@@ -49,7 +44,6 @@ export interface SidebarContextValue {
   readonly prStates: Readonly<Record<string, PrChipState>>;
   readonly visibleCaptains: ReadonlyMap<string, CaptainItem>;
   readonly captains: ReadonlyArray<CaptainItem>;
-  readonly folders: ReadonlyArray<Folder>;
   readonly tags: ReadonlyArray<string>;
   readonly selection: SidebarSelection;
   readonly actions: SidebarActions;
@@ -57,8 +51,6 @@ export interface SidebarContextValue {
   readonly settle: (thread: Thread) => void;
   readonly settleRemote: (row: UnifiedThreadRow) => void;
   readonly confirm: (confirm: SidebarConfirm) => void;
-  readonly renamingFolderId: FolderId | null;
-  readonly setRenamingFolderId: (folderId: FolderId | null) => void;
   readonly onOpenCaptainSettings: ((captainId: ThreadId) => void) | undefined;
   readonly rowExtras: ThreadRowExtras | undefined;
 }
