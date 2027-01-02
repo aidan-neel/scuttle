@@ -63,7 +63,7 @@ export const buildAcpPromptBlocks = (
 };
 
 export type HarnessEvent =
-  | { readonly kind: "session"; readonly providerSessionId: string }
+  | { readonly kind: "session"; readonly providerSessionId: string; readonly fresh?: boolean }
   | { readonly kind: "thinking.delta"; readonly text: string }
   | { readonly kind: "assistant.delta"; readonly text: string }
   | {
@@ -146,10 +146,14 @@ export interface HarnessTurnInput {
         readonly authorizationHeader: string;
         readonly threadId: string;
         readonly offersQuestionTool: boolean;
+        readonly revoke?: () => void;
       }
     | undefined;
   readonly externalMcpServers?: ReadonlyArray<ExternalMcpServer> | undefined;
   readonly onProviderStarted?: OnProviderStarted | undefined;
+  readonly onPromptReceived?: () => void;
+  readonly onSteerReady?: (send: ((prompt: string) => Promise<boolean>) | undefined) => void;
+  readonly captain?: boolean;
   readonly signal: AbortSignal;
   readonly emit: (event: HarnessEvent) => void;
 }
@@ -159,7 +163,7 @@ export interface ModelCost {
   readonly costUsd: number;
   readonly inputTokens: number;
   readonly outputTokens: number;
-  readonly cacheReadTokens: number;
+  readonly cacheReadTokens?: number;
   readonly cacheCreationTokens: number;
 }
 

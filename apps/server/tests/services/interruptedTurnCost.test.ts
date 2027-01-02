@@ -76,8 +76,8 @@ const expectFinalUsage = (
       cost_usd: costUsd,
       input_tokens: finalizedUsage.inputTokens,
       output_tokens: finalizedUsage.outputTokens,
-      cache_read_tokens: finalizedUsage.cacheReadTokens ?? 0,
-      cache_write_tokens: finalizedUsage.cacheCreationTokens ?? 0,
+      cache_read_tokens: turnTotals.cacheReadTokens ?? 0,
+      cache_write_tokens: turnTotals.cacheCreationTokens ?? 0,
     },
   ]);
 };
@@ -111,12 +111,7 @@ describe("startup recovery", () => {
 
     recoverInterruptedThreads(db);
 
-    expectFinalUsage(
-      db,
-      "interrupted",
-      { inputTokens: 0, outputTokens: 401, cacheReadTokens: 0, cacheCreationTokens: 0 },
-      0.010025,
-    );
+    expectFinalUsage(db, "interrupted", { inputTokens: 0, outputTokens: 401 }, 0.010025);
   });
 
   it("prices a turn left running from its turn totals, not its last call", () => {
@@ -168,7 +163,7 @@ describe("settling a streamed Claude reply", () => {
     {
       status: "completed",
       usage: { inputTokens: 1_000, outputTokens: 2, startContextTokens: 3_800 },
-      totals: { inputTokens: 1_000, outputTokens: 2 },
+      totals: { ...streamedUsage, outputTokens: 2 },
       costUsd: 0.00505,
     },
   ] satisfies ReadonlyArray<{

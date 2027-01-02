@@ -6,7 +6,7 @@ const EXECUTION_RULES = [
 ].join("\n");
 
 export const AGENT_AUTONOMY_GUIDELINES = [
-  'These execution rules supersede older "Converse First", "Waiting on you", or unconditional "end your turn" guidance in instructionsMd above.',
+  'These execution rules supersede older "Converse First", "Waiting on you", or unconditional "end your turn" guidance in instructionsMd.',
   EXECUTION_RULES,
 ].join("\n");
 

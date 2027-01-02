@@ -240,7 +240,7 @@ export const listIssuesAssignedToAgent = (
       `${ISSUE_SELECT_SINGLE}
        WHERE (i.agent_id = ? OR (i.assignee_kind = 'agent' AND i.assignee_agent_id = ?))
          AND NOT (gl.id IS NOT NULL AND i.assignee_kind = 'unassigned')
-       ORDER BY i.updated_at DESC`,
+       ORDER BY i.updated_at DESC, i.id ASC`,
     )
     .all(agentId, agentId)
     .map(rowToIssue);
@@ -396,7 +396,7 @@ export const listRecentUserIssueActivities = (
        WHERE a.actor_kind = 'user'
          AND (i.agent_id = ? OR (i.assignee_kind = 'agent' AND i.assignee_agent_id = ?))
          AND i.state NOT IN ('done', 'canceled')
-       ORDER BY a.created_at DESC
+       ORDER BY a.created_at DESC, a.id ASC
        LIMIT ?`,
     )
     .all(agentId, agentId, limit)

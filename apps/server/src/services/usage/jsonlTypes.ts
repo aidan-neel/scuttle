@@ -7,6 +7,7 @@ export interface ScannedBucket {
   readonly outputTokens: number;
   readonly cacheReadTokens: number;
   readonly cacheWriteTokens: number;
+  readonly cacheCreation1hTokens?: number;
   readonly costUsd: number;
 }
 
@@ -47,6 +48,9 @@ export const addToBucket = (buckets: BucketMap, entry: ScannedBucket): void => {
   existing.outputTokens += entry.outputTokens;
   existing.cacheReadTokens += entry.cacheReadTokens;
   existing.cacheWriteTokens += entry.cacheWriteTokens;
+  if (entry.cacheCreation1hTokens)
+    existing.cacheCreation1hTokens =
+      (existing.cacheCreation1hTokens ?? 0) + entry.cacheCreation1hTokens;
   existing.costUsd += entry.costUsd;
 };
 

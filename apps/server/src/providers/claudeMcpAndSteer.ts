@@ -1,3 +1,5 @@
+import { RUNTIME_POLICY } from "./runtimePolicy.ts";
+import { orderedServers, orderedEntries } from "./mcpOrder.ts";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -31,19 +33,23 @@ export const buildClaudeMcpConfigArg = (
       timeout: SCUTTLE_MCP_TOOL_TIMEOUT_SEC * 1_000,
     };
   }
-  for (const srv of externalMcpServers ?? []) {
+  for (const srv of orderedServers(externalMcpServers)) {
     if (!srv.enabled || srv.name.toLowerCase() === "scuttle") continue;
     if (srv.transport === "http" && srv.url) {
       mcpServers[srv.name] = {
         type: "http",
         url: srv.url,
-        ...(Object.keys(srv.headers).length > 0 ? { headers: srv.headers } : {}),
+        ...(Object.keys(srv.headers).length > 0
+          ? { headers: Object.fromEntries(orderedEntries(srv.headers)) }
+          : {}),
       };
     } else if (srv.transport === "stdio" && srv.command) {
       mcpServers[srv.name] = {
         command: srv.command,
         args: [...srv.args],
-        ...(Object.keys(srv.env).length > 0 ? { env: srv.env } : {}),
+        ...(Object.keys(srv.env).length > 0
+          ? { env: Object.fromEntries(orderedEntries(srv.env)) }
+          : {}),
       };
     }
   }
@@ -143,4 +149,34 @@ export const hasClaudeAuthHints = async (
   if (configuredDir || (deps.platform ?? process.platform) !== "darwin") return false;
 
   return (deps.hasKeychainItem ?? hasKeychainItem)(CLAUDE_KEYCHAIN_SERVICE, runtime.env);
+};
+
+const claudePermissionMode = (input: HarnessTurnInput): string =>
+  input.interactionMode === "plan"
+    ? "plan"
+    : RUNTIME_POLICY[input.runtimeMode].claude.permissionMode;
+
+export const buildClaudeArgs = (input: HarnessTurnInput): string[] => {
+  const args = [
+    "--print",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--replay-user-messages",
+    "--permission-mode",
+    claudePermissionMode(input),
+    "--permission-prompt-tool",
+    "stdio",
+  ];
+  if (RUNTIME_POLICY[input.runtimeMode].claude.skipPermissionsFlag)
+    args.push("--allow-dangerously-skip-permissions");
+  if (input.model.trim().length > 0 && input.model !== "default") {
+    args.push("--model", input.model);
+  }
+  if (input.effort) args.push("--effort", input.effort);
+  if (input.providerSessionId) args.push("--resume", input.providerSessionId);
+  return args;
 };

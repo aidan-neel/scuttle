@@ -21,7 +21,7 @@ import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
 import { readActiveDelegationByChildThread } from "./agent/agentWorkStore.ts";
 import {
-  commitAcceptedPromptEffects,
+  trackPromptReceipt,
   persistTurnContextEffects,
   type PendingContextEffects,
 } from "./agent/turnContextEffects.ts";
@@ -39,7 +39,7 @@ import { endSessionProcesses } from "./sessionProcesses.ts";
 import { readThreadById } from "./threadStore.ts";
 import {
   estimateTurnCost,
-  interruptedTurnUsage,
+  settleUsage,
   recordHarnessResult,
   recordTurnPerformance,
 } from "./turnCost.ts";
@@ -50,9 +50,10 @@ import {
   persistFirstUserTurnTitle,
   persistSettledTurn,
   turnActivitySummary,
+  turnFinishReason,
 } from "./turnRunnerHelpers.ts";
 import { settledReply, type ToolSpeech } from "./turnThoughts.ts";
-import { showsModelWork } from "./turnModelWork.ts";
+import { hasBilledUsage, showsModelWork } from "./turnModelWork.ts";
 import { runWithTurnTimeout, type TurnTimeoutError } from "./turnTimeout.ts";
 
 const SETTLE_RETRY = { attempts: 6, delayMs: 1_000 };
@@ -62,6 +63,11 @@ export interface ActiveRun {
   readonly origin: TurnOrigin;
   readonly controller: AbortController;
   readonly donePromise: Promise<void>;
+  readonly startedWith?: Thread;
+  readonly overlayTurn?: LiveTurnBuffer["overlayTurn"];
+  steer?: ((prompt: string) => Promise<boolean>) | undefined;
+  steering?: Promise<ThreadTurn | undefined> | undefined;
+  compacted?: boolean;
   superseded?: boolean;
   settling?: boolean;
   /** Why a run cap stopped this turn. */
@@ -141,6 +147,8 @@ export const launchTurnExecution = (
     origin: turn.origin ?? "user",
     controller,
     donePromise: done.promise,
+    startedWith: thread,
+    overlayTurn: (current) => liveTurnBuffer.overlayTurn(current),
   };
   activeRuns.set(thread.id, activeRun);
   logRuntimeEvent({ event: "turn.started", threadId: thread.id, turnId: turn.id });
@@ -167,12 +175,14 @@ export const launchTurnExecution = (
   });
   if (speech !== undefined) activeRun.say = recorder.say;
 
-  let promptAccepted = false;
-  const acceptPrompt = () => {
-    if (promptAccepted || isClosed() || !launchOptions?.pendingEffects) return;
-    promptAccepted = true;
-    commitAcceptedPromptEffects(db, launchOptions.pendingEffects);
-  };
+  const stillOwnsThread = () => !activeRun.superseded && activeRuns.get(thread.id) === activeRun;
+  const receipt = trackPromptReceipt(
+    db,
+    thread.id,
+    turnEpoch,
+    launchOptions?.pendingEffects,
+    () => !isClosed() && !activeRun.settling && stillOwnsThread(),
+  );
 
   const forgetTurnApprovals = () => {
     for (const [approvalId, entry] of pendingApprovals.entries()) {
@@ -194,13 +204,8 @@ export const launchTurnExecution = (
     }
   };
 
-  const finishReason = (status: Exclude<TurnStatus, "running">) => {
-    if (status === "completed") return "completed";
-    if (status === "failed") return timeout ? "time_limit" : "turn_error";
-    if (activeRun.superseded) return "superseded";
-    if (activeRun.parked !== undefined) return "run_limit";
-    return controller.signal.aborted ? "aborted" : "provider_interrupted";
-  };
+  const finishReason = (status: Exclude<TurnStatus, "running">) =>
+    turnFinishReason(activeRun, status, !!timeout);
 
   const queuePostTurnCheckpoint = () => {
     const { checkpointService } = deps;
@@ -228,6 +233,7 @@ export const launchTurnExecution = (
   }) => {
     if (isClosed()) return;
     activeRun.settling = true;
+    if (activeRun.steering) await activeRun.steering.catch(() => undefined);
     const completedAt = new Date().toISOString();
     const durationMs = Math.max(0, Date.parse(completedAt) - startedMs);
     const { result } = outcome;
@@ -255,18 +261,18 @@ export const launchTurnExecution = (
       assistantText.length + thinkingText.length + noteChars,
       toolChars,
     );
-    const reportedUsage = result?.turnTotals ?? turnTotals ?? outcome.usage;
-    const interrupted = outcome.status === "interrupted";
-    const billedUsage = interrupted
-      ? interruptedTurnUsage(reportedUsage, assistantText.length + noteChars)
-      : reportedUsage;
+    const { billedUsage, usageSource, finalizedUsage } = settleUsage(
+      providerConfig.kind,
+      outcome.status === "interrupted",
+      result?.turnTotals ?? turnTotals,
+      budgetedUsage,
+      assistantText.length + noteChars,
+    );
     const { model, providerId, effort } = turn.modelSelection;
     const batch = recorder.prepareSettlement(
       completedAt,
       outcome.status === "failed" ? "failed" : "completed",
     );
-    const stillOwnsThread = () =>
-      !activeRun.superseded && activeRuns.get(thread.id)?.turnId === turn.id;
     const settledStatus = settledThreadStatus(db, thread.id, outcome);
 
     const { settledTurn, performance, events, notifiedDelegations, updatedThread } =
@@ -282,8 +288,9 @@ export const launchTurnExecution = (
               ...result,
               ...omitUndefined({
                 finalText: report,
-                turnTotals: interrupted ? billedUsage : result?.turnTotals,
+                turnTotals: billedUsage,
               }),
+              usageSource,
             },
             // The outcome row writes the final report in its single UPDATE.
             { writeFinalReport: false },
@@ -293,8 +300,8 @@ export const launchTurnExecution = (
             (outcome.status === "completed" ? undefined : estimateTurnCost(model, billedUsage));
           const settledTurn = persistSettledTurn(db, turnEpoch, turn, {
             ...outcome,
-            usage: budgetedUsage,
-            finalizedUsage: interrupted ? billedUsage : budgetedUsage,
+            usage: ownsThread ? budgetedUsage : undefined,
+            finalizedUsage,
             costUsd,
             finalMessage,
             thinkingText,
@@ -324,10 +331,8 @@ export const launchTurnExecution = (
 
           let notifiedDelegations: ReturnType<typeof persistTurnContextEffects> = [];
           let retitled: Thread | null = null;
-          if (outcome.commitEffects) {
-            if (!promptAccepted && launchOptions?.pendingEffects) {
-              commitAcceptedPromptEffects(db, launchOptions.pendingEffects);
-            }
+          if (outcome.commitEffects && ownsThread) {
+            receipt.commit();
             if (launchOptions?.pendingEffects) {
               notifiedDelegations = persistTurnContextEffects({
                 db,
@@ -335,6 +340,7 @@ export const launchTurnExecution = (
                 sessionEpoch: turnEpoch,
                 completedAt,
                 effects: launchOptions.pendingEffects,
+                compacted: activeRun.compacted,
               });
             }
             if (activeRun.origin === "user") {
@@ -348,7 +354,6 @@ export const launchTurnExecution = (
         SETTLE_RETRY,
       );
     const checkpoint = outcome.commitEffects ? queuePostTurnCheckpoint() : undefined;
-    if (outcome.commitEffects && launchOptions?.pendingEffects) promptAccepted = true;
     recorder.commitSettlement(batch);
     for (const event of [...events, ...batch.events]) eventBus.publishSync(event);
     for (const delegation of notifiedDelegations) {
@@ -406,15 +411,22 @@ export const launchTurnExecution = (
         db,
         thread: { ...activeThread, modelSelection: turn.modelSelection },
         providerConfig,
-        prompt: fullPrompt,
+        prompt:
+          activeThread.providerSessionId === thread.providerSessionId
+            ? fullPrompt
+            : (launchOptions?.freshSessionPrompt ?? fullPrompt),
         providerSessionId: activeThread.providerSessionId,
         extraEnv,
         dataDir: deps.dataDir,
         launchOptions,
       }),
       signal: controller.signal,
+      onPromptReceived: receipt.receive,
+      onSteerReady: (send) => {
+        activeRun.steer = send;
+      },
       emit: (event) => {
-        if (showsModelWork(event)) acceptPrompt();
+        if (showsModelWork(event)) receipt.accept();
         recorder.handleEvent(event);
       },
     });
@@ -439,6 +451,7 @@ export const launchTurnExecution = (
       }),
     )
     .then((result) => {
+      if (hasBilledUsage(result)) receipt.accept();
       const isInterrupted = Boolean(result.interrupted || controller.signal.aborted);
       const output = recorder.output();
       const settledUsage = result.usage ?? output.latestUsage;

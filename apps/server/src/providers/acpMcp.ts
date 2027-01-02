@@ -1,3 +1,4 @@
+import { orderedServers, orderedEntries } from "./mcpOrder.ts";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type {
@@ -77,14 +78,14 @@ export const buildAcpMcpServers = (
     }
   }
 
-  for (const srv of externalMcpServers ?? []) {
+  for (const srv of orderedServers(externalMcpServers)) {
     if (!srv.enabled || srv.name.toLowerCase() === "scuttle") continue;
     if (srv.transport === "stdio" && srv.command) {
       servers.push({
         name: srv.name,
         command: srv.command,
         args: [...srv.args],
-        env: Object.entries(srv.env).map(([name, value]) => ({ name, value })),
+        env: orderedEntries(srv.env).map(([name, value]) => ({ name, value })),
       });
     } else if (srv.transport === "http" && srv.url) {
       if (supportsHttp) {
@@ -92,14 +93,17 @@ export const buildAcpMcpServers = (
           type: "http",
           name: srv.name,
           url: srv.url,
-          headers: Object.entries(srv.headers).map(([name, value]) => ({ name, value })),
+          headers: orderedEntries(srv.headers).map(([name, value]) => ({ name, value })),
         });
       } else {
         const env: Array<{ readonly name: string; readonly value: string }> = [
           { name: "SCUTTLE_MCP_ENDPOINT", value: srv.url },
         ];
         if (Object.keys(srv.headers).length > 0) {
-          env.push({ name: "SCUTTLE_MCP_HEADERS_JSON", value: JSON.stringify(srv.headers) });
+          env.push({
+            name: "SCUTTLE_MCP_HEADERS_JSON",
+            value: JSON.stringify(Object.fromEntries(orderedEntries(srv.headers))),
+          });
         }
         servers.push({
           name: srv.name,
@@ -178,7 +182,12 @@ export const openAcpSession = async (
       30_000,
     );
     if (isObject(sessionResult)) sessionId = asString(sessionResult.sessionId);
-    if (sessionId) input.emit({ kind: "session", providerSessionId: sessionId });
+    if (sessionId)
+      input.emit({
+        kind: "session",
+        providerSessionId: sessionId,
+        ...(input.providerSessionId ? { fresh: true } : {}),
+      });
   }
   if (!sessionId) throw new Error("ACP did not return a session ID.");
   return { sessionId, sessionResult, turnPrompt };

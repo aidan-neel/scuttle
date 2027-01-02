@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { AgentDelegation } from "@scuttle/contracts";
 import type * as EventBus from "../EventBus.ts";
 import { markModelStackSeen, markThreadModelStackSeen } from "../modelStackChanges.ts";
-import { updateThreadContextHash } from "../threadStore.ts";
+import { readThreadContextHash, updateThreadContextHash } from "../threadStore.ts";
 import { recordMemoryAccess } from "./agentMemoryStore.ts";
 import {
   markDelegationsParentNotified,
@@ -22,10 +22,61 @@ export type ModelStackSeenEffect =
 
 export interface PendingContextEffects {
   readonly contextHash?: string;
+  readonly unconfirmedHash?: string;
+  readonly freshContextHash?: string;
   readonly results: ReadonlyArray<SeenResult>;
   readonly memoryIds: ReadonlyArray<string>;
   readonly shownItems: ReadonlyArray<ShownItem>;
   readonly modelStackSeen?: ModelStackSeenEffect;
+}
+
+function notePromptReceipt(
+  db: Database,
+  threadId: string,
+  epoch: number,
+  effects: PendingContextEffects,
+) {
+  if (effects.unconfirmedHash === undefined) return;
+  const current = readThreadContextHash(db, threadId);
+  if (current !== "pending" && current !== "compacted")
+    updateThreadContextHash(db, threadId, effects.unconfirmedHash, epoch);
+}
+
+// A transport receipt makes the prior hashes uncertain. Only model work consumes a stack notice.
+export function trackPromptReceipt(
+  db: Database,
+  threadId: string,
+  epoch: number,
+  effects: PendingContextEffects | undefined,
+  isCurrent: () => boolean,
+) {
+  let received = false;
+  let accepted = false;
+  const receive = () => {
+    if (!effects || received || !isCurrent()) return;
+    notePromptReceipt(db, threadId, epoch, effects);
+    received = true;
+  };
+  const commit = () => {
+    if (effects && !accepted) commitAcceptedPromptEffects(db, effects);
+  };
+  return {
+    receive,
+    commit,
+    accept() {
+      if (!effects || accepted || !isCurrent()) return;
+      receive();
+      commit();
+      accepted = true;
+    },
+  };
+}
+
+export function noteCompaction(db: Database, threadId: string, epoch: number) {
+  updateThreadContextHash(db, threadId, "compacted", epoch);
+  db.query(
+    "DELETE FROM thread_context_items WHERE thread_id=? AND EXISTS(SELECT 1 FROM threads WHERE id=? AND session_epoch=?)",
+  ).run(threadId, threadId, epoch);
 }
 
 export const commitAcceptedPromptEffects = (db: Database, effects: PendingContextEffects): void => {
@@ -40,13 +91,18 @@ export const persistTurnContextEffects = (input: {
   readonly threadId: string;
   readonly sessionEpoch: number;
   readonly completedAt: string;
+  readonly compacted?: boolean | undefined;
   readonly effects: PendingContextEffects;
 }): ReadonlyArray<AgentDelegation> => {
   const { db, threadId, sessionEpoch, completedAt, effects } = input;
-  if (effects.contextHash !== undefined)
-    updateThreadContextHash(db, threadId, effects.contextHash, sessionEpoch);
+  const hash =
+    readThreadContextHash(db, threadId) === "pending"
+      ? (effects.freshContextHash ?? effects.contextHash)
+      : effects.contextHash;
+  if (!input.compacted && hash !== undefined)
+    updateThreadContextHash(db, threadId, hash, sessionEpoch);
   recordMemoryAccess(db, effects.memoryIds, completedAt);
-  saveShownItems(db, threadId, sessionEpoch, effects.shownItems);
+  if (!input.compacted) saveShownItems(db, threadId, sessionEpoch, effects.shownItems);
   markDelegationsParentNotified(db, effects.results, completedAt);
   const updated: AgentDelegation[] = [];
   for (const { delegationId } of effects.results) {

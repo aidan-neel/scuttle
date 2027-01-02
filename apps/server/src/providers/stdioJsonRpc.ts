@@ -134,10 +134,12 @@ export class StdioJsonRpcProcess {
     this.tree = superviseProvider(this.proc, { killTreeOnExit: options.killTreeOnFinish });
     options.onStarted?.(this.tree);
     trackWorker(this.proc, options.env?.SCUTTLE_DELEGATION_ID);
-    void this.readStdout();
+    const drained = this.readStdout();
     void this.readStderr();
-    void this.proc.exited.then((code) => {
+    void this.proc.exited.then(async (code) => {
       this.closed = true;
+      // A cancelled prompt's final response can already be buffered when the process exits.
+      if (this.pending.size) await Promise.race([drained, Bun.sleep(50)]);
       const summary = summarizeStderr(this.stderrTail);
       const err = new Error(
         `Process "${options.command}" exited with code ${code}${summary ? `: ${summary}` : ""}`,

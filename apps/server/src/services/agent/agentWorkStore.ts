@@ -387,10 +387,10 @@ const listDueResults = (db: Database, scope: string, id: string): ReadonlyArray<
   queryDelegations(
     db,
     `WITH due AS (SELECT * FROM agent_delegations WHERE ${scope} AND ${DUE_RESULT}),
-          first AS (SELECT id, batch_id FROM due ORDER BY completed_at ASC, created_at ASC LIMIT 10)
+          first AS (SELECT id, batch_id FROM due ORDER BY completed_at ASC, created_at ASC, id ASC LIMIT 10)
      SELECT * FROM due
      WHERE id IN (SELECT id FROM first) OR batch_id IN (SELECT batch_id FROM first)
-     ORDER BY completed_at ASC, created_at ASC`,
+     ORDER BY completed_at ASC, created_at ASC, id ASC`,
     id,
   );
 

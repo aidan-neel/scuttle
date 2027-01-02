@@ -198,7 +198,17 @@ export type TurnStatus = typeof TurnStatus.Type;
 export const TurnOrigin = Schema.Literals(["user", "system", "agent", "bounce", "checkin"]);
 export type TurnOrigin = typeof TurnOrigin.Type;
 
+export const SteeringMessage = Schema.Struct({
+  id: Schema.String,
+  origin: TurnOrigin,
+  prompt: Schema.String,
+  assistantMessageOffset: Schema.Number,
+  createdAt: Schema.String,
+});
+export type SteeringMessage = typeof SteeringMessage.Type;
+
 export const ThreadTurn = Schema.Struct({
+  steeringMessages: Schema.optionalKey(Schema.Array(SteeringMessage)),
   id: TurnId,
   threadId: ThreadId,
   origin: Schema.optionalKey(TurnOrigin),

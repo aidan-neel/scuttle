@@ -56,10 +56,10 @@ describe("autonomous execution", () => {
     const env = setupThread("lead");
     const saved = "Converse First. Then end your turn.";
     env.db.run("UPDATE agents SET instructions_md = ?", [saved]);
-    const stable = wrap(env, undefined).systemPromptAppend!;
-    expect(stable).toContain(
-      `Instructions (instructionsMd):\n${saved}\n\n${AGENT_AUTONOMY_GUIDELINES}`,
-    );
+    const { systemPromptAppend: stable, prompt } = wrap(env, undefined);
+    expect(prompt).toContain(`Instructions (instructionsMd):\n${saved}`);
+    expect(stable).not.toContain(saved);
+    expect(stable).toContain(AGENT_AUTONOMY_GUIDELINES);
     expect(stable).toContain("complete every requested item, PR, and verification step");
     expect(stable).toContain("Honor the user's limits and explicit stop points");
     expect(stable).not.toContain("main");

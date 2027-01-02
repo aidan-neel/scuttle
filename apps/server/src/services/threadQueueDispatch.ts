@@ -76,7 +76,7 @@ export const supersedeActiveRun = (
 
 // A wakeup or a bot's turn often ends by reporting the workers it just started, so a message that
 // leaves the choice to Scuttle waits for it. An explicit steer or queue always wins.
-const midRunMode = (
+export const midRunMode = (
   db: Database,
   activeRuns: ReadonlyMap<string, ActiveRun>,
   threadId: ThreadId,

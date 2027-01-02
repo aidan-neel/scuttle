@@ -23,11 +23,23 @@ import { deriveThreadTitle } from "./threadTitle.ts";
 import {
   readCompletedUserTitleTurns,
   readTurnChildren,
+  steeringFields,
   updateTurnOutcomeRow,
 } from "./turnQueries.ts";
 import { userNoteOf } from "./turnUserNote.ts";
-import type { TurnRunnerDeps } from "./turnRunner.ts";
+import type { ActiveRun, TurnRunnerDeps } from "./turnRunner.ts";
 
+export function turnFinishReason(
+  run: ActiveRun,
+  status: Exclude<TurnStatus, "running">,
+  timeout: boolean,
+) {
+  if (status === "completed") return "completed";
+  if (status === "failed") return timeout ? "time_limit" : "turn_error";
+  if (run.superseded) return "superseded";
+  if (run.parked !== undefined) return "run_limit";
+  return run.controller.signal.aborted ? "aborted" : "provider_interrupted";
+}
 const ACTIVITY_COLUMNS =
   "id, turn_id, thread_id, seq, kind, label, active_label, detail, status, started_at, completed_at, duration_ms";
 const ACTIVITY_PLACEHOLDERS = "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?";
@@ -226,6 +238,13 @@ export const persistSettledTurn = (
   const assistantAttachments = readAssistantAttachments(db, turn.id);
   const settled: ThreadTurn = {
     ...turn,
+    ...steeringFields(
+      db
+        .query<{ steering_json: string | null }, [string]>(
+          "SELECT steering_json FROM turns WHERE id=?",
+        )
+        .get(turn.id)?.steering_json,
+    ),
     assistantMessage: outcome.finalMessage,
     thinkingText: outcome.thinkingText,
     status: outcome.status,

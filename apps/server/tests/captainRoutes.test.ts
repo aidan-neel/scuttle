@@ -1,5 +1,3 @@
-import { buildHarnessTurnInput } from "../src/services/turnRunInput.ts";
-import { fakeProviderConfig } from "./support/fakeProvider.ts";
 import { CdpBrowserEngine } from "../src/services/browser/CdpBrowserEngine.ts";
 import { CHROMIUM_TEST_TIMEOUT_MS } from "./support/chromium.ts";
 import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
@@ -466,28 +464,25 @@ it("includes bounded Drive context on normal and fresh-session prompts for every
   for (const path of [base, "threads/" + crew.id]) {
     const { thread } = detail(await api(path));
     for (const kind of C.ProviderKind.literals) {
-      const providerConfig = fakeProviderConfig(kind, kind, kind);
-      const input = buildHarnessTurnInput({
+      const input = wrapPromptForThread({
         db,
         dataDir: root,
-        thread: {
-          ...thread,
-          modelSelection: {
-            ...thread.modelSelection,
-            providerId: providerConfig.id,
-            providerKind: kind,
-          },
-        },
-        providerConfig,
-        prompt: "Resume",
-        providerSessionId: "old",
-        extraEnv: undefined,
-        launchOptions: { freshSessionPrompt: "Restart" },
+        thread: { ...thread, providerSessionId: "old" },
+        providerKind: kind,
+        userPrompt: "Resume",
+        apiBaseUrl: "http://scuttle.test",
+      });
+      const withoutDrive = wrapPromptForThread({
+        db,
+        thread: { ...thread, providerSessionId: "old" },
+        providerKind: kind,
+        userPrompt: "Resume",
+        apiBaseUrl: "http://scuttle.test",
       });
       for (const prompt of [input.prompt, input.freshSessionPrompt]) {
         expect(prompt).toContain("Crew rules");
         expect(prompt?.includes("private note")).toBe(path === base);
-        expect(prompt?.length).toBeLessThan(14000);
+        expect((prompt?.length ?? 0) - withoutDrive.prompt.length).toBeLessThan(14000);
       }
     }
   }

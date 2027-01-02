@@ -341,10 +341,10 @@ rl.on("line", (line) => {
     });
     expect(agyWrapped.prompt).toEndWith("\n\nfix the build");
     expect(agyWrapped.prompt).toContain("<scuttle_checkout>");
-    expect(agyWrapped.prompt).toContain("<scuttle_pinned_invariants>");
+    expect(agyWrapped.prompt).toContain("Stay focused.");
     expect(agyWrapped.systemPromptAppend).not.toContain("<scuttle_checkout>");
     expect(agyWrapped.systemPromptAppend).toContain("<scuttle_agent_context>");
-    expect(agyWrapped.systemPromptAppend).toContain("Stay focused.");
+    expect(agyWrapped.systemPromptAppend).not.toContain("Stay focused.");
     expect(agyWrapped.systemPromptAppend).not.toContain("Scuttle Agent REST Bridge");
     expect(agyWrapped.systemPromptAppend).not.toContain("curl -sS");
 

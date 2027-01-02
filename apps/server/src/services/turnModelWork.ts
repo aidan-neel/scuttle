@@ -1,12 +1,22 @@
-import type { HarnessEvent } from "../providers/types.ts";
+import type { TurnUsage } from "@scuttle/contracts";
+import type { HarnessEvent, HarnessTurnResult } from "../providers/types.ts";
 
-/**
- * Whether the model has acted on the prompt: it wrote, thought, or used a tool. Session, usage,
- * compaction, and error events, and replies the CLI wrote itself, come from the CLI around the
- * model, so they don't count.
- */
+const consumedTokens = (usage: TurnUsage | undefined) =>
+  usage !== undefined &&
+  usage.contextTokens === undefined &&
+  (usage.inputTokens > 0 ||
+    usage.outputTokens > 0 ||
+    (usage.cacheReadTokens ?? 0) > 0 ||
+    (usage.cacheCreationTokens ?? 0) > 0);
+
+// A billed message_start can precede every visible response, even on a cancelled turn.
+export const hasBilledUsage = (report: Pick<HarnessTurnResult, "turnTotals" | "usage">) =>
+  consumedTokens(report.turnTotals) || consumedTokens(report.usage);
+
 export const showsModelWork = (event: HarnessEvent): boolean => {
   switch (event.kind) {
+    case "usage":
+      return hasBilledUsage(event);
     case "thinking.delta":
     case "assistant.delta":
     case "approval.requested":

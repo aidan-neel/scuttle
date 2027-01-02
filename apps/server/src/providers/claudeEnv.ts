@@ -53,6 +53,7 @@ export const buildClaudeTurnEnv = (
   extraEnv: Readonly<Record<string, string>> | undefined,
   configEnv?: Readonly<Record<string, string>>,
   budget?: {
+    readonly captain?: boolean | undefined;
     readonly compactAtTokens?: number | undefined;
     readonly contextWindowTokens?: number | undefined;
   },
@@ -74,5 +75,12 @@ export const buildClaudeTurnEnv = (
   if (extraEnv?.SCUTTLE_AGENT_ID && env.CLAUDE_CODE_DISABLE_AUTO_MEMORY === undefined) {
     env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1";
   }
+  if (
+    budget?.captain &&
+    !Object.keys(env).some((key) =>
+      ["ENABLE_PROMPT_CACHING_1H", "CLAUDE_CODE_PROMPT_CACHE_TTL"].includes(key.toUpperCase()),
+    )
+  )
+    env.ENABLE_PROMPT_CACHING_1H = "1";
   return env;
 };

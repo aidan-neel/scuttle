@@ -19,6 +19,7 @@ import {
   supersedeActiveRun,
   turnStartError,
 } from "./threadQueueDispatch.ts";
+import { liveSteer } from "./liveSteering.ts";
 import { listQueuedTurnsByThread, readQueuedTurnById } from "./threadQueueStore.ts";
 import { ThreadServiceError } from "./threadServiceTypes.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
@@ -79,6 +80,14 @@ export const makeThreadQueueOps = (deps: {
     const providerConfig = activeRuns.has(threadId)
       ? yield* deps.requireEnabledProvider(thread.modelSelection.providerId)
       : null;
+    const item = readQueuedTurnById(db, threadId, queuedId);
+    if (item && providerConfig) {
+      const steer = liveSteer(deps, thread, item, item.origin ?? "user", queuedId);
+      const turn = steer ? yield* steer : undefined;
+      if (turn) {
+        return { kind: "steered" as const, turn };
+      }
+    }
     const promoted = yield* startingTurn(() =>
       promoteQueuedTurnOnThread({
         db,
@@ -117,6 +126,9 @@ export const makeThreadQueueOps = (deps: {
     if (!activeRuns.has(threadId))
       return yield* new ThreadServiceError({ detail: "This thread has no running turn to steer." });
     const providerConfig = yield* deps.requireEnabledProvider(thread.modelSelection.providerId);
+    const steer = liveSteer(deps, thread, input, input.origin);
+    const live = steer ? yield* steer : undefined;
+    if (live) return live;
     let stopped = Promise.resolve();
     const turn = yield* startingTurn(() =>
       deps.steeringTurnStarter(thread, providerConfig)(input, () => {

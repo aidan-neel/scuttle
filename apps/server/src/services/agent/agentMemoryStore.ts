@@ -78,7 +78,7 @@ export const listMemories = (
     .query<MemoryRow, [string, number]>(
       `SELECT * FROM agent_memories
        WHERE agent_id = ? AND superseded_at IS NULL
-       ORDER BY pinned DESC, updated_at DESC
+       ORDER BY pinned DESC, updated_at DESC, id ASC
        LIMIT ?`,
     )
     .all(agentId, limit)
@@ -170,7 +170,7 @@ export const searchMemories = (
         `SELECT * FROM agent_memories
          WHERE agent_id = ? AND superseded_at IS NULL
            AND (LOWER(title) LIKE ? OR LOWER(content) LIKE ?)
-         ORDER BY pinned DESC, updated_at DESC
+         ORDER BY pinned DESC, updated_at DESC, id ASC
          LIMIT ?`,
       )
       .all(agentId, pattern, pattern, limit);

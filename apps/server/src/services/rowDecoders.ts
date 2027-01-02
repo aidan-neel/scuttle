@@ -189,9 +189,12 @@ export const parseTurnUsage = (raw: string | null | undefined): TurnUsage | unde
   const parsed = safeJsonParse(raw);
   if (!isRecord(parsed)) return undefined;
   const {
+    contextTokens,
     inputTokens,
     outputTokens,
     cacheReadTokens,
+    cacheMeasuredTokens,
+    cacheCreation1hTokens,
     cacheCreationTokens,
     contextWindowTokens,
     startContextTokens,
@@ -202,7 +205,10 @@ export const parseTurnUsage = (raw: string | null | undefined): TurnUsage | unde
     !Number.isFinite(inputTokens) ||
     typeof outputTokens !== "number" ||
     !Number.isFinite(outputTokens) ||
+    !isOptionalNumber(contextTokens) ||
     !isOptionalNumber(cacheReadTokens) ||
+    !isOptionalNumber(cacheMeasuredTokens) ||
+    !isOptionalNumber(cacheCreation1hTokens) ||
     !isOptionalNumber(cacheCreationTokens) ||
     !isOptionalNumber(contextWindowTokens) ||
     !isOptionalNumber(startContextTokens)
@@ -213,7 +219,10 @@ export const parseTurnUsage = (raw: string | null | undefined): TurnUsage | unde
     inputTokens,
     outputTokens,
     ...omitUndefined({
+      contextTokens,
       cacheReadTokens,
+      cacheMeasuredTokens,
+      cacheCreation1hTokens,
       cacheCreationTokens,
       contextWindowTokens,
       startContextTokens,

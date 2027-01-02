@@ -97,7 +97,12 @@ describe("OpenCode ACP context usage", () => {
     const update = { sessionUpdate: "usage_update", used: 24_000, size: 131_072 };
     const { result, usageEvents } = await runOpenCodeTurn(fakeOpenCodeAcp(makeDir(), update));
 
-    const occupancy = { inputTokens: 24_000, outputTokens: 0, contextWindowTokens: 131_072 };
+    const occupancy = {
+      contextTokens: 24_000,
+      inputTokens: 0,
+      outputTokens: 0,
+      contextWindowTokens: 131_072,
+    };
     expect(usageEvents).toEqual([{ kind: "usage", usage: occupancy }]);
     expect(result.usage).toEqual(occupancy);
     expect(result.turnTotals).toEqual({
