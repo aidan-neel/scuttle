@@ -83,7 +83,6 @@ const render = async (initial: ReadonlyArray<ModelSelection>, overridden = true)
       <SeatGroupRow
         group="panel"
         title="Review"
-        description="2 to 6 distinct models"
         seats={seats}
         source={seats.length ? "global" : null}
         scopeKind="global"

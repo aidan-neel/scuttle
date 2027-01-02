@@ -10,7 +10,6 @@ import { InheritedChip, inheritedSourceLabel, type StackScopeKind } from "./stac
 export function SeatGroupRow({
   group,
   title,
-  description,
   seats,
   source,
   scopeKind,
@@ -23,7 +22,6 @@ export function SeatGroupRow({
 }: {
   readonly group: SeatGroup;
   readonly title: string;
-  readonly description: string;
   readonly seats: ReadonlyArray<ModelSelection>;
   readonly source: ModelTierSource | null;
   readonly scopeKind: StackScopeKind;
@@ -48,22 +46,19 @@ export function SeatGroupRow({
           </span>
         }
         description={
-          <>
-            {description}
-            {seats.length > 0 && (
-              <ol aria-label={title + " seats"} className="mt-2.5 flex flex-wrap gap-1.5">
-                {seats.map((seat, index) => (
-                  <li key={index} className="max-w-full min-w-0">
-                    <ModelSeat
-                      seat={seat}
-                      providers={providers}
-                      className="h-6 max-w-full rounded-chip bg-fg/7 px-2 text-label text-fg-secondary"
-                    />
-                  </li>
-                ))}
-              </ol>
-            )}
-          </>
+          seats.length > 0 && (
+            <ol aria-label={title + " seats"} className="mt-2.5 flex flex-wrap gap-1.5">
+              {seats.map((seat, index) => (
+                <li key={index} className="max-w-full min-w-0">
+                  <ModelSeat
+                    seat={seat}
+                    providers={providers}
+                    className="h-6 max-w-full rounded-chip bg-fg/7 px-2 text-label text-fg-secondary"
+                  />
+                </li>
+              ))}
+            </ol>
+          )
         }
         control={
           <Button
@@ -79,7 +74,6 @@ export function SeatGroupRow({
       <SeatGroupDialog
         group={group}
         title={title}
-        description={description}
         draft={draft}
         inheritedFrom={inheritedFrom}
         overridden={overridden}

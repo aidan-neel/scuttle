@@ -1,18 +1,13 @@
 import { describeApiError } from "@scuttle/client-runtime";
-import type {
-  ApplyModelStackPresetInput,
-  ModelTierConfig,
-  ModelTierScope,
-} from "@scuttle/contracts";
+import type { ModelTierConfig, ModelTierScope } from "@scuttle/contracts";
 import { Servers as ServersIcon } from "@mynaui/icons-react";
 import { useState } from "react";
 import { Skeleton } from "skullet/react";
 import { LoadFailure } from "@/components/reviews/ReviewStates.tsx";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SettingsEmpty, SettingsGroup } from "../primitives.tsx";
-import { AdvancedStack } from "./AdvancedStack.tsx";
+import { StackMatrix } from "./StackMatrix.tsx";
 import { useModelStack, useModelStackStore } from "./modelStackStore.ts";
-import { PresetsGroup } from "./PresetsGroup.tsx";
 
 const SAVE_FAILED = "Could not save the model stack.";
 
@@ -20,7 +15,6 @@ export function ModelStackSection() {
   const store = useModelStackStore();
   const state = useModelStack();
   const providers = useWorkspaceSelector((s) => s.providers);
-  const [pending, setPending] = useState<ApplyModelStackPresetInput["kind"] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (state.kind === "loading") return <StackSkeleton />;
@@ -34,16 +28,7 @@ export function ModelStackSection() {
     );
   }
 
-  const { tiers, presets } = state;
-
-  const changePreset = (input: ApplyModelStackPresetInput) => {
-    setError(null);
-    setPending(input.kind);
-    void store
-      .changePreset(input)
-      .catch((failure: unknown) => setError(describeApiError(failure, SAVE_FAILED)))
-      .finally(() => setPending(null));
-  };
+  const { tiers } = state;
 
   const save = async (scope: ModelTierScope, config: ModelTierConfig) => {
     setError(null);
@@ -64,20 +49,13 @@ export function ModelStackSection() {
           {error}
         </p>
       )}
-      {presets.presets.length === 0 ? (
-        <SettingsGroup title="Preset">
-          <SettingsEmpty icon={ServersIcon} title="No provider connected" />
-        </SettingsGroup>
+      {tiers.enabled ? (
+        <StackMatrix tiers={tiers} providers={providers} onSave={save} />
       ) : (
-        <PresetsGroup
-          presets={presets}
-          current={tiers.enabled ? tiers.global : {}}
-          providers={providers}
-          busy={pending !== null}
-          onChange={changePreset}
-        />
+        <SettingsGroup>
+          <SettingsEmpty icon={ServersIcon} title="Model stack is off" />
+        </SettingsGroup>
       )}
-      {tiers.enabled && <AdvancedStack tiers={tiers} providers={providers} onSave={save} />}
     </>
   );
 }

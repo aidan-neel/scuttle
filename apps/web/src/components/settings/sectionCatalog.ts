@@ -357,10 +357,6 @@ export const SETTINGS_CATALOG: ReadonlyArray<SectionGroup> = [
         description: "Which models bots use for each size of task, and for reviews.",
         icon: MicrochipIcon,
         keywords: [
-          "preset",
-          "best quality",
-          "stretch my quotas",
-          "fast and cheap",
           "tiers",
           "roles",
           "custom roles",

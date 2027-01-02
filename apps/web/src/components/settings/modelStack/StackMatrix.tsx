@@ -1,6 +1,8 @@
 import {
   type ModelTierConfig,
   type ModelTierScope,
+  type ProviderSnapshot,
+  type ScopedModelTierConfigs,
   modelTierScopeKey,
   resolveEffectiveModelTiers,
   slotValue,
@@ -15,11 +17,17 @@ import { Picker } from "@/components/ui/Picker.tsx";
 import { type SegmentOption, SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SettingsGroup } from "../primitives.tsx";
-import type { StackEditorProps } from "./AdvancedStack.tsx";
+
 import { CustomRolesGroup } from "./CustomRolesGroup.tsx";
 import { SeatGroupRow } from "./SeatGroupRow.tsx";
 import type { StackScopeKind } from "./stackInheritance.tsx";
 import { TaskRoles } from "./TaskRoles.tsx";
+
+interface StackEditorProps {
+  readonly tiers: ScopedModelTierConfigs;
+  readonly providers: ReadonlyArray<ProviderSnapshot>;
+  readonly onSave: (scope: ModelTierScope, config: ModelTierConfig) => Promise<void>;
+}
 
 const SCOPE_OPTIONS: ReadonlyArray<SegmentOption<StackScopeKind>> = [
   { value: "global", label: "Global" },
@@ -28,8 +36,8 @@ const SCOPE_OPTIONS: ReadonlyArray<SegmentOption<StackScopeKind>> = [
 ];
 
 const REVIEW_GROUPS = [
-  { key: "panel", title: "Review", description: "2 to 6 models review in parallel" },
-  { key: "council", title: "Council", description: "3 or 4 vendors debate one answer" },
+  { key: "panel", title: "Review" },
+  { key: "council", title: "Council" },
 ] as const;
 
 const RESET_COPY = {
@@ -212,14 +220,13 @@ function ScopeRoles({
         onChange={(roles) => patch("customRoles", roles.length > 0 ? roles : undefined)}
       />
       <SettingsGroup title="Review seats">
-        {REVIEW_GROUPS.map(({ key, title, description }) => {
+        {REVIEW_GROUPS.map(({ key, title }) => {
           const slot = resolved[key];
           return (
             <SeatGroupRow
               key={key}
               group={key}
               title={title}
-              description={description}
               seats={slotValue(slot) ?? []}
               source={slot.kind === "set" ? slot.source : null}
               scopeKind={scopeKind}

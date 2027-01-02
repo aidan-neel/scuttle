@@ -26,7 +26,6 @@ import { moveSeat, pickNextSeat, type SeatGroup, type Seats } from "./seatGroups
 export function SeatGroupDialog({
   group,
   title,
-  description,
   draft,
   inheritedFrom,
   overridden,
@@ -40,7 +39,6 @@ export function SeatGroupDialog({
 }: {
   readonly group: SeatGroup;
   readonly title: string;
-  readonly description: string;
   readonly draft: Seats | null;
   readonly inheritedFrom: string | null;
   readonly overridden: boolean;
@@ -68,7 +66,7 @@ export function SeatGroupDialog({
       <div className="flex flex-col gap-1.5 px-5 pt-5 pr-12 pb-4">
         <DialogTitle>{title + " seats"}</DialogTitle>
         <Dialog.Description className="text-label leading-5 text-pretty text-fg-muted">
-          {description}. Seat 1 is your preferred reviewer.
+          Seat 1 is your preferred reviewer.
           {inheritedFrom && ` Inherited from ${inheritedFrom}; saving creates an override here.`}
         </Dialog.Description>
       </div>
