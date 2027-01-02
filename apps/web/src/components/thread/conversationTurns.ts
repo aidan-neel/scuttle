@@ -57,7 +57,7 @@ export const leadConversationTurns = (detail: LeadChat): ReadonlyArray<ThreadTur
 export const latestReplyTurn = (turns: ReadonlyArray<ThreadTurn>) =>
   turns.findLast(
     (turn) =>
-      turn.status === "running" ||
+      (turn.status === "running" && !isWakeup(turn.origin, turn.userMessage)) ||
       turn.assistantMessage.trim().length > 0 ||
       (turn.assistantAttachments?.length ?? 0) > 0,
   );

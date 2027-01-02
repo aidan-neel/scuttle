@@ -189,6 +189,15 @@ const runAgent = () => {
     }
     if (!text.includes("[silent]")) {
       chunk(sessionId, `fake-acp model=${model} prompt="${lastLine.slice(0, 80)}"\n\n`);
+      // A captain's private notes stay private on wake-up, even after the last worker finishes.
+      if (
+        scuttleServer &&
+        text.includes("</scuttle_captain_reminder>\n\nScuttle woke you: every worker")
+      ) {
+        await callScuttleTool(scuttleServer, "scuttle_send_to_user", {
+          message: "The crew finished the work.",
+        });
+      }
     }
     if (text.includes("[tool]")) {
       const toolCallId = `tool-${crypto.randomUUID().slice(0, 8)}`;
