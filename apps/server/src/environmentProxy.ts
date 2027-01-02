@@ -224,6 +224,12 @@ const transportMethod = (method: string): RemoteRequestInit["method"] | null => 
   }
 };
 
+/** Only JSON is safe to read as text: decoding an upload as UTF-8 corrupts its bytes. */
+const readProxyBody = async (request: Request): Promise<string | Uint8Array<ArrayBuffer>> =>
+  /^application\/(?:[\w.-]+\+)?json\b/i.test(request.headers.get("content-type") ?? "")
+    ? request.text()
+    : new Uint8Array(await request.arrayBuffer());
+
 const requestHeaders = (incoming: Headers): Headers => {
   const headers = new Headers();
   for (const [name, value] of incoming) {
@@ -303,7 +309,7 @@ export const handleEnvironmentProxyRequest = (
     const hasBody = rawMethod !== "GET" && rawMethod !== "OPTIONS" && request.body !== null;
     const body = hasBody
       ? yield* Effect.tryPromise({
-          try: () => request.text(),
+          try: () => readProxyBody(request),
           catch: () => new Error("The request body could not be read."),
         }).pipe(Effect.catch(() => Effect.succeed(null)))
       : undefined;

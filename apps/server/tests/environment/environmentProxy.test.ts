@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import type { ServerPushEvent, SubscribeFilter } from "@scuttle/contracts";
+import { type ServerPushEvent, type SubscribeFilter, UploadedAttachment } from "@scuttle/contracts";
 import { ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { handleEnvironmentProxyRequest } from "../../src/environmentProxy.ts";
 import { EventBus } from "../../src/services/EventBus.ts";
 import {
@@ -15,6 +16,7 @@ import { signedInFetch } from "../support/signedIn.ts";
 import { makeEnvironmentLinks } from "../../src/services/environment/remote/environmentLinks.ts";
 import { bId, twoServerHarness } from "./twoServerHarness.ts";
 
+const decodeUploadedAttachment = Schema.decodeUnknownSync(UploadedAttachment);
 const unused = () => Effect.die("not used");
 
 const makeTransport = (
@@ -322,6 +324,37 @@ describe("environment HTTP proxy", () => {
 
     socket.close();
     await waitUntil(() => relay.sockets() === 0);
+  }, 15_000);
+
+  it("uploads images to B without changing their bytes", async () => {
+    await using harness = await twoServerHarness();
+    const proxy = `${harness.a.url}/api/environments/${bId}/proxy`;
+    const everyByte = Array.from({ length: 256 }, (_, byte) => byte);
+    const images = [
+      { type: "image/png", magic: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] },
+      { type: "image/jpeg", magic: [0xff, 0xd8, 0xff, 0xe0] },
+    ];
+
+    for (const { type, magic } of images) {
+      const bytes = new Uint8Array([...magic, ...everyByte]);
+      const form = new FormData();
+      form.append("file", new File([bytes], "shot", { type }));
+      const uploads: ReadonlyArray<RequestInit> = [
+        { body: form },
+        { body: bytes, headers: { "content-type": type } },
+      ];
+
+      for (const upload of uploads) {
+        const saved = await fetch(`${proxy}/api/attachments`, { method: "POST", ...upload });
+        expect(saved.status).toBe(201);
+        const attachment = decodeUploadedAttachment(await saved.json());
+        expect(attachment).toMatchObject({ mimeType: type, sizeBytes: bytes.byteLength });
+
+        const stored = await fetch(`${proxy}${attachment.url}`);
+        expect(stored.headers.get("content-type")).toBe(type);
+        expect(new Uint8Array(await stored.arrayBuffer())).toEqual(bytes);
+      }
+    }
   }, 15_000);
 
   it("filters local WebSocket events to subscribed worker threads", async () => {
