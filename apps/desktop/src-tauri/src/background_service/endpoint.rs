@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
+#[cfg(windows)]
+use super::relay_process::RelayProcess;
 use crate::health::{self, Probe};
 
 #[derive(Deserialize)]
@@ -37,6 +39,43 @@ impl Endpoint {
     pub async fn healthy(&self, client: &reqwest::Client) -> bool {
         let limit = Duration::from_secs(1);
         health::probe(client, &self.url, Some(&self.instance), limit).await == Probe::Healthy
+    }
+
+    /// Ends the process that published this endpoint, if it still serves it and runs `program`.
+    /// Returns `Ok` only once that process has exited.
+    #[cfg(windows)]
+    pub async fn terminate(&self, client: &reqwest::Client, program: &Path) -> Result<(), String> {
+        let Some(process) = RelayProcess::open(self.pid)? else {
+            return Ok(());
+        };
+        let verified = if self.healthy(client).await {
+            process.require_program(program)
+        } else {
+            Err(process.failure(&"it no longer answers as the background service."))
+        };
+
+        tokio::task::spawn_blocking(move || {
+            if process.exits_within(0)? {
+                return Ok(());
+            }
+            verified?;
+            process.terminate()
+        })
+        .await
+        .map_err(|error| format!("Could not stop the background service: {error}"))?
+    }
+
+    /// Removes the published file unless another relay has replaced it. Hold the supervisor lock,
+    /// so that no relay can publish between the check and the removal.
+    #[cfg(windows)]
+    pub fn withdraw(&self, path: &Path) -> Result<(), String> {
+        let current = Self::read(path, &self.db_path);
+        if current.is_none_or(|endpoint| endpoint.instance != self.instance) {
+            return Ok(());
+        }
+
+        std::fs::remove_file(path)
+            .map_err(|error| format!("Cannot remove {}: {error}", path.display()))
     }
 }
 

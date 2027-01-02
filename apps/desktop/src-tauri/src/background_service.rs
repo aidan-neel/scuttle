@@ -2,6 +2,8 @@ mod definition;
 pub mod endpoint;
 pub mod headless;
 mod manager;
+#[cfg(windows)]
+mod relay_process;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -177,7 +179,7 @@ impl Service {
             return Ok((ServerHandle::attached(endpoint), None));
         }
 
-        if def.path.exists() && (changed || def.platform == Platform::Win32) {
+        if def.platform == Platform::Win32 || (changed && def.path.exists()) {
             self.stop(true).await?;
         }
         save(&def.path, &rendered)?;
@@ -220,9 +222,12 @@ impl Service {
     }
 
     pub async fn stop(&self, remove: bool) -> Result<(), String> {
-        if self.definition.path.is_file() {
-            self.definition.stop(remove).await?;
+        let def = &self.definition;
+        if def.platform == Platform::Win32 || def.path.is_file() {
+            def.stop(remove).await?;
         }
+        #[cfg(windows)]
+        self.stop_orphan().await?;
 
         timeout(Duration::from_secs(6), async {
             while self.probe().await.is_some() {
@@ -233,6 +238,29 @@ impl Service {
         .map_err(|_| {
             "The previous background service is still running. Restart Scuttle.".to_owned()
         })
+    }
+
+    /// Ends a relay that outlived its supervisor, which nothing else can stop.
+    #[cfg(windows)]
+    async fn stop_orphan(&self) -> Result<(), String> {
+        let def = &self.definition;
+        if !def.endpoint.is_file() {
+            return Ok(());
+        }
+
+        let lock = headless::supervisor_lock(&def.path).map_err(|error| error.to_string())?;
+        match lock.try_lock() {
+            Ok(()) => {}
+            // A supervisor is running, so its relay is not an orphan.
+            Err(fs::TryLockError::WouldBlock) => return Ok(()),
+            Err(fs::TryLockError::Error(error)) => return Err(error.to_string()),
+        }
+
+        let Some(orphan) = self.probe().await else {
+            return Ok(());
+        };
+        orphan.terminate(&self.http, &def.command.program).await?;
+        orphan.withdraw(&def.endpoint)
     }
 }
 

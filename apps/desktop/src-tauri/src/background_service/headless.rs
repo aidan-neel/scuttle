@@ -46,15 +46,16 @@ pub fn run(context: &tauri::Context<tauri::Wry>) -> Result<(), String> {
             }
         }
         Platform::Win32 => {
-            let data =
-                std::env::var_os("LOCALAPPDATA").ok_or("Missing local app data directory.")?;
-            let data = Path::new(&data).join(&context.config().identifier);
+            command.env("SCUTTLE_EXIT_ON_STDIN_EOF", "1");
             #[cfg(windows)]
             {
                 use std::os::windows::process::CommandExt;
+                let data =
+                    std::env::var_os("LOCALAPPDATA").ok_or("Missing local app data directory.")?;
+                let data = Path::new(&data).join(&context.config().identifier);
                 command.creation_flags(0x0800_0000);
+                return supervise(&mut command, &data).map_err(|e| e.to_string());
             }
-            return supervise(&mut command, &data).map_err(|e| e.to_string());
         }
         Platform::Darwin => {}
     }
@@ -70,7 +71,8 @@ pub fn supervisor_lock(path: &Path) -> std::io::Result<std::fs::File> {
         .open(path.with_extension("lock"))
 }
 
-fn supervise(command: &mut std::process::Command, data: &Path) -> std::io::Result<()> {
+#[cfg(windows)]
+pub(super) fn supervise(command: &mut std::process::Command, data: &Path) -> std::io::Result<()> {
     use std::fs;
     use std::io::Write;
     use std::process::Stdio;
@@ -87,8 +89,9 @@ fn supervise(command: &mut std::process::Command, data: &Path) -> std::io::Resul
         .stdin(Stdio::piped())
         .current_dir(data);
 
+    let job = super::relay_process::RelayJob::enter()?;
     while path.is_file() {
-        let mut child = command.spawn()?;
+        let mut child = job.spawn(command)?;
         while child.try_wait()?.is_none() {
             sleep(Duration::from_millis(250));
             if path.is_file() {
