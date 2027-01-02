@@ -1,10 +1,4 @@
-import {
-  type Agent,
-  type AgentModelStack,
-  formatResolvedModelTiers,
-  MODEL_TIER_SIZES,
-  type ResolvedModelTiers,
-} from "@scuttle/contracts";
+import { type Agent, type AgentModelStack, MODEL_TIER_SIZES } from "@scuttle/contracts";
 
 const ROLES: ReadonlyArray<keyof AgentModelStack> = [
   ...MODEL_TIER_SIZES,
@@ -14,16 +8,12 @@ const ROLES: ReadonlyArray<keyof AgentModelStack> = [
   "fast",
 ];
 
-export const formatModelStack = (agent: Agent, resolvedTiers: ResolvedModelTiers): string => {
-  const tierBlock = formatResolvedModelTiers(resolvedTiers);
-  if (!resolvedTiers.enabled) return tierBlock;
+export const formatRoleOverrides = (agent: Agent): string => {
   const legacyLines = ROLES.map((role) => {
     const sel = agent.modelStack[role];
     return sel
       ? `- ${role}: ${sel.providerKind}/${sel.model}${sel.effort ? ` (${sel.effort})` : ""}`
       : null;
   }).filter((line): line is string => line !== null);
-  return legacyLines.length === 0
-    ? tierBlock
-    : `${tierBlock}\nHead role overrides:\n${legacyLines.join("\n")}`;
+  return legacyLines.length === 0 ? "" : `Head role overrides:\n${legacyLines.join("\n")}`;
 };

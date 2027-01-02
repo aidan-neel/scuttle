@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { type ActivityItem, type RecordMeasuredRunInput, TurnUsage } from "@scuttle/contracts";
+import { type ActivityItem, type RecordMeasuredRunInput, type TurnUsage } from "@scuttle/contracts";
 import type { ThreadId, TurnId } from "@scuttle/shared/ids";
 import { omitUndefined } from "@scuttle/shared/object";
 import * as Option from "effect/Option";
@@ -12,38 +12,22 @@ import {
 import { parseTurnUsage } from "./rowDecoders.ts";
 import { estimateCostUsd } from "./usage/pricing.ts";
 
-const ModelCostSchema = Schema.Struct({
-  model: Schema.String,
-  costUsd: Schema.Number,
-  inputTokens: Schema.Number,
-  outputTokens: Schema.Number,
-  cacheReadTokens: Schema.Number,
-  cacheCreationTokens: Schema.Number,
-});
-
-const TurnCostDetail = Schema.Struct({
-  cacheCreationTokens: Schema.optionalKey(Schema.Number),
-  costByModel: Schema.optionalKey(Schema.Array(ModelCostSchema)),
-});
-type TurnCostDetail = typeof TurnCostDetail.Type;
-
-const StoredTurnCostDetail = Schema.Struct({
-  ...TurnCostDetail.fields,
-  turnTotals: Schema.optionalKey(TurnUsage),
-});
-
-const decodeModelCosts = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Array(ModelCostSchema)),
-);
-const decodeDetail = Schema.decodeUnknownOption(Schema.fromJsonString(TurnCostDetail));
-export const decodeStoredDetail = Schema.decodeUnknownOption(
-  Schema.fromJsonString(StoredTurnCostDetail),
-);
+import {
+  billableUsage,
+  usesAcpOccupancy,
+  decodeModelCosts,
+  decodeDetail,
+  decodeStoredDetail,
+  type StoredTurnCostDetail,
+  type TurnCostDetail,
+} from "./turnBilling.ts";
+export { decodeStoredDetail } from "./turnBilling.ts";
 const decodeModelSelection = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
       model: Schema.String,
       providerId: Schema.optionalKey(Schema.String),
+      providerKind: Schema.optionalKey(Schema.String),
       effort: Schema.optionalKey(Schema.String),
     }),
   ),
@@ -57,17 +41,23 @@ const modelCostDeltas = (
 ): ReadonlyArray<ModelCost> =>
   current.flatMap((now) => {
     const before = prior.find((p) => p.model === now.model);
-    const since = (key: Exclude<keyof ModelCost, "model">) =>
+    const since = (key: Exclude<keyof ModelCost, "model" | "cacheReadTokens">) =>
       Math.max(0, now[key] - (before?.[key] ?? 0));
     const delta: ModelCost = {
       model: now.model,
       costUsd: roundUsd(since("costUsd")),
       inputTokens: since("inputTokens"),
       outputTokens: since("outputTokens"),
-      cacheReadTokens: since("cacheReadTokens"),
+      ...omitUndefined({
+        cacheReadTokens:
+          now.cacheReadTokens === undefined || (before && before.cacheReadTokens === undefined)
+            ? undefined
+            : Math.max(0, now.cacheReadTokens - (before?.cacheReadTokens ?? 0)),
+      }),
       cacheCreationTokens: since("cacheCreationTokens"),
     };
-    const used = delta.costUsd + delta.inputTokens + delta.outputTokens + delta.cacheReadTokens;
+    const used =
+      delta.costUsd + delta.inputTokens + delta.outputTokens + (delta.cacheReadTokens ?? 0);
     return used + delta.cacheCreationTokens > 0 ? [delta] : [];
   });
 
@@ -141,16 +131,37 @@ const writeDetail = (
   ).run(JSON.stringify(patch), turnId);
 };
 
-export const recordTurnTotals = (db: Database, turnId: TurnId, turnTotals: TurnUsage): void =>
-  writeDetail(db, turnId, { turnTotals });
+export const recordTurnTotals = (db: Database, turnId: TurnId, turnTotals: TurnUsage): void => {
+  if (billableUsage(turnTotals)) writeDetail(db, turnId, { turnTotals, usageSource: "provider" });
+};
 
 const usageCostDetail = (turnTotals: TurnUsage | undefined) =>
   omitUndefined({ cacheCreationTokens: turnTotals?.cacheCreationTokens, turnTotals });
+
+export const settleUsage = (
+  kind: string,
+  interrupted: boolean,
+  totals: TurnUsage | undefined,
+  snapshot: TurnUsage | undefined,
+  streamedChars: number,
+) => {
+  const acp = usesAcpOccupancy(kind);
+  const reported = billableUsage(totals ?? (acp ? undefined : snapshot));
+  const estimate = interrupted && !acp;
+  const billedUsage = estimate ? interruptedTurnUsage(reported, streamedChars) : reported;
+  const usageSource = !billedUsage
+    ? "unmeasured"
+    : billedUsage.outputTokens !== reported?.outputTokens
+      ? "estimate"
+      : "provider";
+  return { billedUsage, usageSource, finalizedUsage: estimate ? billedUsage : snapshot } as const;
+};
 
 export const interruptedTurnUsage = (
   usage: TurnUsage | undefined,
   streamedChars: number,
 ): TurnUsage | undefined => {
+  if (usage?.contextTokens !== undefined) return undefined;
   const outputFloor = Math.ceil(streamedChars / 4);
   if (usage === undefined && outputFloor === 0) return undefined;
 
@@ -158,8 +169,6 @@ export const interruptedTurnUsage = (
     ...usage,
     inputTokens: usage?.inputTokens ?? 0,
     outputTokens: Math.max(usage?.outputTokens ?? 0, outputFloor),
-    cacheReadTokens: usage?.cacheReadTokens ?? 0,
-    cacheCreationTokens: usage?.cacheCreationTokens ?? 0,
   };
 };
 
@@ -179,6 +188,7 @@ export const recordHarnessResult = (
     readonly sessionCostUsd?: number;
     readonly sessionModelCosts?: ReadonlyArray<ModelCost>;
     readonly turnTotals?: TurnUsage;
+    readonly usageSource?: "provider" | "estimate" | "unmeasured";
     readonly providerSessionId?: string;
   },
   options: { readonly writeFinalReport?: boolean } = {},
@@ -190,7 +200,13 @@ export const recordHarnessResult = (
   ) {
     db.query("UPDATE turns SET final_report = ? WHERE id = ?").run(result.finalText.trim(), turnId);
   }
-  const cacheDetail = usageCostDetail(result.turnTotals);
+  const cacheDetail = {
+    ...usageCostDetail(billableUsage(result.turnTotals)),
+    ...omitUndefined({
+      usageSource:
+        result.usageSource ?? (billableUsage(result.turnTotals) ? "provider" : undefined),
+    }),
+  };
   if (result.sessionCostUsd === undefined || result.providerSessionId === undefined) {
     writeDetail(db, turnId, cacheDetail);
     const cost = result.costUsd ?? result.sessionCostUsd;
@@ -236,7 +252,7 @@ export const estimateTurnCost = (
   model: string,
   usage: TurnUsage | undefined,
 ): number | undefined => {
-  if (usage === undefined) return undefined;
+  if (!usage || usage.contextTokens !== undefined) return undefined;
   const { inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens } = usage;
   const costUsd = roundUsd(
     estimateCostUsd(model, {
@@ -256,6 +272,7 @@ export const recordTurnPerformance = (
   completedAt: string,
 ) => {
   if (!readPerformanceTrackingEnabled(db)) return null;
+  usage = billableUsage(usage);
 
   return upsertMeasuredRunSync(
     db,
@@ -286,11 +303,12 @@ export const recordRecoveredTurnCosts = (db: Database, now: string): void => {
         readonly cost_detail_json: string | null;
         readonly model_selection_json: string;
         readonly provider_id: string;
+        readonly provider_kind: string;
       },
       []
     >(
       `SELECT t.id, t.thread_id, t.cost_usd, t.completed_at, t.duration_ms, t.assistant_message, t.usage_json,
-              t.cost_detail_json, t.model_selection_json, th.provider_id
+              t.cost_detail_json, t.model_selection_json, th.provider_id, th.provider_kind
        FROM turns t JOIN threads th ON th.id = t.thread_id
        WHERE t.status = 'running'`,
     )
@@ -303,16 +321,29 @@ export const recordRecoveredTurnCosts = (db: Database, now: string): void => {
     const savedTotals = Option.getOrUndefined(
       decodeStoredDetail(turn.cost_detail_json),
     )?.turnTotals;
-    const usage = interruptedTurnUsage(savedTotals ?? lastUsage, turn.assistant_message.length);
+    const {
+      billedUsage: usage,
+      usageSource,
+      finalizedUsage: snapshot,
+    } = settleUsage(
+      selection.providerKind ?? turn.provider_kind,
+      true,
+      savedTotals,
+      lastUsage,
+      turn.assistant_message.length,
+    );
     const costUsd = turn.cost_usd === 0 ? estimateTurnCost(selection.model, usage) : undefined;
 
     const finalizedCost = costUsd ?? turn.cost_usd;
     db.query("UPDATE turns SET cost_usd = ?, usage_json = ? WHERE id = ?").run(
       finalizedCost,
-      usage === undefined ? null : JSON.stringify(usage),
+      snapshot === undefined ? null : JSON.stringify(snapshot),
       turn.id,
     );
-    writeDetail(db, turn.id, usageCostDetail(usage));
+    writeDetail(db, turn.id, {
+      ...usageCostDetail(usage),
+      usageSource,
+    });
 
     recordTurnPerformance(
       db,

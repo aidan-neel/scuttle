@@ -16,6 +16,7 @@ import { type PreTurnBudget, withContextBreakdown } from "./contextBudgetTelemet
 import type { LiveActivityBuffer, PendingActivityRows } from "./liveActivityBuffer.ts";
 import type { LiveTracker } from "./live/liveTracker.ts";
 import { type LiveTurnBuffer, Transcript } from "./liveTurnBuffer.ts";
+import { logRuntimeEvent } from "./runtimeLog.ts";
 import { readThreadById, readTurnById } from "./threadStore.ts";
 import { carryContextWindow, recordTurnTotals } from "./turnCost.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
@@ -143,6 +144,7 @@ export const makeTurnRecorder = (input: {
     db.transaction(() => {
       db.query("UPDATE turns SET usage_json = ? WHERE id = ?").run(encoded, turn.id);
       if (totals) recordTurnTotals(db, turn.id, totals);
+      if (run.superseded) return;
       db.query(
         "UPDATE threads SET last_usage_json = ?, updated_at = ? WHERE id = ? AND session_epoch = ?",
       ).run(encoded, new Date().toISOString(), thread.id, turnEpoch);
@@ -175,10 +177,11 @@ export const makeTurnRecorder = (input: {
   };
 
   const recordSession = (event: HarnessEventOf<"session">) => {
+    if (run.controller.signal.aborted && event.fresh) return;
     const changed = db
       .query(
-        `UPDATE threads SET provider_session_id = ?, updated_at = ?
-         WHERE id = ? AND session_epoch = ? AND provider_session_id IS NOT ?`,
+        `UPDATE threads SET provider_session_id = ?, last_context_hash = CASE WHEN provider_session_id IS NULL THEN NULL ELSE 'pending' END, updated_at = ?
+         WHERE id = ? AND session_epoch = ? AND (provider_session_id IS NOT ? OR ?)`,
       )
       .run(
         event.providerSessionId,
@@ -186,9 +189,11 @@ export const makeTurnRecorder = (input: {
         thread.id,
         turnEpoch,
         event.providerSessionId,
+        Number(event.fresh === true),
       );
     if (changed.changes === 0) return;
-
+    if (thread.providerSessionId)
+      logRuntimeEvent({ event: "session.reset", threadId: thread.id, turnId: turn.id });
     const refreshed = readThreadById(db, thread.id);
     if (refreshed) eventBus.publishSync({ kind: "thread.upserted", thread: refreshed });
   };

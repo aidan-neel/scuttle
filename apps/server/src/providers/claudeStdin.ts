@@ -19,6 +19,7 @@ export const makeClaudeStdin = (
   wakeGraceMs: number = BACKGROUND_WAKE_GRACE_MS,
 ) => {
   let closed = false;
+  let steering = false;
   let replyRunning = true;
   let liveTasks = 0;
   let wakeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -40,6 +41,34 @@ export const makeClaudeStdin = (
 
   return {
     pendingApprovals,
+    steer: async (prompt: string) => {
+      if (closed || !replyRunning || steering || pendingApprovals.size) return false;
+      const interrupt = {
+        type: "control_request",
+        request_id: crypto.randomUUID(),
+        request: { subtype: "interrupt" },
+      };
+      const user = {
+        type: "user",
+        uuid: crypto.randomUUID(),
+        message: { role: "user", content: prompt },
+      };
+      steering = true;
+      try {
+        sink.write(JSON.stringify(interrupt) + "\n" + JSON.stringify(user) + "\n");
+        await sink.flush();
+        return true;
+      } catch {
+        steering = false;
+        return false;
+      }
+    },
+    // The interrupt ends the current reply with an error result before the queued user message runs.
+    consumeSteer: () => {
+      const pending = steering;
+      steering = false;
+      return pending;
+    },
     write: (payload: unknown): boolean => {
       if (closed) return false;
       try {

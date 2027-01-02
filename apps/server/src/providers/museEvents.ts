@@ -133,7 +133,7 @@ export const museEvents = (emit: HarnessTurnInput["emit"]) => {
       inputTokens: Math.max(0, promptTokens - read - written),
       outputTokens: tokens.outputTokens,
       ...omitUndefined({
-        cacheReadTokens: read || undefined,
+        cacheReadTokens: tokens.cacheReadTokens ?? tokens.cachedTokens,
         cacheCreationTokens: written || undefined,
         contextWindowTokens: windowTokens,
       }),

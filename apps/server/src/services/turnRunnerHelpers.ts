@@ -226,6 +226,10 @@ export const persistSettledTurn = (
   const assistantAttachments = readAssistantAttachments(db, turn.id);
   const settled: ThreadTurn = {
     ...turn,
+    userMessage:
+      db
+        .query<{ user_message: string }, [string]>("SELECT user_message FROM turns WHERE id=?")
+        .get(turn.id)?.user_message ?? turn.userMessage,
     assistantMessage: outcome.finalMessage,
     thinkingText: outcome.thinkingText,
     status: outcome.status,

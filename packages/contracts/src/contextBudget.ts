@@ -55,10 +55,11 @@ export const sessionWindowTokens = (
 
 /** Tokens the session's latest model call held, which is how full its context is. */
 export const contextOccupancyTokens = (usage: TurnUsage): number =>
+  usage.contextTokens ??
   usage.inputTokens +
-  (usage.cacheReadTokens ?? 0) +
-  (usage.cacheCreationTokens ?? 0) +
-  usage.outputTokens;
+    (usage.cacheReadTokens ?? 0) +
+    (usage.cacheCreationTokens ?? 0) +
+    usage.outputTokens;
 
 /** The most a session may fill before compacting: a turn's own growth needs the rest. */
 export const maxCompactAtTokens = (windowTokens: number): number =>

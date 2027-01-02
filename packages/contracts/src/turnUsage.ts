@@ -41,6 +41,8 @@ export const ContextBreakdown = Schema.Struct({
 export type ContextBreakdown = typeof ContextBreakdown.Type;
 
 export const TurnUsage = Schema.Struct({
+  /** ACP session occupancy. This snapshot carries no billable counts. */
+  contextTokens: Schema.optionalKey(Schema.Number),
   inputTokens: Schema.Number,
   outputTokens: Schema.Number,
   cacheReadTokens: Schema.optionalKey(Schema.Number),

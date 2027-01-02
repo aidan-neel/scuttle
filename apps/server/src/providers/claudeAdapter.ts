@@ -3,7 +3,6 @@ import type { ProviderConfig, ProviderSnapshot, TurnUsage } from "@scuttle/contr
 import * as Effect from "effect/Effect";
 import { parseClaudeRateLimitEvent } from "../services/usage/limits/claudeLimits.ts";
 import { reportRateLimits } from "../services/usage/limits/rateLimitFeed.ts";
-import { RUNTIME_POLICY } from "./runtimePolicy.ts";
 import {
   activityStarted,
   buildProviderRuntime,
@@ -28,6 +27,7 @@ import {
   readHarnessNotice,
 } from "./claudeHarnessNotice.ts";
 import {
+  buildClaudeArgs,
   buildClaudeUserContent,
   claudeMcpCliArgs,
   hasClaudeAuthHints,
@@ -59,34 +59,7 @@ import {
   toolResultChars,
 } from "./usageParsing.ts";
 
-const claudePermissionMode = (input: HarnessTurnInput): string =>
-  input.interactionMode === "plan"
-    ? "plan"
-    : RUNTIME_POLICY[input.runtimeMode].claude.permissionMode;
-
-export const buildClaudeArgs = (input: HarnessTurnInput): string[] => {
-  const args = [
-    "--print",
-    "--input-format",
-    "stream-json",
-    "--output-format",
-    "stream-json",
-    "--verbose",
-    "--include-partial-messages",
-    "--permission-mode",
-    claudePermissionMode(input),
-    "--permission-prompt-tool",
-    "stdio",
-  ];
-  if (RUNTIME_POLICY[input.runtimeMode].claude.skipPermissionsFlag)
-    args.push("--allow-dangerously-skip-permissions");
-  if (input.model.trim().length > 0 && input.model !== "default") {
-    args.push("--model", input.model);
-  }
-  if (input.effort) args.push("--effort", input.effort);
-  if (input.providerSessionId) args.push("--resume", input.providerSessionId);
-  return args;
-};
+export { buildClaudeArgs } from "./claudeMcpAndSteer.ts";
 
 export const probeClaude = Effect.fn("Claude.probe")(function* (
   config: ProviderConfig,
@@ -155,6 +128,7 @@ const runClaudeSession = async (input: HarnessTurnInput): Promise<HarnessTurnRes
     args.push(...claudeMcpCliArgs(mcpConfigFile, input.threadRole, launchArgs));
     args.push(...mergeDisallowedTools(launchArgs, claudeDuplicateBuiltIns(input)));
     const env = buildClaudeTurnEnv(runtime.env, input.extraEnv, input.config.env, {
+      captain: input.captain || input.threadRole === "agent-primary",
       compactAtTokens: input.compactAtTokens,
       contextWindowTokens: input.contextWindowTokens,
     });
@@ -362,7 +336,15 @@ const runClaudeSession = async (input: HarnessTurnInput): Promise<HarnessTurnRes
         }
       }
 
-      stdin.replySettled();
+      if (stdin.consumeSteer()) {
+        failedResult = undefined;
+        finalResultText = undefined;
+        harnessNotice = undefined;
+        textBlockBreakPending = true;
+      } else {
+        input.onSteerReady?.(undefined);
+        stdin.replySettled();
+      }
       compaction.turnEnded();
     };
 
@@ -389,8 +371,10 @@ const runClaudeSession = async (input: HarnessTurnInput): Promise<HarnessTurnRes
           });
           return;
         case "system":
-          if (parsed.subtype === "init") stdin.replyStarted();
-          else if (parsed.subtype === "background_tasks_changed") {
+          if (parsed.subtype === "init") {
+            stdin.replyStarted();
+            input.onSteerReady?.(stdin.steer);
+          } else if (parsed.subtype === "background_tasks_changed") {
             stdin.backgroundTasksChanged(countLiveBackgroundTasks(parsed.tasks));
           }
           compaction.handleSystemEvent(parsed);
@@ -431,6 +415,7 @@ const runClaudeSession = async (input: HarnessTurnInput): Promise<HarnessTurnRes
         }
       });
     } finally {
+      input.onSteerReady?.(undefined);
       stdin.endTurn("Claude process exited.");
       input.signal.removeEventListener("abort", onAbort);
     }

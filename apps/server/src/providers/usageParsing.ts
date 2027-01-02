@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { TurnUsage } from "@scuttle/contracts";
 import { isObject } from "./guards.ts";
 import type { ModelCost } from "./types.ts";
@@ -17,9 +18,7 @@ const toTurnUsage = (counts: {
 }): TurnUsage => ({
   inputTokens: counts.inputTokens,
   outputTokens: counts.outputTokens,
-  ...(counts.cacheReadTokens !== undefined && counts.cacheReadTokens > 0
-    ? { cacheReadTokens: counts.cacheReadTokens }
-    : {}),
+  ...(counts.cacheReadTokens !== undefined ? { cacheReadTokens: counts.cacheReadTokens } : {}),
   ...(counts.cacheCreationTokens !== undefined && counts.cacheCreationTokens > 0
     ? { cacheCreationTokens: counts.cacheCreationTokens }
     : {}),
@@ -178,7 +177,10 @@ export const addTurnUsage = (total: TurnUsage | undefined, call: TurnUsage): Tur
   return toTurnUsage({
     inputTokens: (total?.inputTokens ?? 0) + call.inputTokens,
     outputTokens: (total?.outputTokens ?? 0) + call.outputTokens,
-    cacheReadTokens: (total?.cacheReadTokens ?? 0) + (call.cacheReadTokens ?? 0),
+    cacheReadTokens:
+      call.cacheReadTokens === undefined || (total && total.cacheReadTokens === undefined)
+        ? undefined
+        : (total?.cacheReadTokens ?? 0) + call.cacheReadTokens,
     cacheCreationTokens: (total?.cacheCreationTokens ?? 0) + (call.cacheCreationTokens ?? 0),
     contextWindowTokens: undefined,
   });
@@ -214,7 +216,7 @@ export const parseClaudeModelCosts = (
         costUsd,
         inputTokens: asNonNegNumber(entry.inputTokens) ?? 0,
         outputTokens: asNonNegNumber(entry.outputTokens) ?? 0,
-        cacheReadTokens: asNonNegNumber(entry.cacheReadInputTokens) ?? 0,
+        ...omitUndefined({ cacheReadTokens: asNonNegNumber(entry.cacheReadInputTokens) }),
         cacheCreationTokens: asNonNegNumber(entry.cacheCreationInputTokens) ?? 0,
       },
     ];
@@ -296,7 +298,10 @@ export const subtractTurnUsage = (total: TurnUsage, earlier: TurnUsage): TurnUsa
   toTurnUsage({
     inputTokens: Math.max(0, total.inputTokens - earlier.inputTokens),
     outputTokens: Math.max(0, total.outputTokens - earlier.outputTokens),
-    cacheReadTokens: Math.max(0, (total.cacheReadTokens ?? 0) - (earlier.cacheReadTokens ?? 0)),
+    cacheReadTokens:
+      total.cacheReadTokens === undefined || earlier.cacheReadTokens === undefined
+        ? undefined
+        : Math.max(0, total.cacheReadTokens - earlier.cacheReadTokens),
     cacheCreationTokens: Math.max(
       0,
       (total.cacheCreationTokens ?? 0) - (earlier.cacheCreationTokens ?? 0),
@@ -349,7 +354,8 @@ export const parseAcpUsage = (promptRes: Record<string, unknown>): TurnUsage | u
   const used = asNonNegNumber(promptRes.used);
   if (used !== undefined) {
     return {
-      inputTokens: used,
+      contextTokens: used,
+      inputTokens: 0,
       outputTokens: 0,
       ...(size !== undefined ? { contextWindowTokens: size } : {}),
     };

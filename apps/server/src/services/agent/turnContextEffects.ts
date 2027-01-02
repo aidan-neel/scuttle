@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { AgentDelegation } from "@scuttle/contracts";
 import type * as EventBus from "../EventBus.ts";
 import { markModelStackSeen, markThreadModelStackSeen } from "../modelStackChanges.ts";
-import { updateThreadContextHash } from "../threadStore.ts";
+import { readThreadContextHash, updateThreadContextHash } from "../threadStore.ts";
 import { recordMemoryAccess } from "./agentMemoryStore.ts";
 import {
   markDelegationsParentNotified,
@@ -22,6 +22,7 @@ export type ModelStackSeenEffect =
 
 export interface PendingContextEffects {
   readonly contextHash?: string;
+  readonly freshContextHash?: string;
   readonly results: ReadonlyArray<SeenResult>;
   readonly memoryIds: ReadonlyArray<string>;
   readonly shownItems: ReadonlyArray<ShownItem>;
@@ -43,8 +44,11 @@ export const persistTurnContextEffects = (input: {
   readonly effects: PendingContextEffects;
 }): ReadonlyArray<AgentDelegation> => {
   const { db, threadId, sessionEpoch, completedAt, effects } = input;
-  if (effects.contextHash !== undefined)
-    updateThreadContextHash(db, threadId, effects.contextHash, sessionEpoch);
+  const hash =
+    readThreadContextHash(db, threadId) === "pending"
+      ? (effects.freshContextHash ?? effects.contextHash)
+      : effects.contextHash;
+  if (hash !== undefined) updateThreadContextHash(db, threadId, hash, sessionEpoch);
   recordMemoryAccess(db, effects.memoryIds, completedAt);
   saveShownItems(db, threadId, sessionEpoch, effects.shownItems);
   markDelegationsParentNotified(db, effects.results, completedAt);

@@ -111,12 +111,7 @@ describe("startup recovery", () => {
 
     recoverInterruptedThreads(db);
 
-    expectFinalUsage(
-      db,
-      "interrupted",
-      { inputTokens: 0, outputTokens: 401, cacheReadTokens: 0, cacheCreationTokens: 0 },
-      0.010025,
-    );
+    expectFinalUsage(db, "interrupted", { inputTokens: 0, outputTokens: 401 }, 0.010025);
   });
 
   it("prices a turn left running from its turn totals, not its last call", () => {

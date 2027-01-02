@@ -109,7 +109,7 @@ rl.on("line", (line) => {
     const markerPath = NodePath.join(dir, "prompt-started");
     const scriptPath = writeHangingAcpAgent(dir, markerPath);
     const controller = new AbortController();
-    const turn = createAcpAdapter("opencode").runTurn({
+    const turn = createAcpAdapter("opencode", 100).runTurn({
       config: acpConfig(scriptPath),
       cwd: dir,
       prompt: "work for hours",
@@ -120,8 +120,11 @@ rl.on("line", (line) => {
       emit: () => {},
     });
     await waitForFile(markerPath);
+    const start = Date.now();
     controller.abort();
     await expect(turn).rejects.toThrow(/exited|closed/i);
+    expect(Date.now() - start).toBeGreaterThanOrEqual(80);
+    expect(Date.now() - start).toBeLessThan(3000);
   });
 
   it("rejects an ACP turn cleanly when the child process exits mid-prompt", async () => {

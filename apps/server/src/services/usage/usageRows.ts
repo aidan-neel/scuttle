@@ -1,4 +1,6 @@
 import type { Database } from "bun:sqlite";
+import { storedBilling } from "../turnBilling.ts";
+import { isObject } from "../../providers/guards.ts";
 import { ProviderKind, type UsageProviderFilter } from "@scuttle/contracts";
 
 const VALID_PROVIDERS = new Set<string>(ProviderKind.literals);
@@ -12,6 +14,7 @@ interface RawUsageRow {
   readonly sessionId: string;
   readonly inputTokens: number;
   readonly outputTokens: number;
+  readonly cacheMeasured?: boolean;
   readonly cacheReadTokens: number;
   readonly cacheWriteTokens: number;
   readonly costUsd: number;
@@ -82,33 +85,28 @@ export const readScuttleTurnRows = (
     readonly started_at: string;
     readonly cost_usd: number;
     readonly usage_json: string | null;
+    readonly status: string;
+    readonly cost_detail_json: string | null;
     readonly model_selection_json: string;
   };
   const rows = db
     .query<TurnDbRow, [string]>(
-      `SELECT t.thread_id, th.provider_session_id, t.started_at, t.cost_usd, t.usage_json, t.model_selection_json
+      `SELECT t.thread_id, th.provider_session_id, t.started_at, t.cost_usd, t.usage_json, t.status, t.cost_detail_json, t.model_selection_json
        FROM turns t
        JOIN threads th ON th.id = t.thread_id
-       WHERE t.started_at >= ? AND t.usage_json IS NOT NULL`,
+       WHERE t.started_at >= ? AND (t.usage_json IS NOT NULL OR t.cost_detail_json IS NOT NULL)`,
     )
     .all(startIso);
 
   const out: RawUsageRow[] = [];
   for (const r of rows) {
-    if (!r.usage_json) continue;
-    let ms: unknown;
-    let usage: unknown;
+    let msRec: unknown;
     try {
-      ms = JSON.parse(r.model_selection_json);
-      usage = JSON.parse(r.usage_json);
+      msRec = JSON.parse(r.model_selection_json);
     } catch {
       continue;
     }
-    if (typeof ms !== "object" || ms === null || typeof usage !== "object" || usage === null) {
-      continue;
-    }
-    const msRec = ms as Record<string, unknown>;
-    const usageRec = usage as Record<string, unknown>;
+    if (!isObject(msRec)) continue;
     const pk = typeof msRec.providerKind === "string" ? msRec.providerKind : "";
     if (!isProviderKind(pk)) continue;
     if (provider !== "all" && pk !== provider) continue;
@@ -116,22 +114,14 @@ export const readScuttleTurnRows = (
       continue;
     }
     const model = typeof msRec.model === "string" && msRec.model.length > 0 ? msRec.model : pk;
-    const inputTokens =
-      typeof usageRec.inputTokens === "number" && usageRec.inputTokens > 0
-        ? Math.floor(usageRec.inputTokens)
-        : 0;
-    const outputTokens =
-      typeof usageRec.outputTokens === "number" && usageRec.outputTokens > 0
-        ? Math.floor(usageRec.outputTokens)
-        : 0;
-    const cacheReadTokens =
-      typeof usageRec.cacheReadTokens === "number" && usageRec.cacheReadTokens > 0
-        ? Math.floor(usageRec.cacheReadTokens)
-        : 0;
-    const cacheWriteTokens =
-      typeof usageRec.cacheCreationTokens === "number" && usageRec.cacheCreationTokens > 0
-        ? Math.floor(usageRec.cacheCreationTokens)
-        : 0;
+    const { usage } = storedBilling(r, pk);
+    if (!usage) continue;
+    const {
+      inputTokens,
+      outputTokens,
+      cacheReadTokens = 0,
+      cacheCreationTokens: cacheWriteTokens = 0,
+    } = usage;
     if (
       inputTokens === 0 &&
       outputTokens === 0 &&
@@ -142,6 +132,7 @@ export const readScuttleTurnRows = (
     }
     out.push({
       providerKind: pk,
+      cacheMeasured: usage.cacheReadTokens !== undefined,
       model,
       bucketHour: r.started_at.slice(0, 13),
       sessionId: r.provider_session_id || `scuttle:${r.thread_id}`,

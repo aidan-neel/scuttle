@@ -129,6 +129,7 @@ const stageThreadTurn = (
 
   const wrapped = wrapPromptForThread({
     workerContext: runnerDeps.workerContext,
+    dataDir: runnerDeps.dataDir,
     db,
     thread,
     userPrompt: prompt.trim().length > 0 ? prompt : ATTACHMENT_ONLY_PROMPT,

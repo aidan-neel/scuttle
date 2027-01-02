@@ -59,6 +59,7 @@ test("sums billed model splits once, then turn totals, then legacy usage across 
   turn("nested", null, { inputTokens: 3, outputTokens: 4 });
   const report = Schema.decodeUnknownSync(AgentTokenReport)(readAgentTokens(db, threadId));
   expect(report.totals).toEqual({
+    cacheMeasuredTokens: 240,
     inputTokens: 64,
     outputTokens: 21,
     cacheReadTokens: 150,

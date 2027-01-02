@@ -69,7 +69,7 @@ export const planRepoDelivery = (input: {
   readonly storedHash: string | null;
   readonly isFreshProviderSession: boolean;
 }): RepoDelivery => {
-  const previous = storedRepoHash(input.storedHash);
+  const previous = input.isFreshProviderSession ? null : storedRepoHash(input.storedHash);
   if (input.snapshot === undefined || input.snapshot.incomplete) {
     return { sections: [], withdrawal: [], hash: previous, tokens: NO_REPO_TOKENS };
   }
@@ -77,6 +77,16 @@ export const planRepoDelivery = (input: {
   const sections = [parts.rules, parts.skills].filter((section) => section.length > 0);
   const withdraw = parts.rules.length === 0 && hadRules(previous) && !input.isFreshProviderSession;
   const withdrawal = withdraw ? [withdrawalFor(parts)] : [];
+  if (
+    !withdraw &&
+    !parts.skills &&
+    previous?.includes(SKILLS_PREFIX) &&
+    !previous.endsWith(SKILLS_PREFIX + EMPTY_REPO_HASH)
+  ) {
+    withdrawal.push(
+      "<scuttle_repo_skills>Previously loaded repository skills no longer apply.</scuttle_repo_skills>",
+    );
+  }
   if (sections.length === 0) {
     const hash = previous === null ? null : EMPTY_REPO_HASH;
     return { sections: [], withdrawal, hash, tokens: NO_REPO_TOKENS };

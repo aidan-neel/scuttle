@@ -22,7 +22,11 @@ import { wrapPromptForThread } from "../../src/services/agent/agentContext.ts";
 import { isCheckInDue, runDueCheckIns } from "../../src/services/agent/agentCheckInScheduler.ts";
 import { listMemories } from "../../src/services/agent/agentStore.ts";
 import { insertDelegation } from "../../src/services/agent/agentWorkStore.ts";
-import { insertThreadRow, readThreadById } from "../../src/services/threadStore.ts";
+import {
+  insertThreadRow,
+  readThreadById,
+  updateThreadContextHash,
+} from "../../src/services/threadStore.ts";
 import { setup as setupAgentContext } from "../contextScan/agentFixture.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 import { makeWaitUntil } from "../support/wait.ts";
@@ -157,11 +161,12 @@ describe("agentContext & check-in scheduler", () => {
               ),
             ),
           );
-          expect(recordedPrompts[2]!.prompt).toContain("<scuttle_agent_context>");
+          expect(recordedPrompts[2]!.prompt).not.toContain("<scuttle_agent_context>");
+          expect(recordedPrompts[2]!.prompt).not.toContain("Keep prefix cache stable");
           expect(recordedPrompts[2]!.prompt).toContain("Purpose: Own context management");
           expect(
             listMemories(db, agent.id, 10).find((m) => m.id === pinnedMemory.id)?.hitCount,
-          ).toBe(2);
+          ).toBe(1);
 
           const del = yield* agents.delegateTask(agent.id, {
             role: "fast",
@@ -207,7 +212,7 @@ describe("agentContext & check-in scheduler", () => {
           expect(fourthPrompt).toContain("[#99](https://github.com/acme/repo/pull/99)");
           expect(
             listMemories(db, agent.id, 10).find((m) => m.id === pinnedMemory.id)?.hitCount,
-          ).toBe(2);
+          ).toBe(1);
 
           yield* agents.updateIssue(agent.id, del.issueId!, { state: "done", actor: "agent" });
           yield* agents.sendTurn(agent.id, { prompt: "Fifth turn clean" });
@@ -229,7 +234,7 @@ describe("agentContext & check-in scheduler", () => {
           expect(fifthPrompt).not.toContain("Newly settled delegations:");
           expect(
             listMemories(db, agent.id, 10).find((m) => m.id === pinnedMemory.id)?.hitCount,
-          ).toBe(2);
+          ).toBe(1);
 
           unsub();
         }),
@@ -275,6 +280,7 @@ describe("agentContext & check-in scheduler", () => {
         apiBaseUrl: "http://127.0.0.1:4310",
         providerKind: kind,
       });
+      updateThreadContextHash(env.db, env.thread.id, first.pendingEffects.contextHash!, 0);
       expect(first.freshSessionPrompt).toBeUndefined();
       expect(occurrences(first.prompt, brief)).toBe(1);
 

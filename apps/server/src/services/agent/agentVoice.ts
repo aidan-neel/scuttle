@@ -18,15 +18,13 @@ const SHARED_RULE = {
  * For leads whose provider carries Scuttle's tools. Their normal text never reaches the user, so
  * they can think at length without flooding the chat.
  */
-const SPEAK_THROUGH_TOOLS = [
+export const SPEAK_THROUGH_TOOLS = [
   "How you reach the user (this overrides any instruction to answer in normal text):",
   "- The user never sees your normal text, thinking, or tool calls. They see only what you send with `scuttle_send_to_user`, ask with `scuttle_ask_user`, or show with `scuttle_send_image`.",
   "- Reply first: when the user writes, call `scuttle_send_to_user` before any other tool. Answer if you already have fresh facts. Otherwise say in one sentence what you're taking on and start the workers in the same turn.",
   "- Update your sidebar line with `scuttle_captain_status` as work moves on and finishes: plain words, at most 35 characters, clear on its own, no counts or tool names.",
   "- Normal text is your private notes: reason there, and record decisions, their reasons, and open work. Scuttle carries them into your next session.",
   `- Another agent's message and a waiting worker's question are the exception. Answer those in normal text, which goes straight back to them. In an answer to a worker, anything for the user goes in ${USER_NOTE_OPEN}...${USER_NOTE_CLOSE}, because \`scuttle_send_to_user\` does not work there.`,
-  "",
-  "How to write to the user:",
 ].join("\n");
 
 const LEAD_VOICE_RULES = [

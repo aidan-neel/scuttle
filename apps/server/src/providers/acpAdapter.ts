@@ -99,7 +99,7 @@ export const makeAcpNotificationHandler = (
     }
 
     if (tag === "usage_update") {
-      const usage = parseAcpUsage(update);
+      const usage = parseAcpUsage({ used: update.used, size: update.size });
       if (usage) {
         onUsage(usage);
         input.emit({ kind: "usage", usage });
@@ -216,6 +216,7 @@ export const handleAcpPermission = async (
     readonly description?: string;
   } = {},
 ): Promise<unknown> => {
+  if (input.signal.aborted) return { outcome: { outcome: "cancelled" } };
   if (!isObject(params)) return {};
   const options = parseAcpPermissionOptions(params.options);
 
@@ -257,7 +258,9 @@ export const handleAcpPermission = async (
       resolve,
     });
   });
-  return selectedOutcome(decision.optionId);
+  return input.signal.aborted
+    ? { outcome: { outcome: "cancelled" } }
+    : selectedOutcome(decision.optionId);
 };
 
 const setOption = (rpc: StdioJsonRpcProcess, sessionId: string, configId: string, value: string) =>
@@ -297,7 +300,10 @@ export const applyAcpModelAndEffort = async (
   await setOption(rpc, sessionId, thinkingId, input.effort).catch(() => null);
 };
 
-export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
+export const createAcpAdapter = (
+  kind: AcpProviderKind,
+  cancelGraceMs = 1500,
+): ProbeableAdapter => ({
   kind,
 
   probe: (config, options) =>
@@ -358,6 +364,8 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
 
     const firstToken = startFirstTokenClock();
     let activeSessionId = input.providerSessionId;
+    let prompting = false;
+    let cancelTimer: ReturnType<typeof setTimeout> | undefined;
     let latestUsage: TurnUsage | undefined;
     const onNotification = makeAcpNotificationHandler(
       input,
@@ -375,7 +383,15 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       replaceEnv: true,
       onStarted: input.onProviderStarted,
       killTreeOnFinish: input.threadRole === "worker",
-      onNotification: ({ method, params }) => onNotification(method, params),
+      onNotification: ({ method, params }) => {
+        if (
+          !prompting ||
+          input.signal.aborted ||
+          (isObject(params) && params.sessionId && params.sessionId !== activeSessionId)
+        )
+          return;
+        onNotification(method, params);
+      },
       onRequest: ({ id, method, params }) =>
         method === "session/request_permission"
           ? handleAcpPermission(input, id, params)
@@ -383,8 +399,10 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
     });
 
     const onAbort = () => {
-      if (activeSessionId) rpc.notify("session/cancel", { sessionId: activeSessionId });
-      rpc.abort();
+      input.mcpServer?.revoke?.();
+      if (!activeSessionId || !prompting) return rpc.abort();
+      cancelTimer = setTimeout(() => rpc.abort(), cancelGraceMs);
+      rpc.notify("session/cancel", { sessionId: activeSessionId });
     };
     if (input.signal.aborted) onAbort();
     else input.signal.addEventListener("abort", onAbort, { once: true });
@@ -414,18 +432,26 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       await applyAcpModelAndEffort(rpc, kind, input, sessionId, sessionResult);
 
       const attachments = filterImageAttachments(input.resolvedAttachments);
+      prompting = true;
       const promptResult = await rpc.request(
         "session/prompt",
         { sessionId, prompt: buildAcpPromptBlocks(turnPrompt, attachments, supportsImages) },
         null,
       );
 
+      prompting = false;
       const costUsd = parseAcpCostUsd(promptResult);
       // The prompt result sums every model call in the turn, so only usage_update shows occupancy.
-      const turnTotals = isObject(promptResult) ? parseAcpUsage(promptResult) : undefined;
+      const turnTotals =
+        isObject(promptResult) && isObject(promptResult.usage)
+          ? parseAcpUsage(promptResult)
+          : undefined;
       return {
         ...(sessionId ? { providerSessionId: sessionId } : {}),
-        ...(input.signal.aborted ? { interrupted: true } : {}),
+        ...(input.signal.aborted ||
+        (isObject(promptResult) && promptResult.stopReason === "cancelled")
+          ? { interrupted: true }
+          : {}),
         ...omitUndefined({ costUsd, usage: latestUsage, turnTotals }),
         ...firstToken.result(),
       };
@@ -440,7 +466,10 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       throw acpTurnError(kind, error);
     } finally {
       input.signal.removeEventListener("abort", onAbort);
-      if (kind === "antigravity") await rpc.close();
+      prompting = false;
+      clearTimeout(cancelTimer);
+      if (input.signal.aborted) rpc.abort();
+      else if (kind === "antigravity") await rpc.close();
       else await rpc.finish();
       if (
         kind === "opencode" &&

@@ -12,10 +12,12 @@ import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "./EventBus.ts";
 import { prepareThreadForTurn } from "./threadLocationUpdate.ts";
+import { liveSteer } from "./liveSteering.ts";
 import { hasOpenQuestion } from "./openQuestions.ts";
 import {
   closeQuestionsForMessage,
   dispatchMidRunTurn,
+  midRunMode,
   deferDuringRollover as deferQueued,
   queueTurn,
   startingTurn,
@@ -151,6 +153,11 @@ export const makeThreadTurnSend = (
       : yield* deferDuringRollover(threadId, input, origin);
     if (deferred) return deferred;
     if (activeRuns.has(threadId)) {
+      if (!isAutomatedOrigin(origin) && midRunMode(db, activeRuns, threadId, input) !== "queue") {
+        const steer = liveSteer(deps, prepared, input, origin);
+        const turn = steer ? yield* steer : undefined;
+        if (turn) return { kind: "steered" as const, turn };
+      }
       const outcome = yield* startingTurn(() =>
         dispatchMidRunTurn({
           db,

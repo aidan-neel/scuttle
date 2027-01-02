@@ -21,7 +21,9 @@ export function TokenTypeBreakdown({
 }) {
   const [hoveredTypeKey, setHoveredTypeKey] = useState<TokenTypeKey | null>(null);
   const totalProcessed = totals.processedTokens;
-  const cacheDenominator = totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens;
+  const cacheDenominator =
+    totals.cacheMeasuredTokens ??
+    totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens;
   const cacheHitPct = cacheDenominator > 0 ? (totals.cacheReadTokens / cacheDenominator) * 100 : 0;
 
   return (

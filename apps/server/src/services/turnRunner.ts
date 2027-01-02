@@ -39,7 +39,7 @@ import { endSessionProcesses } from "./sessionProcesses.ts";
 import { readThreadById } from "./threadStore.ts";
 import {
   estimateTurnCost,
-  interruptedTurnUsage,
+  settleUsage,
   recordHarnessResult,
   recordTurnPerformance,
 } from "./turnCost.ts";
@@ -62,6 +62,10 @@ export interface ActiveRun {
   readonly origin: TurnOrigin;
   readonly controller: AbortController;
   readonly donePromise: Promise<void>;
+  readonly startedWith?: Thread;
+  readonly overlayTurn?: LiveTurnBuffer["overlayTurn"];
+  steer?: ((prompt: string) => Promise<boolean>) | undefined;
+  steering?: Promise<ThreadTurn | undefined> | undefined;
   superseded?: boolean;
   settling?: boolean;
   /** Why a run cap stopped this turn. */
@@ -141,6 +145,8 @@ export const launchTurnExecution = (
     origin: turn.origin ?? "user",
     controller,
     donePromise: done.promise,
+    startedWith: thread,
+    overlayTurn: (current) => liveTurnBuffer.overlayTurn(current),
   };
   activeRuns.set(thread.id, activeRun);
   logRuntimeEvent({ event: "turn.started", threadId: thread.id, turnId: turn.id });
@@ -228,6 +234,7 @@ export const launchTurnExecution = (
   }) => {
     if (isClosed()) return;
     activeRun.settling = true;
+    if (activeRun.steering) await activeRun.steering.catch(() => undefined);
     const completedAt = new Date().toISOString();
     const durationMs = Math.max(0, Date.parse(completedAt) - startedMs);
     const { result } = outcome;
@@ -255,11 +262,13 @@ export const launchTurnExecution = (
       assistantText.length + thinkingText.length + noteChars,
       toolChars,
     );
-    const reportedUsage = result?.turnTotals ?? turnTotals ?? outcome.usage;
-    const interrupted = outcome.status === "interrupted";
-    const billedUsage = interrupted
-      ? interruptedTurnUsage(reportedUsage, assistantText.length + noteChars)
-      : reportedUsage;
+    const { billedUsage, usageSource, finalizedUsage } = settleUsage(
+      providerConfig.kind,
+      outcome.status === "interrupted",
+      result?.turnTotals ?? turnTotals,
+      budgetedUsage,
+      assistantText.length + noteChars,
+    );
     const { model, providerId, effort } = turn.modelSelection;
     const batch = recorder.prepareSettlement(
       completedAt,
@@ -282,8 +291,9 @@ export const launchTurnExecution = (
               ...result,
               ...omitUndefined({
                 finalText: report,
-                turnTotals: interrupted ? billedUsage : result?.turnTotals,
+                turnTotals: billedUsage,
               }),
+              usageSource,
             },
             // The outcome row writes the final report in its single UPDATE.
             { writeFinalReport: false },
@@ -293,8 +303,8 @@ export const launchTurnExecution = (
             (outcome.status === "completed" ? undefined : estimateTurnCost(model, billedUsage));
           const settledTurn = persistSettledTurn(db, turnEpoch, turn, {
             ...outcome,
-            usage: budgetedUsage,
-            finalizedUsage: interrupted ? billedUsage : budgetedUsage,
+            usage: ownsThread ? budgetedUsage : undefined,
+            finalizedUsage,
             costUsd,
             finalMessage,
             thinkingText,
@@ -324,7 +334,7 @@ export const launchTurnExecution = (
 
           let notifiedDelegations: ReturnType<typeof persistTurnContextEffects> = [];
           let retitled: Thread | null = null;
-          if (outcome.commitEffects) {
+          if (outcome.commitEffects && ownsThread) {
             if (!promptAccepted && launchOptions?.pendingEffects) {
               commitAcceptedPromptEffects(db, launchOptions.pendingEffects);
             }
@@ -406,15 +416,21 @@ export const launchTurnExecution = (
         db,
         thread: { ...activeThread, modelSelection: turn.modelSelection },
         providerConfig,
-        prompt: fullPrompt,
+        prompt:
+          activeThread.providerSessionId === thread.providerSessionId
+            ? fullPrompt
+            : (launchOptions?.freshSessionPrompt ?? fullPrompt),
         providerSessionId: activeThread.providerSessionId,
         extraEnv,
         dataDir: deps.dataDir,
         launchOptions,
       }),
       signal: controller.signal,
+      onSteerReady: (send) => {
+        activeRun.steer = send;
+      },
       emit: (event) => {
-        if (showsModelWork(event)) acceptPrompt();
+        if (!controller.signal.aborted && showsModelWork(event)) acceptPrompt();
         recorder.handleEvent(event);
       },
     });
