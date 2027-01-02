@@ -132,10 +132,19 @@ type RowControls = Omit<ComposerInputRowProps, "dictation" | "tray" | "children"
   readonly className?: string;
 };
 
-function AddControls({ plusMenu, onPlanOff, className }: RowControls) {
+/** An upload shows inside the plus button, so the draft beside it never gives up width and rewraps. */
+function AddControls({ plusMenu, onPlanOff, uploadingCount, className }: RowControls) {
+  const uploading = uploadingCount > 0;
+
   return (
-    <div data-composer-add="" className={cn("flex shrink-0 items-center gap-0.5", className)}>
-      <ComposerPlusMenu {...plusMenu} />
+    <div
+      data-composer-add=""
+      className={cn("relative flex shrink-0 items-center gap-0.5", className)}
+    >
+      <ComposerPlusMenu {...plusMenu} uploading={uploading} />
+      <span role="status" className="sr-only">
+        {uploading ? "Uploading image…" : ""}
+      </span>
       {onPlanOff && <PlanModePill onPlanOff={onPlanOff} />}
     </div>
   );
@@ -143,8 +152,6 @@ function AddControls({ plusMenu, onPlanOff, className }: RowControls) {
 
 function SendControls({
   dictating,
-  uploadingCount,
-  onDismissUploadError,
   running,
   stoppable = false,
   canSend,
@@ -160,14 +167,7 @@ function SendControls({
       data-composer-actions=""
       className={cn("ml-auto flex shrink-0 items-center gap-1 pointer-coarse:gap-4", className)}
     >
-      <div className={cn("contents", dictating && "invisible")}>
-        <ComposerUploadStatus
-          uploadingCount={uploadingCount}
-          uploadError={null}
-          onDismissError={onDismissUploadError}
-        />
-        {voice}
-      </div>
+      <div className={cn("contents", dictating && "invisible")}>{voice}</div>
       <ComposerPrimaryAction
         label={sendLabel}
         hint={hasDraft ? sendHint(dispatchMode) : undefined}
