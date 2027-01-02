@@ -1,3 +1,4 @@
+import { retryQueueId } from "./agentMessageRecovery.ts";
 import { messageTargets, type MessageTarget } from "./messageDirectory.ts";
 import { readRouting } from "./turnRouting.ts";
 import type {
@@ -97,7 +98,13 @@ export const makeBotMessaging = Effect.gen(function* () {
         const route = turn.origin === "agent" ? readRouting(db, "turns", turn.id) : undefined;
         if (route?.kind !== "agentMessage")
           return messageId ? [] : [describeTurn(turn, readTurnFinalReport(db, turn.id))];
-        if (turn.status === "interrupted") return [];
+        if (
+          turn.status === "interrupted" &&
+          db
+            .query("SELECT 1 FROM queued_turns WHERE thread_id=? AND id=?")
+            .get(turn.threadId, retryQueueId(turn.id))
+        )
+          return [];
         if (route.replyTo !== replyTo || (messageId && route.messageId !== messageId)) return [];
         return [
           {
@@ -150,6 +157,7 @@ export const makeBotMessaging = Effect.gen(function* () {
   ) =>
     Effect.callback<WaitOutcome>((resume) => {
       let turnId: TurnId | null = sent.kind === "queued" ? null : sent.turn.id;
+      let queuedId = sent.kind === "queued" ? sent.queuedTurn.id : null;
       let done = false;
       const finish = (outcome: WaitOutcome) => {
         if (done) return;
@@ -161,15 +169,20 @@ export const makeBotMessaging = Effect.gen(function* () {
 
       watcher.listen((event) => {
         if (event.kind === "queue.updated") {
-          if (!messageId) return;
-          const queued = db
-            .query<{ status: string }, [string, string]>(
-              `SELECT status FROM queued_turns WHERE thread_id=? AND json_valid(routing_json)
-             AND json_extract(routing_json,'$.messageId')=? ORDER BY rowid DESC LIMIT 1`,
-            )
-            .get(event.threadId, messageId);
-          if (queued?.status === "queued") turnId = null;
-          if (queued?.status === "canceled") finish({ kind: "cancelled" });
+          if (messageId && turnId) {
+            const retry = retryQueueId(turnId);
+            if (event.queuedTurns.some((item) => item.id === retry)) {
+              queuedId = retry;
+              turnId = null;
+            }
+          }
+          if (
+            queuedId &&
+            db
+              .query("SELECT 1 FROM queued_turns WHERE thread_id=? AND id=? AND status='canceled'")
+              .get(event.threadId, queuedId)
+          )
+            finish({ kind: "cancelled" });
           return;
         }
         if (event.kind === "thread.upserted") {
@@ -184,8 +197,10 @@ export const makeBotMessaging = Effect.gen(function* () {
           (messageId
             ? turn.status === "running" && matchesMessage(turn, messageId)
             : turn.userMessage === prompt && turn.startedAt >= sentAt)
-        )
+        ) {
           turnId = turn.id;
+          queuedId = null;
+        }
         if (turn.id === turnId && turn.status !== "running") finish({ kind: "settled", turn });
       });
 

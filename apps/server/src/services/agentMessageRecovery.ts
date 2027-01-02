@@ -11,6 +11,8 @@ interface RunningMessage {
   readonly final_report: string | null;
 }
 
+export const retryQueueId = (turnId: string) => "retry:" + turnId;
+
 const runningMessages =
   "SELECT id, thread_id, user_message, routing_json, final_report FROM turns WHERE status='running' AND origin='agent' AND routing_json IS NOT NULL";
 
@@ -22,7 +24,13 @@ const requeue = (db: Database, row: RunningMessage, now: string, restart: boolea
     return false;
   }
   const threadId = ThreadId.make(row.thread_id);
-  const queued = enqueueTurn(db, { threadId, prompt: row.user_message, origin: "agent", routing });
+  const queued = enqueueTurn(db, {
+    id: retryQueueId(row.id),
+    threadId,
+    prompt: row.user_message,
+    origin: "agent",
+    routing,
+  });
   moveQueuedTurnToFront(db, threadId, queued.id);
   // On restart the normal recovery pass marks the old attempt interrupted and records its cost.
   if (!restart)
