@@ -66,7 +66,6 @@
 :root {
   --shadow-popover: 0 16px 40px rgb(0 0 0 / 48%);
   --shadow-modal: 0 24px 64px rgb(0 0 0 / 55%);
-  --shadow-button: var(--shadow-raised);
 }
 
 html[data-appearance="light"] {
@@ -77,11 +76,6 @@ html[data-appearance="light"] {
   --color-highlight: rgb(37 99 235 / 22%);
   --shadow-popover: 0 12px 32px rgb(15 23 42 / 14%);
   --shadow-modal: 0 24px 64px rgb(15 23 42 / 22%);
-}
-
-/* Fields and cards share `--shadow-raised` and need its ring on white. Buttons have a fill. */
-html[data-theme="daylight"] {
-  --shadow-button: 0 0 transparent;
 }
 
 @utility shadow-popover {
