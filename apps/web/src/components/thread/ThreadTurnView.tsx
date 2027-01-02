@@ -18,7 +18,6 @@ import {
 import { memo, type ReactNode, type RefObject, use, useEffect, useRef, useState } from "react";
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
-import { formatClockTime } from "@/lib/format.ts";
 import { spring } from "@/lib/motion.ts";
 import { afterReveal } from "@/lib/revealReach.ts";
 import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
@@ -242,8 +241,6 @@ function TurnContent({
     ? parseInboundAgentMessage(turn.userMessage, agentPromptAuthor)
     : undefined;
   const sentAgentMessages = lead ? extractSentAgentMessages(turn.activities) : [];
-  const clockTime =
-    lead && isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
   const questions = turn.approvals.filter(isQuestionApproval);
   const following = hasReply || sentImages.length > 0;
   const showsTyping = lead !== null && typing;
@@ -327,15 +324,11 @@ function TurnContent({
       }
     >
       {lead && timestamp !== undefined && timestamp.length > 0 && (
-        <p className="mb-6 text-center text-meta text-fg-faint tabular-nums select-none">
+        <p className="mb-4 text-center text-meta text-fg-faint tabular-nums select-none">
           {timestamp}
         </p>
       )}
-      {hidePrompt ? null : isSystem ? (
-        clockTime.length > 0 && (
-          <p className="mb-2 text-center text-meta text-fg-faint tabular-nums">{clockTime}</p>
-        )
-      ) : inboundAgent !== undefined ? (
+      {hidePrompt ? null : isSystem ? null : inboundAgent !== undefined ? (
         <ReceivedAgentMessage
           message={inboundAgent}
           startedAt={turn.startedAt}
@@ -347,7 +340,7 @@ function TurnContent({
         <UserPrompt turn={turn} onRewind={onRewind} />
       )}
 
-      <div className={cn("flex flex-col", lead ? "gap-2.5" : "gap-3")}>
+      <div className={cn("flex flex-col", !lead && "gap-2")}>
         {!workAtEnd && work}
 
         {sentAgentMessages.length > 0 && (

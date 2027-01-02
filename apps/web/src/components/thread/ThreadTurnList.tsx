@@ -253,7 +253,8 @@ export function ThreadTurnList({
   });
   const rewindTurn = (turnId: string) => rewindRef.current?.(turnId);
 
-  const latestReply = use(LeadIdentityContext) ? latestReplyTurn(turns) : undefined;
+  const texting = use(LeadIdentityContext) !== null;
+  const latestReply = texting ? latestReplyTurn(turns) : undefined;
   const reducedMotion = useReducedMotion() === true;
   const changes = new Map(
     checkpoints.filter((cp) => cp.filesChanged > 0).map((cp) => [cp.turnId, cp]),
@@ -290,12 +291,15 @@ export function ThreadTurnList({
         )}
         {turns.slice(turnWindow.start).map((turn, offset) => {
           const index = turnWindow.start + offset;
+          // The brief card above already shows when the first prompt was sent.
+          const timestamp = turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index);
           return (
             <TurnReveal
               key={keyOf(turn.id)}
               entering={keyed.entering.has(turn.id)}
               reduced={reducedMotion}
               follows={index > 0}
+              joins={texting && offset > 0 && turn.origin === "system" && timestamp === undefined}
             >
               {(opening) => (
                 <>
@@ -315,10 +319,7 @@ export function ThreadTurnList({
                     }
                     latestReply={turn === latestReply}
                     checkpoint={changes.get(turn.id)}
-                    timestamp={
-                      // The brief card above already shows when the first prompt was sent.
-                      turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
-                    }
+                    timestamp={timestamp}
                     entering={keyed.entering.has(turn.id)}
                     eager={rendersEagerly(turnWindow, index)}
                     visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}

@@ -9,16 +9,18 @@ const AT_REST = createRef<HTMLDivElement>();
  * so whatever renders after the list rides down with it instead of jumping past it. While it
  * opens it is the only height engine: its reply leaves growth to it, then takes over once it rests.
  * A turn after another pulls itself up over the list's `gap-6` and carries it as padding instead,
- * so the gap opens with it.
+ * so the gap opens with it. A turn that carries on from the one above sits as close as its bubbles.
  */
 export function TurnReveal({
   entering,
   follows,
+  joins = false,
   reduced,
   children,
 }: {
   readonly entering: boolean;
   readonly follows: boolean;
+  readonly joins?: boolean;
   readonly reduced: boolean;
   readonly children: (opening: boolean) => ReactNode;
 }) {
@@ -35,8 +37,8 @@ export function TurnReveal({
   });
 
   return (
-    <div ref={box} className={cn(padded && "-mt-6")}>
-      <div ref={content} className={cn("flow-root", padded && "pt-6")}>
+    <div ref={box} className={cn(padded ? "-mt-6" : joins && "-mt-4.5")}>
+      <div ref={content} className={cn("flow-root", padded && (joins ? "pt-1.5" : "pt-6"))}>
         {children(opening)}
       </div>
     </div>
