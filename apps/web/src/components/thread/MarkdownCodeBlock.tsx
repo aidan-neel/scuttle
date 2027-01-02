@@ -119,7 +119,7 @@ export function CodeBlock({
         onClick={onCopy}
         className={cn(
           "absolute right-1.5 z-1 bg-(--code-block-bg) text-fg-muted",
-          lang ? "top-0.5" : "top-1.5",
+          lang ? "top-[0.3125rem]" : "top-[0.6875rem]",
         )}
       >
         <Icon
