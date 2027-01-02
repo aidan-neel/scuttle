@@ -19,7 +19,7 @@ import {
 import { accountDisplayName, AccountAvatar, accountSubtitle } from "./AccountAvatar.tsx";
 
 const TRIGGER_CLASS =
-  "grid size-[1.875rem] shrink-0 cursor-pointer place-items-center rounded-full outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/8 focus-visible:shadow-focus data-popup-open:bg-fg/12";
+  "grid size-7 shrink-0 cursor-pointer place-items-center rounded-row outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-fg/8 focus-visible:shadow-focus data-popup-open:bg-fg/12 [&>img]:size-6 [&>img]:rounded-row";
 
 const AVATAR_SIZE = "size-[1.375rem]";
 
@@ -92,7 +92,7 @@ export function SidebarAccount({ actions }: { readonly actions: ReactNode }) {
           {signOutError}
         </p>
       )}
-      <div data-sidebar-footer="" className="flex h-9 items-center justify-between px-1">
+      <div data-sidebar-footer="" className="@container flex h-10 items-center justify-between">
         <Menu.Root modal={false}>
           <Tooltip content={identity.name}>
             <Menu.Trigger tabIndex={0} aria-label={identity.label} className={TRIGGER_CLASS}>
@@ -127,7 +127,7 @@ export function SidebarAccount({ actions }: { readonly actions: ReactNode }) {
             )}
           </MenuPopup>
         </Menu.Root>
-        <div className="flex items-center gap-1">{actions}</div>
+        <div className="flex min-w-0 items-center justify-end @min-[18rem]:gap-1">{actions}</div>
       </div>
       <LazyMount when={signInOpen} onDismiss={() => setSignInOpen(false)}>
         <LazySignInDialog open={signInOpen} onOpenChange={setSignInOpen} />

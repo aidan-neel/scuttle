@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { MenuPopup } from "@/components/ui/Menu.tsx";
 import { cn } from "@/lib/utils";
-import { CaptainListRow, SectionHeader } from "../primitives/index.ts";
+import { CaptainListRow } from "../primitives/index.ts";
 import { FolderMenuItems } from "./RowMenu.tsx";
 import { FolderNameField } from "./FolderNameField.tsx";
 import { useSidebar } from "./sidebarContext.ts";
@@ -13,21 +13,25 @@ import type { FolderItem } from "./sidebarModel.ts";
 import { rowDensityClass, ThreadRow } from "./ThreadRow.tsx";
 import { useThreadDrop } from "./threadDrag.ts";
 
-export function FolderSection({ folders }: { readonly folders: ReadonlyArray<FolderItem> }) {
+export function FolderSection({
+  folders,
+  creating,
+  onClose,
+}: {
+  readonly folders: ReadonlyArray<FolderItem>;
+  readonly creating: boolean;
+  readonly onClose: () => void;
+}) {
   const { actions } = useSidebar();
-  const [creating, setCreating] = useState(false);
+  if (!creating && folders.length === 0) return null;
 
   return (
     <section aria-label="Folders" className="mt-2.5 first:mt-0">
-      <SectionHeader
-        title="Folders"
-        action={{ label: "New folder", onClick: () => setCreating(true) }}
-      />
       {creating && (
         <FolderNameField
           initialName=""
           onSave={(name) => void actions.createFolder(name)}
-          onClose={() => setCreating(false)}
+          onClose={onClose}
         />
       )}
       <ul>

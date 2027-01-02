@@ -1,4 +1,4 @@
-import { EditOne, PanelLeft, Search } from "@mynaui/icons-react";
+import { EditOne, FolderPlus, PanelLeft, Search } from "@mynaui/icons-react";
 import type { Thread } from "@scuttle/contracts";
 import type { FolderId, ThreadId } from "@scuttle/shared/ids";
 import { Link } from "@tanstack/react-router";
@@ -63,7 +63,7 @@ export interface SidebarShellProps {
   readonly rowExtras?: ThreadRowExtras;
   /** Off when the window's own title bar already shows it. */
   readonly showLogo?: boolean;
-  /** Sits above the page icons. */
+  /** Replaces the standalone page icons. */
   readonly footer?: ReactNode;
   /** Pull request state by thread id. */
   readonly prStates?: Readonly<Record<string, PrChipState>>;
@@ -98,6 +98,7 @@ export function SidebarView({
   readonly failed: boolean;
 }) {
   const [prefs, setPrefs] = useSidebarPrefs();
+  const [creatingFolder, setCreatingFolder] = useState(false);
   const [filters, setFilters] = useState<SidebarFilters>(NO_FILTERS);
   const [confirm, setConfirm] = useState<SidebarConfirm | null>(null);
   const [renamingFolderId, setRenamingFolderId] = useState<FolderId | null>(null);
@@ -241,11 +242,28 @@ export function SidebarView({
               <ThreadList items={model.pinned} remote={model.pinnedRemote} />
             </section>
           )}
-          {prefs.groupBy !== "none" && <FolderSection folders={model.folders} />}
+          {prefs.groupBy !== "none" && (
+            <FolderSection
+              folders={model.folders}
+              creating={creatingFolder}
+              onClose={() => setCreatingFolder(false)}
+            />
+          )}
           <section aria-label="Threads" className="mt-2.5 first:mt-0">
             <div className="relative">
               <SectionHeader title="Threads" />
               <div className="absolute inset-y-0 right-0.5 flex items-center">
+                {prefs.groupBy !== "none" && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="New folder"
+                    className="text-fg-muted"
+                    onClick={() => setCreatingFolder(true)}
+                  >
+                    <Icon icon={FolderPlus} className="size-3.5" />
+                  </Button>
+                )}
                 <SidebarControls
                   prefs={prefs}
                   onPrefsChange={setPrefs}
@@ -290,8 +308,7 @@ export function SidebarView({
         <BulkActionBar threads={selected} />
         <div className="relative">
           <SettleToast notice={notice} onUndo={undo} onDismiss={dismiss} />
-          {footer}
-          <SidebarIconBar />
+          {footer ?? <SidebarIconBar />}
         </div>
         <SidebarConfirmDialog
           confirm={confirm}

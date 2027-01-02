@@ -1,6 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
 import {
-  Chat,
   ClockCircle,
   Compass,
   Dots,
@@ -15,11 +14,10 @@ import { MENU_ITEM_CLASS, MenuPopup } from "@/components/ui/Menu.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { cn } from "@/lib/utils";
 
-const BUTTON = "size-[1.875rem] rounded-row text-fg-muted";
+const BUTTON = "size-6 rounded-row text-fg-muted @min-[18rem]:size-7 [&_svg]:size-4";
 const ACTIVE = "bg-selected text-fg hover:bg-selected";
 
 const PAGES = [
-  { to: "/", label: "Threads", icon: Chat },
   { to: "/issues", label: "Issues", icon: ListCheck },
   { to: "/pulls", label: "Pull requests", icon: GitPullRequest },
   { to: "/automations", label: "Automations", icon: ClockCircle },
@@ -28,6 +26,7 @@ const PAGES = [
 ] as const;
 
 const MORE = [
+  { to: "/", label: "Threads" },
   { to: "/reviews", label: "Reviews" },
   { to: "/work", label: "Work" },
   { to: "/agents", label: "Agents" },
@@ -43,7 +42,7 @@ export function SidebarIconBar() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
 
   return (
-    <nav aria-label="Pages" className="flex h-12 shrink-0 items-center justify-between px-0.5">
+    <nav aria-label="Pages" className="flex shrink-0 items-center @min-[18rem]:gap-0.5">
       {PAGES.map(({ to, label, icon }) => {
         const active = isUnder(pathname, to);
         return (
@@ -68,7 +67,10 @@ export function SidebarIconBar() {
               size="icon"
               aria-label="More"
               tooltipSide="top"
-              className={cn(BUTTON, MORE.some(({ to }) => isUnder(pathname, to)) && ACTIVE)}
+              className={cn(
+                BUTTON,
+                MORE.some(({ to }) => to !== "/" && isUnder(pathname, to)) && ACTIVE,
+              )}
             >
               <Icon icon={Dots} strokeWidth={3} />
             </Button>
