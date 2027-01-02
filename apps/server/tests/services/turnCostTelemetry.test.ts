@@ -20,7 +20,9 @@ const makeDb = () => {
   db.run(
     "CREATE TABLE threads (id TEXT PRIMARY KEY, cost_session_id TEXT, cost_session_usd REAL, cost_session_models TEXT)",
   );
-  db.run("CREATE TABLE turns (id TEXT PRIMARY KEY, final_report TEXT, cost_detail_json TEXT)");
+  db.run(
+    "CREATE TABLE turns (id TEXT PRIMARY KEY, final_report TEXT, cost_detail_json TEXT, routing_json TEXT, origin TEXT)",
+  );
   db.query("INSERT INTO threads (id) VALUES (?)").run("t1");
   db.query("INSERT INTO turns (id) VALUES (?)").run("u1");
   return db;

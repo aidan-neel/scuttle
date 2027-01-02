@@ -410,7 +410,8 @@ export const drainNextQueuedTurn = async (input: {
     if (cannotStart()) break;
     const item = readQueuedTurnById(db, threadId, next.id);
     if (!item) continue;
-    if (!queuedId && nextQueuedTurn(db, threadId)?.id !== item.id) continue;
+    if (!queuedId && item.id.startsWith("resume:") && nextQueuedTurn(db, threadId)?.id !== item.id)
+      continue;
     if (prepared.kind === "failed") return block(`Could not switch runtime: ${prepared.detail}`);
 
     try {

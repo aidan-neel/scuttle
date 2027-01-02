@@ -319,6 +319,7 @@ export function SentAgentMessageList({
 }) {
   const directory = useAgentDirectory();
   const self = useSelf(threadId, directory);
+  if (!self) return null;
 
   return (
     <ol aria-label="Messages sent to agents" className="my-1.5 flex flex-col gap-4">
@@ -334,11 +335,10 @@ export function SentAgentMessageList({
               className="overflow-clip [overflow-clip-margin:0.5rem]"
             >
               <div className="flex max-w-[86%] items-end gap-2">
-                <HandoffFace look={self?.look ?? { kind: "unknown" }} direction="sent" />
+                <HandoffFace look={self.look} direction="sent" />
                 <div className="flex min-w-0 flex-col items-start gap-1">
                   <HandoffLabel steer={cluster.verb === "steer"}>
-                    {self === undefined ? words.toNobody : `${self.name} ${words.between}`}{" "}
-                    <PartyName party={recipient} />
+                    {self.name} {words.between} <PartyName party={recipient} />
                   </HandoffLabel>
                   {cluster.messages.map((message, index) => (
                     <SentMessage
