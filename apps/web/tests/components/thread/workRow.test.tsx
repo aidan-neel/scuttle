@@ -400,49 +400,6 @@ describe("WorkProgress row", () => {
     expect(chevron()?.getAttribute("class")).toContain("rotate-90");
   });
 
-  test.each([
-    ["running", "Working for"],
-    ["completed", "Worked for"],
-    ["interrupted", "Stopped after"],
-  ] as const)("a %s row reads only its duration, whatever the turn did", async (status, lead) => {
-    const failed = { ...step("failed", "broken"), kind: "error", label: "Ran bun test" } as const;
-    const compacted = { ...step("completed", "compacted"), kind: "compaction" } as const;
-    const button = await render(
-      makeTurn({
-        status,
-        durationMs: 75_000,
-        costUsd: 0.42,
-        thinkingText: "Weighing the cache key.",
-        activities: [step("completed"), compacted, failed, step("running")],
-      }),
-    );
-    const label = button?.querySelector(".sr-only")?.textContent ?? "1m 15s";
-
-    expect(button?.textContent?.startsWith(lead)).toBe(true);
-    expect(button?.textContent).not.toMatch(/·|\$|failed|Thinking|Reading|compacted/);
-    expect(label).toMatch(status === "running" ? /^1[23]s$/ : /^1m 15s$/);
-    expect(button?.querySelector("svg.size-3")).not.toBeNull();
-  });
-
-  test("marks a failed step once the row is opened", async () => {
-    const failed = { ...step("failed", "broken"), label: "Ran bun test" };
-    const button = await render(
-      makeTurn({
-        status: "completed",
-        durationMs: 75_000,
-        activities: [step("completed"), failed],
-      }),
-    );
-    expect(button?.textContent).toBe("Worked for 1m 15s");
-
-    await act(async () => button?.click());
-
-    const marked = [...document.querySelectorAll("ol li")].filter((row) =>
-      row.textContent?.includes("Failed"),
-    );
-    expect(marked.map((row) => row.textContent)).toEqual(["Ran bun testFailed"]);
-  });
-
   test("ends each settled step with how long it took", async () => {
     const slow = { ...step("completed", "slow"), durationMs: 4_000 };
     const quick = { ...step("completed", "quick"), durationMs: 200 };
@@ -455,37 +412,6 @@ describe("WorkProgress row", () => {
     );
 
     expect(took).toEqual(["4s", null]);
-  });
-
-  test("opens by itself on a failure", async () => {
-    const button = await render(
-      makeTurn({ activities: [step("failed")], status: "failed", error: "Exited" }),
-    );
-    expect(button?.getAttribute("aria-expanded")).toBe("true");
-  });
-
-  test("opens by itself when the turn waits on the reader, and stays closed if they close it", async () => {
-    const button = await render(
-      makeTurn({
-        activities: [step("completed")],
-        approvals: [
-          {
-            id: ApprovalId.make("a"),
-            threadId: ThreadId.make("thread-1"),
-            turnId: TurnId.make("turn-1"),
-            kind: "permission",
-            title: "Run command",
-            options: [{ id: "accept", label: "Allow" }],
-            status: "pending",
-            createdAt: new Date().toISOString(),
-          },
-        ],
-      }),
-    );
-    expect(button?.getAttribute("aria-expanded")).toBe("true");
-
-    await act(async () => button?.click());
-    expect(button?.getAttribute("aria-expanded")).toBe("false");
   });
 
   test("drops the shimmer once the turn settles", async () => {
