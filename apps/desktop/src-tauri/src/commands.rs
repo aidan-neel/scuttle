@@ -14,6 +14,7 @@ use crate::bridge::DesktopInfo;
 use crate::file_save::{self, SaveFileInput, SavedFile};
 use crate::lens::{LensCaptureSession, LensSubmitPayload, LensTargetInput};
 use crate::runtime_pref::{BackendMode, RuntimeState};
+use crate::server::ServerHandle;
 use crate::shell::Shell;
 use crate::update_state::UpdateState;
 use crate::update_track::Track;
@@ -34,14 +35,36 @@ pub fn get_desktop_info(shell: State<'_, Shell>) -> DesktopInfo {
 /// What the boot screen needs to decide between waiting, redirecting, and offering a retry.
 #[tauri::command]
 pub fn get_boot_state(shell: State<'_, Shell>) -> Value {
-    let runtime = shell.runtime_state();
+    let server = shell.runtime().and_then(|runtime| runtime.server());
+    boot_state(
+        server.as_ref(),
+        &shell.runtime_state(),
+        shell.flavor.as_str(),
+    )
+}
 
+fn boot_state(server: Option<&ServerHandle>, runtime: &RuntimeState, flavor: &str) -> Value {
     json!({
-        "serverUrl": shell.server_url(),
+        "entryUrl": server.map(ServerHandle::entry_url),
         "error": runtime.error,
         "switching": runtime.switching,
-        "flavor": shell.flavor.as_str(),
+        "flavor": flavor,
     })
+}
+
+#[test]
+fn boot_waits_then_signs_in_on_first_navigation() -> Result<(), serde_json::Error> {
+    let state = RuntimeState::default();
+    assert!(boot_state(None, &state, "stable")["entryUrl"].is_null());
+    let server = ServerHandle::attached(serde_json::from_value(json!({
+        "url": "http://127.0.0.1:4312", "dbPath": "test.sqlite", "pid": 1,
+        "instance": "test", "token": "test-token"
+    }))?);
+    assert_eq!(
+        boot_state(Some(&server), &state, "stable")["entryUrl"],
+        "http://127.0.0.1:4312/auth/login?token=test-token"
+    );
+    Ok(())
 }
 
 #[tauri::command]
