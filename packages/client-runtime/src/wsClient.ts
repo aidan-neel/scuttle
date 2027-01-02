@@ -52,6 +52,55 @@ const readKind = (value: unknown): string | null => {
   return typeof value.kind === "string" ? value.kind : null;
 };
 
+/** How long a subscribe waits for its reply; past it the caller goes on without one. */
+const SUBSCRIBE_ACK_TIMEOUT_MS = 1_000;
+
+const decodeAck = lazyDecodeOption(
+  Schema.Struct({ kind: Schema.Literal("response"), id: Schema.String, ok: Schema.Literal(true) }),
+);
+
+const createSubscribeAcks = (onResync: () => void) => {
+  const waiting = new Map<string, () => void>();
+  let latestId: string | null = null;
+  let timedOutId: string | null = null;
+  const settleAll = () => {
+    for (const settle of waiting.values()) settle();
+    latestId = null;
+    timedOutId = null;
+  };
+
+  return {
+    wait: (id: string): Promise<void> =>
+      new Promise((resolve) => {
+        const settle = () => {
+          clearTimeout(timer);
+          waiting.delete(id);
+          resolve();
+        };
+        latestId = id;
+        const timer = setTimeout(() => {
+          timedOutId = id;
+          settle();
+        }, SUBSCRIBE_ACK_TIMEOUT_MS);
+        waiting.set(id, settle);
+      }),
+    receive: (message: unknown) => {
+      const ack = decodeAck(message);
+      if (ack._tag === "None") return;
+      const { id } = ack.value;
+      // A newer filter supersedes older ones, including any whose snapshots were provisional.
+      const missed = timedOutId !== null && (id === timedOutId || id === latestId);
+      if (id === latestId) settleAll();
+      else waiting.get(id)?.();
+      if (missed) {
+        timedOutId = null;
+        onResync();
+      }
+    },
+    settleAll,
+  };
+};
+
 interface WsOpenInfo {
   readonly isReconnect: boolean;
 }
@@ -64,16 +113,25 @@ export interface WsSupervisorOptions {
   readonly onEvent?: (event: ServerPushEvent) => void;
   readonly onEvents?: (events: ReadonlyArray<ServerPushEvent>) => void;
   readonly onOpen?: (info: WsOpenInfo) => void;
+  readonly onResync?: () => void;
   readonly onClose?: () => void;
 }
 
 export interface WsSupervisorHandle {
+  /**
+   * Replaces the subscription now and on reconnect. A timeout permits a provisional snapshot.
+   * A later confirmation signals onResync.
+   */
+  readonly subscribe: (filter: SubscribeFilter) => Promise<void>;
   readonly flush: () => void;
   readonly close: () => void;
 }
 
 const isPushEvent = (message: ServerWsMessage): message is ServerPushEvent =>
-  message.kind !== "pong" && message.kind !== "health" && message.kind !== "error";
+  message.kind !== "pong" &&
+  message.kind !== "health" &&
+  message.kind !== "error" &&
+  message.kind !== "resync";
 
 export const decodeServerPushEvent = (parsed: unknown): ServerPushEvent | null => {
   const kind = readKind(parsed);
@@ -101,6 +159,16 @@ export const createWsSupervisor = (options: WsSupervisorOptions): WsSupervisorHa
   let hasOpenedBefore = false;
   let pendingEvents: Array<ServerPushEvent> = [];
   let scheduledFlush: ScheduledFlush | null = null;
+  let subscribeFilter = options.subscribeFilter;
+  const subscribeAcks = createSubscribeAcks(() => options.onResync?.());
+  let nextRequestId = 0;
+
+  const sendSubscribe = (ws: WebSocket, filter: SubscribeFilter) => {
+    const id = `sub-${++nextRequestId}`;
+    const ready = subscribeAcks.wait(id);
+    ws.send(JSON.stringify({ kind: "subscribe", id, filter }));
+    return ready;
+  };
 
   const cancelScheduledFlush = () => {
     if (scheduledFlush === null) return;
@@ -183,7 +251,7 @@ export const createWsSupervisor = (options: WsSupervisorOptions): WsSupervisorHa
 
     socket = ws;
 
-    ws.addEventListener("open", () => {
+    ws.addEventListener("open", async () => {
       if (disposed) {
         ws.close();
         return;
@@ -191,31 +259,29 @@ export const createWsSupervisor = (options: WsSupervisorOptions): WsSupervisorHa
       attempt = 0;
       const isReconnect = hasOpenedBefore;
       hasOpenedBefore = true;
-      if (options.subscribeFilter !== undefined) {
-        ws.send(
-          JSON.stringify({
-            kind: "subscribe",
-            id: crypto.randomUUID(),
-            filter: options.subscribeFilter,
-          }),
-        );
-      }
+      if (subscribeFilter !== undefined) await sendSubscribe(ws, subscribeFilter);
+      if (disposed || ws !== socket || ws.readyState !== WebSocket.OPEN) return;
       options.onOpen?.({ isReconnect });
       pingTimer = setInterval(() => {
         if (ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ kind: "ping", id: crypto.randomUUID() }));
+          ws.send(JSON.stringify({ kind: "ping", id: `ping-${++nextRequestId}` }));
         }
       }, 25_000);
     });
 
     ws.addEventListener("message", (event) => {
-      if (typeof event.data !== "string") return;
+      if (disposed || socket !== ws || typeof event.data !== "string") return;
       let parsed: unknown;
       try {
         parsed = JSON.parse(event.data);
       } catch {
         return;
       }
+      const kind = readKind(parsed);
+      if (kind === "resync") return options.onResync?.();
+      if (kind === "response") return subscribeAcks.receive(parsed);
+      // Older servers reject unknown filters without a request id and stream everything.
+      if (kind === "error") return subscribeAcks.settleAll();
       const pushEvent = decodeServerPushEvent(parsed);
       if (pushEvent === null) return;
       options.onEvent?.(pushEvent);
@@ -228,6 +294,7 @@ export const createWsSupervisor = (options: WsSupervisorOptions): WsSupervisorHa
       cancelScheduledFlush();
       flush();
       clearTimers();
+      subscribeAcks.settleAll();
       if (socket === ws) {
         socket = null;
       }
@@ -247,9 +314,15 @@ export const createWsSupervisor = (options: WsSupervisorOptions): WsSupervisorHa
   connect();
 
   return {
+    subscribe: (filter) => {
+      subscribeFilter = filter;
+      if (socket?.readyState !== WebSocket.OPEN) return Promise.resolve();
+      return sendSubscribe(socket, filter);
+    },
     flush,
     close: () => {
       disposed = true;
+      subscribeAcks.settleAll();
       if (typeof document !== "undefined")
         document.removeEventListener("visibilitychange", visibilityChanged);
       cancelScheduledFlush();

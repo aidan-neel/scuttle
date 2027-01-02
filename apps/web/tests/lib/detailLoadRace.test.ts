@@ -10,9 +10,16 @@ import {
   test,
 } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import type { PendingApproval, ServerPushEvent, ThreadDetail } from "@scuttle/contracts";
+import type {
+  PendingApproval,
+  ServerPushEvent,
+  SubscribeFilter,
+  ThreadDetail,
+} from "@scuttle/contracts";
 import { ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import { act } from "react";
 import { createWorkspaceController } from "../../src/lib/workspaceController.ts";
+import { mountSideChat } from "../support/sideChatHarness.tsx";
 import { makeAgent, makeDetail, makeThread, makeTurn } from "../support/workspaceFixtures.ts";
 
 const agent = makeAgent("a-1", "t-agent");
@@ -53,17 +60,28 @@ class FakeSocket {
     this.listeners.get("open")?.({});
   }
 
-  push(event: ServerPushEvent) {
+  push(event: ServerPushEvent | { readonly kind: "resync" }) {
     this.listeners.get("message")?.({ data: JSON.stringify(event) });
   }
 
-  send() {}
+  readonly filters: SubscribeFilter[] = [];
+  acknowledge: (reply: () => void) => void = queueMicrotask;
+
+  /** Applies a subscription, then confirms it, as the server does. */
+  send(text: string) {
+    const message = JSON.parse(text);
+    if (message.kind !== "subscribe") return;
+    this.filters.push(message.filter);
+    const reply = { kind: "response", id: message.id, ok: true, result: {} };
+    this.acknowledge(() => this.listeners.get("message")?.({ data: JSON.stringify(reply) }));
+  }
   close() {}
 }
 
 /** Answers the workspace at once and holds every detail request until the test answers it. */
 const makeServer = () => {
   const held: Array<{ readonly path: string; readonly answer: (body: unknown) => void }> = [];
+  const firstDetail = Promise.withResolvers<void>();
   const respond = (url: string): Promise<Response> => {
     const path = new URL(url, "http://scuttle.test").pathname;
     if (path === "/api/workspace")
@@ -77,10 +95,11 @@ const makeServer = () => {
       );
     return new Promise((resolve) => {
       held.push({ path, answer: (body) => resolve(Response.json(body)) });
+      firstDetail.resolve();
     });
   };
 
-  return { held, respond };
+  return { held, respond, firstDetail: firstDetail.promise };
 };
 
 const settle = async () => {
@@ -95,9 +114,13 @@ describe("opening a conversation while events arrive", () => {
 
   beforeAll(() => {
     GlobalRegistrator.register({ url: "http://scuttle.test/" });
+    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     Object.defineProperty(globalThis, "WebSocket", { configurable: true, value: FakeSocket });
   });
-  afterAll(() => GlobalRegistrator.unregister());
+  afterAll(async () => {
+    Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+    await GlobalRegistrator.unregister();
+  });
 
   beforeEach(() => {
     server = makeServer();
@@ -167,6 +190,66 @@ describe("opening a conversation while events arrive", () => {
 
         expect(approvalsOn(threadId)).toEqual([{ id: "ask-1", kind, status: "pending" }]);
       });
+
+  test("asks the server to stream the conversation before reading it", async () => {
+    await openSocket();
+    const loaded = controller.actions.loadThreadDetail("t-1");
+    await settle();
+
+    expect(FakeSocket.latest!.filters.at(-1)).toEqual({
+      kind: "watching",
+      threadIds: [ThreadId.make("t-1")],
+    });
+    server.held[0]!.answer(makeDetail("t-1"));
+    await loaded;
+  });
+
+  for (const gap of [
+    "late subscription",
+    "relay reconnect",
+    "relay reconnect during initial load",
+  ] as const)
+    test(`an open side chat reconciles after a ${gap}`, async () => {
+      await openSocket();
+      const socket = FakeSocket.latest!;
+      const ack = Promise.withResolvers<() => void>();
+      if (gap === "late subscription") socket.acknowledge = ack.resolve;
+      const { host, unmount } = await mountSideChat(controller, "t-1");
+      const answer = (index: number, assistantMessage: string) =>
+        act(async () => {
+          const turn = makeTurn("t-1", "turn-1", { assistantMessage });
+          server.held[index]!.answer(makeDetail("t-1", [turn]));
+          await settle();
+        });
+      try {
+        await server.firstDetail;
+        expect(host.textContent).toBe("loading");
+        const pending = gap === "relay reconnect during initial load";
+        if (!pending) {
+          await answer(0, "first");
+          expect(host.textContent).toContain("first");
+        }
+        const epoch = controller.store.getState().syncEpoch;
+        await act(async () => {
+          if (gap === "late subscription") (await ack.promise)();
+          else socket.push({ kind: "resync" });
+          await settle();
+        });
+        expect(controller.store.getState().syncEpoch).toBe(epoch + 1);
+        expect(server.held.map(({ path }) => path)).toEqual([
+          "/api/threads/t-1",
+          "/api/threads/t-1",
+        ]);
+        await answer(1, "first and missed text");
+        expect(host.textContent).toContain("missed text");
+        if (pending) {
+          await answer(0, "stale response");
+          expect(host.textContent).toBe("hi first and missed text");
+        }
+      } finally {
+        await unmount();
+      }
+    });
 
   test("does not ask again when the snapshot already holds the answer", async () => {
     await openSocket();

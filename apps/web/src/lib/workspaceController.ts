@@ -9,14 +9,14 @@ import {
   type WsSupervisorHandle,
 } from "@scuttle/client-runtime";
 import type { ServerPushEvent, Thread, ThreadDetail } from "@scuttle/contracts";
-import type { AgentId, ProjectId } from "@scuttle/shared/ids";
+import type { AgentId } from "@scuttle/shared/ids";
 import type * as Option from "effect/Option";
 import { projectDraftKeys } from "@/components/home/composerDrafts.ts";
 import {
   discardComposerDrafts,
   drainImageDiscards,
 } from "@/components/home/composerImageDiscards.ts";
-import { isPendingThreadId, PENDING_PROJECT_ID } from "@/components/thread/pendingThread.ts";
+import { isPendingThreadId } from "@/components/thread/pendingThread.ts";
 import { createAgentActions } from "./agentActions.ts";
 import { getDesktopBridge } from "./desktopBridge.ts";
 import { createDetailLoads } from "./detailLoads.ts";
@@ -30,6 +30,7 @@ import { applyRewindResult } from "./threadDetailReducer.ts";
 import { createTurnNotificationTracker } from "./turnNotifications.ts";
 import {
   applySendTurnResult,
+  createBranchLoader,
   createCachedLoader,
   decodeDelegation,
   decodeDelegationLinks,
@@ -48,6 +49,7 @@ import {
 import { optimismFor, withOptimism } from "./optimisticStore.ts";
 import { createQueueActions } from "./queueActions.ts";
 import { dropIdleThreadDetails } from "./idleThreadDetails.ts";
+import { createWatchedThreads } from "./watchedThreads.ts";
 import { createWorkspaceStore, type WorkspaceStore } from "./workspaceStore.ts";
 import { createWorkspaceSync, type WorkspaceSyncController } from "./workspaceSync.ts";
 import { LOCAL, scopedKey, targetBaseUrl } from "./workspaceScope.ts";
@@ -61,8 +63,6 @@ export interface WorkspaceController {
   readonly actions: WorkspaceActions;
   readonly start: () => () => void;
 }
-
-const BRANCH_CACHE_TTL_MS = 30_000;
 
 export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceController => {
   const local = target.kind === "local";
@@ -81,13 +81,11 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
   let socketOpened = false;
   let detailsPredateSocket = false;
   const detailLoads = createDetailLoads();
-  const branchCacheMeta = new Map<
-    string,
-    { readonly syncEpoch: number; readonly fetchedAt: number }
-  >();
   const store = withOptimism(
     createWorkspaceStore(createInitialWorkspaceState(scopedKey(target, MODEL_STORAGE_KEY))),
   );
+  const watchedThreads = createWatchedThreads(store);
+  const branches = createBranchLoader(store, () => api);
 
   const fetchDecoded = <A>(
     path: string,
@@ -139,12 +137,15 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
 
   /** Fetches a detail, then applies the events its snapshot may have been read too early to hold. */
   const loadDetail = async <T>(load: {
+    readonly threadId: string | undefined;
     readonly fetch: () => Promise<T>;
     readonly threadOf: (detail: T) => ThreadDetail;
     readonly loaded: (detail: T) => Action;
     readonly startEpoch: number;
   }): Promise<T> => {
     if (!socketOpened) detailsPredateSocket = true;
+    const watched = watchedThreads.load(load.threadId);
+    await watched.ready;
     const pending = detailLoads.begin();
     try {
       const detail = await load.fetch();
@@ -158,6 +159,7 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
       return detail;
     } finally {
       pending.abandon();
+      watched.release();
     }
   };
 
@@ -218,29 +220,7 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
       if (syncController) await syncController.refresh();
       else await fetchWorkspace();
     },
-    loadBranches: cachedLoader(
-      (s, projectId: ProjectId) => {
-        if (projectId === PENDING_PROJECT_ID) return [];
-        const meta = branchCacheMeta.get(projectId);
-        if (
-          meta === undefined ||
-          meta.syncEpoch !== s.syncEpoch ||
-          Date.now() - meta.fetchedAt >= BRANCH_CACHE_TTL_MS
-        ) {
-          return undefined;
-        }
-        return s.branchesByProject[projectId];
-      },
-      async (projectId, startEpoch) => {
-        const branches = await api.listBranches(projectId);
-        const current = store.getState();
-        if (current.syncEpoch === startEpoch && current.projects.some((p) => p.id === projectId)) {
-          branchCacheMeta.set(projectId, { syncEpoch: startEpoch, fetchedAt: Date.now() });
-          store.dispatch({ kind: "branchesLoaded", projectId, branches });
-        }
-        return branches;
-      },
-    ),
+    loadBranches: branches.load,
     loadDelegationLinks: (options) => loadDelegationLinksCached("all", options),
     loadThreadDelegations: cachedLoader(
       (s, threadId) =>
@@ -279,7 +259,7 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
       await api.deleteProject(projectId);
       discardComposerDrafts(drafts, api.deleteAttachment, undefined, local);
       if (local) drainImageDiscards(api.deleteAttachment);
-      branchCacheMeta.delete(projectId);
+      branches.invalidate(projectId);
       dispatchPush({ kind: "project.deleted", projectId });
     },
     listDirectory: (dirPath, options) => api.listDirectory(dirPath, options),
@@ -288,6 +268,7 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
         s.threadDetailEpochs[threadId] === s.syncEpoch ? s.threadDetails[threadId] : undefined,
       (threadId, startEpoch) =>
         loadDetail({
+          threadId,
           fetch: () => api.getThreadDetail(threadId),
           threadOf: (detail) => detail,
           loaded: (detail) => ({ kind: "threadDetailLoaded", detail, syncEpoch: startEpoch }),
@@ -296,6 +277,7 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
     ),
     loadAgentDetail: cachedLoader(getCachedAgentDetail, (agentId: AgentId, startEpoch) =>
       loadDetail({
+        threadId: store.getState().agents.find(({ id }) => id === agentId)?.primaryThreadId,
         fetch: () => api.getAgentDetail(agentId),
         threadOf: (detail) => detail.primaryThread,
         loaded: (detail) => ({ kind: "agentDetailLoaded", detail, syncEpoch: startEpoch }),
@@ -305,7 +287,7 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
     createThread: async (input) => {
       const detail = await api.createThread(input);
       if (input.runtime === "worktree") {
-        branchCacheMeta.delete(input.projectId);
+        branches.invalidate(input.projectId);
       }
       wsSupervisor?.flush();
       // Leave the detail epoch unmarked so ThreadPage reconciles any fast WS events that raced ahead.
@@ -424,11 +406,16 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
           detailsPredateSocket = false;
           sync?.handleWsOpen({ isReconnect });
         },
+        onResync: () => {
+          invalidateDetails();
+          sync?.handleWsOpen({ isReconnect: true });
+        },
         onClose: () => {
           if (local) serverLink.closed();
         },
       });
       wsSupervisor = supervisor;
+      watchedThreads.connect(supervisor);
       sync.start();
     };
 
@@ -443,6 +430,7 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
       syncController = null;
       sync?.dispose();
       stopDroppingDetails();
+      watchedThreads.disconnect();
       wsSupervisor = null;
       supervisor?.close();
       socketOpened = false;

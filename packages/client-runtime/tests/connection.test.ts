@@ -276,3 +276,148 @@ describe("client-runtime connection helpers", () => {
     }
   });
 });
+
+describe("wsSupervisor.subscribe", () => {
+  const watching = (threadId: string) => ({
+    kind: "watching" as const,
+    threadIds: [ThreadId.make(threadId)],
+  });
+
+  const withServer = async (
+    reply: (id: string, send: (response: object) => void) => object | null,
+    run: (context: {
+      readonly supervisor: ReturnType<typeof createWsSupervisor>;
+      readonly received: unknown[];
+      readonly dropClient: () => void;
+      readonly nextOpen: () => Promise<void>;
+    }) => Promise<void>,
+  ) => {
+    const received: unknown[] = [];
+    let opened = Promise.withResolvers<void>();
+    let dropClient = () => {};
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(request, host) {
+        if (host.upgrade(request)) return undefined;
+        return new Response(null, { status: 400 });
+      },
+      websocket: {
+        open(ws) {
+          dropClient = () => ws.close();
+        },
+        message(ws, raw) {
+          const { id, filter } = JSON.parse(raw.toString());
+          received.push(filter);
+          const send = (response: object) => ws.send(JSON.stringify(response));
+          const answer = reply(id, send);
+          if (answer !== null) send(answer);
+        },
+      },
+    });
+    const supervisor = createWsSupervisor({
+      wsUrl: `ws://127.0.0.1:${server.port}`,
+      onOpen: () => opened.resolve(),
+    });
+    try {
+      await opened.promise;
+      await run({
+        supervisor,
+        received,
+        dropClient: () => dropClient(),
+        nextOpen: () => {
+          opened = Promise.withResolvers<void>();
+          return opened.promise;
+        },
+      });
+    } finally {
+      supervisor.close();
+      await server.stop(true);
+    }
+  };
+  const accept = (id: string) => ({ kind: "response", id, ok: true, result: {} });
+
+  test("settles after the server has the filter, and sends it again on reconnect", async () => {
+    await withServer(accept, async ({ supervisor, received, dropClient, nextOpen }) => {
+      await supervisor.subscribe(watching("thread-1"));
+      expect(received).toEqual([watching("thread-1")]);
+
+      const reopened = nextOpen();
+      dropClient();
+      await reopened;
+      await supervisor.subscribe(watching("thread-2"));
+
+      expect(received).toEqual([watching("thread-1"), watching("thread-1"), watching("thread-2")]);
+    });
+  });
+
+  test("waits for the replayed filter before reporting a reconnect", async () => {
+    const replay = Promise.withResolvers<() => void>();
+    let first = true;
+    await withServer(
+      (id, send) => {
+        if (first) {
+          first = false;
+          return accept(id);
+        }
+        replay.resolve(() => send(accept(id)));
+        return null;
+      },
+      async ({ supervisor, dropClient, nextOpen }) => {
+        await supervisor.subscribe(watching("thread-1"));
+        let ready = false;
+        const reopened = nextOpen().then(() => {
+          ready = true;
+        });
+        dropClient();
+        const confirm = await replay.promise;
+        expect(ready).toBe(false);
+        confirm();
+        await reopened;
+        expect(ready).toBe(true);
+      },
+    );
+  });
+
+  test("subscriptions work without crypto.randomUUID", async () => {
+    const ids: string[] = [];
+    await withServer(
+      (id) => {
+        ids.push(id);
+        return accept(id);
+      },
+      async ({ supervisor }) => {
+        const original = Object.getOwnPropertyDescriptor(crypto, "randomUUID");
+        Object.defineProperty(crypto, "randomUUID", { configurable: true, value: undefined });
+        try {
+          await supervisor.subscribe(watching("thread-1"));
+          await supervisor.subscribe(watching("thread-2"));
+          expect(ids).toEqual(["sub-1", "sub-2"]);
+        } finally {
+          if (original) Object.defineProperty(crypto, "randomUUID", original);
+          else Reflect.deleteProperty(crypto, "randomUUID");
+        }
+      },
+    );
+  });
+
+  test("settles when an older server rejects the filter", async () => {
+    const reject = () => ({ kind: "error", message: "Invalid request." });
+
+    await withServer(reject, async ({ supervisor, received }) => {
+      await supervisor.subscribe(watching("thread-1"));
+      expect(received).toHaveLength(1);
+    });
+  });
+
+  test("settles when the supervisor closes before a reply", async () => {
+    await withServer(
+      () => null,
+      async ({ supervisor }) => {
+        const subscribed = supervisor.subscribe(watching("thread-1"));
+        supervisor.close();
+        expect(await subscribed).toBeUndefined();
+      },
+    );
+  });
+});

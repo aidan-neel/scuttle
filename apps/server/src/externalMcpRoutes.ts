@@ -43,7 +43,7 @@ export const handleExternalMcpAndSearchRequest = (
             }),
           ),
         ),
-        wantsGzipJsonResponse(request, url),
+        { gzip: wantsGzipJsonResponse(request, url), live: { kind: "none" } },
       );
     }
 

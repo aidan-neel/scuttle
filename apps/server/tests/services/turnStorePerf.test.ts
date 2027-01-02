@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, jest } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -136,6 +136,38 @@ describe("turnStore performance and query invariants", () => {
     } finally {
       buffer.dispose();
       db.close();
+    }
+  });
+
+  it("writes a streaming turn at most once a second, with the latest text", () => {
+    jest.useFakeTimers();
+    const db = seedDb();
+    const buffer = new LiveTurnBuffer(db);
+    try {
+      const turn = makeTurn("turn-stream", "Stream for a while");
+      insertTurnRow(db, 1, turn);
+      const savedText = () => readTurnById(db, turn.id, MODEL_SELECTION)?.assistantMessage;
+      const writes = () =>
+        db.query<{ readonly tc: number }, []>("SELECT total_changes() AS tc").get()!.tc;
+      const before = writes();
+
+      for (let step = 1; step <= 99; step += 1) {
+        buffer.update(turn.id, `text ${step}`, "");
+        jest.advanceTimersByTime(10);
+      }
+      expect(writes() - before).toBe(0);
+
+      jest.advanceTimersByTime(10);
+      expect(writes() - before).toBe(1);
+      expect(savedText()).toBe("text 99");
+
+      buffer.update(turn.id, "text at shutdown", "");
+      buffer.dispose();
+      expect(savedText()).toBe("text at shutdown");
+    } finally {
+      buffer.dispose();
+      db.close();
+      jest.useRealTimers();
     }
   });
 

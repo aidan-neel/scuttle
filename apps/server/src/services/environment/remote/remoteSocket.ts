@@ -3,6 +3,7 @@ import {
   type EnvironmentId,
   RELAY_FRAME_LIMIT,
   type RemoteFailureReason,
+  RpcResponse,
   ServerPushEvent,
   type SubscribeFilter,
   WsTicketResponse,
@@ -16,6 +17,7 @@ import { readRemoteBody, RELAY_TIMEOUT_MS, type RemoteRoute } from "./transportR
 
 export interface RemoteSocketHandlers {
   readonly onOpen?: () => void;
+  readonly onSubscribed?: () => void;
   readonly onEvent?: (event: ServerPushEvent) => void;
   readonly onStateChange?: (connection: EnvironmentConnection) => void;
   readonly filter?: SubscribeFilter;
@@ -38,6 +40,7 @@ const rejected: SocketFailure = {
 };
 const decodeTicket = Schema.decodeUnknownOption(Schema.fromJsonString(WsTicketResponse));
 const decodeEvent = Schema.decodeUnknownOption(Schema.fromJsonString(ServerPushEvent));
+const decodeResponse = Schema.decodeUnknownOption(Schema.fromJsonString(RpcResponse));
 
 const mintTicket = (id: EnvironmentId, access: RemoteAccess, fetch: CloudFetch) =>
   Effect.gen(function* () {
@@ -88,7 +91,7 @@ export const makeRemoteSocket = (options: {
   let state: EnvironmentConnection = { kind: "connecting" };
   let socket: WebSocket | undefined;
   let attempt = 0;
-  let filtered = false;
+  let pendingFilterId: string | undefined;
 
   const notify = (send: (subscriber: RemoteSocketHandlers) => void) => {
     for (const subscriber of subscribers) {
@@ -117,21 +120,19 @@ export const makeRemoteSocket = (options: {
   const updateFilter = () => {
     if (state.kind !== "connected") return;
     const threadIds = new Set<string>();
+    pendingFilterId = crypto.randomUUID();
 
     for (const { filter } of subscribers) {
       if (filter?.kind !== "workers") {
-        if (!filtered && !filter) return;
-        filtered = false;
-        send({ kind: "subscribe", id: crypto.randomUUID(), filter: { kind: "all" } });
+        send({ kind: "subscribe", id: pendingFilterId, filter: { kind: "all" } });
         return;
       }
       for (const threadId of filter.threadIds) threadIds.add(threadId);
     }
 
-    filtered = true;
     send({
       kind: "subscribe",
-      id: crypto.randomUUID(),
+      id: pendingFilterId,
       filter: { kind: "workers", threadIds: [...threadIds] },
     });
   };
@@ -159,14 +160,23 @@ export const makeRemoteSocket = (options: {
         attempt = 0;
         ping = setInterval(() => send({ kind: "ping", id: crypto.randomUUID() }), 25_000);
         transition({ kind: "connected", route: route.route, rttMs: route.rttMs });
-        filtered = false;
         updateFilter();
         notify((subscriber) => subscriber.onOpen?.());
       };
       ws.onmessage = ({ data }) => {
         if (typeof data !== "string" || data.length > RELAY_FRAME_LIMIT) return ws.close();
         const event = decodeEvent(data);
-        if (event._tag === "Some") notify((subscriber) => subscriber.onEvent?.(event.value));
+        if (event._tag === "Some") return notify((subscriber) => subscriber.onEvent?.(event.value));
+        if (pendingFilterId === undefined) return;
+        const response = decodeResponse(data);
+        if (
+          response._tag !== "Some" ||
+          response.value.kind !== "response" ||
+          response.value.id !== pendingFilterId
+        )
+          return;
+        pendingFilterId = undefined;
+        notify((subscriber) => subscriber.onSubscribed?.());
       };
 
       ws.onclose = ws.onerror = disconnected;

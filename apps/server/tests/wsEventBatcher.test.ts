@@ -332,3 +332,24 @@ it("flushes before workspace changes and scopes worker notifications", () => {
   expect(sent).toEqual([delta(0, "a"), ...events]);
   batch.dispose();
 });
+
+it("streams only watched threads to a watching client and tells it everything else", () => {
+  const watching = { kind: "watching" as const, threadIds: [THREAD] };
+  const elsewhere = { kind: "watching" as const, threadIds: [ThreadId.make("thread-2")] };
+  const streaming = [delta(0, "a"), activityEvent(activity("a-1", "Read"))];
+  const everythingElse: ServerPushEvent[] = [
+    turnUpserted("running"),
+    turnUpserted(),
+    threadUpserted("Renamed"),
+    live(runningTool("a-1", "Reading")),
+    { kind: "folders.changed" },
+  ];
+
+  for (const event of streaming) {
+    expect(matchesSubscribeFilter(watching, event)).toBe(true);
+    expect(matchesSubscribeFilter(elsewhere, event)).toBe(false);
+  }
+  for (const event of everythingElse) {
+    expect(matchesSubscribeFilter(elsewhere, event)).toBe(true);
+  }
+});

@@ -18,6 +18,8 @@ export type LiveTapeEntry =
 
 export interface LiveState {
   readonly byThread: ReadonlyMap<string, ThreadLive>;
+  /** The threads in `byThread` waiting on an answer. Keeps its identity until one of them changes. */
+  readonly blocked: ReadonlyMap<string, ThreadLive>;
   readonly tape: ReadonlyArray<LiveTapeEntry>;
 }
 
@@ -54,17 +56,25 @@ const tapeKey = (activity: LiveActivity) => {
   return activity.kind;
 };
 
-export const isOpenAsk = (
-  entry: LiveTapeEntry,
-  byThread: ReadonlyMap<string, ThreadLive>,
-): boolean => {
+export const isOpenAsk = (entry: LiveTapeEntry, byThread: LiveState["blocked"]): boolean => {
   if (entry.kind !== "blocked") return false;
   const current = byThread.get(entry.threadId)?.activity;
   return current?.kind === "blocked" && current.approvalId === entry.approvalId;
 };
 
+const blockedIn = (
+  byThread: LiveState["byThread"],
+  previous: LiveState["blocked"],
+): LiveState["blocked"] => {
+  const blocked = new Map([...byThread].filter(([, live]) => live.activity.kind === "blocked"));
+  const unchanged =
+    blocked.size === previous.size &&
+    [...blocked].every(([threadId, live]) => previous.get(threadId) === live);
+  return unchanged ? previous : blocked;
+};
+
 export const createLiveStore = (now: () => number = Date.now): LiveStore => {
-  let state: LiveState = { byThread: new Map(), tape: [] };
+  let state: LiveState = { byThread: new Map(), blocked: new Map(), tape: [] };
   let nextTapeId = 1;
   const lastEvent = new Map<string, number>();
   const settled = new Set<string>();
@@ -87,8 +97,8 @@ export const createLiveStore = (now: () => number = Date.now): LiveStore => {
   };
   const listeners = new Set<() => void>();
 
-  const commit = (next: LiveState) => {
-    state = next;
+  const commit = (next: Pick<LiveState, "byThread" | "tape">) => {
+    state = { ...next, blocked: blockedIn(next.byThread, state.blocked) };
     for (const listener of listeners) listener();
   };
 
@@ -187,7 +197,12 @@ export function useThreadLive(threadId: string | undefined): ThreadLive | undefi
   return useSyncExternalStore(store.subscribe, read, read);
 }
 
-export function useLiveState(): LiveState {
+export function useLiveTape(): LiveState["tape"] {
   const store = useLiveStore();
-  return useSyncExternalStore(store.subscribe, store.getState);
+  return useSyncExternalStore(store.subscribe, () => store.getState().tape);
+}
+
+export function useBlockedThreads(): LiveState["blocked"] {
+  const store = useLiveStore();
+  return useSyncExternalStore(store.subscribe, () => store.getState().blocked);
 }
