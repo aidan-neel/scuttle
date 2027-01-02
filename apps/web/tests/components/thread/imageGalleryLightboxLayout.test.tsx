@@ -116,19 +116,22 @@ const sizePicture = (body: Element) => {
 };
 
 describe("ImageGalleryLightbox layout", () => {
-  test("gives the picture nearly the whole window, with a set height WebKit cannot collapse", async () => {
-    const { dialog, wrapper, header, body } = await openLightbox([remote("shot.png")]);
+  test("fits the picture within the viewport and keeps space for the controls", async () => {
+    const { dialog, header, body } = await openLightbox([remote("shot.png")]);
 
     expect(classesOf(dialog)).toEqual(
-      expect.arrayContaining(["h-[calc(100dvh-2rem)]", "w-[calc(100vw-2rem)]"]),
+      expect.arrayContaining(["h-fit", "w-fit", "max-w-[min(60rem,92vw)]"]),
     );
-    expect(classesOf(wrapper)).toEqual(expect.arrayContaining(["flex-auto", "min-h-0"]));
     expect(classesOf(header)).toContain("shrink-0");
     expect(classesOf(body)).toEqual(
-      expect.arrayContaining(["flex-1", "min-h-0", "overflow-hidden"]),
+      expect.arrayContaining(["flex-none", "min-h-[min(10rem,40dvh)]", "overflow-hidden"]),
     );
     expect(classesOf(body.querySelector("img"))).toEqual(
-      expect.arrayContaining(["max-h-full", "max-w-full", "object-contain"]),
+      expect.arrayContaining([
+        "max-h-[min(42rem,calc(80dvh-5.5rem))]",
+        "max-w-full",
+        "object-contain",
+      ]),
     );
   });
 
