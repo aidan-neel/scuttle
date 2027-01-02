@@ -129,8 +129,9 @@ export const providerSkillDirs = (home: string, providers: ReadonlyArray<Provide
     const spec = HARNESS_SPECS.find((entry) => entry.id === provider.kind);
     if (!spec) continue;
     for (const raw of [provider.homePath, provider.shadowHomePath]) {
-      const profile = configuredPath(raw, home);
-      if (!profile) continue;
+      const path = raw?.trim();
+      if (!path) continue;
+      const profile = NodePath.resolve(expandHomePath(path, home));
       addProfile(dirs, spec, profile);
       if (spec.detectDirs.includes(`.config/${spec.id}`)) {
         dirs.add(NodePath.join(profile, "config", spec.id, "skills"));

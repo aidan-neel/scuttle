@@ -43,6 +43,7 @@ describe("external skills", () => {
       ServerConfig.defaultServerConfig({
         dbPath: ":memory:",
         dataDir: NodePath.join(root, "data"),
+        agentSkillDirs: [NodePath.join(homeDir, ".claude", "skills")],
       }),
     );
     const sqlite = Sqlite.layer.pipe(Layer.provide(config));
@@ -387,7 +388,7 @@ describe("external skills", () => {
     );
   });
 
-  test("removing deletes the checkout and the links harnesses hold to it", async () => {
+  test("an explicit harness folder preserves a synced Git skill's activation and removal", async () => {
     const world = makeWorld();
 
     await world.run((external) =>
@@ -396,10 +397,16 @@ describe("external skills", () => {
         const { db } = yield* Sqlite.SqliteDatabase;
         const { personalSkillsDir } = yield* ServerConfig.ServerConfig;
         const dirs = { personalDir: personalSkillsDir, homeDir: world.homeDir };
-        const installed = yield* (yield* SkillService.SkillService).list();
+        const skills = yield* SkillService.SkillService;
+        const installed = yield* skills.list();
         syncLocalHarnesses(readHarnessSyncSource(db, dirs, installed));
         const linkDir = NodePath.join(world.homeDir, ".claude", "skills");
         expect(NodeFS.readdirSync(linkDir)).toEqual(["release-notes"]);
+        const sources = yield* skills.updateSources({ extraDirs: [linkDir] });
+        expect(sources.errors).toEqual([]);
+        const synced = (yield* skills.list()).find((skill) => skill.id === "release-notes");
+        expect(synced).toMatchObject({ source: "external", hidden: true });
+        expect(synced?.importedFromAgent).toBeUndefined();
 
         const left = yield* external.remove("release-notes", { force: false });
 

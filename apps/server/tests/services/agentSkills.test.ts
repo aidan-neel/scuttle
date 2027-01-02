@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import * as NodeFS from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { ScuttleSkill } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -106,7 +106,7 @@ describe("agent skills in the personal catalog", () => {
     expect(defaultServerConfig({ dbPath: ":memory:" }).agentSkillDirs).toEqual([]);
   });
 
-  test("uses persisted provider instances and their home layouts without running provider setup", async () => {
+  test("uses absolute and relative persisted provider homes without running provider setup", async () => {
     const { home, app } = fixture();
     const first = join(home, "work");
     const second = join(home, "other");
@@ -123,7 +123,7 @@ describe("agent skills in the personal catalog", () => {
           const insert = db.prepare(`INSERT INTO provider_configs
         (id, kind, name, enabled, binary_path, launch_args, home_path, shadow_home_path, env_json, created_at, updated_at)
         VALUES (?, ?, 'Work', 1, '', '', ?, ?, ?, '', '')`);
-          insert.run("work-claude", "claude", first, null, null);
+          insert.run("work-claude", "claude", relative(process.cwd(), first), null, null);
           insert.run("other-claude", "claude", second, null, null);
           insert.run(
             "work-gemini",
@@ -132,7 +132,7 @@ describe("agent skills in the personal catalog", () => {
             null,
             JSON.stringify({ GEMINI_HOME: gemini }),
           );
-          insert.run("work-muse", "muse", null, shadow, null);
+          insert.run("work-muse", "muse", null, relative(process.cwd(), shadow), null);
           expect((yield* workspaceSkills()).map((s) => s.id)).toEqual([
             "custom",
             "first",

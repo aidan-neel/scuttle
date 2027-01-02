@@ -181,10 +181,13 @@ export const mergeSkillCatalog = (
   personalScans: ReadonlyArray<SkillCatalog>,
 ): SkillCatalog => {
   const personal = new Map<string, ScuttleSkill>();
+  const checkoutPaths = new Set(external.skills.map((skill) => skill.path));
   const errors: SkillLoadError[] = [...external.errors];
   for (const scan of personalScans) {
     errors.push(...scan.errors);
     for (const skill of scan.skills) {
+      // A harness link back to a Git install must retain the checkout's activation and ownership.
+      if (skill.importedFromAgent && checkoutPaths.has(skill.path)) continue;
       const key = skill.id.toLowerCase();
       const first = personal.get(key);
       if (first?.path === skill.path) continue;
