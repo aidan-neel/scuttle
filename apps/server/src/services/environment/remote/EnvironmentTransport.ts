@@ -134,9 +134,15 @@ const afterRetry = ({ reason, detail, status }: RemoteTransportError) =>
     ...(status === undefined ? {} : { status }),
   });
 
+type RemoteBody = string | Uint8Array<ArrayBuffer>;
+
+const isBytes = (body: unknown): body is Uint8Array<ArrayBuffer> =>
+  body instanceof Uint8Array && body.buffer instanceof ArrayBuffer;
+
 const prepareBody = (init: RemoteRequestInit) =>
   Effect.try({
-    try: () => (typeof init.body === "string" ? init.body : JSON.stringify(init.body)),
+    try: (): RemoteBody | undefined =>
+      typeof init.body === "string" || isBytes(init.body) ? init.body : JSON.stringify(init.body),
     catch: () => failure("rejected", "The remote request must be valid JSON."),
   });
 
@@ -278,7 +284,7 @@ export const layer = (options: EnvironmentTransportOptions = {}) =>
       const send = Effect.fn("EnvironmentTransport.send")(function* (
         route: RemoteRoute,
         init: RemoteRequestInit,
-        body: string | undefined,
+        body: RemoteBody | undefined,
       ) {
         if (route.route !== "ssh" && !access.hasSession()) return yield* signedOut();
 
