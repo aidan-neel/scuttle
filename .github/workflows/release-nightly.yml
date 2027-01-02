@@ -1,0 +1,122 @@
+name: Release Nightly
+
+# Both pushes and manual runs build the nightly branch's commit, never the rolling release tag.
+# The version is stamped in CI and never committed.
+on:
+  push:
+    branches: [nightly]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Finish the active publish. A newer run can replace a pending one.
+concurrency:
+  group: release-nightly
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Pick version
+    if: github.ref == 'refs/heads/nightly' && (github.event_name != 'push' || github.event.deleted != true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Compute the nightly version
+        id: version
+        run: bun scripts/release/nightly.ts version --run-number "${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+  # The platform workflows declare contents: write for tagged releases, so callers must grant it.
+  build-windows:
+    name: Build Windows
+    needs: version
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-windows.yml
+    with:
+      tag: nightly
+      ref: ${{ github.sha }}
+      nightly_version: ${{ needs.version.outputs.version }}
+    secrets: inherit
+
+  build-macos:
+    name: Build macOS
+    needs: version
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-macos.yml
+    with:
+      tag: nightly
+      ref: ${{ github.sha }}
+      nightly_version: ${{ needs.version.outputs.version }}
+    secrets: inherit
+
+  build-linux:
+    name: Build Linux
+    needs: version
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-linux.yml
+    with:
+      tag: nightly
+      ref: ${{ github.sha }}
+      nightly_version: ${{ needs.version.outputs.version }}
+    secrets: inherit
+
+  publish:
+    name: Publish nightly
+    needs: [version, build-windows, build-macos, build-linux]
+    # The platform workflows skip their release jobs for a nightly build, and a skipped job upstream
+    # would skip this one without an explicit condition.
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success' && needs.build-windows.result == 'success'
+      && needs.build-macos.result == 'success' && needs.build-linux.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: release-artifacts
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: updater-*
+          path: updater
+          merge-multiple: true
+
+      - name: Publish the build and prune old ones
+        env:
+          GH_TOKEN: ${{ secrets.NIGHTLY_RELEASE_TOKEN || github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: sh scripts/release/publish-nightly.sh "${VERSION}" "${GITHUB_SHA}" updater release-artifacts

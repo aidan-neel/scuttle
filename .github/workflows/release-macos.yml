@@ -3,8 +3,9 @@ name: Release macOS
 # Builds the Apple Silicon Tauri app as a disk image (Scuttle_<version>_aarch64.dmg) and the signed
 # updater archive (Scuttle.app.tar.gz), and uploads them to an existing GitHub Release. Cut Release
 # calls it for a draft and merges updater-darwin-aarch64.json into latest.json. Run it by hand to
-# rebuild one platform of a published release; that also patches the release's latest.json. Pull
-# requests that touch the desktop build compile and verify an ad-hoc signed image and never upload.
+# rebuild one platform of a published release; that also patches the release's latest.json. Release
+# Nightly calls it with nightly_version and publishes the build itself. Pull requests that touch the
+# desktop build compile and verify an ad-hoc signed image and never upload.
 on:
   pull_request:
     paths:
@@ -30,6 +31,11 @@ on:
         required: false
         type: string
         default: ""
+      nightly_version:
+        description: Version to stamp for a nightly build. Skips the release check and upload; the caller publishes.
+        required: false
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       tag:
@@ -52,7 +58,7 @@ concurrency:
 jobs:
   resolve:
     name: Check release
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && !inputs.nightly_version
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Draft releases are visible only with write access.
@@ -100,7 +106,7 @@ jobs:
   build:
     name: Build macOS arm64
     needs: resolve
-    if: ${{ !cancelled() && (needs.resolve.result == 'success' || github.event_name == 'pull_request') }}
+    if: ${{ !cancelled() && (needs.resolve.result == 'success' || github.event_name == 'pull_request' || inputs.nightly_version != '') }}
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -108,7 +114,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.resolve.outputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.ref || inputs.ref || github.sha }}
           persist-credentials: false
 
       - uses: oven-sh/setup-bun@v2
@@ -124,6 +130,12 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      - name: Stamp the nightly version
+        if: inputs.nightly_version != ''
+        env:
+          NIGHTLY_VERSION: ${{ inputs.nightly_version }}
+        run: bun scripts/release/nightly.ts stamp --version "${NIGHTLY_VERSION}"
 
       # Developer ID signing and notarization turn on only when the Apple secrets exist, and never
       # for pull requests; otherwise the build signs ad hoc. Tauri reads an unset variable as "off",
@@ -159,10 +171,22 @@ jobs:
           if [ "${NOTARIZED}" = "true" ]; then flags+=(--require-notarized); fi
           bun scripts/desktop-verify-macos.ts "${flags[@]}"
 
+      # Nightly builds share one release, so the old and new archives must coexist until latest.json
+      # points at the new one.
+      - name: Name the updater archive after the nightly version
+        if: inputs.nightly_version != ''
+        working-directory: apps/desktop/artifacts
+        env:
+          NIGHTLY_VERSION: ${{ inputs.nightly_version }}
+        run: |
+          archive="Scuttle_${NIGHTLY_VERSION}_aarch64.app.tar.gz"
+          mv Scuttle.app.tar.gz "${archive}"
+          mv Scuttle.app.tar.gz.sig "${archive}.sig"
+
       - name: Write updater fragment
         if: github.event_name != 'pull_request'
         env:
-          TAG: ${{ needs.resolve.outputs.tag }}
+          TAG: ${{ needs.resolve.outputs.tag || inputs.tag }}
         run: |
           bun scripts/release/merge-updater-manifest.ts fragment --platform darwin-aarch64 \
             --tag "${TAG}" --repo "${GITHUB_REPOSITORY}" --out-dir updater
@@ -185,7 +209,7 @@ jobs:
   upload:
     name: Upload to release
     needs: [resolve, build]
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && !inputs.nightly_version
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Every platform rewrites the same latest.json, so uploads to one release take turns.

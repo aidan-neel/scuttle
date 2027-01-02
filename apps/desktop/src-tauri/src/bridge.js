@@ -30,6 +30,7 @@
     ["_", "out"],
     ["0", "reset"],
   ]);
+  const UPDATE_TRACKS = new Set(["stable", "beta", "nightly"]);
 
   const invoke = (command, args) => tauri.core.invoke(command, args);
   const ignore = () => undefined;
@@ -200,7 +201,7 @@
       downloadDesktopUpdate: () => invoke("download_update"),
       applyDesktopUpdate: () => invoke("apply_update").then(ignore),
       setUpdateTrack: (track) =>
-        invoke("set_update_track", { track: track === "beta" ? "beta" : "stable" }),
+        invoke("set_update_track", { track: UPDATE_TRACKS.has(track) ? track : "stable" }),
       onUpdateStateChange: updateState.subscribe,
       setVoiceGlobalShortcut: (input) =>
         invoke("set_voice_global_shortcut", {

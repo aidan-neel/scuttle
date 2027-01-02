@@ -1,4 +1,4 @@
-import { parseReleaseTag } from "./version.ts";
+import { NIGHTLY_TAG, parseNightlyVersion, parseReleaseTag } from "./version.ts";
 
 export const DEFAULT_REPO = "aidan-neel/scuttle";
 
@@ -6,7 +6,9 @@ export const DEFAULT_REPO = "aidan-neel/scuttle";
 // own target or it downloads the AppImage and rejects it.
 export const UPDATER_ASSETS = {
   "windows-x86_64": [{ targets: ["windows-x86_64"], pattern: /^Scuttle_.+_x64-setup\.exe$/ }],
-  "darwin-aarch64": [{ targets: ["darwin-aarch64"], pattern: /^Scuttle\.app\.tar\.gz$/ }],
+  "darwin-aarch64": [
+    { targets: ["darwin-aarch64"], pattern: /^Scuttle(?:_.+_aarch64)?\.app\.tar\.gz$/ },
+  ],
   "linux-x86_64": [
     {
       targets: ["linux-x86_64", "linux-x86_64-appimage"],
@@ -25,6 +27,11 @@ const targetsOf = (platform: UpdaterPlatform): readonly UpdaterTarget[] =>
   UPDATER_ASSETS[platform].flatMap((asset): readonly UpdaterTarget[] => asset.targets);
 
 const UPDATER_TARGETS = UPDATER_PLATFORMS.flatMap(targetsOf);
+const TARGET_PATTERNS = new Map<string, RegExp>(
+  Object.values(UPDATER_ASSETS)
+    .flat()
+    .flatMap(({ targets, pattern }) => targets.map((target) => [target, pattern] as const)),
+);
 
 export interface UpdaterEntry {
   readonly signature: string;
@@ -85,7 +92,7 @@ const signedEntry = (
 export const buildUpdaterFragment = (
   options: Parameters<typeof signedEntry>[1],
 ): UpdaterFragment => {
-  parseReleaseTag(options.tag);
+  if (options.tag !== NIGHTLY_TAG) parseReleaseTag(options.tag);
   const targets = UPDATER_ASSETS[options.platform].flatMap(({ targets: names, pattern }) => {
     const entry = signedEntry(pattern, options);
     return names.map((name) => [name, entry] as const);
@@ -141,14 +148,28 @@ export const parseUpdaterManifest = (raw: unknown): UpdaterManifest => {
   return { version, notes, pub_date: pubDate, platforms };
 };
 
+const manifestVersion = (tag: string, nightlyVersion: string | undefined): string => {
+  if (tag !== NIGHTLY_TAG) {
+    if (nightlyVersion !== undefined) {
+      throw new Error(`Only the ${NIGHTLY_TAG} tag takes a separate version, not ${tag}.`);
+    }
+    return parseReleaseTag(tag);
+  }
+  if (nightlyVersion === undefined) throw new Error(`The ${NIGHTLY_TAG} tag needs a version.`);
+  return parseNightlyVersion(nightlyVersion);
+};
+
 export const mergeUpdaterManifest = (options: {
   readonly tag: string;
+  readonly repo?: string;
+  /** The stamped version of a nightly build, whose tag does not name one. */
+  readonly nightlyVersion?: string | undefined;
   readonly pubDate: Date;
   readonly fragments: readonly UpdaterFragment[];
   readonly base?: UpdaterManifest | undefined;
   readonly requireAll: boolean;
 }): UpdaterManifest => {
-  const version = parseReleaseTag(options.tag);
+  const version = manifestVersion(options.tag, options.nightlyVersion);
   const kept = options.base?.version === version ? options.base.platforms : {};
   const platforms: UpdaterEntries = Object.assign(
     {},
@@ -156,12 +177,16 @@ export const mergeUpdaterManifest = (options: {
     ...options.fragments.map((fragment) => fragment.targets),
   );
 
-  const foreign = Object.entries(platforms).filter(
-    ([, entry]) => !entry.url.includes(`/releases/download/${options.tag}/`),
-  );
+  const prefix = releaseAssetUrl(options.repo ?? DEFAULT_REPO, options.tag, "");
+  const foreign = Object.entries(platforms).filter(([target, entry]) => {
+    if (!entry.url.startsWith(prefix)) return true;
+    const asset = entry.url.slice(prefix.length);
+    if (!/^[\w.-]+$/.test(asset) || !TARGET_PATTERNS.get(target)?.test(asset)) return true;
+    return options.tag === NIGHTLY_TAG && !asset.startsWith(`Scuttle_${version}_`);
+  });
   if (foreign.length > 0) {
     throw new Error(
-      `These platforms point outside ${options.tag}: ${foreign.map(([name]) => name).join(", ")}.`,
+      `These platforms point outside ${options.tag === NIGHTLY_TAG ? version : options.tag}: ${foreign.map(([name]) => name).join(", ")}.`,
     );
   }
   const missing = UPDATER_TARGETS.filter((target) => platforms[target] === undefined);

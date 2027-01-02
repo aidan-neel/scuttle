@@ -14,8 +14,8 @@ use crate::runtime::RuntimeController;
 use crate::update_auto::{AutoAction, AutoInstallStatus, decide_auto_action};
 use crate::update_state::{Release, Status, UpdateState};
 use crate::update_track::{
-    GithubRelease, Manifest, Track, pick_beta_manifest, release_page_url, releases_api_url,
-    should_install, stable_manifest_url, write_track,
+    GithubRelease, Manifest, Track, nightly_manifest_url, pick_beta_manifest, release_page_url,
+    releases_api_url, should_install, stable_manifest_url, write_track,
 };
 use crate::window::MAIN_LABEL;
 
@@ -280,11 +280,18 @@ impl UpdateController {
             url: stable_manifest_url(&self.repo),
             release_url: None,
         };
-        if track == Track::Stable {
-            return stable;
-        }
+        let newest = match track {
+            Track::Stable => return stable,
+            Track::Nightly => {
+                return Manifest {
+                    url: nightly_manifest_url(&self.repo),
+                    release_url: None,
+                };
+            }
+            Track::Beta => self.newest_release_manifest().await,
+        };
 
-        match self.newest_release_manifest().await {
+        match newest {
             Ok(Some(manifest)) => manifest,
             Ok(None) => stable,
             Err(error) => {
@@ -313,11 +320,17 @@ impl UpdateController {
 
     async fn fetch(&self, track: Track) -> Result<Option<(Update, Release)>, String> {
         let manifest = self.manifest(track).await;
-        let endpoint = Url::parse(&manifest.url).map_err(|e| e.to_string())?;
+        let mut endpoints = vec![Url::parse(&manifest.url).map_err(|e| e.to_string())?];
+        if track == Track::Nightly {
+            // The updater moves on to the next endpoint when one fails, so Nightly follows Stable
+            // while the rolling release has no manifest.
+            let stable = stable_manifest_url(&self.repo);
+            endpoints.push(Url::parse(&stable).map_err(|e| e.to_string())?);
+        }
         let updater = self
             .app
             .updater_builder()
-            .endpoints(vec![endpoint])
+            .endpoints(endpoints)
             .map_err(|e| e.to_string())?
             .timeout(CHECK_TIMEOUT)
             .version_comparator(|current: Version, remote| {

@@ -1,6 +1,7 @@
 import { Download as DownloadIcon, Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { createScuttleUpdateApi, describeApiError } from "@scuttle/client-runtime";
-import type { DesktopUpdateTrack, ProviderUpdateStatus } from "@scuttle/contracts";
+import { DesktopUpdateTrack, type ProviderUpdateStatus } from "@scuttle/contracts";
+import * as Schema from "effect/Schema";
 import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -35,6 +36,8 @@ import {
 } from "./UpdateControls.tsx";
 
 const updateApi = createScuttleUpdateApi();
+
+const isUpdateTrack = Schema.is(DesktopUpdateTrack);
 
 const NEEDS_DESKTOP_CHECK: ReadonlySet<string> = new Set(["idle", "error"]);
 
@@ -352,7 +355,7 @@ export function UpdatesSection() {
         </div>
         {desktopBridge?.setUpdateTrack !== undefined && view.kind !== "unsupported" && (
           <ReleaseTrackRow
-            track={channel === "beta" ? "beta" : "stable"}
+            track={isUpdateTrack(channel) ? channel : "stable"}
             disabled={trackLocked}
             onTrackChange={(track) => void switchTrack(track)}
           />
