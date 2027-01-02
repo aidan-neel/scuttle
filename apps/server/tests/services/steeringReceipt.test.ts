@@ -13,6 +13,28 @@ test("an empty Claude write cannot confirm delivery", async () => {
   const stdin = makeClaudeStdin({ write: () => 0, flush: () => 0, end: () => 0 });
   expect(await stdin.steer("hello")).toBe(false);
 });
+test("a failed Claude flush after an intercepted result closes stdin once", async () => {
+  const flushing = Promise.withResolvers<number>();
+  const started = Promise.withResolvers<void>();
+  let ends = 0;
+  const stdin = makeClaudeStdin({
+    write: () => 100,
+    flush: () => {
+      started.resolve();
+      return flushing.promise;
+    },
+    end: () => ++ends,
+  });
+  const sent = stdin.steer("too late");
+  await started.promise;
+  expect(stdin.interruptResult()).toBe(true);
+  flushing.reject(new Error("pipe closed"));
+  expect(await sent).toBe(false);
+  expect(stdin.pendingSteer()).toBe(false);
+  expect(ends).toBe(1);
+  stdin.endTurn("exit");
+  expect(ends).toBe(1);
+});
 test("a flushed Claude write without replay remains unconfirmed on exit", async () => {
   const stdin = makeClaudeStdin({ write: () => 1000, flush: () => 1, end: () => 0 });
   const sent = stdin.steer("hello");

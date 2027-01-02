@@ -30,17 +30,46 @@ export interface PendingContextEffects {
   readonly modelStackSeen?: ModelStackSeenEffect;
 }
 
-export function notePromptReceipt(
+function notePromptReceipt(
   db: Database,
   threadId: string,
   epoch: number,
   effects: PendingContextEffects,
 ) {
-  commitAcceptedPromptEffects(db, effects);
   if (effects.unconfirmedHash === undefined) return;
   const current = readThreadContextHash(db, threadId);
   if (current !== "pending" && current !== "compacted")
     updateThreadContextHash(db, threadId, effects.unconfirmedHash, epoch);
+}
+
+// A transport receipt makes the prior hashes uncertain. Only model work consumes a stack notice.
+export function trackPromptReceipt(
+  db: Database,
+  threadId: string,
+  epoch: number,
+  effects: PendingContextEffects | undefined,
+  isCurrent: () => boolean,
+) {
+  let received = false;
+  let accepted = false;
+  const receive = () => {
+    if (!effects || received || !isCurrent()) return;
+    notePromptReceipt(db, threadId, epoch, effects);
+    received = true;
+  };
+  const commit = () => {
+    if (effects && !accepted) commitAcceptedPromptEffects(db, effects);
+  };
+  return {
+    receive,
+    commit,
+    accept() {
+      if (!effects || accepted || !isCurrent()) return;
+      receive();
+      commit();
+      accepted = true;
+    },
+  };
 }
 
 export function noteCompaction(db: Database, threadId: string, epoch: number) {

@@ -10,6 +10,7 @@ import {
   readThreadById,
 } from "../../src/services/threadStore.ts";
 import {
+  MODEL,
   makeDb,
   threadId,
   turnId,
@@ -81,6 +82,36 @@ test("incomplete model splits retain aggregate cache reads", () => {
   const report = readAgentTokens(db, threadId);
   expect(report.totals).toMatchObject({ cacheReadTokens: 900, processedTokens: 1012 });
   expect(report.models[0]?.model).toBe("opus");
+});
+test("a helper-only split cannot replace complete billed turn totals", () => {
+  using db = makeDb();
+  insertRunningTurn(db, {});
+  db.run("UPDATE turns SET cost_detail_json=?", [
+    JSON.stringify({
+      turnTotals: call,
+      costByModel: [
+        {
+          model: "helper",
+          inputTokens: 10,
+          outputTokens: 2,
+          cacheReadTokens: 50,
+          cacheCreationTokens: 0,
+          costUsd: 0.1,
+        },
+      ],
+    }),
+  ]);
+  const report = readAgentTokens(db, threadId);
+  expect(report.totals).toMatchObject({
+    inputTokens: 100,
+    outputTokens: 12,
+    cacheReadTokens: 900,
+    processedTokens: 1012,
+  });
+  expect(report.models).toEqual([
+    { model: MODEL, processedTokens: 950 },
+    { model: "helper", processedTokens: 62 },
+  ]);
 });
 test("aggregate cache fallback preserves known helper counts", () => {
   using db = makeDb();

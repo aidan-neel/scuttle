@@ -149,6 +149,7 @@ const runClaudeSession = async (input: HarnessTurnInput): Promise<HarnessTurnRes
     input.onProviderStarted?.(tree);
     trackWorker(proc, input.extraEnv?.SCUTTLE_DELEGATION_ID);
     const stdin = makeClaudeStdin(proc.stdin);
+    const promptId = crypto.randomUUID();
     const onAbort = () => {
       stdin.endTurn("Turn interrupted.");
       void tree.stop();
@@ -157,7 +158,11 @@ const runClaudeSession = async (input: HarnessTurnInput): Promise<HarnessTurnRes
       onAbort();
     } else {
       input.signal.addEventListener("abort", onAbort, { once: true });
-      stdin.write({ type: "user", message: { role: "user", content: initialContent } });
+      stdin.write({
+        type: "user",
+        uuid: promptId,
+        message: { role: "user", content: initialContent },
+      });
     }
 
     let providerSessionId = input.providerSessionId;
@@ -392,7 +397,10 @@ const runClaudeSession = async (input: HarnessTurnInput): Promise<HarnessTurnRes
           }
           return;
         case "user":
-          if (parsed.isReplay === true && stdin.replay(parsed.uuid)) resumeSteer();
+          if (parsed.isReplay === true) {
+            if (parsed.uuid === promptId) input.onPromptReceived?.();
+            else if (stdin.replay(parsed.uuid)) resumeSteer();
+          }
           if (isObject(parsed.message) && Array.isArray(parsed.message.content)) {
             onToolResults(parsed.message.content);
           }

@@ -50,8 +50,13 @@ export const makeClaudeStdin = (
     closed = true;
     settleSteer();
     try {
-      void sink.end();
+      void Promise.resolve(sink.end()).catch(() => {});
     } catch {}
+  };
+
+  const failSteer = () => {
+    if (steering?.result) close();
+    else settleSteer();
   };
 
   return {
@@ -69,11 +74,7 @@ export const makeClaudeStdin = (
         message: { role: "user", content: prompt },
       };
       const pending = Promise.withResolvers<boolean>();
-      const timer = setTimeout(() => {
-        const ended = steering?.result;
-        settleSteer();
-        if (ended) close();
-      }, 15000);
+      const timer = setTimeout(failSteer, 15000);
       steering = {
         uuid: user.uuid,
         resolve: pending.resolve,
@@ -87,10 +88,10 @@ export const makeClaudeStdin = (
             JSON.stringify(interrupt) + "\n" + JSON.stringify(user) + "\n",
           );
           if (steering?.uuid !== user.uuid) return;
-          if (written <= 0) return settleSteer();
+          if (written <= 0) return failSteer();
           await sink.flush();
         } catch {
-          if (steering?.uuid === user.uuid) settleSteer();
+          if (steering?.uuid === user.uuid) failSteer();
         }
       };
       void writeSteer();
@@ -118,8 +119,7 @@ export const makeClaudeStdin = (
         void sink.flush();
         return true;
       } catch {
-        settleSteer();
-        closed = true;
+        close();
         return false;
       }
     },

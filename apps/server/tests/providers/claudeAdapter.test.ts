@@ -129,6 +129,7 @@ rl.on("line", (line) => {
     expect(captured.argv).toContain("stdio");
     expect(captured.messages[0]).toEqual({
       type: "user",
+      uuid: expect.stringMatching(/^[0-9a-f-]{36}$/),
       message: { role: "user", content: "Save your purpose" },
     });
     expect(captured.messages[1]).toEqual({
@@ -291,6 +292,7 @@ rl.on("line", (line) => {
     >;
     expect(captured).toEqual({
       type: "user",
+      uuid: expect.stringMatching(/^[0-9a-f-]{36}$/),
       message: {
         role: "user",
         content: [

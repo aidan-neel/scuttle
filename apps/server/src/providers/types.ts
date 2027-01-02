@@ -151,6 +151,7 @@ export interface HarnessTurnInput {
     | undefined;
   readonly externalMcpServers?: ReadonlyArray<ExternalMcpServer> | undefined;
   readonly onProviderStarted?: OnProviderStarted | undefined;
+  readonly onPromptReceived?: () => void;
   readonly onSteerReady?: (send: ((prompt: string) => Promise<boolean>) | undefined) => void;
   readonly captain?: boolean;
   readonly signal: AbortSignal;

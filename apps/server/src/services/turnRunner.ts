@@ -21,8 +21,7 @@ import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
 import { readActiveDelegationByChildThread } from "./agent/agentWorkStore.ts";
 import {
-  commitAcceptedPromptEffects,
-  notePromptReceipt,
+  trackPromptReceipt,
   persistTurnContextEffects,
   type PendingContextEffects,
 } from "./agent/turnContextEffects.ts";
@@ -54,7 +53,7 @@ import {
   turnFinishReason,
 } from "./turnRunnerHelpers.ts";
 import { settledReply, type ToolSpeech } from "./turnThoughts.ts";
-import { showsModelWork } from "./turnModelWork.ts";
+import { hasBilledUsage, showsModelWork } from "./turnModelWork.ts";
 import { runWithTurnTimeout, type TurnTimeoutError } from "./turnTimeout.ts";
 
 const SETTLE_RETRY = { attempts: 6, delayMs: 1_000 };
@@ -176,13 +175,14 @@ export const launchTurnExecution = (
   });
   if (speech !== undefined) activeRun.say = recorder.say;
 
-  let promptAccepted = false;
-  const acceptPrompt = () => {
-    if (promptAccepted || isClosed() || !launchOptions?.pendingEffects) return;
-    promptAccepted = true;
-    if (!activeRun.superseded)
-      notePromptReceipt(db, thread.id, turnEpoch, launchOptions.pendingEffects);
-  };
+  const stillOwnsThread = () => !activeRun.superseded && activeRuns.get(thread.id) === activeRun;
+  const receipt = trackPromptReceipt(
+    db,
+    thread.id,
+    turnEpoch,
+    launchOptions?.pendingEffects,
+    () => !isClosed() && !activeRun.settling && stillOwnsThread(),
+  );
 
   const forgetTurnApprovals = () => {
     for (const [approvalId, entry] of pendingApprovals.entries()) {
@@ -273,8 +273,6 @@ export const launchTurnExecution = (
       completedAt,
       outcome.status === "failed" ? "failed" : "completed",
     );
-    const stillOwnsThread = () =>
-      !activeRun.superseded && activeRuns.get(thread.id)?.turnId === turn.id;
     const settledStatus = settledThreadStatus(db, thread.id, outcome);
 
     const { settledTurn, performance, events, notifiedDelegations, updatedThread } =
@@ -334,9 +332,7 @@ export const launchTurnExecution = (
           let notifiedDelegations: ReturnType<typeof persistTurnContextEffects> = [];
           let retitled: Thread | null = null;
           if (outcome.commitEffects && ownsThread) {
-            if (!promptAccepted && launchOptions?.pendingEffects) {
-              commitAcceptedPromptEffects(db, launchOptions.pendingEffects);
-            }
+            receipt.commit();
             if (launchOptions?.pendingEffects) {
               notifiedDelegations = persistTurnContextEffects({
                 db,
@@ -358,7 +354,6 @@ export const launchTurnExecution = (
         SETTLE_RETRY,
       );
     const checkpoint = outcome.commitEffects ? queuePostTurnCheckpoint() : undefined;
-    if (outcome.commitEffects && launchOptions?.pendingEffects) promptAccepted = true;
     recorder.commitSettlement(batch);
     for (const event of [...events, ...batch.events]) eventBus.publishSync(event);
     for (const delegation of notifiedDelegations) {
@@ -426,11 +421,12 @@ export const launchTurnExecution = (
         launchOptions,
       }),
       signal: controller.signal,
+      onPromptReceived: receipt.receive,
       onSteerReady: (send) => {
         activeRun.steer = send;
       },
       emit: (event) => {
-        if (!controller.signal.aborted && showsModelWork(event)) acceptPrompt();
+        if (showsModelWork(event)) receipt.accept();
         recorder.handleEvent(event);
       },
     });
@@ -455,6 +451,7 @@ export const launchTurnExecution = (
       }),
     )
     .then((result) => {
+      if (hasBilledUsage(result)) receipt.accept();
       const isInterrupted = Boolean(result.interrupted || controller.signal.aborted);
       const output = recorder.output();
       const settledUsage = result.usage ?? output.latestUsage;

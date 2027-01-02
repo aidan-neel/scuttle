@@ -42,27 +42,43 @@ function turnModels(row: TokenRow): {
   });
   const { usage, models, legacyOccupancy } = storedBilling(row, providerKind);
   const cost = legacyOccupancy ? 0 : (row.cost_usd ?? 0);
-  if (
-    usage?.cacheReadTokens !== undefined &&
-    models?.some((m) => m.cacheReadTokens === undefined)
-  ) {
+  if (usage?.cacheReadTokens !== undefined && models?.length) {
+    const remaining = {
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      cacheCreationTokens: usage.cacheCreationTokens ?? 0,
+      cacheReadTokens: usage.cacheReadTokens,
+    };
+    for (const split of models) {
+      remaining.inputTokens -= split.inputTokens;
+      remaining.outputTokens -= split.outputTokens;
+      remaining.cacheCreationTokens -= split.cacheCreationTokens;
+      remaining.cacheReadTokens -= split.cacheReadTokens ?? 0;
+    }
     const missing = models.filter((m) => m.cacheReadTokens === undefined);
-    const knownReads = models.reduce((sum, m) => sum + (m.cacheReadTokens ?? 0), 0);
-    if (
-      missing.length === 1 &&
-      usage.cacheMeasuredTokens === undefined &&
-      usage.cacheReadTokens >= knownReads &&
-      usage.inputTokens === models.reduce((sum, m) => sum + m.inputTokens, 0) &&
-      usage.outputTokens === models.reduce((sum, m) => sum + m.outputTokens, 0) &&
-      (usage.cacheCreationTokens ?? 0) === models.reduce((sum, m) => sum + m.cacheCreationTokens, 0)
-    ) {
-      const reads = usage.cacheReadTokens - knownReads;
+    const incomplete = Object.values(remaining).some((value) => value > 0);
+    if (incomplete || missing.length) {
+      const reconciled =
+        Object.values(remaining).every((value) => value >= 0) &&
+        usage.cacheMeasuredTokens === undefined;
+      if (reconciled && !missing.length) {
+        return { counts: [...models, { ...remaining, model }], cost };
+      }
+      const sameCalls =
+        !remaining.inputTokens && !remaining.outputTokens && !remaining.cacheCreationTokens;
+      if (reconciled && sameCalls && missing.length === 1) {
+        return {
+          counts: models.map((m) =>
+            m === missing[0] ? { ...m, cacheReadTokens: remaining.cacheReadTokens } : m,
+          ),
+          cost,
+        };
+      }
       return {
-        counts: models.map((m) => (m === missing[0] ? { ...m, cacheReadTokens: reads } : m)),
+        counts: [{ ...usage, model: sameCalls && models.length === 1 ? models[0]!.model : model }],
         cost,
       };
     }
-    return { counts: [{ ...usage, model: models.length === 1 ? models[0]!.model : model }], cost };
   }
   const counts = models?.some(
     (m) => m.inputTokens + m.outputTokens + (m.cacheReadTokens ?? 0) + m.cacheCreationTokens > 0,

@@ -67,13 +67,13 @@ rl.on("line",line=>{
  const {id,method,params,type,request,message,uuid}=JSON.parse(line);
  if(type==="user"){
    send({type:"system",subtype:"init",session_id:"existing"});
-   if(interrupted)send({type:"user",isReplay:true,uuid,message});
+   send({type:"user",isReplay:true,uuid,message});
    if(interrupted)send({type:"result",result:message.content,session_id:"existing",usage:{input_tokens:50,cache_read_input_tokens:100,output_tokens:5}});
  } else if(request?.subtype==="interrupt"){
    interrupted=true;
    send({type:"result",is_error:true,subtype:"error_during_execution",session_id:"existing"});
  } else if(method==="thread/start")send({id,result:{thread:{id:"existing"}}});
- else if(method==="turn/start"){send({id,result:{turn:{id:"active"}}});setTimeout(()=>send({id:"q",method:"item/tool/requestUserInput",params:{questions:[]}}),10);}
+ else if(method==="turn/start"){send({method:"turn/started",params:{threadId:"existing",turn:{id:"active"}}});send({id,result:{turn:{id:"active"}}});setTimeout(()=>send({id:"q",method:"item/tool/requestUserInput",params:{questions:[]}}),10);}
  else if(id==="q")send({method:"item/agentMessage/delta",params:{itemId:"note",delta:"answered"}});
  else if(method==="turn/steer"){
    if(params.threadId!=="existing" || params.expectedTurnId!=="active")process.exit(1);
@@ -86,6 +86,7 @@ rl.on("line",line=>{
       const ready = Promise.withResolvers<(prompt: string) => Promise<boolean>>();
       const adapter = kind === "claude" ? claudeAdapter : codexAdapter;
       let registered = false;
+      let receipts = 0;
       const answered = Promise.withResolvers<void>();
       const result = adapter.runTurn({
         config: fakeProviderConfig(kind, kind, binary),
@@ -101,6 +102,9 @@ rl.on("line",line=>{
             answered.resolve();
           }
         },
+        onPromptReceived: () => {
+          receipts++;
+        },
         onSteerReady: (send) => {
           registered = !!send;
           if (send) ready.resolve(send);
@@ -115,6 +119,7 @@ rl.on("line",line=>{
         finalText: "change course",
       });
       expect(retained).toBe(true);
+      expect(receipts).toBe(1);
     },
   );
   test("preserves the terminal answer if Claude exits without acknowledging the steer", async () => {
