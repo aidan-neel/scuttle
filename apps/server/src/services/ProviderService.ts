@@ -22,6 +22,7 @@ import {
   configFields,
   initialProbingSnapshot,
   type ProviderConfigRow,
+  readProviderConfigs,
   resolveOptionalText,
   rowToConfig,
   SELECT_PROVIDER_COLUMNS,
@@ -64,13 +65,7 @@ const make = Effect.gen(function* () {
       ? serverConfigOpt.value.dataDir
       : ServerConfig.defaultServerConfig().dataDir;
 
-  const readConfigs = (): ReadonlyArray<ProviderConfig> =>
-    db
-      .query<ProviderConfigRow, []>(
-        `SELECT ${SELECT_PROVIDER_COLUMNS} FROM provider_configs ORDER BY rowid ASC`,
-      )
-      .all()
-      .flatMap((row) => rowToConfig(row) ?? []);
+  const readConfigs = () => readProviderConfigs(db);
 
   let configs = readConfigs();
   const existingIds = new Set(configs.map((c) => c.id));

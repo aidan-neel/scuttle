@@ -5,11 +5,12 @@ import { ScuttleSkill } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { defaultServerConfig } from "../../src/config.ts";
+import { SqliteDatabase } from "../../src/persistence/Sqlite.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import { matchSkillInvocation, SkillService } from "../../src/services/SkillService.ts";
 import { harnessSkillDirs } from "../../src/services/skills/harnessSpecs.ts";
 import { loadSkillCatalog } from "../../src/services/skills/personalSkills.ts";
-import { SkillsHubService } from "../../src/services/skills/SkillsHubService.ts";
+import { layer as hubLayer, SkillsHubService } from "../../src/services/skills/SkillsHubService.ts";
 import { apiRequest, runApp } from "../support/appRun.ts";
 import { CAN_LINK_FILES, linkDir } from "../support/platform.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
@@ -83,6 +84,8 @@ describe("agent skills in the personal catalog", () => {
       "custom-codex",
       "custom-opencode",
       "custom-gemini",
+      "custom-gemini/config",
+      "custom-gemini/antigravity",
       "custom-vibe",
     ];
     const agentDirs = harnessSkillDirs(home, {
@@ -101,6 +104,116 @@ describe("agent skills in the personal catalog", () => {
       scan.skills.every((s) => s.source === "personal" && s.importedFromAgent && s.hidden),
     ).toBe(true);
     expect(defaultServerConfig({ dbPath: ":memory:" }).agentSkillDirs).toEqual([]);
+  });
+
+  test("uses persisted provider instances and their home layouts without running provider setup", async () => {
+    const { home, app } = fixture();
+    const first = join(home, "work");
+    const second = join(home, "other");
+    const gemini = join(home, "gemini");
+    const shadow = join(home, "shadow");
+    writeSkill(join(first, "skills"), "first");
+    writeSkill(join(second, "skills"), "second");
+    writeSkill(join(gemini, "antigravity/skills"), "custom");
+    writeSkill(join(shadow, "config/muse/skills"), "muse");
+    await runApp(
+      () =>
+        Effect.gen(function* () {
+          const { db } = yield* SqliteDatabase;
+          const insert = db.prepare(`INSERT INTO provider_configs
+        (id, kind, name, enabled, binary_path, launch_args, home_path, shadow_home_path, env_json, created_at, updated_at)
+        VALUES (?, ?, 'Work', 1, '', '', ?, ?, ?, '', '')`);
+          insert.run("work-claude", "claude", first, null, null);
+          insert.run("other-claude", "claude", second, null, null);
+          insert.run(
+            "work-gemini",
+            "antigravity",
+            null,
+            null,
+            JSON.stringify({ GEMINI_HOME: gemini }),
+          );
+          insert.run("work-muse", "muse", null, shadow, null);
+          expect((yield* workspaceSkills()).map((s) => s.id)).toEqual([
+            "custom",
+            "first",
+            "muse",
+            "second",
+          ]);
+          db.run("DELETE FROM provider_configs WHERE id = 'work-claude'");
+          const service = yield* SkillService;
+          yield* service.rescan();
+          expect((yield* service.list()).map((s) => s.id)).toEqual(["custom", "muse", "second"]);
+          expect(NodeFS.readdirSync(shadow)).toEqual(["config"]);
+        }),
+      app(),
+    );
+  });
+
+  test("uses explicitly ordered agent folders before the default shared folder", () => {
+    const { home, shared, roots } = fixture();
+    const claude = join(home, ".claude/skills");
+    const codex = join(home, ".codex/skills");
+    const source = writeSkill(join(home, "astack"), "hill", "Claude");
+    NodeFS.mkdirSync(claude, { recursive: true });
+    linkDir(source, join(claude, "hill"));
+    writeSkill(shared, "hill", "Shared");
+    writeSkill(codex, "hill", "Codex");
+    const first = loadSkillCatalog({ ...roots, extraDirs: [claude, codex] });
+    expect(first.skills[0]?.description).toBe("Claude");
+    expect(first.errors[0]?.reason).toContain("already loads from");
+    const other = loadSkillCatalog({ ...roots, extraDirs: [codex, claude] });
+    expect(other.skills[0]?.description).toBe("Codex");
+  });
+
+  test("syncs a Claude import to Codex without replacing its source or exporting it", async () => {
+    const { home, shared, app } = fixture();
+    const original = writeSkill(join(home, ".claude/skills"), "hill");
+    NodeFS.mkdirSync(join(home, ".codex"));
+    await runApp(
+      () =>
+        Effect.gen(function* () {
+          const hub = yield* SkillsHubService;
+          const status = yield* hub.getStatus();
+          expect(status.personalSkillCount).toBe(1);
+          expect(status.harnesses.find((h) => h.id === "codex")?.status).toBe("behind");
+          expect(status.harnesses.find((h) => h.id === "claude")?.linkedCount).toBe(1);
+          const synced = yield* hub.syncHarnesses();
+          expect(synced.harnesses.find((h) => h.id === "codex")).toMatchObject({
+            status: "synced",
+            linkedCount: 1,
+          });
+          yield* hub.sync();
+          expect(NodeFS.realpathSync(join(shared, "hill"))).toBe(NodeFS.realpathSync(original));
+          expect(NodeFS.lstatSync(original).isSymbolicLink()).toBe(false);
+          expect((yield* hub.getBundle()).skills).toEqual([]);
+        }).pipe(Effect.provide(hubLayer({ homeDir: home }))),
+      app(),
+    );
+  });
+
+  test("rejects an invalid manifest before copying and accepts the corrected edit", async () => {
+    const { shared, personalDir, app } = fixture();
+    const original = writeSkill(shared, "hill");
+    const savedPath = join(personalDir, "hill", "SKILL.md");
+    await runApp(
+      () =>
+        Effect.gen(function* () {
+          const bad = yield* apiRequest("PUT", "/api/skills/hill", { content: "Missing metadata" });
+          expect(bad?.status).toBe(400);
+          expect(NodeFS.existsSync(join(personalDir, "hill"))).toBe(false);
+          const content = "---\nname: hill\ndescription: My hill\n---\nEdited.";
+          const good = yield* apiRequest("PUT", "/api/skills/hill", { content });
+          expect(good?.status).toBe(200);
+          expect(yield* Effect.promise(() => good!.json())).toMatchObject({
+            skill: { path: NodeFS.realpathSync(savedPath), description: "My hill" },
+            content: "Edited.",
+          });
+          expect(NodeFS.readFileSync(join(original, "SKILL.md"), "utf8")).toContain(
+            "Instructions.",
+          );
+        }),
+      app(),
+    );
   });
 
   test("follows astack folder links only in agent roots and merges explicit installs first", () => {

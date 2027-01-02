@@ -16,6 +16,18 @@ const PersonalSkillFrontmatter = Schema.Struct({
 });
 
 const decodeFrontmatter = Schema.decodeUnknownOption(PersonalSkillFrontmatter);
+export const skillMetadata = (markdown: string) => {
+  const fields = parseFrontmatter(markdown);
+  const meta = decodeFrontmatter(fields);
+  if (meta._tag === "None") return null;
+  return {
+    ...meta.value,
+    hidden: frontmatterBoolean(fields, "disable-model-invocation") === true,
+  };
+};
+
+export const INVALID_SKILL_METADATA =
+  "Frontmatter needs a name (up to 64 characters) and a description (up to 1024).";
 
 export interface SkillCatalog {
   readonly skills: ReadonlyArray<ScuttleSkill>;
@@ -76,26 +88,18 @@ const loadSkill = (realRoot: string, root: string, id: string, kind: RootKind): 
     return failed(skillFile, `SKILL.md is over ${MAX_SKILL_FILE_BYTES / 1024} KiB.`);
   }
 
-  const fields = parseFrontmatter(NodeFS.readFileSync(realFile, "utf8"));
-  const meta = decodeFrontmatter(fields);
-  if (meta._tag === "None") {
-    return failed(
-      skillFile,
-      "Frontmatter needs a name (up to 64 characters) and a description (up to 1024).",
-    );
-  }
+  const meta = skillMetadata(NodeFS.readFileSync(realFile, "utf8"));
+  if (meta === null) return failed(skillFile, INVALID_SKILL_METADATA);
 
   return {
     kind: "skill",
     skill: {
       id,
       command: `${SKILL_COMMAND_PREFIX}${id}`,
-      name: meta.value.name,
-      description: meta.value.description,
+      ...meta,
       path: realFile,
       source: "personal",
       ...(kind === "agent" ? { importedFromAgent: true as const } : {}),
-      hidden: frontmatterBoolean(fields, "disable-model-invocation") === true,
     },
   };
 };
@@ -183,7 +187,7 @@ export const mergeSkillCatalog = (
     for (const skill of scan.skills) {
       const key = skill.id.toLowerCase();
       const first = personal.get(key);
-      if (skill.importedFromAgent && first !== undefined) continue;
+      if (first?.path === skill.path) continue;
       if (first === undefined) {
         personal.set(key, skill);
         continue;
@@ -222,12 +226,19 @@ export const loadSkillCatalog = (roots: SkillRoots): SkillCatalog => {
   const personalReal = realpathOrNull(roots.personalDir) ?? roots.personalDir;
   const agents = new Set(roots.agentDirs?.map(realpathOrNull).filter((dir) => dir !== null));
   const seen = new Set([personalReal]);
-  const scans = [scanPersonalSkillRoot(roots.personalDir, { missingIsError: false })];
+  const personal = scanPersonalSkillRoot(roots.personalDir, { missingIsError: false });
+  const scans = [personal];
+  const personalIds = new Set(personal.skills.map((skill) => skill.id.toLowerCase()));
   for (const dir of roots.extraDirs) {
     const real = realpathOrNull(dir) ?? dir;
-    if (seen.has(real) || agents.has(real)) continue;
+    if (seen.has(real)) continue;
     seen.add(real);
-    scans.push(scanPersonalSkillRoot(dir, { missingIsError: true }));
+    scans.push(
+      scanPersonalSkillRoot(
+        dir,
+        agents.has(real) ? { kind: "agent", claimed: personalIds } : { missingIsError: true },
+      ),
+    );
   }
   const claimed = new Set(
     [roots.external, ...scans].flatMap((scan) =>

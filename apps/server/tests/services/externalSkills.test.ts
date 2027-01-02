@@ -396,7 +396,8 @@ describe("external skills", () => {
         const { db } = yield* Sqlite.SqliteDatabase;
         const { personalSkillsDir } = yield* ServerConfig.ServerConfig;
         const dirs = { personalDir: personalSkillsDir, homeDir: world.homeDir };
-        syncLocalHarnesses(readHarnessSyncSource(db, dirs));
+        const installed = yield* (yield* SkillService.SkillService).list();
+        syncLocalHarnesses(readHarnessSyncSource(db, dirs, installed));
         const linkDir = NodePath.join(world.homeDir, ".claude", "skills");
         expect(NodeFS.readdirSync(linkDir)).toEqual(["release-notes"]);
 

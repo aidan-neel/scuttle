@@ -1,6 +1,7 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import type { ModelInstructionsProvider } from "@scuttle/contracts";
+import type { ModelInstructionsProvider, ProviderConfig } from "@scuttle/contracts";
+import { expandHomePath } from "../../providers/shadowHomes.ts";
 
 interface StandardsTarget {
   /** The instruction file the harness loads for every project, relative to the home folder. */
@@ -46,7 +47,6 @@ export const HARNESS_SPECS: ReadonlyArray<HarnessSpec> = [
     name: "Antigravity",
     detectDirs: [".gemini"],
     skillsDir: ".gemini/config/skills",
-    readSkillsFrom: [".gemini/antigravity/skills", ".gemini/antigravity-cli/skills"],
     configEnv: "GEMINI_HOME",
     standards: { file: ".gemini/GEMINI.md", provider: "antigravity" },
   },
@@ -94,27 +94,66 @@ export const HARNESS_SPECS: ReadonlyArray<HarnessSpec> = [
 export const isHarnessInstalled = (spec: HarnessSpec, homeDir: string): boolean =>
   spec.detectDirs.some((dir) => NodeFS.existsSync(NodePath.join(homeDir, dir)));
 
+const configuredPath = (value: string | undefined, home: string) => {
+  const path = expandHomePath(value?.trim() ?? "", home);
+  return NodePath.isAbsolute(path) ? path : null;
+};
+
+const addProfile = (dirs: Set<string>, spec: HarnessSpec, profile: string) => {
+  dirs.add(NodePath.join(profile, "skills"));
+  if (spec.id === "antigravity") {
+    for (const dir of ["config", "antigravity", "antigravity-cli"]) {
+      dirs.add(NodePath.join(profile, dir, "skills"));
+    }
+  }
+};
+
+const addConfiguredDirs = (
+  dirs: Set<string>,
+  spec: HarnessSpec,
+  home: string,
+  env: Readonly<Record<string, string | undefined>>,
+) => {
+  const config = spec.configEnv && configuredPath(env[spec.configEnv], home);
+  if (config) addProfile(dirs, spec, config);
+  const xdg = configuredPath(env.XDG_CONFIG_HOME, home);
+  if (xdg && spec.detectDirs.includes(`.config/${spec.id}`)) {
+    dirs.add(NodePath.join(xdg, spec.id, "skills"));
+  }
+};
+
+/** Reading profiles must not materialize shadow homes or start provider probes. */
+export const providerSkillDirs = (home: string, providers: ReadonlyArray<ProviderConfig>) => {
+  const dirs = new Set<string>();
+  for (const provider of providers) {
+    const spec = HARNESS_SPECS.find((entry) => entry.id === provider.kind);
+    if (!spec) continue;
+    for (const raw of [provider.homePath, provider.shadowHomePath]) {
+      const profile = configuredPath(raw, home);
+      if (!profile) continue;
+      addProfile(dirs, spec, profile);
+      if (spec.detectDirs.includes(`.config/${spec.id}`)) {
+        dirs.add(NodePath.join(profile, "config", spec.id, "skills"));
+      }
+      if (spec.detectDirs.includes(`.local/share/${spec.id}`)) {
+        dirs.add(NodePath.join(profile, "data", spec.id, "skills"));
+      }
+    }
+    if (provider.env) addConfiguredDirs(dirs, spec, home, provider.env);
+  }
+  return [...dirs];
+};
+
 export const harnessSkillDirs = (
   home: string,
   env: Readonly<Record<string, string | undefined>>,
 ): ReadonlyArray<string> => {
   const dirs = new Set([NodePath.join(home, SHARED_SKILLS_DIR)]);
-  const configured = (key: string) => {
-    const value = env[key]?.trim();
-    if (!value) return null;
-    if (/^~[/\\]/.test(value)) return NodePath.join(home, value.slice(2));
-    return NodePath.isAbsolute(value) ? value : null;
-  };
-  const xdg = configured("XDG_CONFIG_HOME");
   for (const spec of HARNESS_SPECS) {
-    const config = spec.configEnv && configured(spec.configEnv);
-    if (config) dirs.add(NodePath.join(config, "skills"));
+    addConfiguredDirs(dirs, spec, home, env);
     dirs.add(NodePath.join(home, spec.skillsDir));
     for (const dir of spec.detectDirs) {
-      if (xdg && dir.startsWith(".config/")) {
-        dirs.add(NodePath.join(xdg, dir.slice(".config/".length), "skills"));
-      }
-      dirs.add(NodePath.join(home, dir, "skills"));
+      addProfile(dirs, spec, NodePath.join(home, dir));
     }
     for (const dir of spec.readSkillsFrom ?? []) dirs.add(NodePath.join(home, dir));
   }

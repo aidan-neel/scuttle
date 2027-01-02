@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type {
@@ -18,7 +19,9 @@ import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { parseSkillFrontmatter } from "./contextScan/frontmatter.ts";
 import * as EventBus from "./EventBus.ts";
+import { readProviderConfigs } from "./providerConfigHelpers.ts";
 import { loadExternalSkills } from "./skills/externalSkillCatalog.ts";
+import { providerSkillDirs } from "./skills/harnessSpecs.ts";
 import {
   loadSkillCatalog,
   MAX_SKILL_FILE_BYTES,
@@ -105,7 +108,10 @@ export const loadUserSkillCatalog = (
     external: loadExternalSkills(db),
     personalDir,
     extraDirs: readExtraSkillDirs(db),
-    agentDirs,
+    agentDirs: [
+      ...(agentDirs ?? []),
+      ...providerSkillDirs(NodeOS.homedir(), readProviderConfigs(db)),
+    ],
   });
 
 export const looksLikeSkillInvocation = (prompt: string): boolean =>
