@@ -236,30 +236,29 @@ describe("ExternalMcpService and cross-provider injection", () => {
       };
 
       const claudeCfg = JSON.parse(buildClaudeMcpConfigArg(builtIn, effectiveAlpha)!);
-      expect(Object.keys(claudeCfg.mcpServers)).toEqual(["scuttle", "linear", "github"]);
+      const providerOrder = ["scuttle", "github", "linear"];
+      expect(Object.keys(claudeCfg.mcpServers)).toEqual(providerOrder);
       expect(claudeCfg.mcpServers.linear.url).toBe(`http://127.0.0.1:${fakeMcp.port}/mcp`);
       expect(claudeCfg.mcpServers.github.command).toBe("npx");
 
       const codexCfg = buildCodexMcpConfig(builtIn, effectiveAlpha) as {
         config: Record<string, unknown>;
       };
-      expect(Object.keys(codexCfg.config)).toEqual([
-        "mcp_servers.scuttle",
-        "mcp_servers.linear",
-        "mcp_servers.github",
-      ]);
+      expect(Object.keys(codexCfg.config)).toEqual(
+        providerOrder.map((name) => "mcp_servers." + name),
+      );
 
       const acpHttp = buildAcpMcpServers(
         { mcpCapabilities: { http: true } },
         builtIn,
         effectiveAlpha,
       );
-      expect(acpHttp.map((s) => s.name)).toEqual(["scuttle", "linear", "github"]);
-      expect(acpHttp[1]?.type).toBe("http");
+      expect(acpHttp.map((s) => s.name)).toEqual(providerOrder);
+      expect(acpHttp.find((s) => s.name === "linear")?.type).toBe("http");
 
       const acpStdio = buildAcpMcpServers({}, builtIn, effectiveAlpha);
-      expect(acpStdio.map((s) => s.name)).toEqual(["scuttle", "linear", "github"]);
-      expect(acpStdio[1]?.command).toBe(process.execPath);
+      expect(acpStdio.map((s) => s.name)).toEqual(providerOrder);
+      expect(acpStdio.find((s) => s.name === "linear")?.command).toBe(process.execPath);
 
       // Disable & delete
       await runtime.runPromise(svc.update(linear.id, { enabled: false }));

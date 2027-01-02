@@ -175,9 +175,10 @@ export const wrapPromptForThread = (input: {
   const hasCompletedTurn = hasCompletedTurnInEpoch(db, thread.id, thread.sessionEpoch ?? 0);
   const isResumedSession = Boolean(thread.providerSessionId);
   const storedHash = readThreadContextHash(db, thread.id);
+  // A receipt can precede the first completed turn when the worker is steered mid-reply.
   const isFreshProviderSession =
     !isResumedSession ||
-    !hasCompletedTurn ||
+    (!hasCompletedTurn && storedHash === null) ||
     storedHash === "pending" ||
     storedHash === "compacted";
   const repo = planRepoDelivery({
