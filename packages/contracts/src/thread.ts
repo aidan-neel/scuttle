@@ -54,6 +54,12 @@ export const GitBranchInfo = Schema.Struct({
 });
 export type GitBranchInfo = typeof GitBranchInfo.Type;
 
+export const DirectoryListingOptions = Schema.Struct({
+  environmentId: Schema.optionalKey(EnvironmentChoice),
+  includeFiles: Schema.optionalKey(Schema.Boolean),
+});
+export type DirectoryListingOptions = typeof DirectoryListingOptions.Type;
+
 export const DirectoryEntry = Schema.Struct({
   name: Schema.String,
   path: Schema.String,
