@@ -4,7 +4,6 @@ import {
   Cog as CogIcon,
   EditOne as NewThreadIcon,
   LayersThree as ModelStackIcon,
-  GitPullRequest as PullRequestIcon,
   Kanban as WorkIcon,
   Mobile as DevicesIcon,
   ListCheck as ListCheckIcon,
@@ -22,7 +21,7 @@ import type { StackSearch } from "@/lib/stackView.ts";
 export type SearchPageTarget =
   | {
       readonly kind: "page";
-      readonly to: "/" | "/work" | "/agents" | "/reviews" | "/issues" | "/pulls" | "/automations";
+      readonly to: "/" | "/work" | "/agents" | "/reviews" | "/issues" | "/automations";
     }
   | { readonly kind: "agent-stack"; readonly search: StackSearch }
   | { readonly kind: "settings"; readonly section: SectionId }
@@ -67,13 +66,6 @@ const PRIMARY_PAGES: ReadonlyArray<SearchPage> = [
     target: { kind: "page", to: "/reviews" },
   },
   {
-    id: "pulls",
-    label: "Pull requests",
-    icon: PullRequestIcon,
-    terms: ["pull requests", "prs"],
-    target: { kind: "page", to: "/pulls" },
-  },
-  {
     id: "agent-stack-instructions",
     label: "Agent instructions",
     icon: SkillsIcon,
@@ -114,7 +106,7 @@ export const SEARCH_TOOLS: ReadonlyArray<SearchPage> = [
   },
   {
     id: "agent-stack",
-    label: "Agent stack",
+    label: "Skills",
     icon: SkillsIcon,
     terms: ["agent stack", "stack", "skills"],
     target: { kind: "agent-stack", search: {} },

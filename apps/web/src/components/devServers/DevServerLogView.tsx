@@ -28,7 +28,7 @@ export function DevServerLogView({ server }: { readonly server: DevServerSnapsho
       onScroll={trackPin}
       tabIndex={0}
       aria-label={`${server.name} logs`}
-      className="mt-1.5 mr-1.5 h-28 overflow-auto overscroll-contain rounded-control bg-fg/5 px-2.5 py-2 font-mono text-[0.6875rem] leading-[1.05rem] break-all whitespace-pre-wrap text-fg-secondary outline-none focus-visible:shadow-focus"
+      className="mt-1.5 mr-1.5 h-28 overflow-auto overscroll-contain rounded-control bg-fg/5 shadow-raised px-2.5 py-2 font-mono text-[0.6875rem] leading-[1.05rem] break-all whitespace-pre-wrap text-fg-secondary outline-none focus-visible:shadow-focus"
     >
       <LogBody load={load} />
     </pre>

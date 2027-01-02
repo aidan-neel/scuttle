@@ -60,7 +60,7 @@ export function SegmentedControl<Value extends string>({
         if (picked !== undefined) onValueChange(picked.value);
       }}
       className={cn(
-        "relative isolate flex items-stretch gap-0.5 rounded-[0.625rem] bg-fg/[0.045] p-[3px] in-data-[appearance=light]:bg-(--wash)",
+        "relative isolate flex items-stretch gap-0.5 rounded-[0.625rem] bg-fg/[0.045] p-[3px] shadow-raised in-data-[appearance=light]:bg-(--wash)",
         SIZE_CLASS[size].track,
         className,
       )}

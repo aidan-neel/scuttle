@@ -4,7 +4,6 @@ import {
   CheckCircle,
   CheckSquare,
   Cog,
-  Folder as FolderIcon,
   Pencil,
   Pin,
   TrashTwo,
@@ -26,7 +25,6 @@ import { RemoteMenuItems } from "./RemoteThreadRow.tsx";
 import { useSidebar } from "./sidebarContext.ts";
 import {
   type CaptainItem,
-  type FolderItem,
   type RemoteItem,
   remoteKey,
   type SidebarModel,
@@ -36,13 +34,11 @@ import {
 type MenuTarget =
   | { readonly kind: "thread"; readonly item: ThreadItem }
   | { readonly kind: "remote"; readonly item: RemoteItem }
-  | { readonly kind: "captain"; readonly captain: CaptainItem }
-  | { readonly kind: "folder"; readonly item: FolderItem };
+  | { readonly kind: "captain"; readonly captain: CaptainItem };
 
 const allItems = (model: SidebarModel): ReadonlyArray<ThreadItem> => [
   ...model.captains.flatMap(({ crew }) => crew),
   ...model.pinned,
-  ...model.folders.flatMap(({ items }) => items),
   ...model.groups.flatMap(({ items }) => items),
   ...model.settled,
 ];
@@ -55,10 +51,6 @@ const targetAt = (element: EventTarget | null, model: SidebarModel): MenuTarget 
   if (kind === "captain") {
     const captain = model.captains.find(({ threadId }) => threadId === id);
     return captain === undefined ? null : { kind, captain };
-  }
-  if (kind === "folder") {
-    const item = model.folders.find(({ folder }) => folder.id === id);
-    return item === undefined ? null : { kind, item };
   }
   if (kind === "thread") {
     const item = allItems(model).find(({ thread }) => thread.id === id);
@@ -116,7 +108,6 @@ export function RowMenu({
           {target.kind === "thread" && <ThreadMenuItems item={target.item} />}
           {target.kind === "remote" && <RemoteMenuItems item={target.item} />}
           {target.kind === "captain" && <CaptainMenuItems captain={target.captain} />}
-          {target.kind === "folder" && <FolderMenuItems item={target.item} />}
         </ContextMenuPopup>
       )}
     </ContextMenu.Root>
@@ -124,7 +115,7 @@ export function RowMenu({
 }
 
 function ThreadMenuItems({ item }: { readonly item: ThreadItem }) {
-  const { actions, captains, folders, selection, confirm, rowExtras, settle } = useSidebar();
+  const { actions, captains, selection, confirm, rowExtras, settle } = useSidebar();
   const { thread } = item;
   const workers = rowExtras?.workerCount(thread) ?? 0;
   const ids = [thread.id];
@@ -156,36 +147,6 @@ function ThreadMenuItems({ item }: { readonly item: ThreadItem }) {
         <Icon icon={Pin} />
         {pinned ? "Unpin" : "Pin"}
       </ContextMenuItem>
-      {folders.length > 0 && (
-        <ContextMenuSubmenu
-          label="Folder"
-          trigger={
-            <>
-              <Icon icon={FolderIcon} />
-              Folder
-            </>
-          }
-        >
-          {folders.map((folder) => (
-            <ContextMenuItem
-              key={folder.id}
-              disabled={folder.id === thread.folderId}
-              onClick={() =>
-                void actions.changeThreads(ids, { action: "folder", folderId: folder.id })
-              }
-            >
-              <span className="truncate">{folder.name}</span>
-            </ContextMenuItem>
-          ))}
-          {thread.folderId !== undefined && (
-            <ContextMenuItem
-              onClick={() => void actions.changeThreads(ids, { action: "folder", folderId: null })}
-            >
-              No folder
-            </ContextMenuItem>
-          )}
-        </ContextMenuSubmenu>
-      )}
       {captains.length > 0 && (
         <ContextMenuSubmenu
           label="Captain"
@@ -265,31 +226,6 @@ export function CaptainMenuItems({ captain }: { readonly captain: CaptainItem })
       <ContextMenuItem onClick={() => confirm({ kind: "demote", captain })}>
         <Icon icon={UserMinus} />
         Make regular thread
-      </ContextMenuItem>
-    </>
-  );
-}
-
-export function FolderMenuItems({ item }: { readonly item: FolderItem }) {
-  const { actions, confirm, setRenamingFolderId } = useSidebar();
-  const { folder, items } = item;
-
-  return (
-    <>
-      <ContextMenuItem onClick={() => setRenamingFolderId(folder.id)}>
-        <Icon icon={Pencil} />
-        Rename
-      </ContextMenuItem>
-      <ContextMenuItem
-        danger
-        onClick={() =>
-          items.length === 0
-            ? void actions.deleteFolder(folder.id)
-            : confirm({ kind: "delete-folder", folder, count: items.length })
-        }
-      >
-        <Icon icon={TrashTwo} />
-        Delete
       </ContextMenuItem>
     </>
   );

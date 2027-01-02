@@ -67,7 +67,7 @@ test("the Skills page lists built-in skills only while skills are on, without a 
   await expect(openSkill(BUILT_IN_SKILL)).toBeVisible();
 });
 
-test("the Skills page says why it is empty when skills are off and none are personal", async ({
+test("the Skills page offers a new skill when skills are off and none are personal", async ({
   page,
   request,
   scuttle,
@@ -76,9 +76,9 @@ test("the Skills page says why it is empty when skills are off and none are pers
 
   await page.goto("/skills");
 
-  await expect(
-    page.getByText("No personal skills yet. Scuttle's own skills are off in Settings."),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No skills yet" })).toBeVisible();
+  await page.getByRole("button", { name: "New skill" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
 });
 
 test("Settings lists built-in skills only while its switch is on", async ({

@@ -44,7 +44,7 @@ export function ModelStackSection() {
       {error !== null && (
         <p
           role="alert"
-          className="sticky top-2 z-10 rounded-card bg-raised px-4 py-2.5 text-label text-danger"
+          className="sticky top-2 z-10 rounded-card bg-raised shadow-raised px-4 py-2.5 text-label text-danger"
         >
           {error}
         </p>

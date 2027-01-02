@@ -156,7 +156,7 @@ function OverlapCard({
   return (
     <section
       aria-label="Merge overlap"
-      className="mt-3 flex shrink-0 flex-col gap-1.5 rounded-card bg-panel px-3 py-2.5"
+      className="mt-3 flex shrink-0 flex-col gap-1.5 rounded-card bg-panel shadow-raised px-3 py-2.5"
     >
       <div className="flex items-center gap-2">
         <Icon icon={DangerTriangleIcon} className="size-3.75 shrink-0 text-priority-high" />

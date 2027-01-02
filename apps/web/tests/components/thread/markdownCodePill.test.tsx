@@ -10,14 +10,13 @@ const blockBody = (selector: string) => {
 };
 
 describe("MarkdownView inline code", () => {
-  test("renders inline code as a 5px mono pill on the theme's tint", () => {
+  test("renders inline code as a quiet outlined mono pill on the theme's tint", () => {
     const html = renderToStaticMarkup(<MarkdownView content="Run `bun run check` first." />);
     const pill = html.match(/<code class="([^"]*)">bun run check<\/code>/)?.[1] ?? "";
 
-    expect(pill).toContain("rounded-[5px]");
+    expect(pill).toContain("rounded-[4px]");
     expect(pill).toContain("bg-(--code-pill-bg)");
-    expect(pill).toContain("px-1.5");
-    expect(pill).toContain("py-px");
+    expect(pill).toContain("var(--code-pill-edge)");
     expect(pill).toContain("font-mono");
   });
 
@@ -28,10 +27,10 @@ describe("MarkdownView inline code", () => {
     expect(html).not.toContain("bg-(--code-pill-bg)");
   });
 
-  test("tints the pill white on dark themes and black on light ones", () => {
-    expect(blockBody(":root")).toContain("--code-pill-bg: rgb(255 255 255 / 8%);");
+  test("tints the pill white on dark themes and dark on light ones", () => {
+    expect(blockBody(":root")).toContain("--code-pill-bg: rgb(255 255 255 / 5%);");
     expect(blockBody('html[data-appearance="light"]')).toContain(
-      "--code-pill-bg: rgb(0 0 0 / 6%);",
+      "--code-pill-bg: rgb(15 23 42 / 4%);",
     );
   });
 });

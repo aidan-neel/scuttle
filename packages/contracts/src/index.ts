@@ -75,7 +75,7 @@ export * from "./promptChips.ts";
 export * from "./threadAttachments.ts";
 export * from "./captain.ts";
 export * from "./drive.ts";
-export * from "./folder.ts";
+export * from "./threadActions.ts";
 export * from "./goalSwarm.ts";
 export * from "./threadAsk.ts";
 export * from "./workSplit.ts";

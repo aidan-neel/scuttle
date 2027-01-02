@@ -76,7 +76,6 @@ export function ShellLayout({
     location.pathname === "/work" ||
     location.pathname === "/agents" ||
     location.pathname === "/issues" ||
-    location.pathname === "/pulls" ||
     location.pathname === "/reviews" ||
     location.pathname === "/automations" ||
     location.pathname === "/skills" ||

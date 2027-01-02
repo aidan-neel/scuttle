@@ -14,7 +14,6 @@ import { VisualizationId } from "@scuttle/contracts";
 import { ProjectId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import {
   activeQueuedTurns,
-  applyRewindResult,
   applyThreadExtrasEvent,
   rewindCutoffIndex,
 } from "../../src/lib/threadDetailReducer.ts";
@@ -171,19 +170,6 @@ describe("rewind helpers", () => {
   test("rewindCutoffIndex falls back to the ordinal when the checkpoint has no turn", () => {
     expect(rewindCutoffIndex(detail.turns, [checkpoint(2)], 2)).toBe(2);
     expect(rewindCutoffIndex(detail.turns, [], 9)).toBe(3);
-  });
-
-  test("applyRewindResult swaps in server turns and drops orphaned visualizations", () => {
-    const next = applyRewindResult(detail, {
-      thread,
-      turns: [turn("t1")],
-      checkpoints: [checkpoint(0), checkpoint(1, "t1")],
-      restoredPrompt: "t2",
-      restoredAttachments: [],
-      filesRestored: true,
-    });
-    expect(next.turns).toHaveLength(1);
-    expect(next.visualizations?.map((v) => v.title)).toEqual(["v-thread", "v1"]);
   });
 
   test("activeQueuedTurns ignores canceled items", () => {

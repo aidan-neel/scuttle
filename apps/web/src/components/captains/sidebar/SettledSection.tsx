@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils";
+import { ROW_LIST } from "../primitives/index.ts";
 import { useSidebar } from "./sidebarContext.ts";
 import type { ThreadItem } from "./sidebarModel.ts";
 import { ThreadRow } from "./ThreadRow.tsx";
@@ -70,7 +71,7 @@ export function SettledSection({
         <span className="text-meta text-fg-faint tabular-nums">{items.length}</span>
       </div>
       {open && (
-        <ul id={listId}>
+        <ul id={listId} className={ROW_LIST}>
           {items.slice(0, shown).map((item) => (
             <ThreadRow key={item.thread.id} item={item} />
           ))}

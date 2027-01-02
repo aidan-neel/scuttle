@@ -57,7 +57,7 @@ function IgnoredPaths({
           {paths.map((path) => (
             <li
               key={path}
-              className="flex h-7 max-w-full min-w-0 items-center rounded-control bg-fg/7 pl-2.5 font-mono text-meta text-fg-secondary"
+              className="flex h-7 max-w-full min-w-0 items-center rounded-control bg-fg/7 shadow-raised pl-2.5 font-mono text-meta text-fg-secondary"
             >
               <span className="truncate">{path}</span>
               <button
@@ -106,7 +106,7 @@ export function ReviewScopeGroup({ settings, onUpdate }: ReviewSettingsGroupProp
           onBlur={guidelines.commit}
           placeholder="Flag any query that runs inside a loop"
           autoComplete="off"
-          className="mt-2.5 field-sizing-content max-h-80 min-h-24 w-full resize-none rounded-control bg-fg/7 px-3 py-2 text-body text-fg outline-none placeholder:text-fg-faint focus:shadow-focus"
+          className="mt-2.5 field-sizing-content max-h-80 min-h-24 w-full resize-none rounded-control bg-fg/7 shadow-raised px-3 py-2 text-body text-fg outline-none placeholder:text-fg-faint focus:shadow-focus"
         />
       </div>
     </SettingsGroup>

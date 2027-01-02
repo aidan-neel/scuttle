@@ -18,7 +18,6 @@ import {
 import { memo, type ReactNode, type RefObject, use, useEffect, useRef, useState } from "react";
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
-import { formatClockTime } from "@/lib/format.ts";
 import { spring } from "@/lib/motion.ts";
 import { afterReveal } from "@/lib/revealReach.ts";
 import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
@@ -51,7 +50,6 @@ interface ThreadTurnViewProps {
   /** Lay the turn out in full even off screen, so its real height can be measured at once. */
   readonly eager?: boolean;
   readonly visualizations?: ReadonlyArray<ThreadVisualization>;
-  readonly onRewind?: ((turnId: string) => void) | undefined;
   readonly hidePrompt?: boolean;
   readonly agentPromptAuthor?: string | undefined;
   readonly returnFocusId: string;
@@ -93,13 +91,19 @@ function useRevealFade(target: RefObject<HTMLElement | null>, opacity: MotionVal
 }
 
 /** The work row of a turn that lands, which its opening uncovers last. */
-function FadingWorkRow({ children }: { readonly children: ReactNode }) {
+function FadingWorkRow({
+  className,
+  children,
+}: {
+  readonly className: string | undefined;
+  readonly children: ReactNode;
+}) {
   const row = useRef<HTMLDivElement | null>(null);
   const opacity = useMotionValue(0);
   useRevealFade(row, opacity);
 
   return (
-    <motion.div ref={row} style={{ opacity }} className="empty:hidden">
+    <motion.div ref={row} style={{ opacity }} className={cn("empty:hidden", className)}>
       {children}
     </motion.div>
   );
@@ -107,20 +111,22 @@ function FadingWorkRow({ children }: { readonly children: ReactNode }) {
 
 function LandingWorkRow({
   entering,
+  className,
   children,
 }: {
   readonly entering: boolean;
+  readonly className: string | undefined;
   readonly children: ReactNode;
 }) {
   const [fades] = useState(entering);
   if (!fades)
     return (
-      <div style={{ opacity: 1 }} className="empty:hidden">
+      <div style={{ opacity: 1 }} className={cn("empty:hidden", className)}>
         {children}
       </div>
     );
 
-  return <FadingWorkRow>{children}</FadingWorkRow>;
+  return <FadingWorkRow className={className}>{children}</FadingWorkRow>;
 }
 
 /**
@@ -156,11 +162,12 @@ interface TurnFrameProps {
   readonly turnId: string;
   readonly live: boolean;
   readonly className: string;
+  readonly onFocus: () => void;
   readonly children: ReactNode;
 }
 
 /** A landing turn rises and fades; every other turn is a plain box that never animates. */
-function LandingFrame({ turnId, live, className, children }: TurnFrameProps) {
+function LandingFrame({ turnId, live, className, onFocus, children }: TurnFrameProps) {
   const reduced = useReducedMotion() === true;
 
   return (
@@ -171,6 +178,7 @@ function LandingFrame({ turnId, live, className, children }: TurnFrameProps) {
       animate={{ opacity: 1, y: 0 }}
       transition={spring.smooth}
       className={className}
+      onFocus={onFocus}
     >
       {children}
     </motion.article>
@@ -185,6 +193,7 @@ function TurnFrame({ landing, ...frame }: TurnFrameProps & { readonly landing: b
       data-turn-id={frame.turnId}
       data-turn-live={frame.live ? "" : undefined}
       className={frame.className}
+      onFocus={frame.onFocus}
     >
       {frame.children}
     </article>
@@ -214,7 +223,6 @@ function TurnContent({
   opening = false,
   eager = false,
   visualizations = [],
-  onRewind,
   hidePrompt = false,
   agentPromptAuthor,
   returnFocusId,
@@ -231,6 +239,7 @@ function TurnContent({
   // A turn mounts either as a landing one or as a settled one, and keeps that frame for its life.
   const [landing] = useState(entering);
   const [liveAtMount] = useState(streaming);
+  const [focused, setFocused] = useState(false);
   // A turn that has laid out in full keeps doing so: deferring it later sizes it at the
   // placeholder for a frame, before the browser sees it is in view, and the view jumps.
   const [laidOutInFull, setLaidOutInFull] = useState(false);
@@ -242,8 +251,6 @@ function TurnContent({
     ? { ...parseInboundAgentMessage(turn.userMessage, agentPromptAuthor), sender: turn.sender }
     : undefined;
   const sentAgentMessages = extractSentAgentMessages(turn.activities);
-  const clockTime =
-    lead && isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
   const questions = turn.approvals.filter(isQuestionApproval);
   const following = hasReply || sentImages.length > 0;
   const showsTyping = lead !== null && typing;
@@ -271,8 +278,12 @@ function TurnContent({
   if (firstPermission === "none" && permissions.length > 0) setFirstPermission("live");
 
   const workAtEnd = !lead && streaming;
+  // A lead's row sits in the gap above its reply, so the reply never moves when the row leaves.
+  const gapAbove = isSystem ? "-mt-1.5" : isAgent ? "-mt-4" : "-mt-4.5";
+  const workRowRoom =
+    !lead || hidePrompt ? undefined : turn.status === "failed" ? "mb-2" : gapAbove;
   const work = (
-    <LandingWorkRow key="work" entering={landing && opening}>
+    <LandingWorkRow key="work" entering={landing && opening} className={workRowRoom}>
       <WorkProgress turn={turn} sender={lead?.name} pendingSecret={pendingSecret} />
     </LandingWorkRow>
   );
@@ -320,6 +331,7 @@ function TurnContent({
       landing={landing}
       turnId={turn.id}
       live={streaming}
+      onFocus={() => setFocused(true)}
       className={
         inFull
           ? "scroll-mt-6 outline-none focus-visible:shadow-focus"
@@ -327,27 +339,22 @@ function TurnContent({
       }
     >
       {lead && timestamp !== undefined && timestamp.length > 0 && (
-        <p className="mb-6 text-center text-meta text-fg-faint tabular-nums select-none">
+        <p className="mb-4 text-center text-meta text-fg-faint tabular-nums select-none">
           {timestamp}
         </p>
       )}
-      {hidePrompt || turn.continuation ? null : isSystem ? (
-        clockTime.length > 0 && (
-          <p className="mb-2 text-center text-meta text-fg-faint tabular-nums">{clockTime}</p>
-        )
-      ) : inboundAgent !== undefined ? (
+      {hidePrompt || turn.continuation || isSystem ? null : inboundAgent !== undefined ? (
         <ReceivedAgentMessage
           message={inboundAgent}
           startedAt={turn.startedAt}
           threadId={turn.threadId}
           entering={landing}
-          onRewind={onRewind ? () => onRewind(turn.id) : undefined}
         />
       ) : (
-        <UserPrompt turn={turn} onRewind={onRewind} />
+        <UserPrompt turn={turn} focused={focused} />
       )}
 
-      <div className={cn("flex flex-col", lead ? "gap-2.5" : "gap-3")}>
+      <div className={cn("flex flex-col", !lead && "gap-2")}>
         {!workAtEnd && work}
 
         {sentAgentMessages.length > 0 && (

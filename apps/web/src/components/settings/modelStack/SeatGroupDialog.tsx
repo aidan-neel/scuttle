@@ -124,7 +124,7 @@ export function SeatGroupDialog({
             ))}
           </ol>
         ) : (
-          <p className="rounded-card bg-fg/6 px-4 py-5 text-center text-label text-fg-muted">
+          <p className="rounded-card bg-fg/6 shadow-raised px-4 py-5 text-center text-label text-fg-muted">
             Add at least {min} seats
           </p>
         )}

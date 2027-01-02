@@ -65,7 +65,7 @@ const SidebarBody = memo(function SidebarBody({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col px-2 pt-[calc(0.5rem+1px)] pb-2">
+    <div className="flex min-h-0 flex-1 flex-col px-2 pt-[calc(0.5rem+1px)]">
       <div
         onDoubleClick={handleDesktopDragDoubleClick}
         className="desktop-drag flex h-10 shrink-0 items-center justify-between gap-1 pr-1 pl-[max(0px,calc(var(--desktop-mac-left-inset)-0.5rem))]"

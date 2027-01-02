@@ -10,6 +10,7 @@ import { orderAgents } from "@/components/shell/AgentList.tsx";
 import { useOpenCreateAgent } from "@/components/shell/openCreateAgent.ts";
 import { PageHeader } from "@/components/shell/PageHeader.tsx";
 import { Button } from "@/components/ui/Button.tsx";
+import { EmptyState, EmptyStateAction } from "@/components/ui/EmptyState.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ToolbarSearch } from "@/components/ui/ToolbarSearch.tsx";
 import { compareIsoDesc } from "@/lib/collections.ts";
@@ -55,52 +56,62 @@ function AgentsPage() {
         matches(thread.title, thread.projectName),
     )
     .toSorted((a, b) => compareIsoDesc(a.updatedAt, b.updatedAt));
+  const nothing = !loading && agents.length === 0 && openThreads.length === 0;
+  const empty = nothing && wanted.length === 0;
 
   return (
     <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <PageHeader title="Agents">
         <ToolbarSearch label="Search agents" value={query} onChange={setQuery} />
-        <Button variant="primary" className="desktop-no-drag" onClick={openCreateAgent}>
-          <Icon icon={PlusIcon} />
-          New agent
-        </Button>
+        {!empty && (
+          <Button variant="primary" className="desktop-no-drag" onClick={openCreateAgent}>
+            <Icon icon={PlusIcon} />
+            New agent
+          </Button>
+        )}
       </PageHeader>
-      <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-3 pt-2 pb-10">
-        <div className="mx-auto w-full max-w-[52rem]">
-          {agents.length > 0 && (
-            <Section title="Agents">
-              <ul>
-                {agents.map((row) => (
-                  <AgentDirectoryRow key={`${row.kind}:${row.agent.id}`} row={row} />
-                ))}
-              </ul>
-            </Section>
-          )}
-          {openThreads.length > 0 && (
-            <Section title="Threads">
-              <ul>
-                {openThreads.slice(0, threadLimit).map((thread) => (
-                  <ThreadDirectoryRow key={thread.id} thread={thread} />
-                ))}
-              </ul>
-              {openThreads.length > threadLimit && (
-                <Button
-                  variant="ghost"
-                  className="mt-1 ml-1"
-                  onClick={() => setThreadLimit(openThreads.length)}
-                >
-                  Show {openThreads.length - threadLimit} more
-                </Button>
-              )}
-            </Section>
-          )}
-          {!loading && agents.length === 0 && openThreads.length === 0 && (
-            <p className="py-20 text-center text-label text-fg-muted">
-              {wanted.length > 0 ? `Nothing matches “${query.trim()}”.` : "No agents yet"}
-            </p>
-          )}
+      {empty ? (
+        <EmptyState mascot="agents" title="No agents yet">
+          <EmptyStateAction onClick={openCreateAgent}>New agent</EmptyStateAction>
+        </EmptyState>
+      ) : (
+        <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-3 pt-2 pb-10">
+          <div className="mx-auto w-full max-w-[52rem]">
+            {agents.length > 0 && (
+              <Section title="Agents">
+                <ul>
+                  {agents.map((row) => (
+                    <AgentDirectoryRow key={`${row.kind}:${row.agent.id}`} row={row} />
+                  ))}
+                </ul>
+              </Section>
+            )}
+            {openThreads.length > 0 && (
+              <Section title="Threads">
+                <ul>
+                  {openThreads.slice(0, threadLimit).map((thread) => (
+                    <ThreadDirectoryRow key={thread.id} thread={thread} />
+                  ))}
+                </ul>
+                {openThreads.length > threadLimit && (
+                  <Button
+                    variant="ghost"
+                    className="mt-1 ml-1"
+                    onClick={() => setThreadLimit(openThreads.length)}
+                  >
+                    Show {openThreads.length - threadLimit} more
+                  </Button>
+                )}
+              </Section>
+            )}
+            {nothing && (
+              <p className="py-20 text-center text-label text-fg-muted">
+                Nothing matches “{query.trim()}”.
+              </p>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }

@@ -65,7 +65,7 @@ const MORPH = cn(
 const TONE = {
   ready: cn(
     "[--button-shadow:inset_0_0_0_1px_transparent,var(--shadow-primary)]",
-    "active:scale-[0.97] data-disabled:opacity-50",
+    "active:scale-[0.97] data-disabled:opacity-50 data-disabled:delay-300",
   ),
   empty: cn(GLASS, "text-fg-muted data-disabled:opacity-100"),
   stop: STOP_TONE,

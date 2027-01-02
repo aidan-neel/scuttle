@@ -26,7 +26,6 @@ import { MODEL_STORAGE_KEY } from "./modelSelection.ts";
 import { serverLink } from "./serverLink.ts";
 import { emitPlatformEvents } from "./platformEvents.ts";
 import { createThreadActions } from "./threadActions.ts";
-import { applyRewindResult } from "./threadDetailReducer.ts";
 import { createTurnNotificationTracker } from "./turnNotifications.ts";
 import {
   applySendTurnResult,
@@ -303,17 +302,6 @@ export const createWorkspaceController = (target: WorkspaceTarget): WorkspaceCon
         applyResult: applyDispatchResult,
         send: (id, payload) => api.sendTurn(id, payload),
       }),
-    rewindThread: async (threadId, input) => {
-      const result = await api.rewindThread(threadId, input);
-      const existing = store.getState().threadDetails[threadId];
-      store.dispatch({
-        kind: "threadDetailLoaded",
-        detail: applyRewindResult(existing ?? { thread: result.thread, turns: [] }, result),
-      });
-      return result;
-    },
-    getRewindPreflight: (threadId, checkpointOrdinal) =>
-      api.getRewindPreflight(threadId, checkpointOrdinal),
     getAgentTokens: (agentId) => api.getAgentTokens(agentId),
     getPerformanceSummary: (query) => api.getPerformanceSummary(query),
     updatePerformanceSettings: (input) => api.updatePerformanceSettings(input),

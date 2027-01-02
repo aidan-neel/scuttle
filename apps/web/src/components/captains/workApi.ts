@@ -221,11 +221,6 @@ export const useSubagentRuns = (threadId: ThreadId | null) =>
 export const useMessageVersions = (turnId: TurnId, enabled: boolean) =>
   useLoad(useWork().versions, turnId, enabled);
 
-export function useRefreshMessageVersions() {
-  const { versions } = useWork();
-  return (turnId: TurnId) => versions.refresh(turnId);
-}
-
 export const useDriveEntries = (drive: DriveRef | null) =>
   useLoad(useWork().driveEntries, drive && driveKey(drive), true, DRIVE_FRESH_MS);
 

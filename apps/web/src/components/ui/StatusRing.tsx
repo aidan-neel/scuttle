@@ -1,3 +1,4 @@
+import { useSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils.ts";
 
 export type RingStatus = "queued" | "working" | "needs-input" | "ready" | "failed" | "done";
@@ -63,17 +64,23 @@ function RingMark({ status }: { readonly status: RingStatus }) {
   }
 }
 
-/** A still status mark: it repaints only when the status changes. */
+/** Turns while work is running, on the compositor. Every other status is a still mark. */
 export function StatusRing({
   status,
   label = RING_LABEL[status],
+  still = false,
   className,
 }: {
   readonly status: RingStatus;
   /** Empty when the status is already written beside the ring. */
   readonly label?: string;
+  /** For a ring that names a status instead of reporting one, such as a column heading. */
+  readonly still?: boolean;
   readonly className?: string;
 }) {
+  const software = useSoftwareRenderer();
+  const spins = status === "working" && !still && !software;
+
   return (
     <svg
       viewBox="0 0 14 14"
@@ -81,7 +88,12 @@ export function StatusRing({
       role={label === "" ? undefined : "img"}
       aria-label={label === "" ? undefined : label}
       aria-hidden={label === "" ? true : undefined}
-      className={cn("size-3.5 shrink-0", RING_TONE[status], className)}
+      className={cn(
+        "size-3.5 shrink-0",
+        RING_TONE[status],
+        spins && "animate-spinner motion-reduce:animate-none",
+        className,
+      )}
     >
       <circle
         cx="7"

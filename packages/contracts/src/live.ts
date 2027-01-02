@@ -109,7 +109,6 @@ export const isLiveActive = (live: ThreadLive | undefined): live is ThreadLive =
 export const WorkspaceChangedEvent = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("thread.asks.changed"), threadId: ThreadId }),
   Schema.Struct({ kind: Schema.Literal("thread.captain.changed"), threadId: ThreadId }),
-  Schema.Struct({ kind: Schema.Literal("folders.changed") }),
   Schema.Struct({
     kind: Schema.Literal("drive.changed"),
     scope: DriveScope,

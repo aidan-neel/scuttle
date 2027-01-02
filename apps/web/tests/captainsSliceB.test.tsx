@@ -384,8 +384,6 @@ describe("MessageVersionBar", () => {
         versions={versions}
         activeId={activeId}
         onSelect={(next) => setActiveId(next.id)}
-        onCopy={() => {}}
-        onEdit={() => {}}
       />
     );
   };
@@ -393,7 +391,7 @@ describe("MessageVersionBar", () => {
   test("cycles through versions and wraps at both ends", async () => {
     await show(<Bar count={2} />);
     const count = () => one('[aria-live="polite"]').textContent;
-    expect(one("[data-pinned]").dataset.pinned).toBe("true");
+    expect(all("button")).toHaveLength(2);
     expect(count()).toBe("1/2");
     await click(button("Next version"));
     expect(count()).toBe("2/2");
@@ -403,13 +401,9 @@ describe("MessageVersionBar", () => {
     expect(count()).toBe("2/2");
   });
 
-  test("waits for hover or focus when there is one version", async () => {
+  test("shows nothing for a message with one version", async () => {
     await show(<Bar count={1} />);
-    expect(one("[data-pinned]").dataset.pinned).toBe("false");
-    expect(one("[data-pinned]").className).toContain("group-hover/message:opacity-100");
-    expect(all('[aria-label="Versions"]')).toHaveLength(0);
-    expect(button("Copy")).toBeDefined();
-    expect(button("Edit")).toBeDefined();
+    expect(all("button")).toHaveLength(0);
   });
 });
 

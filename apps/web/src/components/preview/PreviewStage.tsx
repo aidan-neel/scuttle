@@ -156,8 +156,8 @@ export function PreviewStage({
           className={cn(
             "relative shrink-0 outline-none",
             tab.mobile
-              ? "rounded-[2.25rem] bg-chrome shadow-[inset_0_0_0_1px_var(--color-edge-strong),var(--shadow-raised)] focus-visible:shadow-[var(--shadow-focus),var(--shadow-raised)]"
-              : "rounded-card shadow-[0_0_0_1px_var(--color-edge),var(--shadow-raised)] focus-visible:shadow-[var(--shadow-focus),var(--shadow-raised)]",
+              ? "rounded-[2.25rem] bg-chrome shadow-[inset_0_0_0_1px_var(--color-edge-strong)] focus-visible:shadow-[var(--shadow-focus),var(--shadow-raised)]"
+              : "rounded-card shadow-[0_0_0_1px_var(--color-edge)] focus-visible:shadow-[var(--shadow-focus),var(--shadow-raised)]",
           )}
           style={tab.mobile ? { padding: MOBILE_FRAME_PX } : undefined}
         >

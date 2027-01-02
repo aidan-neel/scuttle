@@ -24,11 +24,11 @@ export function SectionHeader({
   return (
     <div
       className={cn(
-        "mt-2.5 flex h-[1.625rem] items-center justify-between pr-0.5 pl-2 first:mt-0",
+        "mt-2.5 flex h-[1.625rem] items-center justify-between pr-1.5 pl-2 first:mt-0",
         className,
       )}
     >
-      <h2 id={id} className="truncate text-body font-medium text-fg-secondary">
+      <h2 id={id} className="truncate text-label font-medium text-fg-secondary">
         {title}
       </h2>
       {action !== undefined && (
@@ -39,9 +39,9 @@ export function SectionHeader({
           aria-label={action.label}
           tooltip={action.label}
           onClick={action.onClick}
-          className="text-fg-muted"
+          className="size-6 text-fg-muted"
         >
-          <Icon icon={Plus} className="size-3.5" />
+          <Icon icon={Plus} className="size-4" />
         </Button>
       )}
     </div>

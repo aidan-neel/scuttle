@@ -54,8 +54,6 @@ const untabbedControls = async (): Promise<Control[]> => {
 const MANAGED = new Map<string, number>([
   // react-day-picker hands each day button its roving tabIndex through the spread props.
   ["components/ui/Calendar.tsx", 1],
-  // Base UI's RadioGroup roves tabIndex across Radio.Root, which renders this button.
-  ["components/thread/RewindDialog.tsx", 1],
 ]);
 
 // Files that other open pull requests are fixing. The count may only go down.

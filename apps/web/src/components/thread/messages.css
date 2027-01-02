@@ -19,7 +19,7 @@
   > :is(p, [data-message-bubble])
   + :is(p, [data-message-bubble]),
 [data-typing-bubble][data-following] {
-  margin-top: 0.625rem;
+  margin-top: 0.375rem;
 }
 
 [data-message-bubble] > * {

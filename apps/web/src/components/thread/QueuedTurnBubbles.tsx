@@ -116,7 +116,7 @@ function QueuedTurnBubble({
             >
               <Icon icon={EditOneIcon} />
             </Button>
-          )}{" "}
+          )}
           <Button
             type="button"
             variant="ghost"

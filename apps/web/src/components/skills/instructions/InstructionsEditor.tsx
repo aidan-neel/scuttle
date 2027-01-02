@@ -92,7 +92,7 @@ export function InstructionsEditor({
   return (
     <section
       aria-label={`${title} instructions`}
-      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-canvas bg-panel"
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-canvas bg-panel shadow-raised"
     >
       <header className="flex h-14 shrink-0 items-center gap-2.5 pr-4 pl-5">
         {mark}

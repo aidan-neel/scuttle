@@ -24,6 +24,7 @@ import {
   type CreateThreadInput,
   type DelegateAgentTaskInput,
   DirectoryListing,
+  type DirectoryListingOptions,
   type EditQueuedTurnInput,
   type EnsureScratchProjectInput,
   GitBranchInfo,
@@ -142,7 +143,7 @@ export interface ScuttleApiClient {
   readonly listBranches: (projectId: string) => Promise<ReadonlyArray<GitBranchInfo>>;
   readonly listDirectory: (
     dirPath?: string,
-    options?: { readonly includeFiles?: boolean },
+    options?: DirectoryListingOptions,
   ) => Promise<DirectoryListing>;
   readonly refreshProviders: () => Promise<ReadonlyArray<ProviderSnapshot>>;
   readonly createProviderInstance: (
@@ -327,6 +328,7 @@ export const createScuttleApiClient = (
     listDirectory: (dirPath, options) => {
       const params = new URLSearchParams();
       if (dirPath) params.set("path", dirPath);
+      if (options?.environmentId != null) params.set("environmentId", options.environmentId);
       if (options?.includeFiles) params.set("includeFiles", "1");
       const query = params.size > 0 ? `?${params.toString()}` : "";
       return json(`/api/fs/list${query}`, undefined, decodeDirectory);

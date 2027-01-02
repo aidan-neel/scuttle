@@ -1,5 +1,5 @@
 :root {
-  --shadow-raised: 0 0 transparent;
+  --shadow-raised: inset 0 0 0 1px var(--color-edge);
   --shadow-primary: 0 0 transparent;
   --shadow-focus: 0 0 0 2px color-mix(in oklch, var(--color-primary) 52%, transparent);
   --shadow-dialog: inset 0 0 0 1px rgb(255 255 255 / 8%), 0 24px 64px rgb(0 0 0 / 55%);
@@ -11,7 +11,10 @@
   --keycap-shadow:
     inset 0 1px 0 rgb(255 255 255 / 95%), inset 0 -1px 0 rgb(0 0 0 / 12%),
     0 1px 2px rgb(0 0 0 / 35%);
-  --code-pill-bg: rgb(255 255 255 / 8%);
+  --code-pill-bg: rgb(255 255 255 / 5%);
+  --code-pill-bg-hover: rgb(255 255 255 / 10%);
+  --code-pill-edge: rgb(255 255 255 / 6%);
+  --code-block-bg: color-mix(in oklab, var(--color-chrome) 50%, var(--color-canvas));
   --diff-add-fg: #73e37c;
   --diff-add-bg: rgb(115 227 124 / 10%);
   --diff-remove-fg: #ff978d;
@@ -55,7 +58,9 @@
 html[data-appearance="light"] {
   color-scheme: light;
   --color-attention: #8f4300;
-  --code-pill-bg: rgb(0 0 0 / 6%);
+  --code-pill-bg: rgb(15 23 42 / 4%);
+  --code-pill-bg-hover: rgb(15 23 42 / 8%);
+  --code-pill-edge: rgb(15 23 42 / 7%);
   --diff-add-fg: #0b6b2e;
   --diff-add-bg: rgb(22 163 74 / 12%);
   --diff-remove-fg: #a1122c;
@@ -95,7 +100,6 @@ html[data-appearance="light"] {
   --scrollbar-thumb: rgb(15 23 42 / 16%);
   --scrollbar-thumb-hover: rgb(15 23 42 / 30%);
   --scrollbar-thumb-active: rgb(15 23 42 / 44%);
-  --shadow-raised: inset 0 0 0 1px var(--color-edge);
   --shadow-primary: 0 0 transparent;
   --shadow-focus: 0 0 0 2px color-mix(in oklab, var(--color-primary) 42%, transparent);
   --shadow-dialog: inset 0 0 0 1px var(--color-edge-strong);
@@ -264,7 +268,7 @@ html[data-theme="charcoal"] {
   --color-on-primary: #ffffff;
   --color-input: #4a9eea;
   --color-dialog: #222222;
-  --code-pill-bg: rgb(135 131 120 / 20%);
+  --code-pill-bg: rgb(135 131 120 / 13%);
   --wash: rgb(255 255 255 / 5.5%);
   --wash-strong: rgb(255 255 255 / 8.5%);
   --fill-raised-top: rgb(255 255 255 / 5.5%);
@@ -277,7 +281,6 @@ html[data-theme="charcoal"] {
   --fill-primary-hover-bottom: #0077d4;
   --fill-primary-press-top: #006dc2;
   --fill-primary-press-bottom: #006dc2;
-  --shadow-raised: none;
   --shadow-primary: 0 0 transparent;
   --shadow-canvas: none;
   --radius-canvas: 0.5rem;
@@ -317,7 +320,7 @@ html[data-theme="github-dark"] {
   --color-avatar: #1f2b44;
   --color-on-avatar: #b6d1fb;
   --color-dialog: #151b23;
-  --code-pill-bg: rgb(101 108 118 / 20%);
+  --code-pill-bg: rgb(101 108 118 / 16%);
   --fill-primary-hover-top: #2a78f0;
   --fill-primary-hover-bottom: #2368dd;
   --fill-primary-press-top: #1d62d4;
@@ -354,7 +357,6 @@ html[data-theme="one-dark"] {
   --color-avatar: #3b3f58;
   --color-on-avatar: #d2c1f0;
   --color-dialog: #2c313a;
-  --code-pill-bg: rgb(255 255 255 / 7%);
   --fill-primary-hover-top: #5782d6;
   --fill-primary-hover-bottom: #4a73c4;
   --fill-primary-press-top: #456cb8;

@@ -1,7 +1,6 @@
 import type {
   ModelSelection,
   QueuedTurn,
-  RewindThreadResult,
   ServerPushEvent,
   Thread,
   ThreadAttachment,
@@ -333,50 +332,6 @@ const keepLinkedVisualizations = (
   if (visualizations === undefined) return undefined;
   const kept = new Set(turns.map((turn) => turn.id));
   return visualizations.filter((viz) => viz.turnId === undefined || kept.has(viz.turnId));
-};
-
-export const applyRewindResult = (
-  detail: ThreadDetail,
-  result: RewindThreadResult,
-): ThreadDetail => {
-  const visualizations = keepLinkedVisualizations(detail.visualizations, result.turns);
-  return {
-    ...detail,
-    thread: result.thread,
-    turns: result.turns,
-    checkpoints: result.checkpoints,
-    ...(visualizations !== undefined ? { visualizations } : {}),
-  };
-};
-
-export interface RewindPlan {
-  readonly turn: ThreadTurn;
-  readonly target: ThreadCheckpoint;
-  readonly turnsRemoved: number;
-}
-
-export const rewindTargetFor = (
-  turns: ReadonlyArray<ThreadTurn>,
-  checkpoints: ReadonlyArray<ThreadCheckpoint>,
-  index: number,
-): ThreadCheckpoint | undefined => {
-  const previous = index > 0 ? turns[index - 1] : undefined;
-  return previous === undefined
-    ? checkpoints.find((cp) => cp.ordinal === 0)
-    : checkpoints.find((cp) => cp.turnId === previous.id);
-};
-
-export const planRewind = (
-  turns: ReadonlyArray<ThreadTurn>,
-  checkpoints: ReadonlyArray<ThreadCheckpoint>,
-  turnId: string,
-): RewindPlan | null => {
-  const index = turns.findIndex((turn) => turn.id === turnId);
-  const turn = turns[index];
-  const target = turn === undefined ? undefined : rewindTargetFor(turns, checkpoints, index);
-  if (turn === undefined || target === undefined) return null;
-
-  return { turn, target, turnsRemoved: turns.length - index };
 };
 
 export const threadIdOfExtrasEvent = (event: ServerPushEvent): string | null => {

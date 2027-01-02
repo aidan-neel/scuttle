@@ -69,7 +69,7 @@ function ProgressRing({ progress }: { readonly progress: number }) {
   );
 }
 
-function RestartButton() {
+function RestartButton({ className }: { readonly className: string }) {
   const desktopReady = useUpdateSnapshot().desktopState?.status === "ready";
   const restart = () => {
     if (getDesktopBridge() !== null && desktopReady) {
@@ -87,6 +87,7 @@ function RestartButton() {
         aria-label="Restart to finish updating Scuttle"
         tooltip={false}
         onClick={restart}
+        className={className}
       >
         <Icon icon={RefreshIcon} className="size-4" />
       </Button>
@@ -111,7 +112,7 @@ const updateTooltip = (summary: FleetSummary, retry: boolean): string => {
   return verb;
 };
 
-export function SidebarUpdateBadge() {
+export function SidebarUpdateBadge({ className }: { readonly className: string }) {
   const load = useFleetUpdates();
   const summary = load.kind === "ready" ? summarizeFleet(load.overview) : undefined;
   const waitingOnTurns = useDesktopAppInstall(
@@ -125,7 +126,7 @@ export function SidebarUpdateBadge() {
       ? { kind: "running", progress: 0, activity: "Updating Scuttle" }
       : badge;
 
-  if (effectiveBadge.kind === "restart") return <RestartButton />;
+  if (effectiveBadge.kind === "restart") return <RestartButton className={className} />;
 
   if (effectiveBadge.kind === "running") {
     const label = waitingOnTurns
@@ -140,7 +141,7 @@ export function SidebarUpdateBadge() {
           aria-label={label}
           tooltip={false}
           disabled
-          className={cn("bg-fg/7 disabled:opacity-100", UPDATE_TINT)}
+          className={cn("bg-fg/7 disabled:opacity-100", UPDATE_TINT, className)}
         >
           {effectiveBadge.progress === 0 ? (
             <DotSpinner variant="working" label={label} className="size-4" />
@@ -166,7 +167,7 @@ export function SidebarUpdateBadge() {
         aria-label={label}
         tooltip={false}
         onClick={() => void updateEverywhere().catch(() => undefined)}
-        className={cn("relative bg-fg/7", UPDATE_TINT)}
+        className={cn("relative bg-fg/7", UPDATE_TINT, className)}
       >
         <Icon icon={DownloadIcon} className="size-4" />
         {deviceCount > 1 && (

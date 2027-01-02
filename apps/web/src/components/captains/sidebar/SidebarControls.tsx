@@ -16,7 +16,6 @@ import type { SidebarPrefs } from "./sidebarPrefs.ts";
 
 const GROUPS: ReadonlyArray<{ value: SidebarPrefs["groupBy"]; label: string }> = [
   { value: "projects", label: "Projects" },
-  { value: "folders", label: "Folders" },
   { value: "none", label: "None" },
 ];
 const DENSITIES: ReadonlyArray<{ value: SidebarPrefs["density"]; label: string }> = [
@@ -55,9 +54,9 @@ export function SidebarControls({
             variant="ghost"
             size="icon-sm"
             aria-label={filtering ? "View, filtered" : "View"}
-            className={cn("text-fg-muted", filtering && "bg-selected text-fg")}
+            className={cn("size-6 text-fg-muted", filtering && "bg-selected text-fg")}
           >
-            <Icon icon={Filter} className="size-3.5" />
+            <Icon icon={Filter} className="size-4" />
           </Button>
         }
       />

@@ -81,7 +81,7 @@ export function FindingActions({ finding }: { readonly finding: ReviewFinding })
             placeholder="Reason (optional)"
             aria-label="Reason for dismissing"
             autoComplete="off"
-            className="h-7 min-w-40 flex-1 rounded-control bg-fg/7 px-2.5 text-label text-fg outline-none placeholder:text-fg-faint focus:shadow-focus"
+            className="h-7 min-w-40 flex-1 rounded-control bg-fg/7 shadow-raised px-2.5 text-label text-fg outline-none placeholder:text-fg-faint focus:shadow-focus"
           />
           <Button type="submit" morphWidth={false} className={ACTION} disabled={pending !== null}>
             {label("dismiss", "Dismiss")}

@@ -41,7 +41,7 @@ const VARIANTS: Record<ButtonVariant, string> = {
   ].join(" "),
   secondary: [
     FILL,
-    "text-fg [--button-shadow:var(--shadow-button)]",
+    "text-fg [--button-shadow:var(--shadow-raised)]",
     "[--button-top:var(--fill-raised-top)] [--button-bottom:var(--fill-raised-bottom)]",
     "hover:[--button-top:var(--fill-raised-hover-top)] hover:[--button-bottom:var(--fill-raised-hover-bottom)]",
     "active:[--button-top:var(--fill-raised-press-top)] active:[--button-bottom:var(--fill-raised-press-bottom)]",
@@ -49,7 +49,7 @@ const VARIANTS: Record<ButtonVariant, string> = {
   outline: `bg-transparent text-fg ${WASH} [--button-shadow:inset_0_0_0_1px_var(--color-edge)] hover:[--button-shadow:inset_0_0_0_1px_var(--color-edge-strong)]`,
   ghost: `bg-transparent text-fg-secondary hover:text-fg ${FLAT} ${WASH}`,
   quiet: `bg-transparent text-fg ${FLAT} ${WASH}`,
-  destructive: `bg-danger/14 text-danger ${FLAT} hover:bg-danger/20 active:bg-danger/24`,
+  destructive: `bg-danger/14 text-danger [--button-shadow:inset_0_0_0_1px_color-mix(in_oklab,var(--color-danger)_22%,transparent)] hover:bg-danger/20 active:bg-danger/24`,
 };
 
 const SIZES: Record<ButtonSize, string> = {

@@ -65,7 +65,7 @@ describe("EnvironmentPicker", () => {
       "Aidan-PC",
     );
     await act(async () => host.querySelector("button")?.click());
-    await waitForText(document.body, "Linked machines");
+    await waitForText(document.body, "Link another machine…");
     const menu = document.body.textContent ?? "";
 
     expect(menu).toContain("Linux");
@@ -73,6 +73,30 @@ describe("EnvironmentPicker", () => {
     expect(menu).toContain("build-box");
     expect(menu).not.toContain("This machine");
     expect(document.querySelectorAll('[role="menuitemradio"]')).toHaveLength(2);
+  });
+
+  test("lists the local machine and linked machines in one named group", async () => {
+    setLocalHealth(HEALTH);
+    const host = await renderComponent(
+      () => (
+        <EnvironmentPicker
+          value={null}
+          onValueChange={() => undefined}
+          linked={READY}
+          onOpenSettings={() => undefined}
+        />
+      ),
+      "Aidan-PC",
+    );
+    await act(async () => host.querySelector("button")?.click());
+    await waitForText(document.body, "Link another machine…");
+
+    const groups = document.querySelectorAll('[role="menu"] [role="group"]');
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.getAttribute("aria-label")).toBe("Machines");
+    expect(groups[0]?.querySelectorAll('[role="menuitemradio"]')).toHaveLength(2);
+    expect(groups[0]?.querySelector('[role="separator"]')).toBeNull();
+    expect(document.querySelectorAll('[role="menu"] [role="separator"]')).toHaveLength(1);
   });
 });
 
@@ -173,7 +197,7 @@ describe("in the desktop app on a Mac", () => {
       "This machine",
     );
     await act(async () => host.querySelector("button")?.click());
-    await waitForText(document.body, "Linked machines");
+    await waitForText(document.body, "Link another machine…");
     const menu = document.body.textContent?.toLowerCase() ?? "";
 
     expect(menu).toContain("this machinemacos");

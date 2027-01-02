@@ -31,7 +31,7 @@ export function AuthModeSwitch({
       onValueChange={(value) => {
         if (isAuthMode(value)) onChange(value);
       }}
-      className="relative flex h-8 rounded-control bg-fg/[0.05] p-0.5 in-data-[appearance=light]:[box-shadow:inset_0_0_0_1px_color-mix(in_oklab,var(--color-edge)_60%,transparent)]"
+      className="relative flex h-8 rounded-control bg-fg/[0.05] shadow-raised p-0.5"
     >
       {AUTH_MODES.map((option) => (
         <Radio.Root
@@ -40,7 +40,7 @@ export function AuthModeSwitch({
           className={cn(
             "relative grid flex-1 cursor-pointer place-items-center text-label text-fg-muted outline-none select-none",
             "transition-[color,opacity] duration-(--dur-hover) ease-hover hover:text-fg-secondary focus-visible:shadow-focus",
-            "data-checked:font-medium data-checked:text-fg data-checked:[background:linear-gradient(180deg,var(--fill-raised-top),var(--fill-raised-bottom))] data-checked:not-focus-visible:shadow-raised data-disabled:cursor-default data-disabled:opacity-60",
+            "data-checked:font-medium data-checked:text-fg data-checked:[background:linear-gradient(180deg,var(--fill-raised-top),var(--fill-raised-bottom))] data-disabled:cursor-default data-disabled:opacity-60",
             SEGMENT_RADIUS,
           )}
         >

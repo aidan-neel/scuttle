@@ -145,14 +145,17 @@ describe("WorkProgress compaction presentation", () => {
     }
   });
 
-  test("marks a completed thread turn that compacted, and leaves a lead chat clean", () => {
+  test("lists a finished compaction in the opened row only, and leaves a lead chat clean", () => {
     const turn = makeTurn("thread-1", "turn-1", {
       status: "completed",
       completedAt: "2026-12-04T10:02:00.000Z",
       durationMs: 120_000,
       activities: [makeCompactionStep("completed", { durationMs: 30_000 })],
     });
-    expect(renderToStaticMarkup(<WorkProgress turn={turn} />)).toContain("· compacted");
+    const html = renderToStaticMarkup(<WorkProgress turn={turn} />);
+    expect(html).toContain("Worked for");
+    expect(html).toContain("aria-expanded");
+    expect(html).not.toContain("compacted");
     expect(renderToStaticMarkup(<WorkProgress turn={turn} sender="Lead" />)).toBe("");
   });
 });

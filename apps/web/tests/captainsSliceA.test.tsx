@@ -4,12 +4,11 @@ import type {
   AnswerThreadAskRequest,
   CaptainFacet,
   CaptainQuietRun,
-  Folder,
   ServerPushEvent,
   Thread,
   ThreadAsk,
 } from "@scuttle/contracts";
-import { FolderId, ThreadAskId, ThreadId } from "@scuttle/shared/ids";
+import { ThreadAskId, ThreadId } from "@scuttle/shared/ids";
 import { act, type ReactNode, useLayoutEffect, useState } from "react";
 import type { SidebarActions } from "../src/components/captains/sidebar/sidebarContext.ts";
 import type { SidebarInput } from "../src/components/captains/sidebar/sidebarModel.ts";
@@ -317,20 +316,10 @@ describe("CaptainsSidebar", () => {
     legacyAgentId: null,
     status,
   });
-  const billing: Folder = {
-    id: FolderId.make("billing"),
-    name: "Billing",
-    color: null,
-    sortOrder: 0,
-    collapsed: false,
-    createdAt: TEST_TIME,
-    updatedAt: TEST_TIME,
-  };
   const threads: ReadonlyArray<Thread> = [
     makeThread("rook", { captain: facet("Rook") }),
     makeThread("crew", { captainThreadId: ThreadId.make("rook"), status: { kind: "idle" } }),
     makeThread("pinned", { pinned: true }),
-    makeThread("filed", { folderId: billing.id }),
     makeThread("one"),
     makeThread("two", { tags: ["ios"] }),
     makeThread("three"),
@@ -339,14 +328,17 @@ describe("CaptainsSidebar", () => {
   const input: SidebarInput = {
     threads,
     captains: undefined,
-    folders: [billing],
     spawned: { agentThreadIds: new Set(), delegatedThreadIds: new Set() },
     unreadThreadIds: new Set(),
     asksByThreadId: new Map(),
     needsYouByCaptainId: { rook: 12 },
   };
 
-  const showSidebar = async (saves = true, shown: SidebarInput = input) => {
+  const showSidebar = async (
+    saves = true,
+    shown: SidebarInput = input,
+    onNewThread: () => unknown = () => undefined,
+  ) => {
     const calls: unknown[][] = [];
     const record =
       (name: string) =>
@@ -363,10 +355,6 @@ describe("CaptainsSidebar", () => {
       archiveSettled: record("archiveSettled"),
       promote: record("promote"),
       demote: record("demote"),
-      createFolder: record("createFolder"),
-      renameFolder: record("renameFolder"),
-      collapseFolder: record("collapseFolder"),
-      deleteFolder: record("deleteFolder"),
     };
     await show(
       <sidebar.SidebarView
@@ -376,7 +364,7 @@ describe("CaptainsSidebar", () => {
         actions={actions}
         failed={false}
         onSearch={() => undefined}
-        onNewThread={() => undefined}
+        onNewThread={onNewThread}
         onCollapse={() => undefined}
       />,
     );
@@ -393,18 +381,16 @@ describe("CaptainsSidebar", () => {
     );
   const toolbar = () => all('[role="toolbar"]')[0];
 
-  test("keeps the five tiers in order and hides Crew under Captains", async () => {
+  test("keeps the four tiers in order and hides Crew under Captains", async () => {
     await showSidebar();
     expect(all("section[aria-label]").map(nameOf)).toEqual([
       "Captains",
       "Pinned",
-      "Folders",
       "Threads",
       "Settled",
     ]);
     expect(rowsIn("Captains")).toEqual(["captain:rook"]);
     expect(rowsIn("Pinned")).toEqual(["thread:pinned"]);
-    expect(rowsIn("Folders")).toEqual(["folder:billing", "thread:filed"]);
     expect(rowsIn("Threads")).toEqual(["thread:one", "thread:two", "thread:three"]);
     expect(rowsIn("Settled")).toEqual([]);
     await click(button("Settled"));
@@ -430,6 +416,23 @@ describe("CaptainsSidebar", () => {
     await click(button("Settle"));
     expect(calls).toEqual([["change", ["one", "two", "three"], { action: "settle" }]]);
     expect(toolbar()).toBeUndefined();
+  });
+
+  test("an empty list starts a thread, and a filtered one clears its filters", async () => {
+    const empty = () => all("[data-threads-empty]");
+    await showSidebar();
+    await click(button("View"));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+    await click(all('[role="menuitemcheckbox"]').find((item) => nameOf(item) === "Unread")!);
+    expect(empty().map((item) => item.textContent)).toEqual(["No matchesClear filters"]);
+    await click(empty()[0]!);
+    expect(empty()).toHaveLength(0);
+
+    let started = 0;
+    await showSidebar(true, { ...input, threads: [] }, () => (started += 1));
+    expect(empty().map((item) => item.textContent)).toEqual(["No threadsNew thread"]);
+    await click(empty()[0]!);
+    expect(started).toBe(1);
   });
 
   test("keeps the selection when a bulk change fails", async () => {

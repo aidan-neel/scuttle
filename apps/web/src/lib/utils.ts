@@ -31,12 +31,18 @@ export const RADII = [
   "dock",
 ];
 
+// The names of the `--shadow-*` utilities. An unlisted one merges as a shadow colour and survives an override.
+export const SHADOWS = ["raised", "primary", "focus", "dialog", "menu", "popover", "modal"];
+
 const CACHE_MAX = 1024;
 
 let merge: CnFunction | null = null;
 
 const engine = (): CnFunction => {
-  merge ??= createCn({ extend: { theme: { text: TEXT_SIZES, radius: RADII } }, cacheSize: 2048 });
+  merge ??= createCn({
+    extend: { theme: { text: TEXT_SIZES, radius: RADII, shadow: SHADOWS } },
+    cacheSize: 2048,
+  });
   return merge;
 };
 

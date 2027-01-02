@@ -49,7 +49,7 @@ export const checkHomeBox = async (ctx: ScenarioContext) => {
       send.x + send.width >= tray.x + tray.width - 12,
     { tray, send },
   );
-  await checkComposerControls(ctx, "New thread", "1px");
+  await checkComposerControls(ctx, "New thread");
 };
 
 export const checkThreadBox = async (ctx: ScenarioContext, where: string) => {
@@ -69,14 +69,10 @@ export const checkThreadBox = async (ctx: ScenarioContext, where: string) => {
       within(send.y + send.height / 2, input.y + input.height / 2, 1),
     { input, send },
   );
-  await checkComposerControls(ctx, where, "0px");
+  await checkComposerControls(ctx, where);
 };
 
-const checkComposerControls = async (
-  ctx: ScenarioContext,
-  where: string,
-  border: "1px" | "0px",
-) => {
+const checkComposerControls = async (ctx: ScenarioContext, where: string) => {
   const { page, check } = ctx;
   const send = await page.rect(SEND);
   const controls = await page.eval(CONTROL_BOXES);
@@ -93,11 +89,13 @@ const checkComposerControls = async (
   check(`${where}: the dictation button is there`, await page.exists(MIC));
   check(`${where}: no microphone chevron beside it`, !(await page.exists(`${FORM} ${PICKER}`)));
   const edge = await page.style(FORM, ["border-top-width", "padding-top", "box-shadow"]);
+  const shadow = edge["box-shadow"] ?? "";
   check(
-    `${where}: ${border} border and no drop shadow`,
-    edge["border-top-width"] === border &&
+    `${where}: one 1px inset ring, no second border and no drop shadow`,
+    edge["border-top-width"] === "0px" &&
       edge["padding-top"] === "0px" &&
-      !castsShadow(edge["box-shadow"] ?? ""),
+      shadow.split("0px 0px 0px 1px inset").length === 2 &&
+      !castsShadow(shadow),
     edge,
   );
 };

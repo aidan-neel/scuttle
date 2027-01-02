@@ -1,8 +1,7 @@
 import { resourceValue } from "@scuttle/client-runtime";
 import type { DriveScope } from "@scuttle/contracts";
 import { type ReactNode, useState } from "react";
-import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
-import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
+import { PageHeader } from "@/components/shell/PageHeader.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useCaptainsList } from "../api.ts";
@@ -72,38 +71,36 @@ export function DriveWorkspace({
   const choice = choices.find((candidate) => candidate.value === value);
 
   const header = (tools?: ReactNode) => (
-    <header
-      onDoubleClick={handleDesktopDragDoubleClick}
-      className="desktop-drag flex h-12 border-b border-edge shrink-0 items-center gap-2.5 pr-2.5 pl-4.5 md:pr-[calc(0.625rem+var(--desktop-controls-inset))]"
-    >
-      <ExpandSidebarButton
-        className="-mr-1"
-        contentClassName="pr-1"
-        buttonClassName="-mr-0.5 ml-[max(-0.375rem,calc(var(--desktop-mac-canvas-inset)-1rem))]"
-      />
-      <h1 className="shrink-0 text-title font-semibold text-fg">Drive</h1>
-      <Picker
-        label="Drive"
-        variant="field"
-        value={value}
-        placeholder="Choose a Drive"
-        options={choices.map(({ value: option, scope, name, avatar }) => ({
-          value: option,
-          label: name,
-          ...(scope === "captain" ? { icon: <CaptainFace avatar={avatar} size="header" /> } : {}),
-        }))}
-        onValueChange={(next) => {
-          const picked = choices.find((candidate) => candidate.value === next);
-          if (picked === undefined || next === value) return;
-          guard(() => {
-            setDirty(false);
-            onDriveChange({ scope: picked.scope, id: picked.id });
-          });
-        }}
-        className="min-w-0 max-w-56"
-      />
-      {tools ?? <span className="flex-1" />}
-    </header>
+    <PageHeader
+      title="Drive"
+      lead={
+        <>
+          <Picker
+            label="Drive"
+            variant="field"
+            value={value}
+            placeholder="Choose a Drive"
+            options={choices.map(({ value: option, scope, name, avatar }) => ({
+              value: option,
+              label: name,
+              ...(scope === "captain"
+                ? { icon: <CaptainFace avatar={avatar} size="header" /> }
+                : {}),
+            }))}
+            onValueChange={(next) => {
+              const picked = choices.find((candidate) => candidate.value === next);
+              if (picked === undefined || next === value) return;
+              guard(() => {
+                setDirty(false);
+                onDriveChange({ scope: picked.scope, id: picked.id });
+              });
+            }}
+            className="min-w-0 max-w-56"
+          />
+          {tools ?? <span className="flex-1" />}
+        </>
+      }
+    />
   );
 
   return (

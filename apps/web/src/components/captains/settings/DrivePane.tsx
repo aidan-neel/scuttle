@@ -8,6 +8,7 @@ import {
 } from "@mynaui/icons-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
+import { EmptyState, EmptyStateAction } from "@/components/ui/EmptyState.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ToolbarSearch } from "@/components/ui/ToolbarSearch.tsx";
 import { DriveEditor, type DriveEditorView } from "./DriveEditor.tsx";
@@ -150,38 +151,7 @@ export function DrivePane({
     return (
       <>
         {renderHeader(<span className="flex-1" />)}
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 pb-12">
-          <svg
-            aria-hidden="true"
-            width="88"
-            height="76"
-            viewBox="0 0 88 76"
-            className="text-[#48bcca] dark:text-[#63d9e4]"
-            fill="currentColor"
-            stroke="currentColor"
-            strokeLinejoin="round"
-          >
-            <path fillOpacity=".12" d="M9 60V21Q9 16 14 16H34L42 24H74Q79 24 79 29V60Z" />
-            <g transform="rotate(9 50 26)">
-              <rect x="30" y="6" width="39" height="43" rx="4" fill="var(--color-panel)" />
-              <path d="M37 15H58M37 21H53" />
-            </g>
-            <path
-              d="M5 37Q4 31 10 31H78Q84 31 83 37L78 61Q77 67 70 67H18Q11 67 10 61Z"
-              fill="var(--color-panel)"
-            />
-            <path
-              d="M5 37Q4 31 10 31H78Q84 31 83 37L78 61Q77 67 70 67H18Q11 67 10 61Z"
-              fillOpacity=".36"
-            />
-            <path
-              d="M38 44V51M50 44V51"
-              stroke="var(--color-fg)"
-              strokeWidth="3.5"
-              strokeLinecap="round"
-            />
-          </svg>
-          <h2 className="text-xl font-medium text-fg">No files yet</h2>
+        <EmptyState mascot="files" title="No files yet">
           {adding ? (
             <div className="w-60">
               <NewFileRow
@@ -191,17 +161,16 @@ export function DrivePane({
               />
             </div>
           ) : (
-            <Button variant="primary" disabled={busy} onClick={() => setAdding(true)}>
-              <Icon icon={PlusIcon} />
+            <EmptyStateAction disabled={busy} onClick={() => setAdding(true)}>
               New file
-            </Button>
+            </EmptyStateAction>
           )}
           {error && (
             <p role="alert" className="text-label text-danger">
               {error}
             </p>
           )}
-        </div>
+        </EmptyState>
       </>
     );
 

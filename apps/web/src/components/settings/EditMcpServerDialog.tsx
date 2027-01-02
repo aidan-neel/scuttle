@@ -93,7 +93,7 @@ function SegmentedRadio<T extends string>({
       aria-label={label}
       onKeyDown={onKeyDown}
       className={cn(
-        "inline-flex h-7 items-center gap-0.5 rounded-control bg-fg/6 p-0.5",
+        "inline-flex h-7 items-center gap-0.5 rounded-control bg-fg/6 shadow-raised p-0.5",
         className,
       )}
     >
@@ -109,7 +109,7 @@ function SegmentedRadio<T extends string>({
             onClick={() => onChange(option.value)}
             className={cn(
               "h-6 cursor-pointer rounded-chip px-2.5 text-label outline-none transition-[background-color,color,box-shadow] duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
-              checked ? "bg-raised text-fg shadow-raised" : "text-fg-muted hover:text-fg",
+              checked ? "bg-raised text-fg" : "text-fg-muted hover:text-fg",
             )}
           >
             {option.label}

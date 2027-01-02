@@ -1,7 +1,7 @@
 import { MessageSender } from "./agentMessage.ts";
 import { CaptainFacet, CaptainCrewSummary } from "./captain.ts";
 import { ThreadSplitKind } from "./workSplit.ts";
-import { ActivityId, ApprovalId, FolderId, ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import { ActivityId, ApprovalId, ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
@@ -55,6 +55,12 @@ export const GitBranchInfo = Schema.Struct({
 });
 export type GitBranchInfo = typeof GitBranchInfo.Type;
 
+export const DirectoryListingOptions = Schema.Struct({
+  environmentId: Schema.optionalKey(EnvironmentChoice),
+  includeFiles: Schema.optionalKey(Schema.Boolean),
+});
+export type DirectoryListingOptions = typeof DirectoryListingOptions.Type;
+
 export const DirectoryEntry = Schema.Struct({
   name: Schema.String,
   path: Schema.String,
@@ -75,7 +81,6 @@ export const Thread = Schema.Struct({
   captain: Schema.optionalKey(CaptainFacet),
   captainSummary: Schema.optionalKey(CaptainCrewSummary),
   captainThreadId: Schema.optionalKey(ThreadId),
-  folderId: Schema.optionalKey(FolderId),
   pinned: Schema.optionalKey(Schema.Boolean),
   tags: Schema.optionalKey(Schema.Array(Schema.String)),
   splitKind: Schema.optionalKey(ThreadSplitKind),

@@ -186,7 +186,7 @@ function UsageReportView({
         stale && "opacity-60",
       )}
     >
-      <section className="rounded-card bg-panel px-5 pt-5 pb-4">
+      <section className="rounded-card bg-panel shadow-raised px-5 pt-5 pb-4">
         <UsageTotal report={report} metric={metric} />
         <div skullet-block="" className="mt-6">
           <UsageChart

@@ -127,7 +127,7 @@ export function NewTabHub({
     >
       <div
         role="search"
-        className="flex h-10.5 shrink-0 items-center gap-2.5 rounded-card bg-composer pr-2.5 pl-3 focus-within:shadow-focus"
+        className="flex h-10.5 shrink-0 items-center gap-2.5 rounded-card bg-composer shadow-raised pr-2.5 pl-3 focus-within:shadow-focus"
       >
         <Icon icon={SearchIcon} className="size-[1.0625rem] shrink-0 text-fg-muted" />
         <input
@@ -174,7 +174,7 @@ export function NewTabHub({
                 data-roving-item
                 data-hub-hit
                 onClick={() => onOpen(TILES[tile].tab)}
-                className="flex h-16 min-w-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-card bg-panel px-1 text-button font-medium text-fg outline-none transition-[background-color,transform] duration-(--dur-hover) ease-hover hover:bg-raised focus-visible:shadow-focus active:scale-[0.98]"
+                className="flex h-16 min-w-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-card bg-panel shadow-raised px-1 text-button font-medium text-fg outline-none transition-[background-color,transform] duration-(--dur-hover) ease-hover hover:bg-raised focus-visible:shadow-focus active:scale-[0.98]"
               >
                 <Icon icon={TILES[tile].icon} className="size-[1.1875rem] text-fg-secondary" />
                 <span className="max-w-full truncate">{HUB_TILE_LABELS[tile]}</span>

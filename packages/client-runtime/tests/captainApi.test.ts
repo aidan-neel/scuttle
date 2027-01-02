@@ -1,7 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import {
   DriveRevisionId,
-  FolderId,
   GoalId,
   SwarmId,
   ThreadAskId,
@@ -109,42 +108,17 @@ test("captains and crew use separate encoded thread IDs", async () => {
   await check(() => api.demoteCaptain(id), ["DELETE", root + "/captain"]);
 });
 
-test("folder order and bulk actions preserve branded IDs", async () => {
+test("bulk actions preserve branded IDs", async () => {
   const { api, check } = fixture();
-  const folder = {
-    id: FolderId.make("f/1"),
-    name: "Docs",
-    color: null,
-    sortOrder: 0,
-    collapsed: false,
-    ...times,
-  };
   await check(
-    () => api.createFolder({ name: "Docs" }),
-    ["POST", "/api/folders", { name: "Docs" }],
-    folder,
-  );
-  await check(() => api.listFolders(), ["GET", "/api/folders"], [folder]);
-  await check(
-    () => api.updateFolder(folder.id, { collapsed: true }),
-    ["PATCH", "/api/folders/f%2F1", { collapsed: true }],
-    { ...folder, collapsed: true },
-  );
-  await check(
-    () => api.reorderFolders([folder.id]),
-    ["POST", "/api/folders/reorder", { orderedIds: [folder.id] }],
-    [folder],
-  );
-  await check(
-    () => api.applyBulkThreadAction({ action: "folder", threadIds: [id], folderId: null }),
-    ["POST", "/api/threads/bulk-action", { action: "folder", threadIds: [id], folderId: null }],
+    () => api.applyBulkThreadAction({ action: "tag", threadIds: [id], tag: "ready" }),
+    ["POST", "/api/threads/bulk-action", { action: "tag", threadIds: [id], tag: "ready" }],
   );
   await check(
     () => api.archiveSettledWithoutOpenPrs(),
     ["POST", "/api/threads/archive-settled"],
     [id],
   );
-  await check(() => api.deleteFolder(folder.id), ["DELETE", "/api/folders/f%2F1"]);
 });
 
 test("asks support crew filters, answers and per-captain counts", async () => {
@@ -387,7 +361,6 @@ test("malformed response data fails at the transport boundary", async () => {
   reply([{}]);
   for (const call of [
     api.listCaptains,
-    api.listFolders,
     api.listGlobalPendingAsks,
     () => api.listSubagents(id),
     () => api.listGoals(id),
@@ -400,7 +373,6 @@ test("malformed response data fails at the transport boundary", async () => {
 
 test("the WebSocket supervisor delivers workspace changes and drops invalid events", async () => {
   const events = [
-    { kind: "folders.changed" },
     { kind: "drive.changed", scope: "captain", scopeId: id, path: "NOTES.md" },
     ...[
       "thread.asks.changed",

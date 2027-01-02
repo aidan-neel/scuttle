@@ -115,12 +115,18 @@ export const checkRestsAtEnd = (
   ctx: ScenarioContext,
   label: string,
   frames: ReadonlyArray<EndFrame>,
+  heldRoomPx = 0,
 ) => {
   const seen = summarizeEnd(frames);
   ctx.note(`${label}: ${JSON.stringify(seen)}`);
   ctx.check(
     `${label}: no frame shows blank space past the end of the content`,
-    seen.maxBlankPx <= END_PADDING_PX + SLACK_PX,
+    seen.maxBlankPx <= END_PADDING_PX + SLACK_PX + heldRoomPx,
+    seen,
+  );
+  ctx.check(
+    `${label}: no blank space is left once the view rests`,
+    seen.restBlankPx <= END_PADDING_PX + SLACK_PX,
     seen,
   );
   ctx.check(
@@ -132,8 +138,13 @@ export const checkRestsAtEnd = (
 };
 
 /** The view rests at the end and only ever moved toward it. */
-export const checkEnd = (ctx: ScenarioContext, label: string, frames: ReadonlyArray<EndFrame>) => {
-  const seen = checkRestsAtEnd(ctx, label, frames);
+export const checkEnd = (
+  ctx: ScenarioContext,
+  label: string,
+  frames: ReadonlyArray<EndFrame>,
+  heldRoomPx = 0,
+) => {
+  const seen = checkRestsAtEnd(ctx, label, frames, heldRoomPx);
   ctx.check(`${label}: the view never jumps back`, seen.biggestUpPx <= SETTLED_PX, seen);
 };
 

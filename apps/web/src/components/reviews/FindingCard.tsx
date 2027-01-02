@@ -70,7 +70,7 @@ export function FindingCard({
   const agreement = agreementLabel(finding.adjudication?.agreement);
 
   return (
-    <article data-finding={finding.id} className="scroll-m-4 rounded-card bg-panel">
+    <article data-finding={finding.id} className="scroll-m-4 rounded-card bg-panel shadow-raised">
       <div className="group relative px-4 py-3">
         <button
           type="button"

@@ -146,7 +146,7 @@ export function StackMatrix({ tiers, providers, onSave }: StackEditorProps) {
         )}
       </div>
       {target === null ? (
-        <p className="rounded-card bg-panel px-4 py-6 text-center text-label text-fg-muted">
+        <p className="rounded-card bg-panel shadow-raised px-4 py-6 text-center text-label text-fg-muted">
           {scopeKind === "project" ? "No projects yet" : "No bots yet"}
         </p>
       ) : (

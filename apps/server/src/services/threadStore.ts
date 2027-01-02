@@ -9,7 +9,7 @@ import {
   type Thread,
   type ThreadAttachment,
 } from "@scuttle/contracts";
-import { FolderId, ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
+import { ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
 import {
   EFFORT_LEVELS,
   INTERACTION_MODES,
@@ -46,7 +46,6 @@ export interface ThreadRow extends EnvironmentColumns, PendingEnvironmentColumns
   readonly parent_thread_id: string | null;
   readonly captain_id?: string | null;
   readonly captain_thread_id?: string | null;
-  readonly folder_id?: string | null;
   readonly pinned?: number | null;
   readonly tags_json?: string | null;
   readonly keep_awake?: number | null;
@@ -103,7 +102,6 @@ export const rowToThread = (row: ThreadRow): Thread => {
     id: ThreadId.make(row.id),
     ...(row.parent_thread_id ? { parentThreadId: ThreadId.make(row.parent_thread_id) } : {}),
     ...(row.captain_thread_id ? { captainThreadId: ThreadId.make(row.captain_thread_id) } : {}),
-    ...(row.folder_id ? { folderId: FolderId.make(row.folder_id) } : {}),
     ...(row.split_kind ? { splitKind: decodeSplitKind(row.split_kind) } : {}),
     ...(row.tags_json
       ? {

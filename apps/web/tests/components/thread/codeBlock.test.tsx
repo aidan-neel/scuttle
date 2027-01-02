@@ -43,7 +43,7 @@ const renderBlock = async (lang?: string) => {
 };
 
 describe("CodeBlock", () => {
-  test("sets the language into an unfilled outline frame with an icon-only copy button", async () => {
+  test("labels one bordered card with the language and an icon-only copy button", async () => {
     const { container, button } = await renderBlock("ts");
     const caption = container.querySelector("figcaption");
     const pre = container.querySelector("pre");
@@ -53,14 +53,14 @@ describe("CodeBlock", () => {
     expect(button.textContent).toBe("");
     expect(pre?.textContent).toBe(CODE);
     expect(pre?.className).toContain("overflow-x-auto");
-    for (const frame of [container.querySelector("figure"), caption, pre]) {
-      expect(frame?.className).not.toMatch(/\bbg-/);
-    }
+    const card = container.querySelector("figure")?.className;
+    expect(card).toContain("border-edge");
+    expect(card).toContain("bg-(--code-block-bg)");
   });
 
-  test("labels a block without a language as text", async () => {
+  test("shows no label on a block without a language", async () => {
     const { container } = await renderBlock();
-    expect(container.querySelector("figcaption")?.textContent).toBe("text");
+    expect(container.querySelector("figcaption")).toBeNull();
   });
 
   test("copies the exact source and confirms it in the button label", async () => {
@@ -148,7 +148,7 @@ describe("CodeBlock keyboard scrolling", () => {
 
     expect(pre?.getAttribute("tabindex")).toBe("0");
     expect(pre?.getAttribute("aria-label")).toBe("Code, scroll horizontally");
-    expect(pre?.className).toContain("focus-visible:shadow-[var(--shadow-focus)]");
+    expect(pre?.className).toContain("focus-visible:outline-2");
   });
 
   test("keeps a block that fits out of the tab order", async () => {
@@ -302,7 +302,7 @@ describe("CodeBlock diff rows", () => {
     expect(classes[3]).toContain("text-(--diff-add-fg)");
     expect(classes[4]).toBe("");
     for (const row of [rows[2], rows[3]]) {
-      expect(row?.className).toContain("min-w-[calc(100%_+_2rem)]");
+      expect(row?.className).toContain("min-w-[calc(100%_+_1.75rem)]");
       expect(row?.className).toContain("w-max");
     }
   });

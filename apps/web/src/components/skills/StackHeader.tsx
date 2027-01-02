@@ -6,7 +6,7 @@ import {
   Refresh as RefreshIcon,
 } from "@mynaui/icons-react";
 import type { KeyboardEvent } from "react";
-import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
+import { PageTitle } from "@/components/shell/PageHeader.tsx";
 import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -50,13 +50,8 @@ export function StackHeader({
       onDoubleClick={handleDesktopDragDoubleClick}
       className="desktop-drag grid shrink-0 grid-cols-[1fr_auto] items-center gap-2 py-2 pr-[calc(1rem+var(--desktop-controls-inset))] pl-4 md:h-12 md:grid-cols-[1fr_auto_1fr] md:py-0"
     >
-      <div className="flex min-h-7 min-w-0 items-center gap-2">
-        <ExpandSidebarButton
-          className="-mr-2"
-          contentClassName="pr-2"
-          buttonClassName="-mr-0.5 ml-[max(-0.375rem,calc(var(--desktop-mac-canvas-inset)-1rem))]"
-        />
-        <h1 className="truncate text-body font-medium text-fg">Agent stack</h1>
+      <div className="flex min-h-8 min-w-0 items-center gap-2">
+        <PageTitle>Skills</PageTitle>
       </div>
 
       <StackTabs view={view} syncNeedsAttention={syncNeedsAttention} onViewChange={onViewChange} />
@@ -106,7 +101,7 @@ function StackTabs({
   return (
     <div
       role="tablist"
-      aria-label="Agent stack views"
+      aria-label="Skills views"
       onKeyDown={moveSelection}
       className="desktop-no-drag flex h-7 items-center gap-1 max-md:order-last max-md:col-span-2 max-md:-ml-2.5"
     >

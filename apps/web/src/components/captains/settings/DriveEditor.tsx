@@ -65,7 +65,7 @@ export function DriveEditor({
   return (
     <section
       aria-label={path}
-      className="mr-2 mb-3 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-card bg-panel @max-[37rem]/pane:ml-2"
+      className="mr-2 mb-3 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-card bg-panel shadow-raised @max-[37rem]/pane:ml-2"
     >
       <div className="flex h-10.5 shrink-0 items-center gap-2 pr-2 pl-4.5">
         <span className="type-mono-label min-w-0 truncate font-semibold text-fg">{path}</span>

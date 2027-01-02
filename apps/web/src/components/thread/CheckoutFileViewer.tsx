@@ -186,7 +186,7 @@ export function CheckoutFileProvider({
   );
 }
 
-const INLINE_CODE = "text-[0.8125rem] text-fg";
+const INLINE_CODE = "text-[0.875em] text-fg";
 
 /** Inline code from a reply, shown as a file chip when it names a file in the thread's checkout. */
 export function InlineCode({ text }: { readonly text: string }) {
@@ -212,7 +212,7 @@ export function InlineCode({ text }: { readonly text: string }) {
       className={cn(
         CODE_PILL,
         INLINE_CODE,
-        "inline cursor-pointer underline decoration-fg/20 underline-offset-2 outline-none transition-colors duration-(--dur-hover) hover:decoration-fg/60 focus-visible:shadow-focus",
+        "inline cursor-pointer outline-none transition-colors duration-(--dur-hover) hover:bg-(--code-pill-bg-hover) focus-visible:shadow-focus",
       )}
     >
       <Icon icon={FileIcon} className={cn(INLINE_ICON_CLASS, "text-fg-muted")} />

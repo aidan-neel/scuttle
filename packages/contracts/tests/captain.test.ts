@@ -81,7 +81,6 @@ test("legacy and extended thread payloads round trip", () => {
     captain: facet,
     captainSummary: summary,
     captainThreadId: "lead",
-    folderId: "f",
     pinned: true,
     tags: ["a"],
     splitKind: "crew",
@@ -90,23 +89,16 @@ test("legacy and extended thread payloads round trip", () => {
   };
   for (const value of [thread, extended])
     expect<unknown>(Schema.decodeUnknownSync(C.Thread)(value)).toEqual(value);
+  expect<unknown>(Schema.decodeUnknownSync(C.Thread)({ ...extended, folderId: "legacy" })).toEqual(
+    extended,
+  );
 });
-test("folder patches and action-specific bulk payloads", () => {
+test("action-specific bulk payloads", () => {
   expect(
-    Schema.is(C.Folder)({
-      ...dates,
-      id: "f",
-      name: "Work",
-      color: null,
-      sortOrder: 0,
-      collapsed: false,
-    }),
-  ).toBe(true);
-  expect(Schema.is(C.CreateFolderRequest)({ name: "Work" })).toBe(true);
-  expect(Schema.is(C.UpdateFolderRequest)({ collapsed: true })).toBe(true);
+    Schema.is(C.BulkThreadActionRequest)({ threadIds: ["t"], action: "folder", folderId: null }),
+  ).toBe(false);
   for (const action of [
     { action: "tag", tag: "ready" },
-    { action: "folder", folderId: null },
     { action: "captain", captainThreadId: "t" },
     { action: "pin", pinned: true },
     { action: "settle" },
@@ -295,7 +287,6 @@ test("workspace invalidations and optional browser evidence", () => {
     expect(Schema.is(C.ServerWsMessage)({ kind, threadId: "t" })).toBe(true);
     expect(Schema.is(C.WorkspaceChangedEvent)({ kind })).toBe(false);
   }
-  expect(Schema.is(C.WorkspaceChangedEvent)({ kind: "folders.changed" })).toBe(true);
   expect(
     Schema.is(C.WorkspaceChangedEvent)({
       kind: "drive.changed",

@@ -1,5 +1,6 @@
 import {
   CreateProjectInput,
+  DirectoryListingOptions,
   EnsureScratchProjectInput,
   GlobalModelStackSyncSnapshot,
   UpdateModelStackEnabledInput,
@@ -14,6 +15,7 @@ import {
 import { ProjectId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { isTrustedOrigin } from "./trustedOrigin.ts";
 import { readUploadPayload } from "./attachmentUpload.ts";
 import { handleGovernance } from "./governanceRoutes.ts";
 import {
@@ -303,10 +305,14 @@ const handleFileSystem = (request: Request, url: URL) =>
     if (request.method.toUpperCase() !== "GET" || url.pathname !== "/api/fs/list") return null;
     const projectService = yield* ProjectService.ProjectService;
     const dir = url.searchParams.get("path") ?? undefined;
-    const includeFiles = url.searchParams.get("includeFiles") === "1";
-    return yield* badRequest.respond(
-      projectService.listDirectory(dir, includeFiles ? { includeFiles: true } : undefined),
-    );
+    const options = Schema.decodeUnknownOption(DirectoryListingOptions)({
+      environmentId: url.searchParams.get("environmentId"),
+      includeFiles: url.searchParams.get("includeFiles") === "1",
+    });
+    if (options._tag === "None") return jsonError("Invalid machine.", 400);
+    if (options.value.environmentId != null && !isTrustedOrigin(request.headers.get("origin"), url))
+      return jsonError("Only Scuttle can browse linked machines.", 403);
+    return yield* badRequest.respond(projectService.listDirectory(dir, options.value));
   });
 
 const handleProjects = (request: Request, url: URL) =>

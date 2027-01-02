@@ -34,7 +34,6 @@ import { estimateContextUsage } from "@/components/home/contextUsage.ts";
 import { QueuedTurnBubbles, useQueuedTurns } from "@/components/thread/QueuedTurnBubbles.tsx";
 import { useComposerFocusRetention } from "@/components/home/useComposerFocusRetention.ts";
 import { agentComposerId } from "@/components/shell/AppShell.tsx";
-import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
 import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
 import { threadNotices } from "@/components/thread/threadNotices.ts";
@@ -142,7 +141,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     composerRef,
     onError: setSubmitError,
   });
-  const rewind = useRewindFlow({ detail, composerRef });
   const pendingQuestion = findPendingQuestion(detail.turns);
   const { isAtBottom, scrollToBottom, unpin, scrollHold, layoutStepped } = useStickToBottom(
     scrollRef,
@@ -293,8 +291,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                   revealTurnId={revealTurnId}
                   checkpoints={detail.checkpoints}
                   visualizations={detail.visualizations}
-                  onRewind={rewind.requestRewind}
-                  canRewind={!isRunning}
                   renderAfterTurn={(turnId) => (
                     <>
                       <TurnAskPills turnId={turnId} />
@@ -406,7 +402,6 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
           )}
         </CaptainComposerDock>
       </ComposerDock>
-      <RewindDialog {...rewind.dialog} />
     </HeightStepContext>
   );
 }

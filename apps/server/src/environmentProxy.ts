@@ -297,6 +297,9 @@ export const handleEnvironmentProxyRequest = (
     }
     if (route.kind === "reject") return jsonError(route.message, route.status);
 
+    if (route.path === "/api/fs/list" && url.searchParams.has("environmentId"))
+      return jsonError("Cannot browse through another machine.", 403);
+
     const rawMethod = request.method.toUpperCase();
     if (rawMethod === "OPTIONS") return new Response(null, { status: 204 });
 

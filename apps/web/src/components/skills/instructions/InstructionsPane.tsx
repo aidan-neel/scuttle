@@ -83,7 +83,7 @@ export function InstructionsPane({
             }}
           />
         ) : (
-          <div className="flex-1 rounded-canvas bg-panel p-5">
+          <div className="flex-1 rounded-canvas bg-panel shadow-raised p-5">
             {models.view.kind === "error" ? (
               <FeedbackLine feedback={{ tone: "error", text: models.view.message }} />
             ) : (

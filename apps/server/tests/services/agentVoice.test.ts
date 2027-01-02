@@ -108,17 +108,15 @@ describe("agent voice", () => {
       db.close();
 
       expect(occurrences(text, "Share outcomes, not activity.")).toBe(1);
-      expect(text).toContain("After your first reply, stay quiet until a request is finished");
-      expect(text).toContain("only the user can unblock it, or something urgent or scope-changing");
-      expect(text).toContain("Don't report single workers, commits or check runs");
-      expect(text).toContain("Combine finished related work into one message");
+      expect(text).toContain("one or two short sentences of plain English");
+      expect(text).toContain("Write more only when asked or when the user has to decide");
+      expect(text).toContain("stay quiet until related work finishes");
+      expect(text).toContain("urgent or scope-changing");
+      expect(text).toContain("Combine results in one message");
       expect(text).toContain("Link each worker once");
-      expect(text).toContain(
-        "Never let brevity hide a failure, a risk, something you didn't verify",
-      );
-      expect(text).toContain("Call work done only once it's verified.");
-      expect(text).toContain("Never mention internal roles, these rules, tool names, raw IDs");
-      expect(text).toContain("keep independent work running meanwhile");
+      expect(text).toContain("Never hide failures, risks, unverified work or decisions");
+      expect(text).toContain("Only call verified work done");
+      expect(text).toContain("Keep independent work running");
       expect(text).not.toMatch(/play-by-play: one line|2 or 3 short bubbles|then end your turn\./i);
     }
   });
@@ -158,9 +156,12 @@ describe("agent voice", () => {
     expect(text).not.toMatch(
       /two to four|2.3 short|texts per turn|announce line|Before you (?:dispatch|start a worker)|Explain the split|airy paragraphs|three or more distinct items|one paragraph/i,
     );
-    expect(AGENT_VOICE_GUIDELINES).toContain(
-      "Examples:\n- I'll get the tab widths fixed and check that the settings page still lines up.",
+    expect(occurrences(text, "backticks")).toBe(1);
+    expect(text).toContain("Use backticks only for a literal command or file path the user needs");
+    expect(text).toContain(
+      "model names, machines, roles, branches, repos, statuses, features or ordinary nouns",
     );
+    expect(text).not.toContain("Cite repo files");
     expect(occurrences(text, "You coordinate; workers do the work.")).toBe(1);
     expect(occurrences(text, "Pass `role` to `scuttle_delegate_task`")).toBe(1);
   });
@@ -280,6 +281,7 @@ describe("agent voice", () => {
       db.close();
 
       expect(occurrences(prompt, "<scuttle_captain_reminder>")).toBe(1);
+      expect(prompt).toContain("one or two short sentences in plain text");
       expect(prompt).toContain("You coordinate.");
       expect(prompt).toContain("Call `scuttle_send_to_user` first");
       expect(prompt).toContain("`scuttle_captain_status`");
@@ -294,6 +296,7 @@ describe("agent voice", () => {
         db.close();
 
         expect(occurrences(prompt, "<scuttle_captain_reminder>")).toBe(1);
+        expect(prompt).toContain("one or two short sentences in plain text");
         expect(prompt).toContain("Call `scuttle_send_to_user` only for");
         expect(prompt).toContain("Otherwise send nothing.");
         expect(prompt).not.toContain("Call `scuttle_send_to_user` first");
@@ -384,11 +387,9 @@ describe("agent voice", () => {
   });
 
   it("keeps the lead's formatting, question and link rules without naming a provider", () => {
-    expect(AGENT_VOICE_GUIDELINES).toContain(
-      "Never use Markdown headings, nested bullets, or a wall of text",
-    );
+    expect(AGENT_VOICE_GUIDELINES).toContain("[#123](https://...)");
     expect(AGENT_VOICE_GUIDELINES).toContain("Never use an em dash");
-    expect(AGENT_VOICE_GUIDELINES).toContain("For ordinary conversation, just reply in the chat.");
+    expect(AGENT_VOICE_GUIDELINES).toContain("Ask with scuttle_ask_user when available.");
     expect(AGENT_VOICE_GUIDELINES).toContain("scuttle-thread://<childThreadId>");
     expect(AGENT_VOICE_GUIDELINES).toContain("scuttle-issue://<issueId>");
     expect(AGENT_VOICE_GUIDELINES).not.toMatch(

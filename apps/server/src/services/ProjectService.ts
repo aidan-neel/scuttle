@@ -4,7 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import {
   type CreateProjectInput,
-  type DirectoryEntry,
+  type DirectoryListingOptions,
   type DirectoryListing,
   type EnsureScratchProjectInput,
   type EnvironmentBinding,
@@ -29,6 +29,8 @@ import { isLocalDirectoryAsync } from "./environment/localFolder.ts";
 import { readEnvironmentBinding } from "./environment/environmentRows.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
+import { EnvironmentTransport } from "./environment/remote/EnvironmentTransport.ts";
+import { listLocalDirectory, listRemoteDirectory } from "./directoryListing.ts";
 import { makeScratchFolder } from "./scratchFolder.ts";
 
 export class ProjectServiceError extends Schema.TaggedError<ProjectServiceError>()(
@@ -114,7 +116,7 @@ export class ProjectService extends Context.Service<
     readonly touchActivity: (id: ProjectId, lastMessage: string) => Effect.Effect<void>;
     readonly listDirectory: (
       rawPath?: string,
-      options?: { readonly includeFiles?: boolean },
+      options?: DirectoryListingOptions,
     ) => Effect.Effect<DirectoryListing, ProjectServiceError>;
   }
 >()("scuttle/server/ProjectService") {}
@@ -124,6 +126,7 @@ const make = Effect.gen(function* () {
   const serverConfig = yield* Effect.serviceOption(ServerConfig.ServerConfig);
   const git = yield* GitService.GitService;
   const eventBus = yield* EventBus.EventBus;
+  const transport = yield* Effect.serviceOption(EnvironmentTransport);
   const resolveEnvironment = yield* environmentResolver;
   const localScratchRoot =
     serverConfig._tag === "Some"
@@ -171,7 +174,13 @@ const make = Effect.gen(function* () {
     if (existing) return yield* toProject(existing);
 
     const id = ProjectId.make(crypto.randomUUID());
-    const name = row.name?.trim() || NodePath.basename(row.path) || "project";
+    const pathApi =
+      row.environment === null
+        ? NodePath
+        : /^[A-Za-z]:/.test(row.path)
+          ? NodePath.win32
+          : NodePath.posix;
+    const name = row.name?.trim() || pathApi.basename(row.path) || "project";
     const now = new Date().toISOString();
     yield* Effect.try({
       try: () =>
@@ -394,70 +403,18 @@ const make = Effect.gen(function* () {
     }
   });
 
-  const IGNORED_DIRS = new Set(["node_modules", "dist", "target", ".git"]);
-  const DIRECTORY_PROBE_CONCURRENCY = 32;
-
   const listDirectory = Effect.fn("ProjectService.listDirectory")(function* (
     rawPath?: string,
-    options?: { readonly includeFiles?: boolean },
+    options?: DirectoryListingOptions,
   ) {
-    const includeFiles = options?.includeFiles === true;
-    const target =
-      rawPath && rawPath.trim().length > 0
-        ? NodePath.resolve(expandHome(rawPath))
-        : NodeOS.homedir();
-    const isDirectory = yield* Effect.promise(() => isLocalDirectoryAsync(target));
-    if (!isDirectory) {
-      return yield* new ProjectServiceError({ detail: `Directory not found: ${target}` });
-    }
-
-    const rawEntries = yield* Effect.tryPromise({
-      try: () => NodeFS.promises.readdir(target, { withFileTypes: true }),
-      catch: () => new ProjectServiceError({ detail: `Cannot read directory: ${target}` }),
-    });
-
-    const visible = rawEntries.filter((dirent) => !dirent.name.startsWith("."));
-    const entries = yield* Effect.forEach(
-      visible,
-      (dirent) =>
-        Effect.promise(async (): Promise<DirectoryEntry | null> => {
-          const fullPath = NodePath.join(target, dirent.name);
-          if (dirent.isDirectory()) {
-            if (includeFiles && IGNORED_DIRS.has(dirent.name)) return null;
-            const isGitRepo = await NodeFS.promises.access(NodePath.join(fullPath, ".git")).then(
-              () => true,
-              () => false,
-            );
-
-            return {
-              name: dirent.name,
-              path: fullPath,
-              isGitRepo,
-              ...(includeFiles ? { kind: "directory" as const } : {}),
-            };
-          }
-          if (includeFiles && dirent.isFile()) {
-            return { name: dirent.name, path: fullPath, isGitRepo: false, kind: "file" };
-          }
-
-          return null;
-        }),
-      { concurrency: DIRECTORY_PROBE_CONCURRENCY },
-    ).pipe(Effect.map((probed) => probed.filter((entry) => entry !== null)));
-    entries.sort((a, b) => {
-      const aFile = a.kind === "file" ? 1 : 0;
-      const bFile = b.kind === "file" ? 1 : 0;
-      if (aFile !== bFile) return aFile - bFile;
-      if (a.isGitRepo !== b.isGitRepo) return a.isGitRepo ? -1 : 1;
-      return a.name.localeCompare(b.name);
-    });
-
-    const parent = NodePath.dirname(target);
-    return {
-      path: target,
-      parentPath: parent !== target ? parent : null,
-      entries: entries.slice(0, includeFiles ? 200 : 100),
-    };
+    const environment = yield* resolveEnvironment(options?.environmentId).pipe(
+      Effect.mapError(() => new ProjectServiceError({ detail: "Machine unavailable." })),
+    );
+    const listing =
+      environment === null
+        ? listLocalDirectory(rawPath, options?.includeFiles)
+        : listRemoteDirectory(transport, environment.id, rawPath);
+    return yield* listing.pipe(Effect.mapError((detail) => new ProjectServiceError({ detail })));
   });
 
   // Seed the current workspace directory if no projects exist yet so CLI/dev mode is immediately usable.

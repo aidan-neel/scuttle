@@ -24,8 +24,6 @@ const COPY_LABEL: Record<CopyState, string> = {
 
 const COPY_ICON = { idle: CopyIcon, copied: CheckIcon, failed: DangerTriangleIcon };
 
-const EDGE = "h-[0.6875rem] self-end border-t border-edge";
-
 const ARROW_SCROLL: Partial<Record<string, number>> = { ArrowLeft: -40, ArrowRight: 40 };
 
 const scrollWithKeys = (event: KeyboardEvent<HTMLPreElement>) => {
@@ -44,7 +42,7 @@ const scrollWithKeys = (event: KeyboardEvent<HTMLPreElement>) => {
   pre.scrollTo({ left: event.key === "Home" ? 0 : pre.scrollWidth });
 };
 
-const DIFF_ROW = "-mx-4 block w-max min-w-[calc(100%_+_2rem)] px-4";
+const DIFF_ROW = "-mx-3.5 block w-max min-w-[calc(100%_+_1.75rem)] px-3.5";
 
 const DIFF_ROW_KIND: Record<DiffRowKind, string> = {
   add: "bg-(--diff-add-bg) text-(--diff-add-fg)",
@@ -107,32 +105,32 @@ export function CodeBlock({
   };
 
   return (
-    <figure className="my-3 min-w-0 font-sans">
-      <figcaption className="flex h-[1.375rem] items-center">
-        <span aria-hidden className={cn(EDGE, "w-2.5 rounded-tl-card border-l")} />
-        <span className="px-1.5 font-mono text-meta leading-none text-fg-muted">
-          {lang || "text"}
-        </span>
-        <span aria-hidden className={cn(EDGE, "flex-1")} />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={COPY_LABEL[copy]}
-          onClick={onCopy}
-          className="mx-0.5 text-fg-muted"
-        >
-          <Icon
-            icon={COPY_ICON[copy]}
-            className={cn(
-              "size-4",
-              copy === "copied" && "text-success",
-              copy === "failed" && "text-danger",
-            )}
-          />
-        </Button>
-        <span aria-hidden className={cn(EDGE, "w-2.5 rounded-tr-card border-r")} />
-      </figcaption>
+    <figure className="relative my-3 min-w-0 overflow-hidden rounded-card border border-edge bg-(--code-block-bg) font-sans first:mt-0 last:mb-0">
+      {lang && (
+        <figcaption className="flex h-8 items-center pr-10 pl-3.5 text-meta text-fg-muted">
+          {lang}
+        </figcaption>
+      )}
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={COPY_LABEL[copy]}
+        onClick={onCopy}
+        className={cn(
+          "absolute right-1.5 z-1 bg-(--code-block-bg) text-fg-muted",
+          lang ? "top-[0.3125rem]" : "top-[0.6875rem]",
+        )}
+      >
+        <Icon
+          icon={COPY_ICON[copy]}
+          className={cn(
+            "size-3.5",
+            copy === "copied" && "text-success",
+            copy === "failed" && "text-danger",
+          )}
+        />
+      </Button>
       <pre
         ref={preRef}
         role={overflowing ? "region" : undefined}
@@ -140,8 +138,10 @@ export function CodeBlock({
         tabIndex={overflowing ? 0 : undefined}
         onKeyDown={overflowing ? scrollWithKeys : undefined}
         className={cn(
-          "overflow-x-auto rounded-b-card border-x border-b border-edge px-4 pt-2 pb-3.5 font-mono text-[0.8125rem] leading-[1.6] text-fg-secondary",
-          overflowing && "focus-visible:shadow-[var(--shadow-focus)] focus-visible:outline-none",
+          "overflow-x-auto px-3.5 pb-3 font-mono text-[0.78125rem] leading-[1.6] text-fg-secondary",
+          lang ? "pt-0.5" : "pt-3",
+          overflowing &&
+            "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary/50",
         )}
       >
         <code>
