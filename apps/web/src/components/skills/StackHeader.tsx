@@ -56,7 +56,7 @@ export function StackHeader({
           contentClassName="pr-2"
           buttonClassName="-mr-0.5 ml-[max(-0.375rem,calc(var(--desktop-mac-canvas-inset)-1rem))]"
         />
-        <h1 className="truncate text-body font-medium text-fg">Agent stack</h1>
+        <h1 className="truncate text-body font-medium text-fg">Skills</h1>
       </div>
 
       <StackTabs view={view} syncNeedsAttention={syncNeedsAttention} onViewChange={onViewChange} />
@@ -106,7 +106,7 @@ function StackTabs({
   return (
     <div
       role="tablist"
-      aria-label="Agent stack views"
+      aria-label="Skills views"
       onKeyDown={moveSelection}
       className="desktop-no-drag flex h-7 items-center gap-1 max-md:order-last max-md:col-span-2 max-md:-ml-2.5"
     >

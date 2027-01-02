@@ -45,7 +45,7 @@ describe("stack header", () => {
   });
 
   test("arrow keys move the selected tab and focus, wrapping at the ends", async () => {
-    const host = await renderComponent(Header, "Agent stack");
+    const host = await renderComponent(Header, "Skills");
     await act(async () => selectedTab(host)?.focus());
 
     await press("ArrowRight");
@@ -59,13 +59,13 @@ describe("stack header", () => {
   });
 
   test("says in words that Sync needs attention", async () => {
-    const host = await renderComponent(Header, "Agent stack");
+    const host = await renderComponent(Header, "Skills");
 
     expect(buttonByText(host, "Sync")?.textContent).toBe("Sync, needs attention");
   });
 
   test("offers only the actions of the open view", async () => {
-    const host = await renderComponent(Header, "Agent stack");
+    const host = await renderComponent(Header, "Skills");
     expect(buttonByText(host, "Rescan")).toBeDefined();
     expect(buttonByText(host, "Sync now")).toBeUndefined();
 
@@ -77,7 +77,7 @@ describe("stack header", () => {
   });
 
   test("adds a skill by writing it or from Git", async () => {
-    const host = await renderComponent(Header, "Agent stack");
+    const host = await renderComponent(Header, "Skills");
 
     for (const label of ["Write a skill", "Add from Git"]) {
       await act(async () => buttonByText(host, "Add skill")?.click());

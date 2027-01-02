@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import { Filter as FilterIcon, Refresh as RefreshIcon } from "@mynaui/icons-react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { AnimatePresence } from "motion/react";
 import { useRef, useState } from "react";
 import { useGithubForge } from "@/components/git/useGithubForge.ts";
@@ -49,6 +49,10 @@ export const Route = createFileRoute("/pulls")({
   validateSearch: (search: Record<string, unknown>): PullsSearch => {
     const pr = search["pr"];
     return typeof pr === "string" && pr.length > 0 ? { pr } : {};
+  },
+  // The page is off for now. Drop this redirect to bring it back.
+  beforeLoad: () => {
+    throw redirect({ to: "/", replace: true });
   },
   component: PullRequestsPage,
 });
