@@ -68,6 +68,7 @@ interface ClaudeFixtureOptions {
   readonly output?: number;
   readonly cacheRead?: number;
   readonly cacheWrite?: number;
+  readonly hourly?: number;
   readonly costUsd?: number;
 }
 
@@ -80,6 +81,7 @@ const claudeLine = (options: ClaudeFixtureOptions): string => {
       output_tokens: options.output ?? 10,
       cache_read_input_tokens: options.cacheRead ?? 50,
       cache_creation_input_tokens: options.cacheWrite ?? 20,
+      cache_creation: options.hourly ? { ephemeral_1h_input_tokens: options.hourly } : undefined,
     },
   };
   if (options.id === undefined) delete message.id;
@@ -137,7 +139,12 @@ describe("incremental JSONL usage scanning", () => {
     writeLines(file, [
       claudeLine({ id: "msg-1", timestamp: "2026-11-27T09:10:00.000Z", output: 10, costUsd: 0.1 }),
       claudeLine({ id: "msg-1", timestamp: "2026-11-27T09:10:02.000Z", output: 200, costUsd: 0.2 }),
-      claudeLine({ requestId: "req-1", timestamp: "2026-11-27T09:11:00.000Z", input: 5 }),
+      claudeLine({
+        requestId: "req-1",
+        timestamp: "2026-11-27T09:11:00.000Z",
+        input: 5,
+        hourly: 12,
+      }),
       claudeLine({ timestamp: "2026-11-27T09:12:00.000Z", input: 7 }),
     ]);
 
@@ -163,6 +170,7 @@ describe("incremental JSONL usage scanning", () => {
     const incremental = await scanFallback(jobFor("claude", file, first.checkpoint));
     const full = await scanFallback(jobFor("claude", file));
     expectSameUsage(incremental, full);
+    expect(incremental.buckets[0]?.cacheCreation1hTokens).toBe(12);
     expect(parseCheckpoint(incremental.checkpoint)?.offset).toBe(NodeFS.statSync(file).size);
 
     NodeFS.appendFileSync(

@@ -41,11 +41,13 @@ export const ContextBreakdown = Schema.Struct({
 export type ContextBreakdown = typeof ContextBreakdown.Type;
 
 export const TurnUsage = Schema.Struct({
-  /** ACP session occupancy. This snapshot carries no billable counts. */
+  /** Session occupancy. This snapshot carries no billable counts. */
   contextTokens: Schema.optionalKey(Schema.Number),
   inputTokens: Schema.Number,
   outputTokens: Schema.Number,
   cacheReadTokens: Schema.optionalKey(Schema.Number),
+  cacheMeasuredTokens: Schema.optionalKey(Schema.Number),
+  cacheCreation1hTokens: Schema.optionalKey(Schema.Number),
   cacheCreationTokens: Schema.optionalKey(Schema.Number),
   contextWindowTokens: Schema.optionalKey(Schema.Number),
   /** Context the turn's first request held, before any tool output joined it. */

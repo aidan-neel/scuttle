@@ -311,11 +311,18 @@ const runClaudeSession = async (input: HarnessTurnInput): Promise<HarnessTurnRes
       }
     };
 
+    const resumeSteer = () => {
+      failedResult = undefined;
+      finalResultText = undefined;
+      harnessNotice = undefined;
+      textBlockBreakPending = true;
+    };
+
     const onResult = (parsed: Record<string, unknown>) => {
       if (typeof parsed.total_cost_usd === "number" && Number.isFinite(parsed.total_cost_usd)) {
         sessionCostUsd = parsed.total_cost_usd;
       }
-      turnTotals = parseClaudeTurnTotals(parsed) ?? turnTotals;
+      turnTotals = parseClaudeTurnTotals(parsed, turnTotals) ?? turnTotals;
       sessionModelCosts = parseClaudeModelCosts(parsed);
       const parsedUsage = parseClaudeUsage(parsed, input.model, lastCallUsage);
       if (parsedUsage) {
@@ -336,11 +343,8 @@ const runClaudeSession = async (input: HarnessTurnInput): Promise<HarnessTurnRes
         }
       }
 
-      if (stdin.consumeSteer()) {
-        failedResult = undefined;
-        finalResultText = undefined;
-        harnessNotice = undefined;
-        textBlockBreakPending = true;
+      if (stdin.interruptResult()) {
+        if (!stdin.pendingSteer()) resumeSteer();
       } else {
         input.onSteerReady?.(undefined);
         stdin.replySettled();
@@ -388,6 +392,7 @@ const runClaudeSession = async (input: HarnessTurnInput): Promise<HarnessTurnRes
           }
           return;
         case "user":
+          if (parsed.isReplay === true && stdin.replay(parsed.uuid)) resumeSteer();
           if (isObject(parsed.message) && Array.isArray(parsed.message.content)) {
             onToolResults(parsed.message.content);
           }

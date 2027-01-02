@@ -169,7 +169,8 @@ export const museEvents = (emit: HarnessTurnInput["emit"]) => {
         const context = decodeContext(params);
         windowTokens = context.windowTokens ?? windowTokens;
         usage = {
-          inputTokens: context.usedTokens,
+          contextTokens: context.usedTokens,
+          inputTokens: 0,
           outputTokens: 0,
           ...omitUndefined({ contextWindowTokens: windowTokens }),
         };

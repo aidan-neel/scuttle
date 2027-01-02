@@ -50,6 +50,13 @@ export function planSections(
   }
   if (fresh || repo.hash !== storedRepoHash(stored))
     delta.push(...repo.sections, ...repo.withdrawal);
+  const unconfirmed = { ...previous, ...hashes };
+  for (const name of Object.keys(unconfirmed)) {
+    if (hashes[name] !== previous[name]) unconfirmed[name] = "unconfirmed";
+  }
+  const priorRepo = storedRepoHash(stored);
+  const pendingRepo = repo.hash === priorRepo ? priorRepo : "r:unconfirmed|s:unconfirmed";
+  const unconfirmedHash = composeContextHash(JSON.stringify(unconfirmed), pendingRepo);
   const base = active.length ? JSON.stringify(hashes) : "";
   const hash = composeContextHash(base, repo.hash);
   const freshHash = composeContextHash(base, repo.sections.length ? repo.hash : null);
@@ -59,7 +66,7 @@ export function planSections(
     hash,
     changed,
     effects: {
-      ...(hash !== (stored ?? "") || (fresh && hash) ? { contextHash: hash } : {}),
+      ...(hash !== (stored ?? "") || (fresh && hash) ? { contextHash: hash, unconfirmedHash } : {}),
       freshContextHash: freshHash,
     },
   };

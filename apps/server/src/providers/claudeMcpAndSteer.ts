@@ -165,6 +165,7 @@ export const buildClaudeArgs = (input: HarnessTurnInput): string[] => {
     "stream-json",
     "--verbose",
     "--include-partial-messages",
+    "--replay-user-messages",
     "--permission-mode",
     claudePermissionMode(input),
     "--permission-prompt-tool",

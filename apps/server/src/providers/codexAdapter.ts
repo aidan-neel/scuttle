@@ -119,7 +119,6 @@ const requestCodexUserInput = async (
         first && first.options.length > 0 ? first.options : [{ id: "Continue", label: "Continue" }],
       ...(questions.length > 0 ? { questions } : {}),
       resolve: (value) => {
-        input.onSteerReady?.(undefined);
         input.signal.removeEventListener("abort", onAbort);
         resolve(value);
       },

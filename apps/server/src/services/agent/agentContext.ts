@@ -175,7 +175,11 @@ export const wrapPromptForThread = (input: {
   const hasCompletedTurn = hasCompletedTurnInEpoch(db, thread.id, thread.sessionEpoch ?? 0);
   const isResumedSession = Boolean(thread.providerSessionId);
   const storedHash = readThreadContextHash(db, thread.id);
-  const isFreshProviderSession = !isResumedSession || !hasCompletedTurn || storedHash === "pending";
+  const isFreshProviderSession =
+    !isResumedSession ||
+    !hasCompletedTurn ||
+    storedHash === "pending" ||
+    storedHash === "compacted";
   const repo = planRepoDelivery({
     snapshot: repoContextScan,
     providerKind: effectiveKind,
@@ -243,6 +247,12 @@ export const wrapPromptForThread = (input: {
     const ctxSections = [
       ...ifPresent(planNotice),
       ...(isFreshProviderSession ? intro : []),
+      ...(activeDelegation &&
+      isResumedSession &&
+      isFreshProviderSession &&
+      !userPrompt.includes(activeDelegation.brief)
+        ? [formatWorkerBrief(activeDelegation)]
+        : []),
       ...threadDelivery.delta,
       ...(isFreshProviderSession ? notes.fresh : notes.resumed),
       ...ifPresent(threadDelta.header),

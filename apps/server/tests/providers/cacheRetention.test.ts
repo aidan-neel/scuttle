@@ -64,15 +64,17 @@ const rl=(await import("node:readline")).createInterface({input:process.stdin});
 const send=msg=>console.log(JSON.stringify(msg));
 let interrupted=false;
 rl.on("line",line=>{
- const {id,method,params,type,request,message}=JSON.parse(line);
+ const {id,method,params,type,request,message,uuid}=JSON.parse(line);
  if(type==="user"){
    send({type:"system",subtype:"init",session_id:"existing"});
+   if(interrupted)send({type:"user",isReplay:true,uuid,message});
    if(interrupted)send({type:"result",result:message.content,session_id:"existing",usage:{input_tokens:50,cache_read_input_tokens:100,output_tokens:5}});
  } else if(request?.subtype==="interrupt"){
    interrupted=true;
    send({type:"result",is_error:true,subtype:"error_during_execution",session_id:"existing"});
  } else if(method==="thread/start")send({id,result:{thread:{id:"existing"}}});
- else if(method==="turn/start")send({id,result:{turn:{id:"active"}}});
+ else if(method==="turn/start"){send({id,result:{turn:{id:"active"}}});setTimeout(()=>send({id:"q",method:"item/tool/requestUserInput",params:{questions:[]}}),10);}
+ else if(id==="q")send({method:"item/agentMessage/delta",params:{itemId:"note",delta:"answered"}});
  else if(method==="turn/steer"){
    if(params.threadId!=="existing" || params.expectedTurnId!=="active")process.exit(1);
    send({id,result:{turnId:"active"}});
@@ -83,6 +85,8 @@ rl.on("line",line=>{
       );
       const ready = Promise.withResolvers<(prompt: string) => Promise<boolean>>();
       const adapter = kind === "claude" ? claudeAdapter : codexAdapter;
+      let registered = false;
+      const answered = Promise.withResolvers<void>();
       const result = adapter.runTurn({
         config: fakeProviderConfig(kind, kind, binary),
         cwd,
@@ -91,19 +95,63 @@ rl.on("line",line=>{
         model: "default",
         interactionMode: "default",
         runtimeMode: "auto",
-        emit: () => {},
+        emit: (event) => {
+          if (event.kind === "approval.requested") {
+            event.resolve({ optionId: "Continue" });
+            answered.resolve();
+          }
+        },
         onSteerReady: (send) => {
+          registered = !!send;
           if (send) ready.resolve(send);
         },
       });
       const send = await ready.promise;
+      if (kind === "codex") await answered.promise;
+      const retained = registered;
       expect(await send("change course")).toBe(true);
       expect(await result).toMatchObject({
         providerSessionId: "existing",
         finalText: "change course",
       });
+      expect(retained).toBe(true);
     },
   );
+  test("preserves the terminal answer if Claude exits without acknowledging the steer", async () => {
+    const cwd = temp.make("scuttle-steer-exit-");
+    const binary = writeFakeScript(
+      cwd,
+      "final",
+      `
+const rl=(await import("node:readline")).createInterface({input:process.stdin});
+const send=msg=>console.log(JSON.stringify(msg));
+rl.on("line",line=>{
+ const msg=JSON.parse(line);
+ if(msg.type!=="user") return;
+ if(msg.message.content==="start") return send({type:"system",subtype:"init",session_id:"existing"});
+ send({type:"user",isReplay:true,uuid:"another-message",message:msg.message});
+ send({type:"result",result:"original answer",session_id:"existing"});
+ setTimeout(()=>process.exit(0),20);
+});`,
+    );
+    const ready = Promise.withResolvers<(prompt: string) => Promise<boolean>>();
+    const result = claudeAdapter.runTurn({
+      config: fakeProviderConfig("claude", "claude", binary),
+      cwd,
+      signal: new AbortController().signal,
+      prompt: "start",
+      model: "default",
+      interactionMode: "default",
+      runtimeMode: "auto",
+      emit: () => {},
+      onSteerReady: (send) => {
+        if (send) ready.resolve(send);
+      },
+    });
+    const send = await ready.promise;
+    expect(await send("too late")).toBe(false);
+    expect(await result).toMatchObject({ finalText: "original answer" });
+  });
   test("does not steer into a process running with superseded settings", async () => {
     const env = await makeQueueHarness();
     const ready = Promise.withResolvers<void>();
@@ -153,7 +201,11 @@ rl.on("line",line=>{
       );
       expect(result).toMatchObject({
         kind: "steered",
-        turn: { id: first.id, userMessage: "Original\n\nNow" },
+        turn: {
+          id: first.id,
+          userMessage: "Original",
+          steeringMessages: [{ prompt: "Now", origin: "user" }],
+        },
       });
       expect(received).toEqual(["Now"]);
       expect(run).toHaveBeenCalledTimes(1);
@@ -166,7 +218,11 @@ rl.on("line",line=>{
       expect((await env.turns())[0]).toMatchObject({
         id: first.id,
         status: "interrupted",
-        userMessage: "Original\n\nNow\n\nLater",
+        userMessage: "Original",
+        steeringMessages: [
+          { prompt: "Now", origin: "user" },
+          { prompt: "Later", origin: "user" },
+        ],
       });
     } finally {
       run.mockRestore();

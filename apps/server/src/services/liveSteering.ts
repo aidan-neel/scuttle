@@ -1,11 +1,12 @@
 import type { Database } from "bun:sqlite";
-import type { Thread, ThreadTurn, TurnOrigin } from "@scuttle/contracts";
+import { looksLikeSkillInvocation } from "./SkillService.ts";
+import type { SteeringMessage, Thread, ThreadTurn, TurnOrigin } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "./EventBus.ts";
 import { hasOpenQuestion } from "./openQuestions.ts";
 import { hasPendingThreadLocation } from "./threadLocationUpdate.ts";
 import { publishQueue, turnStartError } from "./threadQueueDispatch.ts";
-import { claimQueuedTurn, readQueuedTurnById } from "./threadQueueStore.ts";
+import { readQueuedTurnById } from "./threadQueueStore.ts";
 import { readTurnById } from "./threadStore.ts";
 import type { TurnMessageInput } from "./turnRunInput.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
@@ -40,6 +41,7 @@ export function liveSteer(
     !input.prompt.trim() ||
     input.attachments?.length ||
     input.promptChips?.length ||
+    looksLikeSkillInvocation(input.prompt) ||
     input.prompt.trimStart().startsWith("/") ||
     (input.modelSelection && !Bun.deepEquals(input.modelSelection, thread.modelSelection)) ||
     (input.runtimeMode && input.runtimeMode !== thread.runtimeMode) ||
@@ -51,16 +53,46 @@ export function liveSteer(
     return undefined;
 
   const attempt = async (): Promise<ThreadTurn | undefined> => {
-    const accepted = await send(input.prompt);
-    if (activeRuns.get(thread.id) !== run || run.controller.signal.aborted)
-      throw new Error("The turn stopped during steering.");
-    if (!accepted) return undefined;
-    db.query(
-      "UPDATE turns SET user_message = user_message || ? WHERE id = ? AND status='running'",
-    ).run("\n\n" + input.prompt, run.turnId);
-    if (queuedId && Bun.deepEquals(input, readQueuedTurnById(db, thread.id, queuedId))) {
-      claimQueuedTurn(db, thread.id, queuedId);
+    const original = readTurnById(db, run.turnId, thread.modelSelection);
+    if (!original || original.status !== "running")
+      throw new Error("The turn stopped before steering.");
+    const message: SteeringMessage = {
+      id: queuedId ?? crypto.randomUUID(),
+      origin,
+      prompt: input.prompt,
+      createdAt: new Date().toISOString(),
+      assistantMessageOffset: (run.overlayTurn?.(original) ?? original).assistantMessage.length,
+    };
+    if (queuedId) {
+      db.transaction(() => {
+        if (!Bun.deepEquals(input, readQueuedTurnById(db, thread.id, queuedId)))
+          throw new Error("The queued message changed before steering.");
+        db.query(
+          "UPDATE queued_turns SET status='steering' WHERE thread_id=? AND id=? AND status='queued'",
+        ).run(thread.id, queuedId);
+      })();
       publishQueue(db, eventBus, thread.id);
+    }
+    let accepted = false;
+    try {
+      accepted = await send(input.prompt);
+    } finally {
+      db.transaction(() => {
+        if (accepted)
+          db.query(
+            "UPDATE turns SET steering_json=json_insert(COALESCE(steering_json,'[]'),'$[#]',json(?)) WHERE id=? AND thread_id=?",
+          ).run(JSON.stringify(message), run.turnId, thread.id);
+        if (queuedId)
+          db.query(
+            "UPDATE queued_turns SET status=?, updated_at=? WHERE thread_id=? AND id=? AND status='steering'",
+          ).run(accepted ? "promoted" : "queued", new Date().toISOString(), thread.id, queuedId);
+      })();
+      if (queuedId && !accepted) publishQueue(db, eventBus, thread.id);
+    }
+    if (!accepted) {
+      if (activeRuns.get(thread.id) !== run || run.controller.signal.aborted)
+        throw new Error("The turn stopped during steering.");
+      return undefined;
     }
     const stored = readTurnById(db, run.turnId, thread.modelSelection);
     const turn = stored && (run.overlayTurn?.(stored) ?? stored);

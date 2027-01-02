@@ -87,6 +87,36 @@ const render = (value: ThreadTurn, lead: LeadIdentity | null = null) =>
   );
 
 describe("turn approval order", () => {
+  it("shows steering in order even when the worker brief hides the original prompt", () => {
+    const value = turn([], {
+      status: "completed",
+      assistantMessage: "BeforeAfter",
+      steeringMessages: [
+        {
+          id: "1",
+          origin: "agent",
+          prompt: "Message from your parent while you work:\n\nParent update",
+          createdAt: AT,
+          assistantMessageOffset: 6,
+        },
+        { id: "2", origin: "user", prompt: "User reply", createdAt: AT, assistantMessageOffset: 6 },
+      ],
+    });
+    const html = renderToStaticMarkup(
+      <ThreadTurnView
+        hidePrompt
+        turn={value}
+        agentPromptAuthor="Pip"
+        returnFocusId="composer"
+        onRespondApproval={async () => undefined}
+      />,
+    );
+    expect(html).not.toContain(value.userMessage);
+    expect(html).toContain("Pip");
+    expect(html.indexOf("Parent update")).toBeGreaterThan(html.indexOf("Before"));
+    expect(html.indexOf("User reply")).toBeGreaterThan(html.indexOf("Parent update"));
+    expect(html.indexOf("After")).toBeGreaterThan(html.indexOf("User reply"));
+  });
   it("puts a pending permission after the reply streamed before the tool call", () => {
     const html = render(turn([permission()]));
     const reply = html.indexOf(REPLY);

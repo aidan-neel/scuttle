@@ -13,6 +13,7 @@ export interface ClaudeDedupEntry {
   readonly outputTokens: number;
   readonly cacheReadTokens: number;
   readonly cacheWriteTokens: number;
+  readonly cacheCreation1hTokens?: number;
   readonly costUsd: number;
 }
 
@@ -178,6 +179,7 @@ export const encodeCheckpoint = (checkpoint: ScanCheckpoint): string => {
           entry.cacheReadTokens,
           entry.cacheWriteTokens,
           formatCost(entry.costUsd),
+          entry.cacheCreation1hTokens ?? 0,
         ])}`,
       );
     }
@@ -213,7 +215,8 @@ interface ParsedEntry {
 
 const parseEntryFields = (raw: string, stringCount: number): ParsedEntry | null => {
   const parts = raw.split("|");
-  if (parts.length !== stringCount + 5) return null;
+  if (parts.length !== stringCount + 5 && !(stringCount === 3 && parts.length === stringCount + 6))
+    return null;
   const strings: string[] = [];
   for (let index = 0; index < stringCount; index += 1) {
     const decoded = decodeComponent(parts[index]!);
@@ -228,6 +231,9 @@ const parseEntryFields = (raw: string, stringCount: number): ParsedEntry | null 
   }
   const costUsd = parseCost(parts[stringCount + 4]!);
   if (costUsd === null) return null;
+  const hourly = parseUint(parts[stringCount + 5] ?? "0");
+  if (hourly === null) return null;
+  ints.push(hourly);
   return { strings, ints, costUsd };
 };
 
@@ -285,6 +291,7 @@ export const parseCheckpoint = (raw: string): ScanCheckpoint | null => {
         outputTokens: entry.ints[1]!,
         cacheReadTokens: entry.ints[2]!,
         cacheWriteTokens: entry.ints[3]!,
+        ...(entry.ints[4] ? { cacheCreation1hTokens: entry.ints[4] } : {}),
         costUsd: entry.costUsd,
       });
     }

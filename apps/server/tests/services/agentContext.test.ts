@@ -296,6 +296,15 @@ describe("agentContext & check-in scheduler", () => {
       expect(occurrences(resumed.freshSessionPrompt ?? "", brief)).toBe(1);
       expect(resumed.freshSessionPrompt).toContain("<scuttle_worker_brief");
       expect(resumed.freshSessionPrompt).toContain("Task (pr): Fix session recovery");
+      updateThreadContextHash(env.db, env.thread.id, "pending", 0);
+      const retry = wrapPromptForThread({
+        db: env.db,
+        thread: { ...env.thread, providerSessionId: "replacement" },
+        userPrompt: "Try again",
+        apiBaseUrl: "http://scuttle.test",
+        providerKind: kind,
+      });
+      expect(occurrences(retry.prompt, brief)).toBe(1);
       env.db.close();
     },
   );

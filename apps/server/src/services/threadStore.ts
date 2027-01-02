@@ -221,6 +221,7 @@ export const listThreadsPage = (
 
 export { readThreadContextHash, updateThreadContextHash } from "./threadContextHash.ts";
 export const recoverInterruptedThreads = (db: Database): void => {
+  db.run("UPDATE queued_turns SET status='queued' WHERE status='steering'");
   const runningTurns = db
     .query<
       {

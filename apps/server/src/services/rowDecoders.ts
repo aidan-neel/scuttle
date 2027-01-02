@@ -193,6 +193,8 @@ export const parseTurnUsage = (raw: string | null | undefined): TurnUsage | unde
     inputTokens,
     outputTokens,
     cacheReadTokens,
+    cacheMeasuredTokens,
+    cacheCreation1hTokens,
     cacheCreationTokens,
     contextWindowTokens,
     startContextTokens,
@@ -205,6 +207,8 @@ export const parseTurnUsage = (raw: string | null | undefined): TurnUsage | unde
     !Number.isFinite(outputTokens) ||
     !isOptionalNumber(contextTokens) ||
     !isOptionalNumber(cacheReadTokens) ||
+    !isOptionalNumber(cacheMeasuredTokens) ||
+    !isOptionalNumber(cacheCreation1hTokens) ||
     !isOptionalNumber(cacheCreationTokens) ||
     !isOptionalNumber(contextWindowTokens) ||
     !isOptionalNumber(startContextTokens)
@@ -217,6 +221,8 @@ export const parseTurnUsage = (raw: string | null | undefined): TurnUsage | unde
     ...omitUndefined({
       contextTokens,
       cacheReadTokens,
+      cacheMeasuredTokens,
+      cacheCreation1hTokens,
       cacheCreationTokens,
       contextWindowTokens,
       startContextTokens,

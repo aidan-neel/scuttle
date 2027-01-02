@@ -58,15 +58,18 @@ interface TokenCounts {
   readonly outputTokens: number;
   readonly cacheReadTokens: number;
   readonly cacheWriteTokens: number;
+  readonly cacheCreation1hTokens?: number | undefined;
 }
 
 export const estimateCostUsd = (model: string, tokens: TokenCounts): number => {
   const rates = pricingForModel(model);
+  const hourly = Math.min(tokens.cacheWriteTokens, Math.max(0, tokens.cacheCreation1hTokens ?? 0));
   return (
     (tokens.inputTokens * rates.inputPerM +
       tokens.outputTokens * rates.outputPerM +
       tokens.cacheReadTokens * rates.cacheReadPerM +
-      tokens.cacheWriteTokens * rates.cacheWritePerM) /
+      (tokens.cacheWriteTokens - hourly) * rates.cacheWritePerM +
+      hourly * rates.inputPerM * 2) /
     1_000_000
   );
 };

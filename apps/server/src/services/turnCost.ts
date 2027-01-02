@@ -145,7 +145,7 @@ export const settleUsage = (
   snapshot: TurnUsage | undefined,
   streamedChars: number,
 ) => {
-  const acp = usesAcpOccupancy(kind);
+  const acp = usesAcpOccupancy(kind) || kind === "muse";
   const reported = billableUsage(totals ?? (acp ? undefined : snapshot));
   const estimate = interrupted && !acp;
   const billedUsage = estimate ? interruptedTurnUsage(reported, streamedChars) : reported;
@@ -260,6 +260,7 @@ export const estimateTurnCost = (
       outputTokens,
       cacheReadTokens: cacheReadTokens ?? 0,
       cacheWriteTokens: cacheCreationTokens ?? 0,
+      cacheCreation1hTokens: usage.cacheCreation1hTokens,
     }),
   );
   return costUsd > 0 ? costUsd : undefined;
@@ -279,6 +280,7 @@ export const recordTurnPerformance = (
     {
       ...input,
       ...omitUndefined({
+        costUsd: input.costUsd ?? estimateTurnCost(input.model, usage),
         inputTokens: usage?.inputTokens,
         outputTokens: usage?.outputTokens,
         cacheReadTokens: usage?.cacheReadTokens,

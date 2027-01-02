@@ -16,6 +16,7 @@ import { type PreTurnBudget, withContextBreakdown } from "./contextBudgetTelemet
 import type { LiveActivityBuffer, PendingActivityRows } from "./liveActivityBuffer.ts";
 import type { LiveTracker } from "./live/liveTracker.ts";
 import { type LiveTurnBuffer, Transcript } from "./liveTurnBuffer.ts";
+import { noteCompaction } from "./agent/turnContextEffects.ts";
 import { logRuntimeEvent } from "./runtimeLog.ts";
 import { readThreadById, readTurnById } from "./threadStore.ts";
 import { carryContextWindow, recordTurnTotals } from "./turnCost.ts";
@@ -27,8 +28,7 @@ import { makeTurnToolContext } from "./turnToolContext.ts";
 
 type HarnessEventOf<K extends HarnessEvent["kind"]> = Extract<HarnessEvent, { readonly kind: K }>;
 
-// A usage broadcast carries the whole thread and turn, and providers report usage per delta,
-// so usage is saved and broadcast together at most this often.
+// Each broadcast carries the entire turn and thread, even when usage updates per delta.
 const USAGE_BROADCAST_INTERVAL_MS = 500;
 
 /** Everything settlement writes with the turn, computed before the transaction and replay-safe. */
@@ -300,7 +300,10 @@ export const makeTurnRecorder = (input: {
   const updateActivity = (event: HarnessEventOf<"activity.updated">) => {
     const item = activitiesByKey.get(event.key);
     if (!item) return;
-
+    if (item.kind === "compaction" && event.status === "completed" && !run.superseded) {
+      run.compacted = true;
+      noteCompaction(db, thread.id, turnEpoch);
+    }
     const now = new Date().toISOString();
     const finished = event.status === "completed" || event.status === "failed";
     const durationMs = finished

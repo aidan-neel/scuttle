@@ -61,7 +61,7 @@ describe("ACP billing provenance", () => {
     using db = fixture();
     const legacy = {
       inputTokens: 380000,
-      outputTokens: 4,
+      outputTokens: 0,
       cacheReadTokens: 0,
       cacheCreationTokens: 0,
       contextWindowTokens: 1000000,

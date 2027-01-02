@@ -18,6 +18,23 @@ const BUBBLE_CLASS =
 const PROMPT_CLASS =
   "rounded-card bg-composer px-3.5 py-2.5 text-[0.9375rem] leading-[1.5] text-fg";
 
+export function SteeringPrompt({ prompt }: { readonly prompt: string }) {
+  const texting = use(LeadIdentityContext) !== null;
+  return (
+    <div data-user-message="" className="my-3 flex justify-end">
+      <div
+        data-user-bubble=""
+        className={cn(
+          "max-w-[78%] break-words whitespace-pre-wrap",
+          texting ? BUBBLE_CLASS : PROMPT_CLASS,
+        )}
+      >
+        {prompt}
+      </div>
+    </div>
+  );
+}
+
 const REVEAL_ON_HOVER =
   "opacity-0 transition-opacity duration-(--dur-hover) group-hover/prompt:opacity-100";
 

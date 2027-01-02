@@ -81,7 +81,7 @@ export const writeScannedUsageBatch = (
           b.outputTokens,
           b.cacheReadTokens,
           b.cacheWriteTokens,
-          b.costUsd,
+          b.costUsd || (b.cacheCreation1hTokens ? estimateCostUsd(b.model, b) : 0),
         );
       }
     }
@@ -232,13 +232,16 @@ export const queryUsageReport = (
             outputTokens: row.outputTokens,
             cacheReadTokens: row.cacheReadTokens,
             cacheWriteTokens: row.cacheWriteTokens,
+            cacheCreation1hTokens: row.cacheCreation1hTokens,
           });
     const savingsUsd = estimateCacheSavingsUsd(row.model, row.cacheReadTokens);
     const sessionKey = `${row.providerKind}:${row.sessionId}`;
 
     allSessions.add(sessionKey);
     totalInput += row.inputTokens;
-    if (row.cacheMeasured === false) unmeasured += row.inputTokens + row.cacheWriteTokens;
+    if (row.cacheMeasuredTokens !== undefined)
+      unmeasured += processed - row.outputTokens - row.cacheMeasuredTokens;
+    else if (row.cacheMeasured === false) unmeasured += row.inputTokens + row.cacheWriteTokens;
     totalOutput += row.outputTokens;
     totalCacheRead += row.cacheReadTokens;
     totalCacheWrite += row.cacheWriteTokens;

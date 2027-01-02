@@ -31,7 +31,10 @@ const TOKEN_ROWS = `
   )
   LEFT JOIN turns u ON u.thread_id = t.id`;
 
-function turnModels(row: TokenRow) {
+function turnModels(row: TokenRow): {
+  counts: ReadonlyArray<TurnUsage & { readonly model: string }>;
+  cost: number;
+} {
   if (!row.model_selection_json) return { counts: [], cost: 0 };
   const { model, providerKind } = parseModelSelection(row.model_selection_json, {
     ...FALLBACK_MODEL,
@@ -39,7 +42,29 @@ function turnModels(row: TokenRow) {
   });
   const { usage, models, legacyOccupancy } = storedBilling(row, providerKind);
   const cost = legacyOccupancy ? 0 : (row.cost_usd ?? 0);
-  const counts: ReadonlyArray<TurnUsage & { readonly model: string }> = models?.some(
+  if (
+    usage?.cacheReadTokens !== undefined &&
+    models?.some((m) => m.cacheReadTokens === undefined)
+  ) {
+    const missing = models.filter((m) => m.cacheReadTokens === undefined);
+    const knownReads = models.reduce((sum, m) => sum + (m.cacheReadTokens ?? 0), 0);
+    if (
+      missing.length === 1 &&
+      usage.cacheMeasuredTokens === undefined &&
+      usage.cacheReadTokens >= knownReads &&
+      usage.inputTokens === models.reduce((sum, m) => sum + m.inputTokens, 0) &&
+      usage.outputTokens === models.reduce((sum, m) => sum + m.outputTokens, 0) &&
+      (usage.cacheCreationTokens ?? 0) === models.reduce((sum, m) => sum + m.cacheCreationTokens, 0)
+    ) {
+      const reads = usage.cacheReadTokens - knownReads;
+      return {
+        counts: models.map((m) => (m === missing[0] ? { ...m, cacheReadTokens: reads } : m)),
+        cost,
+      };
+    }
+    return { counts: [{ ...usage, model: models.length === 1 ? models[0]!.model : model }], cost };
+  }
+  const counts = models?.some(
     (m) => m.inputTokens + m.outputTokens + (m.cacheReadTokens ?? 0) + m.cacheCreationTokens > 0,
   )
     ? models
@@ -68,7 +93,13 @@ export function readAgentTokens(db: Database, primaryThreadId: ThreadId): AgentT
     const { cost, counts } = turnModels(row);
     costUsd += cost;
     for (const usage of counts) {
-      if (usage.cacheReadTokens === undefined)
+      if (usage.cacheMeasuredTokens !== undefined)
+        unmeasured +=
+          usage.inputTokens +
+          (usage.cacheCreationTokens ?? 0) +
+          (usage.cacheReadTokens ?? 0) -
+          usage.cacheMeasuredTokens;
+      else if (usage.cacheReadTokens === undefined)
         unmeasured += usage.inputTokens + (usage.cacheCreationTokens ?? 0);
       const {
         inputTokens,

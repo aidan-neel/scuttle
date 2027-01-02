@@ -19,7 +19,21 @@ export const makeClaudeStdin = (
   wakeGraceMs: number = BACKGROUND_WAKE_GRACE_MS,
 ) => {
   let closed = false;
-  let steering = false;
+  let steering:
+    | {
+        uuid: string;
+        resolve: (ok: boolean) => void;
+        timer: ReturnType<typeof setTimeout>;
+        result: boolean;
+        replayed: boolean;
+      }
+    | undefined;
+  const settleSteer = () => {
+    if (!steering) return;
+    clearTimeout(steering.timer);
+    steering.resolve(steering.replayed);
+    steering = undefined;
+  };
   let replyRunning = true;
   let liveTasks = 0;
   let wakeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -34,6 +48,7 @@ export const makeClaudeStdin = (
     clearWakeTimer();
     if (closed) return;
     closed = true;
+    settleSteer();
     try {
       void sink.end();
     } catch {}
@@ -53,22 +68,49 @@ export const makeClaudeStdin = (
         uuid: crypto.randomUUID(),
         message: { role: "user", content: prompt },
       };
-      steering = true;
-      try {
-        sink.write(JSON.stringify(interrupt) + "\n" + JSON.stringify(user) + "\n");
-        await sink.flush();
-        return true;
-      } catch {
-        steering = false;
-        return false;
-      }
+      const pending = Promise.withResolvers<boolean>();
+      const timer = setTimeout(() => {
+        const ended = steering?.result;
+        settleSteer();
+        if (ended) close();
+      }, 15000);
+      steering = {
+        uuid: user.uuid,
+        resolve: pending.resolve,
+        timer,
+        result: false,
+        replayed: false,
+      };
+      const writeSteer = async () => {
+        try {
+          const written = await sink.write(
+            JSON.stringify(interrupt) + "\n" + JSON.stringify(user) + "\n",
+          );
+          if (steering?.uuid !== user.uuid) return;
+          if (written <= 0) return settleSteer();
+          await sink.flush();
+        } catch {
+          if (steering?.uuid === user.uuid) settleSteer();
+        }
+      };
+      void writeSteer();
+      return pending.promise;
     },
-    // The interrupt ends the current reply with an error result before the queued user message runs.
-    consumeSteer: () => {
-      const pending = steering;
-      steering = false;
-      return pending;
+    // The interrupted result can precede the CLI's replay of the next user message.
+    interruptResult: () => {
+      if (!steering || steering.result) return false;
+      steering.result = true;
+      if (steering.replayed) settleSteer();
+      return true;
     },
+    replay: (uuid: unknown) => {
+      if (!steering || steering.uuid !== uuid) return false;
+      steering.replayed = true;
+      if (!steering.result) return false;
+      settleSteer();
+      return true;
+    },
+    pendingSteer: () => steering !== undefined,
     write: (payload: unknown): boolean => {
       if (closed) return false;
       try {
@@ -76,6 +118,7 @@ export const makeClaudeStdin = (
         void sink.flush();
         return true;
       } catch {
+        settleSteer();
         closed = true;
         return false;
       }
@@ -85,6 +128,7 @@ export const makeClaudeStdin = (
       clearWakeTimer();
     },
     replySettled: () => {
+      settleSteer();
       replyRunning = false;
       if (liveTasks === 0) close();
     },

@@ -71,9 +71,25 @@ fn parse_claude_line(
     let cache_read_tokens = find_object_field(usage_slice, "cache_read_input_tokens")
         .and_then(parse_json_u64)
         .unwrap_or(0);
+    let writes = find_object_field(usage_slice, "cache_creation");
+    let count = |key| {
+        writes
+            .and_then(|v| find_object_field(v, key))
+            .and_then(parse_json_u64)
+    };
+    let one_hour = count("ephemeral_1h_input_tokens");
+    let short = count("ephemeral_5m_input_tokens");
     let cache_write_tokens = find_object_field(usage_slice, "cache_creation_input_tokens")
         .and_then(parse_json_u64)
-        .unwrap_or(0);
+        .unwrap_or_else(|| {
+            one_hour
+                .unwrap_or_default()
+                .saturating_add(short.unwrap_or_default())
+        });
+    let hourly_write_tokens = one_hour
+        .or_else(|| short.map(|n| cache_write_tokens.saturating_sub(n)))
+        .unwrap_or_default()
+        .min(cache_write_tokens);
     if input_tokens == 0 && output_tokens == 0 && cache_read_tokens == 0 && cache_write_tokens == 0
     {
         return None;
@@ -105,6 +121,7 @@ fn parse_claude_line(
                 output_tokens,
                 cache_read_tokens,
                 cache_write_tokens,
+                hourly_write_tokens,
                 cost_usd,
             },
         },
@@ -321,6 +338,9 @@ pub fn scan_claude_file(
         agg.cache_write_tokens = agg
             .cache_write_tokens
             .saturating_add(entry.totals.cache_write_tokens);
+        agg.hourly_write_tokens = agg
+            .hourly_write_tokens
+            .saturating_add(entry.totals.hourly_write_tokens);
         agg.cost_usd += entry.totals.cost_usd;
     }
     let mut buckets: Vec<(String, String, BucketTotals)> = grouped

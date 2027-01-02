@@ -14,6 +14,8 @@ interface RawUsageRow {
   readonly sessionId: string;
   readonly inputTokens: number;
   readonly outputTokens: number;
+  readonly cacheMeasuredTokens?: number | undefined;
+  readonly cacheCreation1hTokens?: number | undefined;
   readonly cacheMeasured?: boolean;
   readonly cacheReadTokens: number;
   readonly cacheWriteTokens: number;
@@ -132,6 +134,8 @@ export const readScuttleTurnRows = (
     }
     out.push({
       providerKind: pk,
+      cacheMeasuredTokens: usage.cacheMeasuredTokens,
+      cacheCreation1hTokens: usage.cacheCreation1hTokens,
       cacheMeasured: usage.cacheReadTokens !== undefined,
       model,
       bucketHour: r.started_at.slice(0, 13),

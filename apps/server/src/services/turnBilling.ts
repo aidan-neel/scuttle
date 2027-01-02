@@ -58,6 +58,10 @@ export function storedBilling(
     row.status === "interrupted" &&
     last !== undefined &&
     last.inputTokens > 0 &&
+    last.outputTokens === 0 &&
+    !last.cacheCreation1hTokens &&
+    !totals?.cacheCreation1hTokens &&
+    !detail?.cacheCreationTokens &&
     last.contextWindowTokens !== undefined &&
     last.inputTokens <= last.contextWindowTokens &&
     last.cacheReadTokens === 0 &&

@@ -22,6 +22,7 @@ import type * as EventBus from "./EventBus.ts";
 import { readActiveDelegationByChildThread } from "./agent/agentWorkStore.ts";
 import {
   commitAcceptedPromptEffects,
+  notePromptReceipt,
   persistTurnContextEffects,
   type PendingContextEffects,
 } from "./agent/turnContextEffects.ts";
@@ -50,6 +51,7 @@ import {
   persistFirstUserTurnTitle,
   persistSettledTurn,
   turnActivitySummary,
+  turnFinishReason,
 } from "./turnRunnerHelpers.ts";
 import { settledReply, type ToolSpeech } from "./turnThoughts.ts";
 import { showsModelWork } from "./turnModelWork.ts";
@@ -66,6 +68,7 @@ export interface ActiveRun {
   readonly overlayTurn?: LiveTurnBuffer["overlayTurn"];
   steer?: ((prompt: string) => Promise<boolean>) | undefined;
   steering?: Promise<ThreadTurn | undefined> | undefined;
+  compacted?: boolean;
   superseded?: boolean;
   settling?: boolean;
   /** Why a run cap stopped this turn. */
@@ -177,7 +180,8 @@ export const launchTurnExecution = (
   const acceptPrompt = () => {
     if (promptAccepted || isClosed() || !launchOptions?.pendingEffects) return;
     promptAccepted = true;
-    commitAcceptedPromptEffects(db, launchOptions.pendingEffects);
+    if (!activeRun.superseded)
+      notePromptReceipt(db, thread.id, turnEpoch, launchOptions.pendingEffects);
   };
 
   const forgetTurnApprovals = () => {
@@ -200,13 +204,8 @@ export const launchTurnExecution = (
     }
   };
 
-  const finishReason = (status: Exclude<TurnStatus, "running">) => {
-    if (status === "completed") return "completed";
-    if (status === "failed") return timeout ? "time_limit" : "turn_error";
-    if (activeRun.superseded) return "superseded";
-    if (activeRun.parked !== undefined) return "run_limit";
-    return controller.signal.aborted ? "aborted" : "provider_interrupted";
-  };
+  const finishReason = (status: Exclude<TurnStatus, "running">) =>
+    turnFinishReason(activeRun, status, !!timeout);
 
   const queuePostTurnCheckpoint = () => {
     const { checkpointService } = deps;
@@ -345,6 +344,7 @@ export const launchTurnExecution = (
                 sessionEpoch: turnEpoch,
                 completedAt,
                 effects: launchOptions.pendingEffects,
+                compacted: activeRun.compacted,
               });
             }
             if (activeRun.origin === "user") {

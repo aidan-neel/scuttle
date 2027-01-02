@@ -233,6 +233,7 @@ pub fn encode_checkpoint(checkpoint: &ScanCheckpoint) -> String {
                         &entry.totals.cache_read_tokens.to_string(),
                         &entry.totals.cache_write_tokens.to_string(),
                         &cost,
+                        &entry.totals.hourly_write_tokens.to_string(),
                     ])
                 ));
             }
@@ -274,12 +275,13 @@ pub fn encode_checkpoint(checkpoint: &ScanCheckpoint) -> String {
 struct ParsedEntry {
     strings: Vec<String>,
     ints: [u64; 4],
+    hourly_write_tokens: u64,
     cost_usd: f64,
 }
 
 fn parse_entry_fields(raw: &str, string_count: usize) -> Option<ParsedEntry> {
     let parts: Vec<&str> = raw.split('|').collect();
-    if parts.len() != string_count + 5 {
+    if parts.len() != string_count + 5 && !(string_count == 3 && parts.len() == string_count + 6) {
         return None;
     }
     let mut strings = Vec::with_capacity(string_count);
@@ -291,9 +293,14 @@ fn parse_entry_fields(raw: &str, string_count: usize) -> Option<ParsedEntry> {
         *slot = raw_part.parse::<u64>().ok()?;
     }
     let cost_usd = parse_cost(parts.get(string_count + 4)?)?;
+    let hourly_write_tokens = match parts.get(string_count + 5) {
+        Some(value) => value.parse::<u64>().ok()?,
+        None => 0,
+    };
     Some(ParsedEntry {
         strings,
         ints,
+        hourly_write_tokens,
         cost_usd,
     })
 }
@@ -319,6 +326,7 @@ fn parse_claude_state(
                     output_tokens: entry.ints[1],
                     cache_read_tokens: entry.ints[2],
                     cache_write_tokens: entry.ints[3],
+                    hourly_write_tokens: entry.hourly_write_tokens,
                     cost_usd: entry.cost_usd,
                 },
             },
@@ -354,6 +362,7 @@ fn parse_codex_state(
                 output_tokens: entry.ints[1],
                 cache_read_tokens: entry.ints[2],
                 cache_write_tokens: entry.ints[3],
+                hourly_write_tokens: entry.hourly_write_tokens,
                 cost_usd: entry.cost_usd,
             },
         );

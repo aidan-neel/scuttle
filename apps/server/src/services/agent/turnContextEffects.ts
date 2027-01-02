@@ -22,11 +22,32 @@ export type ModelStackSeenEffect =
 
 export interface PendingContextEffects {
   readonly contextHash?: string;
+  readonly unconfirmedHash?: string;
   readonly freshContextHash?: string;
   readonly results: ReadonlyArray<SeenResult>;
   readonly memoryIds: ReadonlyArray<string>;
   readonly shownItems: ReadonlyArray<ShownItem>;
   readonly modelStackSeen?: ModelStackSeenEffect;
+}
+
+export function notePromptReceipt(
+  db: Database,
+  threadId: string,
+  epoch: number,
+  effects: PendingContextEffects,
+) {
+  commitAcceptedPromptEffects(db, effects);
+  if (effects.unconfirmedHash === undefined) return;
+  const current = readThreadContextHash(db, threadId);
+  if (current !== "pending" && current !== "compacted")
+    updateThreadContextHash(db, threadId, effects.unconfirmedHash, epoch);
+}
+
+export function noteCompaction(db: Database, threadId: string, epoch: number) {
+  updateThreadContextHash(db, threadId, "compacted", epoch);
+  db.query(
+    "DELETE FROM thread_context_items WHERE thread_id=? AND EXISTS(SELECT 1 FROM threads WHERE id=? AND session_epoch=?)",
+  ).run(threadId, threadId, epoch);
 }
 
 export const commitAcceptedPromptEffects = (db: Database, effects: PendingContextEffects): void => {
@@ -41,6 +62,7 @@ export const persistTurnContextEffects = (input: {
   readonly threadId: string;
   readonly sessionEpoch: number;
   readonly completedAt: string;
+  readonly compacted?: boolean | undefined;
   readonly effects: PendingContextEffects;
 }): ReadonlyArray<AgentDelegation> => {
   const { db, threadId, sessionEpoch, completedAt, effects } = input;
@@ -48,9 +70,10 @@ export const persistTurnContextEffects = (input: {
     readThreadContextHash(db, threadId) === "pending"
       ? (effects.freshContextHash ?? effects.contextHash)
       : effects.contextHash;
-  if (hash !== undefined) updateThreadContextHash(db, threadId, hash, sessionEpoch);
+  if (!input.compacted && hash !== undefined)
+    updateThreadContextHash(db, threadId, hash, sessionEpoch);
   recordMemoryAccess(db, effects.memoryIds, completedAt);
-  saveShownItems(db, threadId, sessionEpoch, effects.shownItems);
+  if (!input.compacted) saveShownItems(db, threadId, sessionEpoch, effects.shownItems);
   markDelegationsParentNotified(db, effects.results, completedAt);
   const updated: AgentDelegation[] = [];
   for (const { delegationId } of effects.results) {
