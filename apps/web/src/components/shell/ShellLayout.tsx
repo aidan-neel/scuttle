@@ -121,7 +121,7 @@ export function ShellLayout({
   }, []);
 
   const openCaptainSettings = useCallback(
-    (threadId: ThreadId, pane: CaptainSettingsPane = "identity") => {
+    (threadId: ThreadId, pane: CaptainSettingsPane = "general") => {
       setDrawerOpen(false);
       setCaptainSettings({ threadId, pane });
     },

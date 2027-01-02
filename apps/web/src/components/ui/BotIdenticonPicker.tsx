@@ -32,14 +32,21 @@ export function BotIdenticonPreview({
 interface BotIdenticonPickerProps {
   readonly value: BotAvatar;
   readonly onChange: (avatar: BotAvatar) => void;
+  /** False while something other than one of these is chosen, so no color shows as picked. */
+  readonly active?: boolean;
   readonly className?: string | undefined;
 }
 
-export function BotIdenticonPicker({ value, onChange, className }: BotIdenticonPickerProps) {
+export function BotIdenticonPicker({
+  value,
+  onChange,
+  active = true,
+  className,
+}: BotIdenticonPickerProps) {
   return (
     <RadioGroup
       aria-label="Agent color"
-      value={value.color}
+      value={active ? value.color : null}
       onValueChange={(color) => onChange(withColor(value, color))}
       className={cn("flex flex-wrap items-center justify-center gap-0.5", className)}
     >

@@ -39,25 +39,34 @@ const settings: Scenario = {
     await page.click(row, "right");
     await clickText(ctx, '[role="menuitem"]', "Captain settings");
     const dialog = '[role="dialog"]';
-    for (const pane of [
-      "Identity",
-      "Limits",
-      "Automations",
-      "Models",
-      "Skills & MCP",
-      "Issues",
-      "Danger",
-      "Drive",
-    ]) {
-      const button = `${dialog} nav button[title=${js(pane)}]`;
-      await page.waitForSelector(button, 5000);
-      await page.click(button);
-      await page.waitFor(
-        `[...document.querySelectorAll('${dialog} h2')].some(el=>el.textContent===${js(pane)})`,
-        5000,
-      );
-      check(`${pane} is active`, await page.exists(button + '[aria-current="page"]'));
+    const tab = `${dialog} nav[aria-label="Settings"] button`;
+    for (const pane of ["Models", "Automations", "Skills", "Issues", "General"]) {
+      await clickText(ctx, tab, pane);
+      await page.waitForSelector(`${dialog} section[aria-label=${js(pane)}]`, 5000);
+      check(`${pane} is active`, (await page.text(tab + '[aria-current="page"]')) === pane);
     }
+
+    const captain = async () => {
+      const thread = asRecord(await h.apiOk("GET", `/api/threads/${id}`), "thread");
+      return asRecord(asRecord(thread.thread ?? thread, "thread").captain, "captain");
+    };
+    const budget = `${dialog} input[aria-label="Budget in US dollars"]`;
+    await page.click(budget);
+    await page.type("12.5");
+    check(
+      "An edit waits for Save",
+      asRecord((await captain()).limits, "limits").maxBudgetUsd === null,
+    );
+    await clickText(ctx, dialog + " footer button", "Save");
+    await page.waitForGone(dialog, 8000);
+    check(
+      "Save stores the budget",
+      asRecord((await captain()).limits, "limits").maxBudgetUsd === 12.5,
+    );
+
+    await page.click(row, "right");
+    await clickText(ctx, '[role="menuitem"]', "Captain settings");
+    await clickText(ctx, tab, "Drive");
     const file = '[title="CREW.md"]';
     await page.waitForSelector(file, 8000);
     await page.click(file);
@@ -84,6 +93,7 @@ const settings: Scenario = {
     const history = 'aside[aria-label="History"]';
     const entries = history + " button[aria-pressed]";
     await page.waitFor(`document.querySelectorAll('${entries}').length>=2`, 8000);
+    await page.click(dialog + ' button[aria-label="History"]');
     await page.click(history + " > div:nth-of-type(2) button[aria-pressed]");
     await clickText(ctx, history + " button", "Restore");
     await page.waitFor(`document.querySelectorAll('${entries}').length>=3`, 8000);

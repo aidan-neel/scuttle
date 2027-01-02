@@ -161,7 +161,7 @@ export function DrivePane({
         <>
           <span
             title={captain.drivePath}
-            className="type-mono-label min-w-0 truncate text-fg-muted @max-[28rem]/pane:hidden"
+            className="type-mono-label min-w-0 truncate text-fg-muted @max-[24rem]/pane:hidden"
           >
             {captain.drivePath}
           </span>
@@ -183,7 +183,7 @@ export function DrivePane({
               aria-controls={historyId}
               aria-expanded={historyOpen}
               onClick={() => setHistoryOpen(!historyOpen)}
-              className="aria-expanded:bg-selected aria-expanded:text-fg min-[1000px]:hidden"
+              className="aria-expanded:bg-selected aria-expanded:text-fg @min-[46rem]/pane:hidden"
             >
               <Icon icon={ClockCircleIcon} />
             </Button>
