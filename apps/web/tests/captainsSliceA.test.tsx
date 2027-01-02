@@ -392,7 +392,7 @@ describe("CaptainsSidebar", () => {
     );
   const toolbar = () => all('[role="toolbar"]')[0];
 
-  test("keeps the five tiers in order with each thread in one of them", async () => {
+  test("keeps the five tiers in order and hides Crew under Captains", async () => {
     await showSidebar();
     expect(all("section[aria-label]").map(nameOf)).toEqual([
       "Captains",
@@ -401,7 +401,7 @@ describe("CaptainsSidebar", () => {
       "Threads",
       "Settled",
     ]);
-    expect(rowsIn("Captains")).toEqual(["captain:rook", "thread:crew"]);
+    expect(rowsIn("Captains")).toEqual(["captain:rook"]);
     expect(rowsIn("Pinned")).toEqual(["thread:pinned"]);
     expect(rowsIn("Folders")).toEqual(["folder:billing", "thread:filed"]);
     expect(rowsIn("Threads")).toEqual(["thread:one", "thread:two", "thread:three"]);

@@ -16,6 +16,7 @@ import { EventBus } from "../EventBus.ts";
 import { KeepAwakeService } from "../keepAwake.ts";
 import { rowToThread, type ThreadRow } from "../threadStore.ts";
 import { attempt, captainOf, invalid } from "./captainError.ts";
+import { makeCaptainActivity } from "./captainActivity.ts";
 import { select, type Row, facet, readCaptains } from "./captainStore.ts";
 
 const requireCaptain = (db: Database, id: ThreadId) => {
@@ -43,6 +44,7 @@ const make = Effect.gen(function* () {
     for (const threadId of new Set(ids))
       if (threadId) bus.publishSync({ kind: "thread.captain.changed", threadId });
   };
+  const activity = yield* makeCaptainActivity(db, notify);
   const read = (id: ThreadId) => db.query<Row, [string]>(select + " WHERE thread_id=?").get(id);
   const save = (id: ThreadId, patch: UpdateCaptainRequest, promote: boolean) =>
     attempt(() => {
@@ -122,7 +124,9 @@ const make = Effect.gen(function* () {
     getCaptain: Effect.fn("CaptainService.getCaptain")((id: ThreadId) =>
       attempt(() => readCaptains(db, id)[0] ?? null),
     ),
-    listCaptains: Effect.fn("CaptainService.listCaptains")(() => attempt(() => readCaptains(db))),
+    listCaptains: Effect.fn("CaptainService.listCaptains")(() =>
+      attempt(() => readCaptains(db)).pipe(Effect.flatMap(activity)),
+    ),
     assignCrewThread: Effect.fn("CaptainService.assignCrewThread")(
       (owner: ThreadId, id: ThreadId) => assign(id, owner),
     ),

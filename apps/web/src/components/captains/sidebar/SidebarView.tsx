@@ -113,7 +113,6 @@ export function SidebarView({
   const model = buildSidebar(input, prefs.groupBy, filters);
   const unfiltered = isFiltering(filters) ? buildSidebar(input, prefs.groupBy, NO_FILTERS) : model;
   const selectable: ReadonlyArray<ThreadItem> = [
-    ...model.captains.flatMap(({ crew }) => crew),
     ...model.pinned,
     ...model.folders.flatMap(({ folder, items }) => (folder.collapsed ? [] : items)),
     ...model.groups.flatMap(({ items }) => items),
@@ -286,7 +285,7 @@ export function SidebarView({
               ),
             )}
             {noThreads && !loading && (
-              <p className="flex h-7 items-center px-2 text-label text-fg-faint">
+              <p className="flex h-7 items-center px-2 text-label text-fg-muted">
                 {isFiltering(filters) ? "No matches" : "No threads"}
               </p>
             )}

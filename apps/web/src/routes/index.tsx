@@ -317,7 +317,7 @@ export function HomePage() {
     <div className="relative flex min-h-0 flex-1 flex-col">
       <section
         ref={canvasRef}
-        className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 pt-[max(3rem,18dvh)] pb-12 [scrollbar-gutter:stable_both-edges]"
+        className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 pt-[max(3rem,calc(44dvh-3.5rem))] pb-12 [scrollbar-gutter:stable_both-edges]"
       >
         <motion.div
           data-home-hero=""

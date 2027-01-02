@@ -1,8 +1,6 @@
 import { Chat, Check, GitMerge, GitPullRequest } from "@mynaui/icons-react";
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { WorkerMotifMark } from "@/components/ui/WorkerMotifMark.tsx";
 import { focusFirstAvailable, removalNeighbors } from "@/lib/removalFocus.ts";
 import { threadDestination } from "@/lib/workspaceScope.ts";
 import { cn } from "@/lib/utils";
@@ -12,10 +10,9 @@ import {
   type PrChipState,
   WorkingDots,
 } from "../primitives/index.ts";
-import { CREW_DISC, crewLook } from "../stream/index.ts";
 import { SETTLE_ROW, SettleButton } from "./SettleButton.tsx";
 import { useSidebar } from "./sidebarContext.ts";
-import type { CrewItem, ThreadItem } from "./sidebarModel.ts";
+import type { ThreadItem } from "./sidebarModel.ts";
 import { startThreadDrag } from "./threadDrag.ts";
 
 const PR_GLYPHS: Record<PrChipState, { readonly label: string; readonly tone: string }> = {
@@ -61,17 +58,14 @@ export const rowDensityClass = (density: "detailed" | "compact") =>
 export function ThreadRow({
   item,
   nested = false,
-  glyph,
 }: {
   readonly item: ThreadItem;
   readonly nested?: boolean;
-  readonly glyph?: ReactNode;
 }) {
   const { activeThreadId, density, prStates, selection, settle, actions } = useSidebar();
   const { thread } = item;
   const picked = selection.ids.has(thread.id);
   const pr = prStates[thread.id];
-  const isCrew = glyph !== undefined;
   const settled = thread.settledAt !== undefined;
   const reopen = async (button: HTMLButtonElement) => {
     const list = button.closest("ul");
@@ -98,16 +92,10 @@ export function ThreadRow({
           picked ? (
             <SelectedGlyph />
           ) : (
-            (glyph ?? <ThreadGlyph item={item} {...(pr === undefined ? {} : { pr })} />)
+            <ThreadGlyph item={item} {...(pr === undefined ? {} : { pr })} />
           )
         }
-        signals={
-          isCrew
-            ? { needsYou: item.needsYou, working: item.working }
-            : {
-                brand: density === "compact" ? undefined : thread.modelSelection.providerKind,
-              }
-        }
+        signals={{ brand: density === "compact" ? undefined : thread.modelSelection.providerKind }}
         trailingClassName={SETTLE_ROW.trailing}
         className={cn(
           rowDensityClass(density),
@@ -129,16 +117,5 @@ export function ThreadRow({
         onSettle={(event) => (settled ? void reopen(event.currentTarget) : settle(thread))}
       />
     </li>
-  );
-}
-
-export function CrewRow({ item }: { readonly item: CrewItem }) {
-  const look = crewLook(item.place);
-  return (
-    <ThreadRow
-      nested
-      item={item}
-      glyph={<WorkerMotifMark motif={look.motif} color={look.color} className={CREW_DISC} />}
-    />
   );
 }

@@ -15,6 +15,7 @@ const DENSITY = {
 type CaptainListRowProps = Omit<useRender.ComponentProps<"button">, "children"> & {
   readonly name: string;
   readonly glyph: ReactNode;
+  readonly activity?: string;
   readonly meta?: ReactNode;
   readonly signals?: RowSignals;
   readonly density?: keyof typeof DENSITY;
@@ -27,6 +28,7 @@ type CaptainListRowProps = Omit<useRender.ComponentProps<"button">, "children"> 
 export function CaptainListRow({
   name,
   glyph,
+  activity,
   meta,
   signals = {},
   density = "list",
@@ -46,6 +48,7 @@ export function CaptainListRow({
         className: cn(
           ROW,
           DENSITY[density],
+          activity && "gap-3 text-body",
           nested && "pl-7",
           selected
             ? "bg-selected font-semibold text-fg"
@@ -54,8 +57,21 @@ export function CaptainListRow({
         ),
         children: (
           <>
-            <span className="grid w-[1.125rem] shrink-0 place-items-center">{glyph}</span>
-            <span className="min-w-0 flex-1 truncate">{name}</span>
+            <span
+              className={cn("grid shrink-0 place-items-center", activity ? "w-7" : "w-[1.125rem]")}
+            >
+              {glyph}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className={cn("block truncate", activity && "font-medium text-fg")}>
+                {name}
+              </span>
+              {activity && (
+                <span className="block truncate text-label font-normal text-fg-muted">
+                  {activity}
+                </span>
+              )}
+            </span>
             {meta !== undefined && (
               <span className="shrink-0 text-meta font-normal text-fg-faint tabular-nums">
                 {meta}

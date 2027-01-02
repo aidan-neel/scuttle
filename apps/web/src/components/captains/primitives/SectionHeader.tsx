@@ -28,7 +28,7 @@ export function SectionHeader({
         className,
       )}
     >
-      <h2 id={id} className="truncate text-meta font-medium text-fg-faint">
+      <h2 id={id} className="truncate text-body font-medium text-fg-secondary">
         {title}
       </h2>
       {action !== undefined && (

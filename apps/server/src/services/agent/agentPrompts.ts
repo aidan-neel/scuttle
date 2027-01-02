@@ -180,8 +180,8 @@ export const buildSetupStartPrompt = (agent: Agent, extraInstructions?: string):
     "",
     "Only say hello on this turn. Don't inspect the repo, run commands, read files, save memories, or start workers. All of that waits for a real task.",
     "",
-    "Reply with one or two short, warm, conversational sentences and nothing else: no list, no status report, no questions about your purpose. For example:",
-    `"Hey! I'm ${agent.name}, ready for any work you've got to throw at me. What do you want to ship next?"`,
+    "Use one short line with your name. No questions, offers, or extra details.",
+    `"Hi, I'm ${agent.name}."`,
   ];
   if (extraInstructions && extraInstructions.trim().length > 0) {
     lines.push("", `Additional user guidance: ${extraInstructions.trim()}`);

@@ -17,15 +17,15 @@ describe("HomeHero", () => {
     expect(heading).toBe("What’s next?");
   });
 
-  test("flanks the lead's face with two decorative medallions a side", () => {
-    const groups = heroMarkup().match(
-      /<div aria-hidden="true" data-home-medallions="".*?<\/div>/gs,
+  test("keeps the lead switcher beside the heading", () => {
+    const markup = renderToStaticMarkup(
+      <HomeHero
+        leadAgent={LEAD}
+        agents={[LEAD, makeAgent("second", "second-thread")]}
+        onSelectLead={() => undefined}
+      />,
     );
-
-    expect(groups).toHaveLength(2);
-    for (const group of groups ?? []) {
-      expect(group.match(/<svg/g)).toHaveLength(2);
-      expect(group).not.toMatch(/<button|<a |tabindex/i);
-    }
+    expect(markup).toContain("Lead agent: Moss");
+    expect(markup).not.toContain("data-home-medallions");
   });
 });

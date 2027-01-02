@@ -6,7 +6,6 @@ import { CaptainListRow, SectionHeader } from "../primitives/index.ts";
 import { CaptainFace } from "../stream/index.ts";
 import { useSidebar } from "./sidebarContext.ts";
 import type { CaptainItem } from "./sidebarModel.ts";
-import { CrewRow, rowDensityClass } from "./ThreadRow.tsx";
 import { useThreadDrop } from "./threadDrag.ts";
 
 export function CaptainSection({
@@ -71,7 +70,14 @@ export function CaptainRow({
           selected={threadId === activeThreadId}
           glyph={<CaptainFace avatar={captain.avatar} size="sidebar" />}
           signals={{ needsYou: captain.needsYou, working: captain.working }}
-          className={rowDensityClass(density)}
+          className={density === "compact" ? "h-11" : "h-[3.25rem]"}
+          activity={
+            captain.needsYou
+              ? "Waiting for input"
+              : captain.working
+                ? (captain.activity ?? "Working")
+                : "Idle"
+          }
           data-sidebar-target={`captain:${threadId}`}
           render={
             <Link
@@ -81,13 +87,6 @@ export function CaptainRow({
             />
           }
         />
-      )}
-      {crew.length > 0 && (
-        <ul aria-label={`${captain.name} Crew`}>
-          {crew.map((member) => (
-            <CrewRow key={member.thread.id} item={member} />
-          ))}
-        </ul>
       )}
     </li>
   );

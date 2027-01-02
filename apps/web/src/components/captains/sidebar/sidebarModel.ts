@@ -54,6 +54,7 @@ export interface CaptainItem {
   readonly needsYou: number;
   readonly working: boolean;
   readonly crew: ReadonlyArray<CrewItem>;
+  readonly activity?: string;
 }
 
 export interface CrewItem extends ThreadItem {
@@ -210,7 +211,16 @@ const captainItems = (input: SidebarInput, filters: SidebarFilters): CaptainItem
       const matches = matchesFilters({ needsYou, working, unread }, thread, filters);
       if (!matches && crew.length === 0) return [];
       return [
-        { threadId, name: captain.name, avatar: captain.avatar, thread, needsYou, working, crew },
+        {
+          threadId,
+          name: captain.name,
+          avatar: captain.avatar,
+          thread,
+          needsYou,
+          working,
+          crew,
+          ...(captainSummary?.activity ? { activity: captainSummary.activity } : {}),
+        },
       ];
     });
 };
