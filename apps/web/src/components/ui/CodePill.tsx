@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils.ts";
 
 export const CODE_PILL =
-  "rounded-[5px] bg-(--code-pill-bg) box-decoration-clone px-1.5 py-px font-mono font-normal [-webkit-text-stroke:0]";
+  "rounded-[4px] bg-(--code-pill-bg) box-decoration-clone px-[0.3em] py-[0.08em] font-mono font-normal shadow-[inset_0_0_0_1px_var(--code-pill-edge)] [-webkit-text-stroke:0]";
 
 export function CodePill({
   className,
