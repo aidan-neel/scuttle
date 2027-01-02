@@ -5,6 +5,7 @@ import * as NodePath from "node:path";
 import {
   type FleetEnvironmentSkillState,
   type SaveSkillFileInput,
+  type ScuttleSkill,
   type ScuttleSkillDetail,
   type SkillEditorSession,
   type SkillsHubBundle,
@@ -129,11 +130,18 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
       const homeDir = options.homeDir ?? NodeOS.homedir();
       const now = options.now ?? (() => new Date());
       const personalDir = config.personalSkillsDir;
-      const harnessSource = () => readHarnessSyncSource(db, { personalDir, homeDir });
+      const harnessSource = (catalog: ReadonlyArray<ScuttleSkill>) =>
+        readHarnessSyncSource(db, { personalDir, homeDir }, catalog);
+      const syncInstalled = Effect.fn("SkillsHubService.syncInstalled")(function* () {
+        const catalog = yield* skillService.list({ refresh: true });
+        const result = syncLocalHarnesses(harnessSource(catalog));
+        yield* skillService.rescan();
+        return result;
+      });
 
       const buildStatus = Effect.fn("SkillsHubService.buildStatus")(function* () {
         const hubConfig = readSkillsHubConfig(db);
-        const allSkills = yield* skillService.list();
+        const allSkills = yield* skillService.list({ refresh: true });
         const bundle = buildSkillsBundle(
           personalDir,
           hubConfig.repoUrl.length > 0 ? hubConfig.repoUrl : NodeOS.hostname(),
@@ -141,7 +149,7 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
         );
         const syncedHashes = readSyncedHashes(db);
         const localEdits = listLocalSkillEdits(personalDir, syncedHashes);
-        const harnesses = inspectLocalHarnesses(harnessSource());
+        const harnesses = inspectLocalHarnesses(harnessSource(allSkills));
 
         const localEnv: FleetEnvironmentSkillState = {
           id: "local",
@@ -180,7 +188,7 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
           revision: bundle.revision,
           lastSyncedAt: readLastSyncedAt(db),
           personalDir,
-          personalSkillCount: bundle.skills.length,
+          personalSkillCount: allSkills.filter((skill) => skill.source === "personal").length,
           totalSkillCount: allSkills.length,
           localEdits: [...localEdits],
           standardsSync: readStandardsSync(db),
@@ -238,8 +246,7 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
           skippedConflicts = applied.skippedConflicts;
         }
 
-        const { syncedCount } = syncLocalHarnesses(harnessSource());
-        yield* skillService.rescan();
+        const { syncedCount } = yield* syncInstalled();
         writeLastSyncedAt(db, now().toISOString());
         writeLastSyncError(db, null);
 
@@ -253,8 +260,7 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
       });
 
       const syncHarnesses = Effect.fn("SkillsHubService.syncHarnesses")(function* () {
-        syncLocalHarnesses(harnessSource());
-        yield* skillService.rescan();
+        yield* syncInstalled();
         writeLastSyncedAt(db, now().toISOString());
         return yield* buildStatus();
       });
@@ -278,14 +284,30 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
         input: SaveSkillFileInput,
       ) {
         const file = input.file && input.file.trim().length > 0 ? input.file.trim() : "SKILL.md";
-        const checkoutPath = checkoutToCopy(db, personalDir, id);
-        const result = writePersonalSkillFile(personalDir, id, file, input.content);
+        const skills = yield* skillService.list({ refresh: true });
+        const imported = skills.find(
+          (skill) => skill.importedFromAgent && skill.id.toLowerCase() === id.trim().toLowerCase(),
+        );
+        const targetId = imported?.id ?? id;
+        if (
+          imported &&
+          NodeFS.lstatSync(NodePath.join(personalDir, targetId), { throwIfNoEntry: false })
+        ) {
+          return yield* new SkillsHubError({
+            reason: "invalid",
+            detail: `A personal folder named "${id}" already exists.`,
+          });
+        }
+        const checkoutPath = imported
+          ? NodePath.dirname(imported.path)
+          : checkoutToCopy(db, personalDir, id);
+        const result = writePersonalSkillFile(personalDir, targetId, file, input.content);
         if (!result.ok) {
           return yield* new SkillsHubError({ reason: "invalid", detail: result.reason });
         }
         if (checkoutPath !== null) {
           yield* Effect.try({
-            try: () => copyRestOfCheckout(checkoutPath, NodePath.join(personalDir, id)),
+            try: () => copyRestOfCheckout(checkoutPath, NodePath.join(personalDir, targetId)),
             catch: () =>
               new SkillsHubError({
                 reason: "sync-failed",
@@ -296,7 +318,16 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
 
         yield* skillService.rescan();
         const detail = yield* skillService.getDetail(id, file);
-        if (detail === null) {
+        const expected = NodePath.join(NodeFS.realpathSync(personalDir), targetId, "SKILL.md");
+        if (
+          detail === null ||
+          detail.skill.source !== "personal" ||
+          NodePath.relative(expected, detail.skill.path) !== ""
+        ) {
+          if (imported) {
+            deletePersonalSkill(personalDir, targetId);
+            yield* skillService.rescan();
+          }
           return yield* new SkillsHubError({
             reason: "not-found",
             detail: `Skill "${id}" could not be loaded after saving. Ensure SKILL.md has valid frontmatter.`,
@@ -327,6 +358,16 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
         const skill = skills.find((s) => s.id.toLowerCase() === id.trim().toLowerCase());
         if (skill === undefined) {
           return yield* new SkillsHubError({ reason: "not-found", detail: "Skill not found." });
+        }
+        if (skill.importedFromAgent && relFile !== "SKILL.md") {
+          const detail = yield* skillService.getDetail(skill.id, relFile);
+          if (detail === null) {
+            return yield* new SkillsHubError({
+              reason: "not-found",
+              detail: `Could not read ${relFile}.`,
+            });
+          }
+          return { content: detail.content, file: relFile };
         }
         const targetPath =
           relFile === "SKILL.md"

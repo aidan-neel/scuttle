@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { omitUndefined } from "@scuttle/shared/object";
 import type { ProviderConfig, ProviderSnapshot } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
@@ -83,6 +84,14 @@ export const rowToConfig = (row: ProviderConfigRow): ProviderConfig | null => {
     ...(auth !== undefined ? { authMethod: auth } : {}),
   };
 };
+
+export const readProviderConfigs = (db: Database): ReadonlyArray<ProviderConfig> =>
+  db
+    .query<ProviderConfigRow, []>(
+      `SELECT ${SELECT_PROVIDER_COLUMNS} FROM provider_configs ORDER BY rowid ASC`,
+    )
+    .all()
+    .flatMap((row) => rowToConfig(row) ?? []);
 
 export const initialProbingSnapshot = (config: ProviderConfig): ProviderSnapshot => {
   const spec = getBuiltInProviderSpec(config.kind);

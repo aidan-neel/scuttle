@@ -10,34 +10,28 @@ import { escapeClosingTags, escapeXmlAttribute } from "../contextScan/promptSafe
 import type { RepoContextSnapshot } from "../contextScan/snapshot.ts";
 import {
   getCachedVendoredSkills,
+  loadUserSkillCatalog,
   looksLikeSkillInvocation,
   matchSkillInvocation,
 } from "../SkillService.ts";
-import { loadExternalSkills } from "../skills/externalSkillCatalog.ts";
-import { loadSkillCatalog } from "../skills/personalSkills.ts";
-import { readExtraSkillDirs } from "../skills/skillSourcesStore.ts";
 
 /** Personal skills load fresh on each invocation, so edits apply without a rescan. */
 const userSkills = (
   db: Database,
   skillsRoot: string | undefined,
   personalDir: string | undefined,
+  agentDirs: ReadonlyArray<string> | undefined,
 ): ReadonlyArray<ScuttleSkill> => {
-  const bundled = skillsRoot ? getCachedVendoredSkills(skillsRoot) : [];
-  if (!skillsRoot || personalDir === undefined) return bundled;
-
-  return loadSkillCatalog({
-    bundled,
-    external: loadExternalSkills(db),
-    personalDir,
-    extraDirs: readExtraSkillDirs(db),
-  }).skills;
+  if (!skillsRoot) return [];
+  if (personalDir === undefined) return getCachedVendoredSkills(skillsRoot);
+  return loadUserSkillCatalog(db, skillsRoot, personalDir, agentDirs).skills;
 };
 
 export const formatSkillPreamble = (input: {
   readonly db: Database;
   readonly skillsRoot: string | undefined;
   readonly personalSkillsDir?: string | undefined;
+  readonly agentSkillDirs?: ReadonlyArray<string> | undefined;
   readonly repoContextScan: RepoContextSnapshot | undefined;
   readonly prompt: string;
   readonly resolvedTiers: ResolvedModelTiers;
@@ -45,7 +39,7 @@ export const formatSkillPreamble = (input: {
   const { skillsRoot, prompt } = input;
   if (!looksLikeSkillInvocation(prompt)) return prompt;
   const skills = [
-    ...userSkills(input.db, skillsRoot, input.personalSkillsDir),
+    ...userSkills(input.db, skillsRoot, input.personalSkillsDir, input.agentSkillDirs),
     ...toScuttleSkills(input.repoContextScan?.scan.skills ?? []),
   ];
   const invocation = matchSkillInvocation(skills, prompt);

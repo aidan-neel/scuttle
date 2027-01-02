@@ -57,6 +57,18 @@ describe("skill edit prompts", () => {
 
     expect(prompt).toContain("Copy its folder (/external/notes), without .git, to /data/skills");
   });
+
+  test("keeps the agent's installed skill intact when editing a personal copy", () => {
+    const skill = makeSkill("notes", {
+      source: "personal",
+      importedFromAgent: true,
+      path: "C:\\astack\\notes\\SKILL.md",
+    });
+    const prompt = skillEditPrompt(skill, "Add an example", "/data/skills");
+    expect(prompt).toContain("Leave the original skill at C:\\astack\\notes unchanged");
+    expect(prompt).toContain("/data/skills under the name notes");
+    expect(prompt).toContain("Add an example");
+  });
 });
 
 describe("instruction drafts", () => {

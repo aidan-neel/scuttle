@@ -135,6 +135,7 @@ const stageThreadTurn = (
     apiBaseUrl,
     skillsRoot,
     personalSkillsDir: input.personalSkillsDir,
+    agentSkillDirs: input.agentSkillDirs,
     providerKind: providerConfig.kind,
     hasScuttleTools: runnerMcpRegistry(runnerDeps) !== undefined,
     userMessage: origin === "user" ? prompt : undefined,

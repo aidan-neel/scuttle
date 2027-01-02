@@ -2,7 +2,12 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { SkillBundleEntry, SkillBundleFile, SkillsHubBundle } from "@scuttle/contracts";
-import { MAX_SKILL_FILE_BYTES, MAX_SKILLS_PER_ROOT } from "./personalSkills.ts";
+import {
+  INVALID_SKILL_METADATA,
+  MAX_SKILL_FILE_BYTES,
+  MAX_SKILLS_PER_ROOT,
+  skillMetadata,
+} from "./personalSkills.ts";
 
 const SKILL_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/i;
 const MAX_FILES_PER_SKILL = 60;
@@ -242,6 +247,9 @@ export const writePersonalSkillFile = (
   }
   if (Buffer.byteLength(content, "utf8") > MAX_SKILL_FILE_BYTES) {
     return { ok: false, reason: `Skill file exceeds ${MAX_SKILL_FILE_BYTES / 1024} KiB.` };
+  }
+  if (relFile.toLowerCase() === "skill.md" && skillMetadata(content) === null) {
+    return { ok: false, reason: INVALID_SKILL_METADATA };
   }
 
   NodeFS.mkdirSync(personalDir, { recursive: true });
