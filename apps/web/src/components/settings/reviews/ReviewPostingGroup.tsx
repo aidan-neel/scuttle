@@ -29,7 +29,7 @@ function CommentLimit({
         if (next !== null && next !== value) onCommit(next);
       }}
     >
-      <NumberField.Group className="flex h-8 items-stretch rounded-control bg-fg/7 focus-within:shadow-focus">
+      <NumberField.Group className="flex h-8 items-stretch rounded-control bg-fg/7 shadow-raised focus-within:shadow-focus">
         <NumberField.Decrement aria-label="Fewer comments" className={STEP}>
           <Icon icon={MinusIcon} className="size-3.5" />
         </NumberField.Decrement>

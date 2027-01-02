@@ -85,9 +85,6 @@ export type ReviewFindingId = typeof ReviewFindingId.Type;
 export const ReviewMessageId = NonEmptyString.pipe(Schema.brand("ReviewMessageId"));
 export type ReviewMessageId = typeof ReviewMessageId.Type;
 
-export const FolderId = NonEmptyString.pipe(Schema.brand("FolderId"));
-export type FolderId = typeof FolderId.Type;
-
 export const ThreadAskId = NonEmptyString.pipe(Schema.brand("ThreadAskId"));
 export type ThreadAskId = typeof ThreadAskId.Type;
 

@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { cn, RADII, TEXT_SIZES } from "../../src/lib/utils.ts";
+import { cn, RADII, SHADOWS, TEXT_SIZES } from "../../src/lib/utils.ts";
 
 const stylesheet = (name: string) => Bun.file(new URL(`../../src/${name}`, import.meta.url)).text();
 const css = `${await stylesheet("index.css")}\n${await stylesheet("captains.css")}`;
+const shadowUtilities = [
+  ...`${css}\n${await stylesheet("themes.css")}`.matchAll(/@utility shadow-([a-z-]+)/g),
+].map((match) => match[1] ?? "");
 
 const themeNames = (prefix: string) =>
   [...css.matchAll(new RegExp(`^\\s*--${prefix}-([a-z]+(?:-[a-z]+)*):`, "gm"))].map(
@@ -30,6 +33,17 @@ describe("cn", () => {
 
   test("lets a later corner radius replace a named one", () => {
     expect(cn("rounded-control", "rounded-[0.6875rem]")).toBe("rounded-[0.6875rem]");
+  });
+
+  test("knows every shadow the stylesheets define", () => {
+    expect([...SHADOWS].sort()).toEqual(shadowUtilities.sort());
+  });
+
+  test("lets a later shadow replace a named one", () => {
+    expect(cn("bg-panel shadow-raised", "shadow-none")).toBe("bg-panel shadow-none");
+    expect(cn("shadow-raised", "focus-visible:shadow-focus")).toBe(
+      "shadow-raised focus-visible:shadow-focus",
+    );
   });
 
   test("merges a single class string that holds a conflict", () => {

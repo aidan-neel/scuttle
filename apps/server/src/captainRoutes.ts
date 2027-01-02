@@ -1,17 +1,16 @@
 import * as C from "@scuttle/contracts";
-import { ThreadId, GoalId, SwarmId, ThreadAskId, FolderId, TurnId } from "@scuttle/shared/ids";
+import { ThreadId, GoalId, SwarmId, ThreadAskId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { badRequest, matchRoute, readAndDecode, jsonError } from "./httpHelpers.ts";
 import { CaptainService } from "./services/captain/CaptainService.ts";
-import { FolderService } from "./services/captain/FolderService.ts";
+import { ThreadActionService } from "./services/captain/ThreadActionService.ts";
 import { ThreadAskService } from "./services/captain/ThreadAskService.ts";
 import { WorkSplitService } from "./services/captain/WorkSplitService.ts";
 import { GoalSwarmService, SwarmOverrides } from "./services/captain/GoalSwarmService.ts";
 import * as Ops from "./services/captain/captainOperations.ts";
 
 const { respond, respondEmpty } = badRequest;
-const Reorder = Schema.Struct({ orderedIds: Schema.Array(FolderId) });
 const Decision = Schema.Struct({
   overrides: Schema.optionalKey(SwarmOverrides),
   decision: Schema.Literals(["approve", "half_workers", "cancel"]),
@@ -36,32 +35,16 @@ export const handleCaptainApiRequest = (request: Request, url: URL) =>
     switch (method + " " + pathname) {
       case "GET /api/captains":
         return yield* respond((yield* CaptainService).listCaptains());
-      case "GET /api/folders":
-        return yield* respond((yield* FolderService).listFolders());
-      case "POST /api/folders":
-        return yield* respond(body(C.CreateFolderRequest, (yield* FolderService).createFolder));
-      case "POST /api/folders/reorder": {
-        const folders = yield* FolderService;
-        return yield* respond(body(Reorder, (a) => folders.reorderFolders(a.orderedIds)));
-      }
       case "POST /api/threads/bulk-action":
         return yield* respondEmpty(
-          body(C.BulkThreadActionRequest, (yield* FolderService).applyBulkAction),
+          body(C.BulkThreadActionRequest, (yield* ThreadActionService).applyBulkAction),
         );
       case "POST /api/threads/archive-settled":
-        return yield* respond((yield* FolderService).archiveSettledWithoutOpenPrs());
+        return yield* respond((yield* ThreadActionService).archiveSettledWithoutOpenPrs());
       case "GET /api/needs-you/counts":
         return yield* respond((yield* ThreadAskService).getNeedsYouCounts());
       case "GET /api/needs-you/asks":
         return yield* respond((yield* ThreadAskService).listGlobalPendingAsks());
-    }
-    const folder = matchRoute(pathname, /^\/api\/folders\/([^/]+)$/);
-    if (folder) {
-      const id = FolderId.make(folder[0]!);
-      const folders = yield* FolderService;
-      if (method === "PATCH")
-        return yield* respond(body(C.UpdateFolderRequest, (a) => folders.updateFolder(id, a)));
-      if (method === "DELETE") return yield* respondEmpty(folders.deleteFolder(id));
     }
     const goal = /^\/api\/goals\/([^/]+)(?:\/(points|criteria\/([^/]+)\/toggle))?$/.exec(pathname);
     if (goal) {

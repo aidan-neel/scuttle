@@ -10,13 +10,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
 import { environmentPlatform } from "@/components/settings/cloudFormat.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
-import {
-  MENU_ITEM_CLASS,
-  MenuGroup,
-  MenuPopup,
-  MenuRadioItem,
-  MenuSeparator,
-} from "@/components/ui/Menu.tsx";
+import { MENU_ITEM_CLASS, MenuPopup, MenuRadioItem, MenuSeparator } from "@/components/ui/Menu.tsx";
 import {
   PillChevron,
   PillLabel,
@@ -169,6 +163,7 @@ export function EnvironmentPicker({
           </>
         )}
         <Menu.RadioGroup
+          aria-label="Machines"
           value={value?.id ?? LOCAL_VALUE}
           onValueChange={(next: unknown) => {
             const picked = environments.find((environment) => environment.id === next);
@@ -182,18 +177,11 @@ export function EnvironmentPicker({
               <span className="shrink-0 pl-3 text-meta text-fg-faint">{machine.detail}</span>
             )}
           </MenuRadioItem>
-          {environments.length > 0 && (
-            <>
-              <MenuSeparator />
-              <MenuGroup label="Linked machines">
-                {environments.map((environment) => (
-                  <MenuRadioItem key={environment.id} value={environment.id}>
-                    <EnvironmentOption environment={environment} />
-                  </MenuRadioItem>
-                ))}
-              </MenuGroup>
-            </>
-          )}
+          {environments.map((environment) => (
+            <MenuRadioItem key={environment.id} value={environment.id}>
+              <EnvironmentOption environment={environment} />
+            </MenuRadioItem>
+          ))}
         </Menu.RadioGroup>
         {linked.kind === "loading" && (
           <p className="px-2 pt-1.5 pb-1 text-meta text-fg-faint">Checking linked machines…</p>

@@ -17,6 +17,8 @@ import { type CrewSeed, delegateFromCaptain, LIVE_CREW_ROW } from "./scenariosCr
 const SCROLLER = ".scroll-fade-y:has(article[data-turn-id])";
 const STREAMED_LINES = 22;
 const RESTING_PX = 1;
+/** A 36px crew row gives way to a follow-on turn that is 18px tall until its first words. */
+const WAKE_ROOM_PX = 18;
 
 /** Tall history, so the view has somewhere to scroll before the turn under test. */
 const seededThread = async ({ h, fx }: ScenarioContext) => {
@@ -147,7 +149,7 @@ const botEnd: Scenario = {
       () => delegateFromCaptain(ctx, lead, "End worker", "Brief [slow:3]"),
       6_000,
     );
-    checkEnd(ctx, "worker row", worker);
+    checkEnd(ctx, "worker row", worker, WAKE_ROOM_PX);
     checkEased(ctx, "worker row", worker);
     await ctx.shot("worker-row");
   },

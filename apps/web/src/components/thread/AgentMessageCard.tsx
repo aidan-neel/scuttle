@@ -1,7 +1,6 @@
 import {
   ArrowDownLeft as ArrowDownLeftIcon,
   ArrowUpRight as ArrowUpRightIcon,
-  Rewind as RewindIcon,
 } from "@mynaui/icons-react";
 import type { Agent, DelegationLink, Thread } from "@scuttle/contracts";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -9,7 +8,6 @@ import { type ReactNode, use, useId, useState } from "react";
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { WorkerFace } from "@/components/agents/WorkerFace.tsx";
 import type { WorkerLook } from "@/components/agents/workerLook.ts";
-import { Button } from "@/components/ui/Button.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Shimmer } from "@/components/ui/Shimmer.tsx";
@@ -184,7 +182,6 @@ interface ReceivedAgentMessageProps {
   readonly threadId: string;
   readonly startedAt: string;
   readonly entering?: boolean;
-  readonly onRewind?: (() => void) | undefined;
 }
 
 export function ReceivedAgentMessage({
@@ -192,7 +189,6 @@ export function ReceivedAgentMessage({
   threadId,
   startedAt,
   entering = false,
-  onRewind,
 }: ReceivedAgentMessageProps) {
   const reduced = useReducedMotion() === true;
   const directory = useAgentDirectory();
@@ -215,26 +211,14 @@ export function ReceivedAgentMessage({
         <HandoffLabel
           steer={message.kind === "steer"}
           trailing={
-            <span className={cn("flex shrink-0 items-center gap-1", REVEAL_ON_HOVER)}>
-              {clock.length > 0 && (
-                <time dateTime={startedAt} className="text-meta tabular-nums select-none">
-                  {clock}
-                </time>
-              )}
-              {onRewind !== undefined && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Rewind to before this message"
-                  title="Rewind to before this message"
-                  onClick={onRewind}
-                  className="size-5"
-                >
-                  <Icon icon={RewindIcon} />
-                </Button>
-              )}
-            </span>
+            clock.length > 0 && (
+              <time
+                dateTime={startedAt}
+                className={cn("shrink-0 text-meta tabular-nums select-none", REVEAL_ON_HOVER)}
+              >
+                {clock}
+              </time>
+            )
           }
         >
           {self === undefined ? (

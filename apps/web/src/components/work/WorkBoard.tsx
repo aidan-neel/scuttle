@@ -23,7 +23,7 @@ export function WorkBoard({
           className="flex h-full max-w-[24rem] min-w-[13.25rem] flex-1 flex-col px-1"
         >
           <h2 className="flex h-9 shrink-0 items-center gap-2 px-2 text-label font-medium text-fg-secondary">
-            <StatusRing status={LANE_RING[id]} label="" />
+            <StatusRing status={LANE_RING[id]} label="" still />
             {label}
             {id === "blocked" && lanes.blocked.length > 0 && (
               <span

@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, use } from "react";
 import { mapWorkerParents } from "@/components/agents/crewModel.ts";
+import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { DecisionDialog } from "@/components/inbox/DecisionDialog.tsx";
 import type { InboxEntry } from "@/components/inbox/inboxModel.ts";
 import { threadOf } from "@/components/inbox/inboxModel.ts";
@@ -47,7 +48,7 @@ export function useWorkDecisions(): {
       return;
     }
     if (item.kind === "pull") {
-      void navigate({ to: "/pulls", search: { pr: item.entry.key } });
+      openExternalUrl(item.entry.pull.url);
       return;
     }
     const thread = threadOf(item);

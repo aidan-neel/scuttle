@@ -172,7 +172,7 @@ function Block({ token }: { readonly token: MarkedToken }): ReactNode {
       return <List list={token} />;
     case "code":
       return (
-        <pre className="type-mono-code overflow-x-auto rounded-option bg-(--wash) px-3 py-2.5 text-fg">
+        <pre className="type-mono-code overflow-x-auto rounded-option bg-(--wash) shadow-raised px-3 py-2.5 text-fg">
           <code>{token.text}</code>
         </pre>
       );

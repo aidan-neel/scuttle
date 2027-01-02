@@ -26,9 +26,10 @@ describe("live sidebar", () => {
     expect(text()).toContain("Rook");
     expect(text()).toContain("Fix login");
     const hrefs = all('nav[aria-label="Pages"] a').map((link) => link.getAttribute("href"));
-    for (const href of ["/issues", "/pulls", "/automations", "/skills", "/drive"]) {
+    for (const href of ["/issues", "/automations", "/skills", "/drive"]) {
       expect(hrefs).toContain(href);
     }
+    expect(hrefs).not.toContain("/pulls");
     expect(all('a[href="/threads/plain"]')).toHaveLength(1);
   });
 

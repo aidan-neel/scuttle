@@ -115,7 +115,7 @@ export function MicrophoneTest({
             {test.kind === "active" ? (
               <Button
                 variant="secondary"
-                className="h-8 rounded-control bg-fg/7 px-3 text-label shadow-none"
+                className="h-8 rounded-control bg-fg/7 px-3 text-label"
                 size="sm"
                 onClick={stop}
               >
@@ -125,7 +125,7 @@ export function MicrophoneTest({
             ) : (
               <Button
                 variant="secondary"
-                className="h-8 rounded-control bg-fg/7 px-3 text-label shadow-none"
+                className="h-8 rounded-control bg-fg/7 px-3 text-label"
                 size="sm"
                 onClick={() => void start()}
               >

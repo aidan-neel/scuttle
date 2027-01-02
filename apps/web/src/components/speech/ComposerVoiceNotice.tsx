@@ -8,7 +8,7 @@ import { VoiceNotice, VoiceProblemNotice } from "./VoiceNotice.tsx";
 import { useVoiceNoticeSlot } from "./VoiceNoticeStack.tsx";
 
 const ROW =
-  "mb-2 rounded-card bg-composer py-2.5 pr-[0.6875rem] pl-3.5 transition-opacity duration-150 ease-out-quint starting:opacity-0";
+  "mb-2 rounded-card bg-composer shadow-raised py-2.5 pr-[0.6875rem] pl-3.5 transition-opacity duration-150 ease-out-quint starting:opacity-0";
 
 function NoticeFrame({ children }: { readonly children: ReactNode }) {
   const slot = useVoiceNoticeSlot();

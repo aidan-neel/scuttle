@@ -12,6 +12,7 @@ import type { UiIcon } from "@/components/ui/Icon.tsx";
 import type { RefObject } from "react";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { MENU_ITEM_CLASS, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { uploadAttachmentLabel } from "@/lib/composerShortcutList.ts";
@@ -31,6 +32,7 @@ interface ComposerPlusMenuProps {
   readonly onMention: (category: MentionCategory) => void;
   readonly onCompact?: (() => void) | "busy" | undefined;
   readonly onSkills: (() => void) | undefined;
+  readonly uploading?: boolean;
 }
 
 const CATEGORIES: ReadonlyArray<{
@@ -51,6 +53,7 @@ export function ComposerPlusMenu({
   onMention,
   onCompact,
   onSkills,
+  uploading = false,
 }: ComposerPlusMenuProps) {
   const warmFiles = () => {
     if (filesRoot !== undefined) warmBoundFolderListing(filesRoot);
@@ -70,7 +73,19 @@ export function ComposerPlusMenu({
             cn(COMPOSER_ICON_CONTROL, "data-popup-open:bg-(--wash) data-popup-open:text-fg"),
           )}
         >
-          <Icon icon={PlusIcon} />
+          <span className="grid place-items-center *:[grid-area:1/1]">
+            <Icon
+              icon={PlusIcon}
+              className={cn("transition-opacity duration-150", uploading && "opacity-0 delay-300")}
+            />
+            {uploading && (
+              <DotSpinner
+                variant="loading"
+                label=""
+                className="opacity-100 transition-opacity delay-300 duration-150 starting:opacity-0"
+              />
+            )}
+          </span>
         </Menu.Trigger>
       </Tooltip>
       <MenuPopup

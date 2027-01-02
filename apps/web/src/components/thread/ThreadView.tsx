@@ -43,7 +43,6 @@ import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
 import { WorktreeSetupNotice } from "@/components/home/WorktreeSetupNotice.tsx";
 import { threadComposerId } from "@/components/shell/composerIds.ts";
 import { briefTurnId, CrewBriefCard } from "@/components/thread/CrewBriefCard.tsx";
-import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
 import { BotLiveTail } from "@/components/agents/BotLiveTail.tsx";
 import { crewRowFor, lastWorkerStopped } from "@/components/agents/crewRowFor.tsx";
@@ -166,7 +165,6 @@ export function ThreadView({
   );
   const crew = useCrew(thread.id, live?.roundStartedAt);
   const crewRow = crewRowFor({ threadId: thread.id, turns, delegations, crew });
-  const rewind = useRewindFlow({ detail, composerRef });
   const agents = useWorkspaceSelector((s) => s.agents);
   const crewParent = crewDelegation ? findParentAgent(agents, crewDelegation) : undefined;
   const pendingQuestion = findPendingQuestion(detail.turns);
@@ -289,8 +287,6 @@ export function ThreadView({
                   revealTurnId={revealTurnId}
                   checkpoints={detail.checkpoints}
                   visualizations={detail.visualizations}
-                  onRewind={rewind.requestRewind}
-                  canRewind={!isRunning}
                   hidePromptTurnId={briefTurnId(turns, crewDelegation)}
                   agentPromptAuthor={crewParent?.name}
                   returnFocusId={threadComposerId(thread.id)}
@@ -402,7 +398,6 @@ export function ThreadView({
           </CaptainComposerDock>
         )}
       </ComposerDock>
-      <RewindDialog {...rewind.dialog} />
     </HeightStepContext>
   );
 }

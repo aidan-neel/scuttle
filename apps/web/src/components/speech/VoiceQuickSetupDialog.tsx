@@ -32,7 +32,7 @@ const CONFIRM_POLL_MS = 1_000;
 const CONFIRM_ATTEMPTS = 8;
 const READY_HOLD_MS = 700;
 const STALLED_MESSAGE = "The model is installed but speech isn't ready. Try More models.";
-const CARD = "rounded-row bg-fg/[0.04] p-3";
+const CARD = "rounded-row bg-fg/[0.04] shadow-raised p-3";
 
 type SetupStep =
   | { readonly kind: "download"; readonly model: SpeechModelInfo }

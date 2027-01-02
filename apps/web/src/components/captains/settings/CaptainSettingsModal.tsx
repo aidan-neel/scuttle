@@ -157,7 +157,7 @@ function SettingsBody({
     ),
     skills: () => <SkillsMcpPane {...skills} />,
     drive: () => (
-      <div className="@container/pane -mr-1 mb-1.5 -ml-2 flex h-[clamp(15rem,calc(90vh-25.5rem),27rem)] flex-col overflow-hidden rounded-card bg-canvas">
+      <div className="@container/pane -mr-1 mb-1.5 -ml-2 flex h-[clamp(15rem,calc(90vh-25.5rem),27rem)] flex-col overflow-hidden rounded-card bg-canvas shadow-raised">
         {drive.kind === "ready" && (
           <DrivePane
             {...drive.value}

@@ -3,25 +3,8 @@ import { Skeleton } from "skullet/react";
 import { Button } from "@/components/ui/Button.tsx";
 import { InlineCodeText } from "@/components/ui/CodePill.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { PixelArtBoard, type PixelSymbol } from "@/components/ui/PixelArtEmpty.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import type { ReviewFilter } from "./reviewModel.ts";
-
-const REVIEW_SYMBOL: PixelSymbol = [
-  "...#####.....",
-  ".###...###...",
-  ".#.......#...",
-  "##.....#.##..",
-  "#.....##..#..",
-  "#.#..##...#..",
-  "#.####....#..",
-  "##.##....##..",
-  ".#.......#...",
-  ".###...####..",
-  "...#####.###.",
-  "..........###",
-  "...........##",
-];
 
 const SAMPLE_ROWS = [
   "Keep thread panels steady across tab switches",
@@ -82,33 +65,4 @@ const FILTERED_TITLE: Record<ReviewFilter, string> = {
 
 export function ReviewsFilteredEmpty({ tab }: { readonly tab: ReviewFilter }) {
   return <p className="px-6 py-16 text-center text-body text-fg-muted">{FILTERED_TITLE[tab]}</p>;
-}
-
-export function ReviewsEmpty({
-  autoReviewOn,
-  onReviewUncommitted,
-  onReviewPull,
-  onTurnOn,
-}: {
-  /** Null until the settings load, so the offer never flashes for someone who has it on. */
-  readonly autoReviewOn: boolean | null;
-  readonly onReviewUncommitted: (opener: HTMLElement) => void;
-  readonly onReviewPull: (opener: HTMLElement) => void;
-  readonly onTurnOn: () => void;
-}) {
-  return (
-    <div className="flex flex-col items-center px-6 pt-12 pb-16 text-center">
-      <PixelArtBoard symbol={REVIEW_SYMBOL} />
-      <h2 className="mt-5 text-[1.25rem] leading-7 font-medium tracking-[-0.014em] text-balance text-fg">
-        Start your first review
-      </h2>
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-        <Button onClick={(event) => onReviewUncommitted(event.currentTarget)}>
-          Review uncommitted changes
-        </Button>
-        <Button onClick={(event) => onReviewPull(event.currentTarget)}>Review a PR</Button>
-        {autoReviewOn === false && <Button onClick={onTurnOn}>Turn Auto-Review On</Button>}
-      </div>
-    </div>
-  );
 }

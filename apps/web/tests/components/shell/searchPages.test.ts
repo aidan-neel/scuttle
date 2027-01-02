@@ -20,8 +20,6 @@ describe("matchSearchPages", () => {
     ["work", "work"],
     ["agents", "agents"],
     ["reviews", "reviews"],
-    ["pull requests", "pulls"],
-    ["prs", "pulls"],
     ["automations", "automations"],
     ["agent stack", "agent-stack"],
     ["skills", "agent-stack"],
@@ -48,6 +46,7 @@ describe("matchSearchPages", () => {
     expect(ids("se")).toEqual([]);
     expect(ids("pr")).toEqual([]);
     expect(ids("login bug")).toEqual([]);
+    expect(ids("pull requests")).toEqual([]);
   });
 
   test("routes each page to its screen", () => {
@@ -109,14 +108,13 @@ describe("stepInToolGrid", () => {
 });
 
 describe("primaryDestinationOf", () => {
-  test("keeps pull requests separate from reviews", () => {
+  test("names the page each path belongs to", () => {
     expect(["/", "/work", "/agents", "/reviews"].map(primaryDestinationOf)).toEqual([
       "new-thread",
       "work",
       "agents",
       "reviews",
     ]);
-    expect(primaryDestinationOf("/pulls")).toBe("pulls");
     expect(primaryDestinationOf("/issues")).toBe("work");
     expect(primaryDestinationOf("/settings/general")).toBeNull();
   });

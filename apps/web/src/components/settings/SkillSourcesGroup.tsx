@@ -77,7 +77,7 @@ export function SkillSourcesGroup() {
           Add folder
         </Button>
       </div>
-      <SettingsGroup className="divide-y divide-edge border border-edge py-0">
+      <SettingsGroup className="divide-y divide-edge py-0">
         <div className="flex min-h-14 items-center gap-3 px-4">
           <Icon icon={FolderIcon} className="size-5 text-[#429ba9]" />
           <span className="flex-1 text-body font-medium" title={sources?.personalDir}>

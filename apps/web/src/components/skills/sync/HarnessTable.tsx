@@ -79,7 +79,10 @@ function HarnessRow({
       </button>
 
       {open && (
-        <div id={detailsId} className="mt-1 mb-3 rounded-card bg-panel px-4 py-3 text-label">
+        <div
+          id={detailsId}
+          className="mt-1 mb-3 rounded-card bg-panel shadow-raised px-4 py-3 text-label"
+        >
           <dl className="space-y-2">
             <Detail label="Skills">
               <Path path={harness.path} />

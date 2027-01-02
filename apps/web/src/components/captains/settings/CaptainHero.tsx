@@ -129,7 +129,7 @@ function EmojiTile({
               onChange={(event) => change(event.target.value)}
               onKeyDown={(event) => event.key === "Enter" && event.stopPropagation()}
               className={cn(
-                "h-8 w-full rounded-control bg-(--wash) px-2.5 text-label outline-none placeholder:text-fg-faint",
+                "h-8 w-full rounded-control bg-(--wash) shadow-raised px-2.5 text-label outline-none placeholder:text-fg-faint",
                 text === "" ? "text-fg" : "text-danger",
               )}
             />

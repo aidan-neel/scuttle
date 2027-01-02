@@ -409,7 +409,7 @@ export function ComposerSurface({
           onKeyDown={onFormKeyDown}
           {...(takenOver ? {} : ingest.dropHandlers)}
           className={cn(
-            "relative bg-composer",
+            "relative bg-composer shadow-[inset_0_0_0_1px_var(--color-edge)]",
             tray.kind === "inside" ? "rounded-composer-tall" : "rounded-composer",
             takenOver && "flex min-h-0 flex-col",
           )}

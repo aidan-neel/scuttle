@@ -8,7 +8,7 @@ import {
   type ScuttleDriveApi,
   type WorkspaceTarget,
 } from "@scuttle/client-runtime";
-import type { CaptainQuietRun, Folder, ServerPushEvent, ThreadAsk } from "@scuttle/contracts";
+import type { CaptainQuietRun, ServerPushEvent, ThreadAsk } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
 import { subscribePlatformEvents } from "@/lib/platformEvents.ts";
 import {
@@ -49,10 +49,6 @@ const resourcesFor = perWorkspace((target) => {
   const captains = cache<ReadonlyArray<CaptainListEntry>>(
     (api) => api.listCaptains(),
     "Could not load Captains.",
-  );
-  const folders = cache<ReadonlyArray<Folder>>(
-    (api) => api.listFolders(),
-    "Could not load folders.",
   );
   const needsYou = cache<NeedsYouCounts>(
     (api) => api.getNeedsYouCounts(),
@@ -97,8 +93,6 @@ const resourcesFor = perWorkspace((target) => {
       case "thread.captain.changed":
         refetchLoaded(quietRuns, event.threadId);
         return refreshAsks();
-      case "folders.changed":
-        return refetchLoaded(folders, ALL);
       case "approval.updated":
       case "prWatch.updated":
       case "prWatch.deleted":
@@ -111,7 +105,7 @@ const resourcesFor = perWorkspace((target) => {
   };
   subscribePlatformEvents(onEvent, target);
 
-  return { captains, folders, needsYou, pendingAsks, threadAsks, quietRuns, refreshAsks };
+  return { captains, needsYou, pendingAsks, threadAsks, quietRuns, refreshAsks };
 });
 
 const useCaptainResources = () => resourcesFor(useWorkspaceTarget());
@@ -120,11 +114,6 @@ export function useCaptainsList(): Resource<ReadonlyArray<CaptainListEntry>> {
   return useResource(useCaptainResources().captains, ALL, { refreshMs: REFRESH_MS });
 }
 
-export function useFoldersList(): Resource<ReadonlyArray<Folder>> {
-  return useResource(useCaptainResources().folders, ALL);
-}
-
-/** Every ask on a thread and its Crew, whatever its status. */
 export function useThreadAsks(threadId: ThreadId | null): Resource<ReadonlyArray<ThreadAsk>> {
   return useResource(useCaptainResources().threadAsks, threadId);
 }
@@ -150,7 +139,6 @@ export function useCaptainMutation() {
   return async <A>(run: (api: ScuttleCaptainApi) => Promise<A>): Promise<A> => {
     const result = await run(await captainApi(target));
     resources.refreshAsks();
-    refetchLoaded(resources.folders, ALL);
     return result;
   };
 }

@@ -32,7 +32,7 @@ interface Props {
 type Action = { kind: "create" } | { kind: "edit" | "remove"; role: CustomModelRole };
 
 const field =
-  "mt-1.5 block h-9 w-full rounded-control bg-fg/7 px-3 text-body text-fg outline-none placeholder:text-fg-faint focus-visible:shadow-focus";
+  "mt-1.5 block h-9 w-full rounded-control bg-fg/7 shadow-raised px-3 text-body text-fg outline-none placeholder:text-fg-faint focus-visible:shadow-focus";
 
 export function CustomRolesGroup({ roles, local, providers, scope, onChange }: Props) {
   const [action, setAction] = useState<Action | null>(null);

@@ -255,14 +255,12 @@ describe("lists", () => {
         name="Billing"
         glyph={null}
         meta="2h"
-        nested
         render={<a href="/folders/billing" />}
       />,
     );
     expect(html).toStartWith("<a ");
     expect(html).toContain('href="/folders/billing"');
     expect(html).toContain("h-[1.875rem]");
-    expect(html).toContain("pl-7");
     expect(html).not.toContain("aria-current");
   });
 

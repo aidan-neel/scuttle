@@ -9,6 +9,7 @@ import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
 import { preloadWhenIdle } from "@/components/ui/preloadableLazy.ts";
 import { SidebarAgentListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
+import { ROW_LIST } from "@/components/captains/primitives/index.ts";
 import { isFiltering, matchesFilters } from "@/components/captains/sidebar/sidebarModel.ts";
 import type { SidebarAgentsView } from "@/components/captains/sidebar/SidebarView.tsx";
 import { type AgentActivityStatus, resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
@@ -269,8 +270,8 @@ export function AgentList({ filterProjectId, onCreateAgent, captains }: AgentLis
   return (
     <>
       {inCaptains ? (
-        <section ref={sectionRef}>
-          <ul>{shownRows.map(renderRow)}</ul>
+        <section ref={sectionRef} className={ROW_LIST}>
+          <ul className={ROW_LIST}>{shownRows.map(renderRow)}</ul>
           {hiddenList}
         </section>
       ) : (
@@ -295,7 +296,7 @@ export function AgentList({ filterProjectId, onCreateAgent, captains }: AgentLis
               onAction={onCreateAgent}
             />
           ) : (
-            <ul>{shownRows.map(renderRow)}</ul>
+            <ul className={ROW_LIST}>{shownRows.map(renderRow)}</ul>
           )}
           {hiddenList}
         </SidebarSection>

@@ -9,13 +9,13 @@ import * as Events from "../../../src/services/EventBus.ts";
 import { seedThread } from "../design/designTestLayer.ts";
 import * as Awake from "../../../src/services/keepAwake.ts";
 import * as Captain from "../../../src/services/captain/CaptainService.ts";
-import * as Folder from "../../../src/services/captain/FolderService.ts";
+import * as ThreadAction from "../../../src/services/captain/ThreadActionService.ts";
 const base = Layer.mergeAll(
   Sqlite.layer.pipe(Layer.provide(Config.layer({ dbPath: ":memory:" }))),
   Events.layer,
   Awake.makeLayer(() => null),
 );
-const layer = Layer.merge(Captain.layer, Folder.layer).pipe(Layer.provideMerge(base));
+const layer = Layer.merge(Captain.layer, ThreadAction.layer).pipe(Layer.provideMerge(base));
 const root = ThreadId.make("root"),
   crew = ThreadId.make("crew");
 const setup = Effect.gen(function* () {
@@ -25,28 +25,13 @@ const setup = Effect.gen(function* () {
   for (const id of [root, crew]) seedThread(db, id, "project");
   db.run(`INSERT INTO turns(id,thread_id,seq,user_message,assistant_message,status,started_at,model_selection_json)
  VALUES ('turn','root',1,'original','reply','completed','2026-01-01','{}')`);
-  return { db, events, svc: yield* Folder.FolderService, captains: yield* Captain.CaptainService };
+  return {
+    db,
+    events,
+    svc: yield* ThreadAction.ThreadActionService,
+    captains: yield* Captain.CaptainService,
+  };
 });
-it("orders folders, handles nullable fields and clears references on delete", () =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      const { svc, db } = yield* setup;
-      const a = yield* svc.createFolder({ name: "a", color: "red" });
-      const b = yield* svc.createFolder({ name: "b" });
-      yield* svc.updateFolder(a.id, { collapsed: true, color: null });
-      yield* svc.reorderFolders([b.id, a.id]);
-      yield* Effect.flip(svc.reorderFolders([a.id, a.id]));
-      expect(yield* svc.listFolders()).toMatchObject([
-        { name: "b" },
-        { name: "a", color: null, collapsed: true },
-      ]);
-      yield* svc.setThreadFolder(root, a.id);
-      yield* svc.deleteFolder(a.id);
-      expect(db.query("SELECT folder_id FROM threads WHERE id='root'").get()).toEqual({
-        folder_id: null,
-      });
-    }).pipe(Effect.provide(layer)),
-  ));
 it("rolls back invalid batches before publishing and respects open PR snapshots", () =>
   Effect.runPromise(
     Effect.gen(function* () {

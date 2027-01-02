@@ -100,7 +100,6 @@ function AgentStackPage() {
         return (
           <SkillsCatalogPane
             skills={skills}
-            builtInSkillsOff={skillSettings?.enabled === false}
             harnesses={harnesses}
             localEdits={status?.localEdits ?? []}
             external={external}
@@ -121,6 +120,7 @@ function AgentStackPage() {
               if (deleted) reloadSkillFiles();
               return deleted;
             }}
+            onWriteSkill={() => setDialog("write")}
           />
         );
       case "instructions":

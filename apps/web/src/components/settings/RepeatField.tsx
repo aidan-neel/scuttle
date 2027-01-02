@@ -40,7 +40,7 @@ export function RepeatField({
         options={REPEAT_OPTIONS}
         onValueChange={pick}
       />
-      <div className="flex h-9 items-center gap-3 rounded-control bg-fg/5 pr-3 transition-colors duration-(--dur-hover) focus-within:bg-fg/7 hover:bg-fg/7">
+      <div className="flex h-9 items-center gap-3 rounded-control bg-fg/5 shadow-raised pr-3 transition-colors duration-(--dur-hover) focus-within:bg-fg/7 hover:bg-fg/7">
         <input
           type="text"
           value={cron}

@@ -189,7 +189,7 @@ function ProvidersForEnvironment({ environmentPicker }: { readonly environmentPi
           <aside
             key={active.id}
             aria-label={`${active.name} settings`}
-            className="scrollbar-none shrink-0 rounded-row bg-panel px-1 @4xl:w-[29rem] @4xl:overflow-y-auto"
+            className="scrollbar-none shrink-0 rounded-row bg-panel shadow-raised px-1 @4xl:w-[29rem] @4xl:overflow-y-auto"
           >
             <ProviderDetail
               provider={active}

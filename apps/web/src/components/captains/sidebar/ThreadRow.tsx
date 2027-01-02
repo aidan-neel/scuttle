@@ -55,13 +55,7 @@ const SelectedGlyph = () => (
 export const rowDensityClass = (density: "detailed" | "compact") =>
   density === "compact" ? "h-6" : "";
 
-export function ThreadRow({
-  item,
-  nested = false,
-}: {
-  readonly item: ThreadItem;
-  readonly nested?: boolean;
-}) {
+export function ThreadRow({ item }: { readonly item: ThreadItem }) {
   const { activeThreadId, density, prStates, selection, settle, actions } = useSidebar();
   const { thread } = item;
   const picked = selection.ids.has(thread.id);
@@ -86,7 +80,6 @@ export function ThreadRow({
       <CaptainListRow
         density="sidebar"
         name={thread.title}
-        nested={nested}
         selected={thread.id === activeThreadId}
         glyph={
           picked ? (

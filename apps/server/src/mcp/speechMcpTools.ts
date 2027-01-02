@@ -18,7 +18,7 @@ export const SPEECH_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: SEND_TO_USER_TOOL,
     title: "Message the User",
     description:
-      "Send the user one chat message, shown right away. In a lead's chat this is the only way your words reach them: they never see your normal text, thinking, or tool calls. When the user writes, call this before any other tool: with the answer, or with one sentence on what you're taking on. After that, send only finished outcomes, combined into one message when they belong together, plus anything urgent, scope-changing or blocked on the user. Keep each message to a sentence or two unless the user wants detail, and don't send progress updates. Ask questions with scuttle_ask_user instead.",
+      "Send the user one chat message, shown right away. In a lead's chat this is the only way your words reach them: they never see your normal text, thinking, or tool calls. When the user writes, call this before any other tool: with the answer, or with one sentence on what you're taking on. After that, send only finished outcomes, combined into one message when they belong together, plus anything urgent, scope-changing or blocked on the user. Skip progress updates. Ask questions with scuttle_ask_user instead.",
     inputSchema: {
       type: "object",
       properties: {
@@ -26,7 +26,7 @@ export const SPEECH_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
           type: "string",
           minLength: 1,
           maxLength: MESSAGE_LIMIT,
-          description: "The message, in Markdown, written to the user.",
+          description: "Default to one or two short sentences in plain text.",
         },
       },
       required: ["message"],

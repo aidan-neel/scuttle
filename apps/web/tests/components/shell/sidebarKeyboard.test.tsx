@@ -248,9 +248,8 @@ describe("Sidebar destinations from the keyboard", () => {
     const host = await renderSidebar([OPEN]);
     const destinations = [
       ["Issues", "/issues"],
-      ["Pull requests", "/pulls"],
       ["Automations", "/automations"],
-      ["Explore", "/skills"],
+      ["Skills", "/skills"],
       ["Drive", "/drive"],
     ] as const;
 
@@ -259,8 +258,7 @@ describe("Sidebar destinations from the keyboard", () => {
       expect(pageLink(label).getAttribute("tabindex")).toBe("0");
     }
     expect(byLabel("Settings").getAttribute("tabindex")).toBe("0");
-    expect(byLabel("More").tabIndex).toBe(0);
-    for (const moved of ["Threads", "Work", "Agents", "Reviews"]) {
+    for (const moved of ["Pull requests", "Work", "Agents", "Reviews"]) {
       expect(host.querySelector(`a[aria-label="${moved}"]`)).toBeNull();
     }
   });

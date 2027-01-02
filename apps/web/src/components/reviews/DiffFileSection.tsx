@@ -67,7 +67,7 @@ function DiffFinding({
       tabIndex={0}
       data-diff-finding={finding.id}
       onClick={() => onOpen(finding)}
-      className="flex w-full scroll-m-24 cursor-pointer items-start gap-2.5 rounded-row bg-raised px-3 py-2.5 text-left font-sans outline-none transition-colors duration-(--dur-hover) hover:bg-hover focus-visible:shadow-focus"
+      className="flex w-full scroll-m-24 cursor-pointer items-start gap-2.5 rounded-row bg-raised shadow-raised px-3 py-2.5 text-left font-sans outline-none transition-colors duration-(--dur-hover) hover:bg-hover focus-visible:shadow-focus"
     >
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="text-body leading-5 font-medium text-pretty wrap-anywhere text-fg">

@@ -1,13 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import {
-  Archive,
-  CheckCircle,
-  Folder as FolderIcon,
-  Pin,
-  TrashTwo,
-  Users,
-  X,
-} from "@mynaui/icons-react";
+import { Archive, CheckCircle, Pin, TrashTwo, Users, X } from "@mynaui/icons-react";
 import type { Thread } from "@scuttle/contracts";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
@@ -17,7 +9,7 @@ import { BulkTagPicker } from "./BulkTagPicker.tsx";
 import { type ThreadChange, useSidebar } from "./sidebarContext.ts";
 
 export function BulkActionBar({ threads }: { readonly threads: ReadonlyArray<Thread> }) {
-  const { actions, captains, confirm, folders, selection, tags } = useSidebar();
+  const { actions, captains, confirm, selection, tags } = useSidebar();
   const [busy, setBusy] = useState(false);
 
   if (threads.length === 0) return null;
@@ -64,24 +56,6 @@ export function BulkActionBar({ threads }: { readonly threads: ReadonlyArray<Thr
           disabled={busy}
           onToggle={(tag, remove) => void change({ action: "tag", tag, remove }, true)}
         />
-        <BulkMenu icon={FolderIcon} label="Folder" disabled={busy}>
-          {folders.map((folder) => (
-            <Menu.Item
-              key={folder.id}
-              onClick={() => void change({ action: "folder", folderId: folder.id })}
-              className={MENU_ITEM_CLASS}
-            >
-              <span className="truncate">{folder.name}</span>
-            </Menu.Item>
-          ))}
-          {folders.length > 0 && <MenuSeparator />}
-          <Menu.Item
-            onClick={() => void change({ action: "folder", folderId: null })}
-            className={MENU_ITEM_CLASS}
-          >
-            No folder
-          </Menu.Item>
-        </BulkMenu>
         <BulkMenu icon={Users} label="Captain" disabled={busy}>
           {captains.map((captain) => (
             <Menu.Item

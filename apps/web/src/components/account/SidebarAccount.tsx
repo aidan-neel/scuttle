@@ -92,7 +92,10 @@ export function SidebarAccount({ actions }: { readonly actions: ReactNode }) {
           {signOutError}
         </p>
       )}
-      <div data-sidebar-footer="" className="@container flex h-10 items-center justify-between">
+      <div
+        data-sidebar-footer=""
+        className="@container flex h-10 items-center justify-between pr-1 pl-1.5"
+      >
         <Menu.Root modal={false}>
           <Tooltip content={identity.name}>
             <Menu.Trigger tabIndex={0} aria-label={identity.label} className={TRIGGER_CLASS}>

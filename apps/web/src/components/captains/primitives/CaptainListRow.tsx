@@ -4,6 +4,9 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { resolveRowTrailing, RowTrailing, type RowSignals } from "./RowTrailing.tsx";
 
+/** Keeps a hovered row's highlight clear of the selected one beside it. */
+export const ROW_LIST = "flex flex-col gap-0.5 empty:hidden";
+
 const ROW =
   "flex w-full min-w-0 cursor-pointer items-center rounded-row px-2 text-left text-label outline-none select-none transition-[background-color,color] duration-(--dur-hover) ease-hover focus-visible:shadow-focus";
 
@@ -20,7 +23,6 @@ type CaptainListRowProps = Omit<useRender.ComponentProps<"button">, "children"> 
   readonly signals?: RowSignals;
   readonly density?: keyof typeof DENSITY;
   readonly selected?: boolean;
-  readonly nested?: boolean;
   readonly trailingClassName?: string;
   readonly className?: string;
 };
@@ -33,7 +35,6 @@ export function CaptainListRow({
   signals = {},
   density = "list",
   selected = false,
-  nested = false,
   trailingClassName,
   className,
   render = <button type="button" tabIndex={0} />,
@@ -49,7 +50,6 @@ export function CaptainListRow({
           ROW,
           DENSITY[density],
           activity && "gap-3 text-body",
-          nested && "pl-7",
           selected
             ? "bg-selected font-semibold text-fg"
             : "text-fg-secondary hover:bg-(--wash) active:bg-(--wash-strong)",

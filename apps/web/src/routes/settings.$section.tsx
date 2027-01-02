@@ -118,7 +118,7 @@ function SectionBody({
 function AgentStackLink({ search }: { readonly search: StackSearch }) {
   return (
     <Link tabIndex={0} to="/skills" search={search} className={buttonClass("secondary", "md")}>
-      Open Agent stack
+      Open Skills
     </Link>
   );
 }

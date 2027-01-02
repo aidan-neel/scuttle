@@ -1,4 +1,4 @@
-export { CaptainListRow } from "./CaptainListRow.tsx";
+export { CaptainListRow, ROW_LIST } from "./CaptainListRow.tsx";
 export { DockShell } from "./DockShell.tsx";
 export { KeyCap } from "./KeyCap.tsx";
 export { MeterBar, meterTone, type MeterTone } from "./MeterBar.tsx";

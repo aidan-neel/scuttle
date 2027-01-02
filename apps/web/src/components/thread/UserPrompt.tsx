@@ -1,13 +1,7 @@
-import { Rewind as RewindIcon } from "@mynaui/icons-react";
 import type { ThreadTurn, TurnMessageVersion } from "@scuttle/contracts";
 import { use, useState } from "react";
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
-import {
-  LiveMessageVersions,
-  MessageEditor,
-} from "@/components/captains/integration/LiveMessageVersions.tsx";
-import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
+import { LiveMessageVersions } from "@/components/captains/integration/LiveMessageVersions.tsx";
 import { formatTurnTimestamp } from "@/lib/format.ts";
 import { cn } from "@/lib/utils";
 import { ImageAttachmentList, isImageAttachment } from "./ImageAttachments.tsx";
@@ -34,76 +28,59 @@ const inlineImages = (turn: ThreadTurn) => {
 /** What the user sent: a texting bubble to a bot, a quiet prompt card in a thread. */
 export function UserPrompt({
   turn,
-  onRewind,
+  focused,
 }: {
   readonly turn: ThreadTurn;
-  readonly onRewind: ((turnId: string) => void) | undefined;
+  /** Focus has been in this turn, which looks up its versions like pointing at it does. */
+  readonly focused: boolean;
 }) {
   const texting = use(LeadIdentityContext) !== null;
   const images = inlineImages(turn);
   const hasText = turn.userMessage.length > 0 || (turn.promptChips?.length ?? 0) > 0;
   const [pointed, setPointed] = useState(false);
   const [shown, setShown] = useState<TurnMessageVersion | null>(null);
-  const [editing, setEditing] = useState(false);
+  const sentAt = !texting && (
+    <time
+      dateTime={turn.startedAt}
+      className={cn(
+        REVEAL_ON_HOVER,
+        "text-meta whitespace-nowrap text-fg-faint tabular-nums select-none max-sm:hidden",
+      )}
+    >
+      {formatTurnTimestamp(turn.startedAt)}
+    </time>
+  );
 
   return (
     <div
       data-user-message=""
       onPointerEnter={() => setPointed(true)}
-      onFocus={() => setPointed(true)}
-      className="group/message relative mb-5 flex flex-col items-end gap-1.5"
+      className={cn("relative flex flex-col items-end gap-1.5", texting ? "mb-4.5" : "mb-3")}
     >
       {images.length > 0 && (
-        <ImageAttachmentList attachments={images} className="max-w-[78%] justify-end" />
-      )}
-      <div className="group/prompt relative flex max-w-[78%] items-start justify-end pl-1">
-        <div
-          className={cn(
-            "mt-1 flex items-center gap-1",
-            hasText && "absolute top-0 right-full",
-            !texting && "mr-1.5",
+        <div className="group/prompt relative max-w-[78%]">
+          {!hasText && sentAt && (
+            <div className="absolute top-0 right-full mt-1 mr-1.5 flex">{sentAt}</div>
           )}
-        >
-          {!texting && (
-            <time
-              dateTime={turn.startedAt}
-              className={cn(
-                REVEAL_ON_HOVER,
-                "text-meta whitespace-nowrap text-fg-faint tabular-nums select-none max-sm:hidden",
-              )}
-            >
-              {formatTurnTimestamp(turn.startedAt)}
-            </time>
-          )}
-          {onRewind && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Rewind to before this message"
-              title="Rewind to before this message"
-              onClick={() => onRewind(turn.id)}
-              className={cn(
-                REVEAL_ON_HOVER,
-                "focus-visible:opacity-100 active:scale-[0.94] [@media(hover:none)]:opacity-100",
-              )}
-            >
-              <Icon icon={RewindIcon} />
-            </Button>
-          )}
+          <ImageAttachmentList attachments={images} className="justify-end" />
         </div>
-        {editing && (
-          <MessageEditor
-            turn={turn}
-            initial={shown?.content ?? turn.userMessage}
-            onSaved={(version) => {
-              setShown(version);
-              setEditing(false);
-            }}
-            onCancel={() => setEditing(false)}
-          />
-        )}
-        {hasText && !editing && (
+      )}
+      {hasText && (
+        <div className="group/prompt relative flex max-w-[78%] justify-end pl-1">
+          <div
+            className={cn(
+              "absolute top-0 right-full mt-1 flex items-center gap-1",
+              !texting && "mr-1.5",
+            )}
+          >
+            {sentAt}
+            <LiveMessageVersions
+              turn={turn}
+              enabled={pointed || focused}
+              shown={shown}
+              onShow={setShown}
+            />
+          </div>
           <div
             data-user-bubble=""
             className={cn(
@@ -113,16 +90,7 @@ export function UserPrompt({
           >
             {shown === null ? <UserPromptText turn={turn} /> : shown.content}
           </div>
-        )}
-      </div>
-      {hasText && !editing && (
-        <LiveMessageVersions
-          turn={turn}
-          enabled={pointed}
-          shown={shown}
-          onShow={setShown}
-          onEdit={() => setEditing(true)}
-        />
+        </div>
       )}
     </div>
   );

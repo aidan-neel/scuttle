@@ -81,7 +81,7 @@ export function OfflineDock({
 
   return (
     <ComposerDock>
-      <div className="mx-auto flex w-full max-w-(--container-composer) flex-col gap-3 rounded-composer bg-composer py-3 pr-3 pl-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mx-auto flex w-full max-w-(--container-composer) flex-col gap-3 rounded-composer bg-composer shadow-raised py-3 pr-3 pl-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-start gap-2">
           <Icon icon={CloudOff} className="mt-0.5 size-4 shrink-0 text-fg-muted" />
           <div className="min-w-0 wrap-anywhere">

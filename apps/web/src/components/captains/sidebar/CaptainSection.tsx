@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode, Ref } from "react";
 import { threadDestination, threadLocation } from "@/lib/workspaceScope.ts";
 import { cn } from "@/lib/utils";
-import { CaptainListRow, SectionHeader } from "../primitives/index.ts";
+import { CaptainListRow, ROW_LIST, SectionHeader } from "../primitives/index.ts";
 import { CaptainFace } from "../stream/index.ts";
 import { useSidebar } from "./sidebarContext.ts";
 import type { CaptainItem } from "./sidebarModel.ts";
@@ -31,12 +31,14 @@ export function CaptainSection({
               action: { label: "New Captain", onClick: onNewCaptain, buttonRef: newCaptainRef },
             })}
       />
-      <ul>
-        {captains.map((captain) => (
-          <CaptainRow key={captain.threadId} captain={captain} />
-        ))}
-      </ul>
-      {children}
+      <div className={ROW_LIST}>
+        <ul className={ROW_LIST}>
+          {captains.map((captain) => (
+            <CaptainRow key={captain.threadId} captain={captain} />
+          ))}
+        </ul>
+        {children}
+      </div>
     </section>
   );
 }

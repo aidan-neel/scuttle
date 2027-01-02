@@ -9,7 +9,7 @@ import { getThreadDetail, turnsOf } from "./fixtures.ts";
 import { getString, records } from "./json.ts";
 import { bodyIncludes, js, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit.ts";
 
-const DESTINATIONS = ["/work", "/agents", "/reviews"];
+const DESTINATIONS = ["/issues", "/automations", "/skills", "/drive"];
 const COMPOSER = "[data-composer-input]";
 const DECISION = "[data-decision]";
 /** Words in the page below the composer's box. */
@@ -54,14 +54,12 @@ const newThread = async (ctx: ScenarioContext) => {
     (await page.eval(UNDER_COMPOSER)) === "",
     await page.eval(UNDER_COMPOSER),
   );
-  await page.click('nav[aria-label="Pages"] button[aria-label="More"]');
-  await page.waitForSelector('[role="menu"] a[href="/work"]', 5000);
-  check("More links to Threads", (await page.text('[role="menu"] a[href="/"]')) === "Threads");
   for (const path of DESTINATIONS) {
-    check(`The sidebar links to ${path}`, await page.exists(`[role="menu"] a[href="${path}"]`));
+    check(
+      `The sidebar links to ${path}`,
+      await page.exists(`nav[aria-label="Pages"] a[href="${path}"]`),
+    );
   }
-  await page.press("Escape");
-  await page.waitForGone('[role="menu"]', 5000);
   check(
     "The sidebar has New thread and Search",
     (await page.exists('aside header button[aria-label="New thread"]')) &&

@@ -120,7 +120,7 @@ export function VoiceModelTester({
             {test.kind === "recording" ? (
               <Button
                 variant="secondary"
-                className="h-8 rounded-control bg-fg/7 px-3 text-label shadow-none"
+                className="h-8 rounded-control bg-fg/7 px-3 text-label"
                 size="sm"
                 onClick={() => void finish()}
               >
@@ -130,7 +130,7 @@ export function VoiceModelTester({
             ) : (
               <Button
                 variant="secondary"
-                className="h-8 rounded-control bg-fg/7 px-3 text-label shadow-none"
+                className="h-8 rounded-control bg-fg/7 px-3 text-label"
                 size="sm"
                 disabled={test.kind === "transcribing"}
                 onClick={() => void start()}

@@ -21,7 +21,6 @@ import {
 import { briefTurnId } from "../../../src/components/thread/CrewBriefCard.tsx";
 import { findPendingQuestion } from "../../../src/components/thread/questionModel.ts";
 import {
-  rewindableTurnIds,
   ThreadTurnList,
   unlinkedVisualizations,
 } from "../../../src/components/thread/ThreadTurnList.tsx";
@@ -249,27 +248,6 @@ describe("pending requests on a bounce turn", () => {
 });
 
 describe("bounce turns elsewhere", () => {
-  test("a message after a bounce turn rewinds to the bounce turn's checkpoint", () => {
-    const checkpoint = (id: string, ordinal: number) => ({
-      id: `cp-${id}`,
-      threadId: THREAD_ID,
-      turnId: TurnId.make(id),
-      ordinal,
-      commitOid: "abc",
-      ref: "refs/scuttle/cp",
-      filesChanged: 0,
-      insertions: 0,
-      deletions: 0,
-      createdAt: "2026-11-30T11:00:00.000Z",
-    });
-    expect([...rewindableTurnIds([ask, answer, peer], [checkpoint("answer", 2)])]).toEqual([
-      TurnId.make("peer"),
-    ]);
-    expect([...rewindableTurnIds([ask, answer, peer], [checkpoint("ask", 1)])]).not.toContain(
-      TurnId.make("peer"),
-    );
-  });
-
   test("a visualization drawn in a bounce turn stays out of the list's unlinked ones", () => {
     const viz: ThreadVisualization = {
       id: VisualizationId.make("viz"),

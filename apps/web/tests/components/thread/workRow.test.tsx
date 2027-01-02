@@ -230,15 +230,15 @@ describe("WorkProgress row", () => {
     expect(document.body.firstElementChild?.childElementCount).toBe(0);
   });
 
-  test("preserves the live bot row height without a label when it finishes", async () => {
+  test("a bot row keeps its height without a label when it finishes, so the reply holds still", async () => {
     const turn = makeTurn({ assistantMessage: "Hi" });
     const button = await render(turn, "Pip");
-    expect(button?.closest(".h-6")).not.toBeNull();
+    expect(button?.closest(".h-4\\.5")).not.toBeNull();
 
     await render({ ...turn, status: "completed" }, "Pip");
 
     const slot = document.body.firstElementChild?.firstElementChild;
-    expect(slot?.classList.contains("h-6")).toBe(true);
+    expect(slot?.classList.contains("h-4.5")).toBe(true);
     expect(slot?.getAttribute("aria-hidden")).toBe("true");
     expect(slot?.textContent).toBe("");
   });
@@ -322,7 +322,7 @@ describe("WorkProgress row", () => {
       "Reading src/billing/charges.ts",
     ]);
     expect(
-      steps.every((node) => node.querySelector("code")?.className.includes("rounded-[5px]")),
+      steps.every((node) => node.querySelector("code")?.className.includes("bg-(--code-pill-bg)")),
     ).toBe(true);
     expect(steps[0]?.querySelector("[data-step-clock]")).toBeNull();
     expect(steps[1]?.querySelector("[data-step-clock]")?.textContent).toBe("5s");
@@ -398,19 +398,6 @@ describe("WorkProgress row", () => {
     await act(async () => (button as HTMLButtonElement).click());
 
     expect(chevron()?.getAttribute("class")).toContain("rotate-90");
-  });
-
-  test("counts failed steps in the Worked for receipt", async () => {
-    const failed = { ...step("failed", "broken"), kind: "error" } as const;
-    const button = await render(
-      makeTurn({
-        status: "completed",
-        durationMs: 75_000,
-        activities: [step("completed"), failed],
-      }),
-    );
-
-    expect(button?.textContent).toBe("Worked for 1m 15s, 1 failed");
   });
 
   test("ends each settled step with how long it took", async () => {

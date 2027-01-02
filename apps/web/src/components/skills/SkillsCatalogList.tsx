@@ -97,7 +97,7 @@ export function SkillsCatalogList({
           value={query}
           onChange={onQueryChange}
           placeholder="Filter skills"
-          className="h-9 rounded-control bg-raised px-3"
+          className="h-9 rounded-control bg-raised shadow-raised px-3"
         />
       </div>
 

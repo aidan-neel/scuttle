@@ -149,7 +149,7 @@ const replyAboveTail = async (
   );
   const landed = list(result.landed);
   check(
-    "The previous prompt keeps its width when Rewind disappears",
+    "The previous prompt keeps its width while the next turn runs",
     Number(result.idleWidth) > 0 && result.idleWidth === result.runningWidth,
     { idle: result.idleWidth, running: result.runningWidth },
   );

@@ -385,9 +385,9 @@ describe("new-thread hero", () => {
 });
 
 describe("composer card", () => {
-  test("lies flat with no drop shadow, padded frame, or nested well", () => {
+  test("lies flat with a hairline edge and no drop shadow, padded frame, or nested well", () => {
     const form = composerSurface.match(/<form[\s\S]*?"(relative [^"]+)"/)?.[1]?.split(" ") ?? [];
-    expect(form).toEqual(["relative", "bg-composer"]);
+    expect(form).toEqual(["relative", "bg-composer", "shadow-[inset_0_0_0_1px_var(--color-edge)]"]);
     expect(form).not.toContain("border");
     expect(form.filter((name) => /^p-|shadow-raised/.test(name))).toEqual([]);
     expect(composerSurface).not.toContain("data-composer-well");

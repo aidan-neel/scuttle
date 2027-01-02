@@ -1,34 +1,31 @@
 import { Cog as CogIcon } from "@mynaui/icons-react";
 import { Link } from "@tanstack/react-router";
 import { SidebarAccount } from "@/components/account/SidebarAccount.tsx";
-import { SidebarIconBar } from "@/components/captains/sidebar/SidebarIconBar.tsx";
+import {
+  FOOTER_BUTTON_SIZE,
+  footerLinkClass,
+  SidebarIconBar,
+} from "@/components/captains/sidebar/SidebarIconBar.tsx";
 import { QuotaPill } from "@/components/quota/QuotaPill.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
-import { cn } from "@/lib/utils.ts";
 import { SidebarUpdateBadge } from "./SidebarUpdateBadge.tsx";
-
-const ICON_STROKE = 1.7;
-
-const footerLinkClass = (active: boolean) =>
-  cn(
-    "grid size-6 shrink-0 place-items-center rounded-row outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus @min-[18rem]:size-7",
-    active ? "bg-fg/9 text-fg" : "text-fg-muted hover:bg-fg/4 hover:text-fg",
-  );
 
 interface SidebarFooterProps {
   readonly isSettings: boolean;
   readonly onPrefetchSettings: () => void;
 }
 
+/** The badge and gauge load late, so they sit first and never push the page icons. */
 export function SidebarFooter({ isSettings, onPrefetchSettings }: SidebarFooterProps) {
   return (
     <SidebarAccount
       actions={
         <>
-          <QuotaPill compact={!isSettings} />
-          {!isSettings && <SidebarIconBar />}
-          <Tooltip content="Settings">
+          <SidebarUpdateBadge className={FOOTER_BUTTON_SIZE} />
+          <QuotaPill compact className={FOOTER_BUTTON_SIZE} />
+          <SidebarIconBar />
+          <Tooltip content="Settings" side="top">
             <Link
               to="/settings/$section"
               params={{ section: "general" }}
@@ -39,10 +36,9 @@ export function SidebarFooter({ isSettings, onPrefetchSettings }: SidebarFooterP
               onFocus={onPrefetchSettings}
               className={footerLinkClass(isSettings)}
             >
-              <Icon icon={CogIcon} strokeWidth={ICON_STROKE} className="size-4" />
+              <Icon icon={CogIcon} />
             </Link>
           </Tooltip>
-          <SidebarUpdateBadge />
         </>
       }
     />

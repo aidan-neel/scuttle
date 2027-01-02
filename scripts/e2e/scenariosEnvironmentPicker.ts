@@ -61,6 +61,23 @@ const closeAndCheckFocus = async (ctx: ScenarioContext, where: string) => {
   );
 };
 
+const checkArrowOrder = async ({ page, check }: ScenarioContext, where: string) => {
+  const seen: unknown[] = [];
+  await page.press("Home");
+  for (let row = 0; row < 3; row++) {
+    if (row > 0) await page.press("ArrowDown");
+    await Bun.sleep(50);
+    seen.push(await page.eval("document.activeElement?.textContent"));
+  }
+  check(
+    `${where}: arrow keys walk This machine, build-box, then Link another machine…`,
+    ["This machine", "build-box", "Link another machine…"].every((name, row) =>
+      String(seen[row]).includes(name),
+    ),
+    seen.join(" > "),
+  );
+};
+
 const shootPill = async (ctx: ScenarioContext, theme: string, where: string, path: string) => {
   const { page, check } = ctx;
   if (path === "/") {
@@ -88,7 +105,17 @@ const shootPill = async (ctx: ScenarioContext, theme: string, where: string, pat
       `document.querySelector(${js(MENU)})?.textContent?.includes("Link another machine…")`,
     )) === true,
   );
+  check(
+    `[${theme}] ${where}: This machine and build-box share one list with no header or separator`,
+    (await page.eval(`(() => {
+      const list = document.querySelector(${js(`${MENU} [role="group"][aria-label="Machines"]`)});
+      return list?.querySelectorAll('[role="menuitemradio"]').length === 2
+        && list.querySelector('[role="separator"]') === null
+        && !document.querySelector(${js(MENU)}).textContent.includes("Linked machines");
+    })()`)) === true,
+  );
   await ctx.shot(`${theme}-${where}-environment`);
+  await checkArrowOrder(ctx, `[${theme}] ${where}`);
   await closeAndCheckFocus(ctx, `[${theme}] ${where}`);
 };
 
