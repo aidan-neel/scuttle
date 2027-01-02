@@ -3,6 +3,8 @@ import type { AgentIssue, AgentIssueState, ScheduledTask } from "@scuttle/contra
 import type { AgentId, ThreadId } from "@scuttle/shared/ids";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { useLinkedEnvironments } from "@/components/environment/linkedEnvironments.ts";
+import { MoveEnvironmentPicker } from "@/components/environment/MoveEnvironmentPicker.tsx";
 import { CreateIssueDialog } from "@/components/issues/CreateIssueDialog.tsx";
 import { issueSearchParam } from "@/components/issues/issueSheetModel.ts";
 import { CreateScheduleDialog } from "@/components/settings/CreateScheduleDialog.tsx";
@@ -92,6 +94,7 @@ function CaptainSettingsHost({
   const drive = useDrivePane(captain === null ? null : { scope: "captain", id: threadId });
   const schedules = useSchedules(open);
   const mcp = useMcpServers(open);
+  const [linked] = useLinkedEnvironments(open);
   const skillSettings = useWorkspaceSelector((state) => state.skillSettings);
   const skillCount = useWorkspaceSelector((state) => state.skills.length);
   const issues = useCaptainIssues(threadId);
@@ -179,6 +182,16 @@ function CaptainSettingsHost({
           await refreshWorkspace();
         },
       }}
+      renderEnvironment={(close) =>
+        thread !== undefined && (
+          <MoveEnvironmentPicker
+            subject={{ kind: "thread", thread }}
+            linked={linked}
+            onOpenSettings={close}
+            className="max-w-60"
+          />
+        )
+      }
       onUpdate={(patch) => mutate((api) => api.updateCaptain(threadId, patch))}
     >
       <CreateScheduleDialog

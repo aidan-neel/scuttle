@@ -14,7 +14,7 @@ export const useDiscardGuard = (
         open={waiting !== null}
         onOpenChange={() => setWaiting(null)}
         title="Discard changes?"
-        description="Your edits to this file aren't saved."
+        description="Your edits aren't saved."
         confirmLabel="Discard"
         cancelLabel="Keep editing"
         onConfirm={() => waiting?.run()}

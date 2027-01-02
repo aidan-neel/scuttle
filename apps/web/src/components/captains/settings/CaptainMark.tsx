@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 const SIZES = {
   history: { bot: "sm", box: "size-4 text-[0.625rem]" },
-  nav: { bot: "chat", box: "size-7 text-body" },
+  hero: { bot: "hero", box: "size-20 rounded-[1.25rem] text-[2.5rem]" },
 } as const;
 
 export function CaptainMark({

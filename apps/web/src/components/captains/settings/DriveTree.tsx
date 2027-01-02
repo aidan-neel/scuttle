@@ -46,7 +46,7 @@ export function DriveTree({
   return (
     <nav
       aria-label="Files"
-      className="flex w-55 shrink-0 flex-col gap-px overflow-y-auto overscroll-contain pt-1 pr-2 pb-2 pl-2.5 @max-[37rem]/pane:max-h-40 @max-[37rem]/pane:w-full"
+      className="flex w-55 shrink-0 flex-col gap-px overflow-y-auto overscroll-contain pt-1 pr-2 pb-2 pl-2.5 @max-[37rem]/pane:max-h-[min(10rem,38%)] @max-[37rem]/pane:w-full"
     >
       {adding && <NewFileRow entries={entries} onAdd={onAdd} onCancel={onCancelAdd} />}
       {rows.length === 0 && !adding && (

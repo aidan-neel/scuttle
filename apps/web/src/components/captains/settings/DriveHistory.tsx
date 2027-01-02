@@ -15,7 +15,7 @@ interface DriveHistoryProps {
   readonly revisions: ReadonlyArray<DriveHistoryEntry>;
   readonly selectedId: DriveRevisionId | null;
   readonly restoring: boolean;
-  /** Whether the rail shows as a panel over the editor when the window is narrow. */
+  /** Whether the rail shows as a panel over the editor when the pane is narrow. */
   readonly openWhenNarrow: boolean;
   readonly onSelect: (id: DriveRevisionId) => void;
   readonly onRestore: (id: DriveRevisionId) => void;
@@ -37,8 +37,8 @@ export function DriveHistory({
       aria-label="History"
       className={cn(
         "flex w-60 shrink-0 flex-col gap-0.5 overflow-y-auto overscroll-contain pr-2.5 pb-2.5 pl-1",
-        "max-[1000px]:absolute max-[1000px]:top-0 max-[1000px]:right-2 max-[1000px]:bottom-3 max-[1000px]:z-10 max-[1000px]:rounded-card max-[1000px]:border max-[1000px]:border-edge max-[1000px]:bg-menu max-[1000px]:pl-2.5 max-[1000px]:shadow-popover",
-        openWhenNarrow ? "max-[1000px]:animate-popover-in" : "max-[1000px]:hidden",
+        "@max-[46rem]/pane:absolute @max-[46rem]/pane:top-0 @max-[46rem]/pane:right-2 @max-[46rem]/pane:bottom-3 @max-[46rem]/pane:z-10 @max-[46rem]/pane:rounded-card @max-[46rem]/pane:border @max-[46rem]/pane:border-edge @max-[46rem]/pane:bg-menu @max-[46rem]/pane:pl-2.5 @max-[46rem]/pane:shadow-popover",
+        openWhenNarrow ? "@max-[46rem]/pane:animate-popover-in" : "@max-[46rem]/pane:hidden",
       )}
     >
       <h3 className="flex h-9 shrink-0 items-center px-2.5 text-label font-semibold text-fg">
