@@ -1,3 +1,4 @@
+import { routingJson } from "./turnRouting.ts";
 import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import {
@@ -9,6 +10,7 @@ import {
   type QueuedTurnStatus,
   type RuntimeMode,
   type ThreadAttachment,
+  type TurnRouting,
   type TurnOrigin,
 } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
@@ -107,6 +109,7 @@ export const enqueueTurn = (
   db: Database,
   input: {
     readonly id?: string;
+    readonly routing?: TurnRouting;
     readonly threadId: ThreadId;
     readonly prompt: string;
     readonly attachments?: ReadonlyArray<ThreadAttachment>;
@@ -131,8 +134,8 @@ export const enqueueTurn = (
         .get(input.threadId)?.next_pos ?? 0;
     db.query(
       `INSERT INTO queued_turns
-         (id, thread_id, prompt, attachments_json, prompt_chips_json, model_selection_json, runtime_mode, interaction_mode, origin, position, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+         (id, thread_id, prompt, attachments_json, prompt_chips_json, model_selection_json, runtime_mode, interaction_mode, origin, position, status, created_at, updated_at, routing_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)`,
     ).run(
       id,
       input.threadId,
@@ -146,6 +149,7 @@ export const enqueueTurn = (
       position,
       now,
       now,
+      routingJson(input.routing),
     );
     const row = db
       .query<QueuedTurnRow, [string]>("SELECT * FROM queued_turns WHERE id = ?")

@@ -1,3 +1,4 @@
+import { decodeRouting, routingJson, visibleRouting } from "./turnRouting.ts";
 import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import {
@@ -9,6 +10,7 @@ import {
   type Thread,
   type ThreadStatus,
   type ThreadTurn,
+  type TurnRouting,
   type TurnOrigin,
   type TurnStatus,
 } from "@scuttle/contracts";
@@ -46,6 +48,7 @@ export interface TurnRow {
   readonly usage_json?: string | null;
   readonly assistant_attachments_json?: string | null;
   readonly attachments_json?: string | null;
+  readonly routing_json?: string | null;
   readonly prompt_chips_json?: string | null;
   readonly error: string | null;
   readonly model_selection_json: string;
@@ -140,6 +143,7 @@ export const rowToTurn = (
     ...(origin !== undefined && origin !== "user" ? { origin } : {}),
     ...(typeof row.session_epoch === "number" ? { sessionEpoch: row.session_epoch } : {}),
     userMessage: row.user_message,
+    ...visibleRouting(decodeRouting(row.routing_json)),
     ...(promptChips.length > 0 ? { promptChips } : {}),
     assistantMessage: row.assistant_message,
     ...userNoteOf({ origin, status, assistantMessage: row.assistant_message }),
@@ -329,10 +333,22 @@ export const readTurnStartedAt = (db: Database, turnId: string): string | null =
   return row?.started_at ?? null;
 };
 
+export const readMessageReply = (db: Database, turnId: string, messageId: string) => {
+  const row = db
+    .query<{ routing_json: string | null; final_report: string | null }, [string]>(
+      "SELECT routing_json,final_report FROM turns WHERE id=?",
+    )
+    .get(turnId);
+  const route = decodeRouting(row?.routing_json);
+  return route?.kind === "agentMessage" && route.messageId === messageId
+    ? (row?.final_report ?? undefined)
+    : undefined;
+};
+
 export const readTurnFinalReport = (db: Database, turnId: string): string | undefined =>
   db
     .query<{ readonly final_report: string | null }, [string]>(
-      "SELECT final_report FROM turns WHERE id = ?",
+      "SELECT final_report FROM turns WHERE id = ? AND (routing_json IS NULL OR origin != 'agent')",
     )
     .get(turnId)?.final_report ?? undefined;
 
@@ -379,13 +395,18 @@ export const nextTurnSeq = (db: Database, threadId: string): number =>
     )
     .get(threadId)?.next_seq ?? 1;
 
-export const insertTurnRow = (db: Database, seq: number, turn: ThreadTurn): void => {
+export const insertTurnRow = (
+  db: Database,
+  seq: number,
+  turn: ThreadTurn,
+  routing?: TurnRouting,
+): void => {
   const attachmentsJson =
     turn.attachments && turn.attachments.length > 0 ? JSON.stringify(turn.attachments) : null;
   db.query(
     `INSERT INTO turns
-       (id, thread_id, seq, origin, session_epoch, user_message, assistant_message, thinking_text, status, started_at, model_selection_json, attachments_json, prompt_chips_json)
-     VALUES (?, ?, ?, ?, ?, ?, '', '', 'running', ?, ?, ?, ?)`,
+       (id, thread_id, seq, origin, session_epoch, user_message, assistant_message, thinking_text, status, started_at, model_selection_json, attachments_json, prompt_chips_json, routing_json)
+     VALUES (?, ?, ?, ?, ?, ?, '', '', 'running', ?, ?, ?, ?, ?)`,
   ).run(
     turn.id,
     turn.threadId,
@@ -397,6 +418,7 @@ export const insertTurnRow = (db: Database, seq: number, turn: ThreadTurn): void
     JSON.stringify(turn.modelSelection),
     attachmentsJson,
     promptChipsJson(turn.promptChips),
+    routingJson(routing),
   );
 };
 

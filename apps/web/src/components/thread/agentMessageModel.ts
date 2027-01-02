@@ -1,9 +1,13 @@
-import type {
-  ActivityItem,
-  Agent,
-  AgentDelegation,
-  DelegationLink,
-  Thread,
+import * as Schema from "effect/Schema";
+import {
+  MessageAvatar,
+  type MessageSender,
+  type CaptainAvatar,
+  type ActivityItem,
+  type Agent,
+  type AgentDelegation,
+  type DelegationLink,
+  type Thread,
 } from "@scuttle/contracts";
 import { parseParentSteer } from "@scuttle/shared/crewSteer";
 import { findParentAgent } from "@/components/agents/crewModel.ts";
@@ -13,6 +17,7 @@ export type InboundAgentKind = "peer" | "agent" | "steer";
 
 export interface InboundAgentMessage {
   readonly kind: InboundAgentKind;
+  readonly sender?: MessageSender | undefined;
   readonly rawAuthor: string;
   readonly body: string;
 }
@@ -42,7 +47,7 @@ export interface AgentDirectory {
 
 export interface Counterparty {
   readonly name: string;
-  readonly look: WorkerLook;
+  readonly look: WorkerLook | { kind: "captain"; avatar: CaptainAvatar } | { kind: "unknown" };
   /** The thread it works in, when this workspace knows it. */
   readonly threadId?: string | undefined;
 }
@@ -173,17 +178,59 @@ const workerParty = (worker: KnownWorker, directory: AgentDirectory): Counterpar
 
 const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-export const resolveAgentCounterparty = (raw: string, directory: AgentDirectory): Counterparty => {
+const captainParty = (thread: Thread): Counterparty | undefined =>
+  thread.captain
+    ? {
+        name: thread.captain.name,
+        threadId: thread.id,
+        look: { kind: "captain", avatar: thread.captain.avatar },
+      }
+    : undefined;
+
+const safeAvatar = Schema.is(MessageAvatar);
+export const resolveAgentCounterparty = (
+  raw: string,
+  directory: AgentDirectory,
+  sender?: MessageSender,
+): Counterparty => {
+  if (sender) {
+    if (!sender.linked) {
+      const agent = directory.agents.find(
+        (a) => a.id === sender.id && a.primaryThreadId === sender.threadId,
+      );
+      if (agent || sender.id === sender.threadId) {
+        const self = resolveThreadSelf(sender.threadId, directory);
+        if (self) return self;
+      }
+    }
+    return {
+      name: sender.name,
+      look: safeAvatar(sender.avatar)
+        ? { kind: "captain", avatar: sender.avatar }
+        : { kind: "unknown" },
+    };
+  }
   const trimmed = raw.trim();
   const normalized = trimmed.toLowerCase();
-
-  const agent = directory.agents.find(
-    (candidate) =>
-      candidate.id === trimmed ||
-      candidate.primaryThreadId === trimmed ||
-      candidate.name.trim().toLowerCase() === normalized,
-  );
-  if (agent !== undefined) return agentParty(agent);
+  const byId = directory.agents.find((a) => a.id === trimmed || a.primaryThreadId === trimmed);
+  if (byId) return resolveThreadSelf(byId.primaryThreadId, directory) ?? agentParty(byId);
+  const captains = directory.threads.filter((t) => t.captain);
+  const byThread = captains.find((t) => t.id === trimmed);
+  if (byThread) return captainParty(byThread)!;
+  const matches = new Map<string, Counterparty>();
+  for (const agent of directory.agents) {
+    if (agent.name.trim().toLowerCase() === normalized)
+      matches.set(
+        agent.primaryThreadId,
+        resolveThreadSelf(agent.primaryThreadId, directory) ?? agentParty(agent),
+      );
+  }
+  for (const thread of captains) {
+    if (thread.captain?.name.trim().toLowerCase() === normalized)
+      matches.set(thread.id, captainParty(thread)!);
+  }
+  if (matches.size === 1) return [...matches.values()][0]!;
+  if (matches.size > 1) return { name: trimmed, look: { kind: "unknown" } };
 
   const worker = knownWorkers(directory).find(
     (candidate) =>
@@ -197,7 +244,7 @@ export const resolveAgentCounterparty = (raw: string, directory: AgentDirectory)
   const name = thread?.title.trim() || trimmed;
   return {
     name: upperFirst(name),
-    look: workerLook({ childThreadId: trimmed }, undefined, undefined),
+    look: { kind: "unknown" },
     ...(thread === undefined ? {} : { threadId: thread.id }),
   };
 };
@@ -207,6 +254,8 @@ export const resolveThreadSelf = (
   threadId: string,
   directory: AgentDirectory,
 ): Counterparty | undefined => {
+  const thread = directory.threads.find((t) => t.id === threadId);
+  if (thread?.captain) return captainParty(thread);
   const agent = directory.agents.find((candidate) => candidate.primaryThreadId === threadId);
   if (agent !== undefined) return agentParty(agent);
 

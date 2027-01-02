@@ -60,6 +60,7 @@ const setup = async () => {
     call,
     orchestrator,
     remotePath: harness.bPath,
+    relay: harness.relay,
     [Symbol.asyncDispose]: async () => {
       await harness.stop();
       turn.mockRestore();
@@ -172,6 +173,22 @@ describe("orchestrator tools", () => {
       agent: { link },
     });
     expect(await t.call("scuttle_agent_read", target)).toMatchObject({ agent: { link } });
+    using remoteDb = new Database(t.remotePath, { readonly: true });
+    expect(
+      remoteDb
+        .query(
+          "SELECT json_extract(routing_json,'$.sender.id') AS sender,json_extract(routing_json,'$.sender.linked') AS linked FROM turns WHERE thread_id=?",
+        )
+        .get(orchestrator.primaryThreadId),
+    ).toEqual({ sender: t.orchestrator.id, linked: 1 });
+    t.relay.intercept((path, phase) =>
+      phase === "request" && path.endsWith("/orchestrate")
+        ? Response.json({ kind: "ok", result: { delivered: true, delivery: "queued" } })
+        : undefined,
+    );
+    expect(
+      await t.call("scuttle_agent_message", { ...target, message: "Older host" }),
+    ).toMatchObject({ delivery: "queued" });
   });
   it("routes a remote-bound local project ID by checkout path", async () => {
     await using t = await setup();

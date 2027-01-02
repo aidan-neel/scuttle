@@ -1,3 +1,4 @@
+import { MessageSender } from "./agentMessage.ts";
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import {
@@ -50,6 +51,7 @@ export const RemoteToolName = Schema.Literals([
 export type RemoteToolName = typeof RemoteToolName.Type;
 
 export const RemoteCaller = Schema.Struct({
+  sender: Schema.optionalKey(MessageSender),
   environment: Schema.NullOr(EnvironmentBinding),
   threadId: ThreadId,
   title: Schema.String,

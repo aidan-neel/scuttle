@@ -1,3 +1,4 @@
+import { pendingContinuation } from "./agentMessageSteer.ts";
 import { readWorktreeStart } from "./agent/workerWorktreeStore.ts";
 import { readActiveDelegationByChildThread } from "./agent/agentWorkStore.ts";
 import type { Database } from "bun:sqlite";
@@ -7,6 +8,7 @@ import type {
   SendTurnResult,
   Thread,
   TurnOrigin,
+  TurnRouting,
 } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -19,6 +21,7 @@ import {
   deferDuringRollover as deferQueued,
   queueTurn,
   startingTurn,
+  type DispatchInput,
   type StartSteeringTurn,
   stopRunForPendingLocation,
 } from "./threadQueueDispatch.ts";
@@ -62,7 +65,7 @@ export const makeThreadTurnSend = (
 
   // A person's message queued during a rollover asks for the queue, as it does on a held thread,
   // so it still starts when the rollover was a move's handoff after a failed turn.
-  const deferDuringRollover = (threadId: ThreadId, turnInput: SendTurnInput, origin: TurnOrigin) =>
+  const deferDuringRollover = (threadId: ThreadId, turnInput: DispatchInput, origin: TurnOrigin) =>
     Effect.promise(async () => {
       const rolling = deps.rolloverInProgress(threadId);
       const queued = await deferQueued(rolling, { db, eventBus, threadId, turnInput, origin });
@@ -81,12 +84,12 @@ export const makeThreadTurnSend = (
 
   const startOrHold = (
     prepared: Thread,
-    input: SendTurnInput,
+    input: DispatchInput,
     origin: TurnOrigin,
     providerConfig: ProviderConfig,
   ): Effect.Effect<SendTurnResult, ThreadServiceError> => {
     const threadId = prepared.id;
-    const held = turnState(threadId) !== "free";
+    const held = turnState(threadId) !== "free" || !!pendingContinuation(db, threadId);
     if (held && isAutomatedOrigin(origin)) {
       return Effect.fail(
         new ThreadServiceError({
@@ -95,7 +98,7 @@ export const makeThreadTurnSend = (
       );
     }
     closeQuestionsFor(threadId, input, origin);
-    if (held || (origin === "user" && hasOpenQuestion(db, threadId))) {
+    if (held || ((origin === "user" || input.routing) && hasOpenQuestion(db, threadId))) {
       const queued = queueTurn({ db, eventBus, threadId, turnInput: input, origin });
       // An empty drain would hold the turn boundary against the next turn.
       if (held) deps.boundary.requestDrain(threadId);
@@ -118,9 +121,12 @@ export const makeThreadTurnSend = (
 
   const dispatchTurn = Effect.fn("ThreadService.dispatchTurn")(function* (
     threadId: ThreadId,
-    input: SendTurnInput,
-    options?: { readonly origin?: TurnOrigin },
+    message: SendTurnInput,
+    options?: { readonly origin?: TurnOrigin; readonly routing?: TurnRouting },
   ) {
+    const input: DispatchInput = options?.routing
+      ? { ...message, routing: options.routing }
+      : message;
     const existing = yield* requireThread(threadId);
     const worker = readActiveDelegationByChildThread(db, threadId);
     if (worker?.status === "queued")
@@ -138,7 +144,8 @@ export const makeThreadTurnSend = (
     const origin = options?.origin ?? "user";
     const early = yield* deferDuringRollover(threadId, input, origin);
     if (early) return early;
-    yield* Effect.promise(() => stopRunForPendingLocation(runState, threadId, input, origin));
+    if (!input.routing)
+      yield* Effect.promise(() => stopRunForPendingLocation(runState, threadId, input, origin));
     const prepared = activeRuns.has(threadId)
       ? existing
       : yield* prepareThreadForTurn(

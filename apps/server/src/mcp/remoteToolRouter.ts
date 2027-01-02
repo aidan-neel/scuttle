@@ -1,3 +1,4 @@
+import { messageSender } from "../services/messageDirectory.ts";
 import { EnvironmentId, RemoteToolName, type RemoteCaller } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -190,6 +191,11 @@ export const makeRemoteToolRouter = Effect.gen(function* () {
       );
     }
 
-    return yield* forward(env, yield* tasks.callerFor(session), name, args);
+    const caller = yield* tasks.callerFor(session);
+    const sender =
+      name === "scuttle_agent_message" || name === "scuttle_agent_read"
+        ? messageSender(db, session.threadId, true)
+        : null;
+    return yield* forward(env, sender ? { ...caller, sender } : caller, name, args);
   });
 });

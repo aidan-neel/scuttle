@@ -105,6 +105,7 @@ export interface TurnLaunchOptions extends Pick<
   | "mcpServer"
   | "externalMcpServers"
 > {
+  readonly privateReply?: boolean;
   readonly pendingEffects?: PendingContextEffects | undefined;
   readonly contextBudget?: PreTurnBudget | undefined;
   readonly waitBeforeStart?: Promise<void> | undefined;
@@ -167,6 +168,8 @@ export const launchTurnExecution = (
   });
   if (speech !== undefined) activeRun.say = recorder.say;
 
+  const privateReply = launchOptions?.privateReply;
+  let answer = "";
   let promptAccepted = false;
   const acceptPrompt = () => {
     if (promptAccepted || isClosed() || !launchOptions?.pendingEffects) return;
@@ -235,7 +238,7 @@ export const launchTurnExecution = (
       deps,
       thread,
       turn.id,
-      outcome.finalMessage,
+      privateReply ? "" : outcome.finalMessage,
       result?.finalText,
     );
     if (isClosed()) return;
@@ -244,7 +247,7 @@ export const launchTurnExecution = (
     });
 
     // Readers prefer the final report over the reply, and a lead's final text is a private note.
-    const trimmedReport = speech ? undefined : (report ?? result?.finalText)?.trim();
+    const trimmedReport = speech ? undefined : (report ?? result?.finalText ?? answer).trim();
     const finalReport =
       trimmedReport !== undefined && trimmedReport.length > 0 ? trimmedReport : undefined;
     const { assistantText, thinkingText, noteChars, turnTotals, firstTokenMs, toolChars } =
@@ -374,7 +377,7 @@ export const launchTurnExecution = (
     }
     eventBus.publishSync({ kind: "turn.upserted", turn: settledTurn });
     if (ownsThread && outcome.status !== "failed") {
-      if (outcome.status === "completed" && turn.origin !== "bounce") {
+      if (!privateReply && outcome.status === "completed" && turn.origin !== "bounce") {
         const summary = turnActivitySummary(turn, finalMessage);
         if (summary.length > 0) onProjectActivity(thread, summary);
       }
@@ -415,6 +418,13 @@ export const launchTurnExecution = (
       signal: controller.signal,
       emit: (event) => {
         if (showsModelWork(event)) acceptPrompt();
+        if (
+          privateReply &&
+          (event.kind === "assistant.delta" || event.kind === "assistant.replace")
+        ) {
+          answer = event.kind === "assistant.delta" ? answer + event.text : event.text;
+          return;
+        }
         recorder.handleEvent(event);
       },
     });

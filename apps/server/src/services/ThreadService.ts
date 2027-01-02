@@ -33,7 +33,8 @@ import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as ProviderService from "./ProviderService.ts";
 import { listCheckpointsByThread } from "./threadCheckpointStore.ts";
-import type { StartSteeringTurn } from "./threadQueueDispatch.ts";
+import { cancelContinuation } from "./agentMessageSteer.ts";
+import { publishQueue, type StartSteeringTurn } from "./threadQueueDispatch.ts";
 import { updateThreadState } from "./threadLocationUpdate.ts";
 import { makeThreadCleanup } from "./threadCleanup.ts";
 import { makeThreadQueueOps } from "./threadQueueOps.ts";
@@ -293,6 +294,8 @@ const make = Effect.gen(function* () {
 
   const interrupt = (threadId: ThreadId, expectedTurnId?: TurnId) =>
     Effect.sync(() => {
+      if (cancelContinuation(db, threadId, activeRuns.get(threadId), expectedTurnId))
+        publishQueue(db, eventBus, threadId);
       rollovers.stop(threadId);
       return interruptThreadRun(activeRuns, pendingApprovals, threadId, expectedTurnId);
     });

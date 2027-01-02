@@ -391,6 +391,11 @@ const ensureV3Columns = (db: Database): void => {
   ensureDelegationColumns(db);
 };
 
+const ensureTurnRouting = (db: Database) => {
+  ensureColumn(db, "turns", "routing_json", "TEXT");
+  ensureColumn(db, "queued_turns", "routing_json", "TEXT");
+};
+
 export const applyScuttleMigrations = (db: Database): boolean => {
   const version =
     db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
@@ -424,6 +429,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       ensureDelegationCorrelationIndexes(db);
       ensureCaptainSchemas(db);
       if (version < 29) migrateAgentsToCaptains(db);
+      if (version < 31) ensureTurnRouting(db);
     })();
     finishMigration(db, CURRENT_SCHEMA_VERSION);
     return version < CURRENT_SCHEMA_VERSION;
@@ -468,6 +474,7 @@ export const applyScuttleMigrations = (db: Database): boolean => {
       ensureDelegationCorrelationIndexes(db);
       ensureCaptainSchemas(db);
       if (wasExisting) migrateAgentsToCaptains(db);
+      ensureTurnRouting(db);
     })();
   } finally {
     if (fkEnabled) db.run("PRAGMA foreign_keys = ON;");

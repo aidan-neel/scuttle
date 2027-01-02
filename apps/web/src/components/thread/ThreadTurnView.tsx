@@ -239,9 +239,9 @@ function TurnContent({
   const isSystem = turn.origin === "system";
   const isAgent = turn.origin === "agent";
   const inboundAgent = isAgent
-    ? parseInboundAgentMessage(turn.userMessage, agentPromptAuthor)
+    ? { ...parseInboundAgentMessage(turn.userMessage, agentPromptAuthor), sender: turn.sender }
     : undefined;
-  const sentAgentMessages = lead ? extractSentAgentMessages(turn.activities) : [];
+  const sentAgentMessages = extractSentAgentMessages(turn.activities);
   const clockTime =
     lead && isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
   const questions = turn.approvals.filter(isQuestionApproval);
@@ -331,7 +331,7 @@ function TurnContent({
           {timestamp}
         </p>
       )}
-      {hidePrompt ? null : isSystem ? (
+      {hidePrompt || turn.continuation ? null : isSystem ? (
         clockTime.length > 0 && (
           <p className="mb-2 text-center text-meta text-fg-faint tabular-nums">{clockTime}</p>
         )

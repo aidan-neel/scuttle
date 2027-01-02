@@ -1,0 +1,106 @@
+import type { Database } from "bun:sqlite";
+import type { Thread, QueuedTurn } from "@scuttle/contracts";
+import type { ThreadId, TurnId } from "@scuttle/shared/ids";
+import { omitUndefined } from "@scuttle/shared/object";
+import { readTurnById } from "./turnQueries.ts";
+import { readRouting } from "./turnRouting.ts";
+import {
+  cancelQueuedTurnRow,
+  enqueueTurn,
+  listQueuedTurnsByThread,
+  moveQueuedTurnToFront,
+} from "./threadQueueStore.ts";
+import type { ActiveRun } from "./turnRunner.ts";
+import { hasPendingThreadLocation } from "./threadLocationUpdate.ts";
+
+export const prepareContinuation = (
+  db: Database,
+  thread: Thread,
+  active: ActiveRun | undefined,
+) => {
+  if (
+    !active ||
+    active.settling ||
+    active.superseded ||
+    active.controller.signal.aborted ||
+    !thread.providerSessionId ||
+    thread.status.kind !== "running" ||
+    hasPendingThreadLocation(db, thread.id)
+  )
+    return;
+  const { origin, turnId } = active;
+  if (origin !== "user" && origin !== "system") return;
+  if (db.query("SELECT 1 FROM approvals WHERE thread_id=? AND status='pending'").get(thread.id))
+    return;
+  if (listQueuedTurnsByThread(db, thread.id).some((item) => item.origin === "agent")) return;
+  const turn = readTurnById(db, turnId, thread.modelSelection);
+  if (
+    !turn ||
+    turn.status !== "running" ||
+    turn.activities.some((a) => a.kind === "compaction" && a.status === "running")
+  )
+    return;
+  const prior = readRouting(db, "turns", turnId);
+  const originalTurnId = prior?.kind === "continuation" ? prior.originalTurnId : turnId;
+  return () => {
+    const item = enqueueTurn(db, {
+      id: "resume:" + turnId,
+      threadId: thread.id,
+      prompt: turn.userMessage,
+      origin,
+      routing: { kind: "continuation", originalTurnId, previousTurnId: turnId, origin },
+      ...omitUndefined({ attachments: turn.attachments, promptChips: turn.promptChips }),
+    });
+    moveQueuedTurnToFront(db, thread.id, item.id);
+  };
+};
+
+export const pendingContinuation = (db: Database, threadId: string) =>
+  db
+    .query<{ id: string; routing_json: string }, [string]>(
+      "SELECT id,routing_json FROM queued_turns WHERE thread_id=? AND status='queued' AND id LIKE 'resume:%'",
+    )
+    .get(threadId);
+
+export const cancelContinuation = (
+  db: Database,
+  threadId: ThreadId,
+  active: ActiveRun | undefined,
+  expected?: TurnId,
+) => {
+  if (expected && active?.turnId !== expected) return false;
+  const item = pendingContinuation(db, threadId);
+  return !!item && cancelQueuedTurnRow(db, threadId, item.id);
+};
+
+export const nextRoutedTurn = (db: Database, queue: ReadonlyArray<QueuedTurn>) => {
+  const first = queue[0];
+  if (!first || !first.id.startsWith("resume:")) return first;
+  return (
+    queue.find(
+      (item) =>
+        item.origin === "agent" &&
+        readRouting(db, "queued_turns", item.id)?.kind === "agentMessage",
+    ) ?? first
+  );
+};
+
+export const continuationState = (db: Database, threadId: string, turnId: string | undefined) => {
+  const pending = pendingContinuation(db, threadId);
+  const route = pending && readRouting(db, "queued_turns", pending.id);
+  if (
+    route?.kind === "continuation" &&
+    (!turnId || route.originalTurnId === turnId || route.previousTurnId === turnId)
+  )
+    return { pending: true, turnId: route.originalTurnId };
+  if (!turnId) return { pending: false, turnId };
+  const next = db
+    .query<{ id: string }, [string, string]>(
+      `SELECT id FROM turns WHERE thread_id=?1 AND json_valid(routing_json)
+      AND json_extract(routing_json,'$.kind')='continuation'
+      AND (json_extract(routing_json,'$.originalTurnId')=?2 OR json_extract(routing_json,'$.previousTurnId')=?2)
+      ORDER BY seq DESC LIMIT 1`,
+    )
+    .get(threadId, turnId);
+  return { pending: false, turnId: next?.id ?? turnId };
+};

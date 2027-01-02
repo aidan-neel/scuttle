@@ -262,3 +262,38 @@ describe("agentMessageModel", () => {
     expect(isLongMessage("line\n".repeat(20))).toBe(true);
   });
 });
+
+test("uses the sender ID for local and linked avatars and leaves ambiguous names unresolved", () => {
+  const first = {
+    id: AgentId.make("one"),
+    primaryThreadId: ThreadId.make("first"),
+    name: "Lee",
+    avatar: { shape: "cloud", color: "green" },
+  } as Agent;
+  const other = { ...first, id: AgentId.make("two"), primaryThreadId: ThreadId.make("second") };
+  const directory = { agents: [first, other], threads: [], agentWork: {}, delegationLinks: [] };
+  const sender = {
+    name: "Lee",
+    threadId: other.primaryThreadId,
+    id: other.id,
+    linked: false,
+    avatar: { kind: "emoji" as const, color: "#fff", emoji: "L" },
+  };
+  expect(resolveAgentCounterparty("Lee", directory, sender)).toMatchObject({
+    threadId: "second",
+    look: { kind: "bot", avatar: first.avatar },
+  });
+  expect(resolveAgentCounterparty("Lee", directory, { ...sender, linked: true })).toEqual({
+    name: "Lee",
+    look: { kind: "captain", avatar: sender.avatar },
+  });
+  expect(
+    resolveAgentCounterparty("Lee", directory, {
+      ...sender,
+      linked: true,
+      avatar: { kind: "image", url: "https://invalid.example/avatar" },
+    }).look.kind,
+  ).toBe("unknown");
+  expect(resolveAgentCounterparty("Lee", directory).look.kind).toBe("unknown");
+  expect(resolveAgentCounterparty("lee", { ...directory, agents: [first] }).look.kind).toBe("bot");
+});
