@@ -9,6 +9,7 @@ import serverPackage from "../package.json";
 import { createToken } from "./auth/secretToken.ts";
 import { normalizeCloudUrl } from "./cloud/cloudUrl.ts";
 import { readServerLimits, type ServerLimits } from "./serverLimits.ts";
+import { harnessSkillDirs } from "./services/skills/harnessSpecs.ts";
 
 declare const __SCUTTLE_DESKTOP_BUILD__: {
   readonly version: string;
@@ -36,6 +37,7 @@ export interface ServerConfigValues {
   readonly webDistDir: string | undefined;
   readonly skillsRoot: string;
   readonly personalSkillsDir: string;
+  readonly agentSkillDirs: ReadonlyArray<string>;
   /** Checkouts of Git-backed skills, one folder per skill. */
   readonly externalSkillsDir: string;
   /** Model tiers of last resort. Unset unless an entrypoint opts in. */
@@ -180,6 +182,9 @@ export const defaultServerConfig = (overrides?: ServerConfigOverrides): ServerCo
     webDistDir,
     skillsRoot,
     personalSkillsDir,
+    agentSkillDirs:
+      overrides?.agentSkillDirs ??
+      (isolatedDataDir ? [] : harnessSkillDirs(NodeOS.homedir(), process.env)),
     externalSkillsDir,
     seedCwdProject: overrides?.seedCwdProject ?? process.env.SCUTTLE_SEED_CWD_PROJECT !== "0",
     version: overrides?.version ?? desktopBuild?.version ?? serverPackage.version,

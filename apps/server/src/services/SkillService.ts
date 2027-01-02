@@ -1,5 +1,7 @@
+import type { Database } from "bun:sqlite";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type {
   ScuttleSkill,
   ScuttleSkillDetail,
@@ -91,6 +93,20 @@ export const getCachedVendoredSkills = (skillsRoot: string): ReadonlyArray<Scutt
   SKILL_CACHE.set(skillsRoot, scanned);
   return scanned;
 };
+
+export const loadUserSkillCatalog = (
+  db: Database,
+  skillsRoot: string,
+  personalDir: string,
+  agentDirs: ReadonlyArray<string> | undefined,
+): SkillCatalog =>
+  loadSkillCatalog({
+    bundled: getCachedVendoredSkills(skillsRoot),
+    external: loadExternalSkills(db),
+    personalDir,
+    extraDirs: readExtraSkillDirs(db),
+    agentDirs,
+  });
 
 export const looksLikeSkillInvocation = (prompt: string): boolean =>
   INVOCATION_RE.test(prompt.trim());
@@ -225,7 +241,9 @@ export class SkillService extends Context.Service<
   SkillService,
   {
     readonly skillsRoot: string;
-    readonly list: () => Effect.Effect<ReadonlyArray<ScuttleSkill>>;
+    readonly list: (options?: {
+      readonly refresh: boolean;
+    }) => Effect.Effect<ReadonlyArray<ScuttleSkill>>;
     readonly getDetail: (id: string, file?: string) => Effect.Effect<ScuttleSkillDetail | null>;
     readonly resolveInvocation: (prompt: string) => Effect.Effect<ParsedSkillInvocation | null>;
     readonly getSettings: () => Effect.Effect<SkillSettings>;
@@ -250,13 +268,8 @@ const make = Effect.gen(function* () {
   const { db } = yield* Sqlite.SqliteDatabase;
   const eventBus = yield* EventBus.EventBus;
   const personalDir = config.personalSkillsDir;
-  const load = (): SkillCatalog =>
-    loadSkillCatalog({
-      bundled: getCachedVendoredSkills(config.skillsRoot),
-      external: loadExternalSkills(db),
-      personalDir,
-      extraDirs: readExtraSkillDirs(db),
-    });
+  const load = () =>
+    loadUserSkillCatalog(db, config.skillsRoot, personalDir, config.agentSkillDirs);
 
   yield* ensureDir(personalDir);
   let catalog: SkillCatalog | undefined;
@@ -273,13 +286,23 @@ const make = Effect.gen(function* () {
     return sources();
   });
 
+  const list = Effect.fn("SkillService.list")(function* (options?: { readonly refresh: boolean }) {
+    if (!options?.refresh || catalog === undefined) return getSkills();
+    const previous = catalog;
+    catalog = load();
+    if (!isDeepStrictEqual(previous.skills, catalog.skills)) {
+      yield* eventBus.publish({ kind: "skills.catalog.updated", skills: catalog.skills });
+    }
+    return catalog.skills;
+  });
+
   return {
     skillsRoot: config.skillsRoot,
-    list: () => Effect.sync(getSkills),
+    list,
     getDetail: (id: string, file?: string) =>
       Effect.sync(() => readSkillDetail(getSkills(), id, file)),
     resolveInvocation: (prompt: string) =>
-      Effect.sync(() => matchSkillInvocation(getSkills(), prompt)),
+      Effect.map(list({ refresh: true }), (skills) => matchSkillInvocation(skills, prompt)),
     getSettings: () => Effect.sync(() => readSkillSettings(db)),
     updateSettings: Effect.fn("SkillService.updateSettings")(function* (
       input: UpdateSkillSettingsInput,

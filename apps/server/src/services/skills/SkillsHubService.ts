@@ -180,7 +180,7 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
           revision: bundle.revision,
           lastSyncedAt: readLastSyncedAt(db),
           personalDir,
-          personalSkillCount: bundle.skills.length,
+          personalSkillCount: allSkills.filter((skill) => skill.source === "personal").length,
           totalSkillCount: allSkills.length,
           localEdits: [...localEdits],
           standardsSync: readStandardsSync(db),
@@ -278,14 +278,30 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
         input: SaveSkillFileInput,
       ) {
         const file = input.file && input.file.trim().length > 0 ? input.file.trim() : "SKILL.md";
-        const checkoutPath = checkoutToCopy(db, personalDir, id);
-        const result = writePersonalSkillFile(personalDir, id, file, input.content);
+        const skills = yield* skillService.list({ refresh: true });
+        const imported = skills.find(
+          (skill) => skill.importedFromAgent && skill.id.toLowerCase() === id.trim().toLowerCase(),
+        );
+        const targetId = imported?.id ?? id;
+        if (
+          imported &&
+          NodeFS.lstatSync(NodePath.join(personalDir, targetId), { throwIfNoEntry: false })
+        ) {
+          return yield* new SkillsHubError({
+            reason: "invalid",
+            detail: `A personal folder named "${id}" already exists.`,
+          });
+        }
+        const checkoutPath = imported
+          ? NodePath.dirname(imported.path)
+          : checkoutToCopy(db, personalDir, id);
+        const result = writePersonalSkillFile(personalDir, targetId, file, input.content);
         if (!result.ok) {
           return yield* new SkillsHubError({ reason: "invalid", detail: result.reason });
         }
         if (checkoutPath !== null) {
           yield* Effect.try({
-            try: () => copyRestOfCheckout(checkoutPath, NodePath.join(personalDir, id)),
+            try: () => copyRestOfCheckout(checkoutPath, NodePath.join(personalDir, targetId)),
             catch: () =>
               new SkillsHubError({
                 reason: "sync-failed",
@@ -327,6 +343,16 @@ export const layer = (options: SkillsHubServiceOptions = {}) =>
         const skill = skills.find((s) => s.id.toLowerCase() === id.trim().toLowerCase());
         if (skill === undefined) {
           return yield* new SkillsHubError({ reason: "not-found", detail: "Skill not found." });
+        }
+        if (skill.importedFromAgent && relFile !== "SKILL.md") {
+          const detail = yield* skillService.getDetail(skill.id, relFile);
+          if (detail === null) {
+            return yield* new SkillsHubError({
+              reason: "not-found",
+              detail: `Could not read ${relFile}.`,
+            });
+          }
+          return { content: detail.content, file: relFile };
         }
         const targetPath =
           relFile === "SKILL.md"

@@ -45,23 +45,30 @@ const failed = (path: string, reason: string): SkillLoad => ({
   error: { path, reason },
 });
 
-const loadSkill = (realRoot: string, root: string, id: string): SkillLoad => {
+type RootKind = "personal" | "agent";
+
+const loadSkill = (realRoot: string, root: string, id: string, kind: RootKind): SkillLoad => {
   const entryPath = NodePath.join(root, id);
   const realDir = realpathOrNull(entryPath);
   if (realDir === null) return failed(entryPath, "The link is broken.");
-  if (!isInside(realRoot, realDir)) {
+  if (kind === "personal" && !isInside(realRoot, realDir)) {
     return failed(entryPath, `Resolves to ${realDir}, outside ${root}. Move the skill inside it.`);
   }
   if (!NodeFS.statSync(realDir).isDirectory()) return { kind: "ignored" };
+  const skillFile = NodePath.join(realDir, "SKILL.md");
+  if (kind === "agent" && !NodeFS.lstatSync(skillFile, { throwIfNoEntry: false })) {
+    return { kind: "ignored" };
+  }
   if (!SKILL_ID_RE.test(id)) {
     return failed(entryPath, "Folder names use letters, digits, and dashes (up to 64).");
   }
 
-  const skillFile = NodePath.join(realDir, "SKILL.md");
   const realFile = realpathOrNull(skillFile);
   if (realFile === null) return failed(entryPath, "Add a SKILL.md file to this folder.");
-  if (!isInside(realRoot, realFile)) {
-    return failed(skillFile, `Resolves to ${realFile}, outside ${root}.`);
+  // An agent may install a link to a whole skill. Its files must stay inside that skill.
+  const boundary = kind === "agent" ? realDir : realRoot;
+  if (!isInside(boundary, realFile)) {
+    return failed(skillFile, `Resolves to ${realFile}, outside ${boundary}.`);
   }
   const stat = NodeFS.statSync(realFile);
   if (!stat.isFile()) return failed(skillFile, "SKILL.md must be a file.");
@@ -87,14 +94,15 @@ const loadSkill = (realRoot: string, root: string, id: string): SkillLoad => {
       description: meta.value.description,
       path: realFile,
       source: "personal",
+      ...(kind === "agent" ? { importedFromAgent: true as const } : {}),
       hidden: frontmatterBoolean(fields, "disable-model-invocation") === true,
     },
   };
 };
 
-const loadSkillSafely = (realRoot: string, root: string, id: string): SkillLoad => {
+const loadSkillSafely = (realRoot: string, root: string, id: string, kind: RootKind): SkillLoad => {
   try {
-    return loadSkill(realRoot, root, id);
+    return loadSkill(realRoot, root, id, kind);
   } catch (cause) {
     const reason = cause instanceof Error ? cause.message : String(cause);
     return failed(NodePath.join(root, id), `Could not read the skill: ${reason}`);
@@ -106,32 +114,43 @@ export const loadSkillFolder = (root: string, id: string): SkillLoad => {
   const realRoot = realpathOrNull(root);
   return realRoot === null
     ? failed(root, "The folder does not exist.")
-    : loadSkillSafely(realRoot, root, id);
+    : loadSkillSafely(realRoot, root, id, "personal");
 };
 
 /** Scans one personal root: each child folder holding a SKILL.md is a skill. */
 export const scanPersonalSkillRoot = (
   root: string,
-  options: { readonly missingIsError: boolean },
+  options:
+    | { readonly missingIsError: boolean; readonly kind?: "personal" }
+    | { readonly kind: "agent"; readonly claimed: ReadonlySet<string> },
 ): SkillCatalog => {
   const realRoot = realpathOrNull(root);
   if (realRoot === null) {
     return {
       skills: [],
-      errors: options.missingIsError ? [{ path: root, reason: "The folder does not exist." }] : [],
+      errors:
+        options.kind !== "agent" && options.missingIsError
+          ? [{ path: root, reason: "The folder does not exist." }]
+          : [],
     };
   }
-  if (!NodeFS.statSync(realRoot).isDirectory()) {
-    return { skills: [], errors: [{ path: root, reason: "This path is not a folder." }] };
+  let names: string[];
+  try {
+    if (!NodeFS.statSync(realRoot).isDirectory()) {
+      return { skills: [], errors: [{ path: root, reason: "This path is not a folder." }] };
+    }
+    names = NodeFS.readdirSync(realRoot)
+      .filter((name) => !name.startsWith("."))
+      .toSorted((a, b) => a.localeCompare(b));
+  } catch {
+    return { skills: [], errors: [{ path: root, reason: "Could not read this folder." }] };
   }
 
-  const names = NodeFS.readdirSync(realRoot)
-    .filter((name) => !name.startsWith("."))
-    .toSorted((a, b) => a.localeCompare(b));
   const skills: ScuttleSkill[] = [];
   const errors: SkillLoadError[] = [];
   for (const name of names.slice(0, MAX_SKILLS_PER_ROOT)) {
-    const loaded = loadSkillSafely(realRoot, root, name);
+    if (options.kind === "agent" && options.claimed.has(name.toLowerCase())) continue;
+    const loaded = loadSkillSafely(realRoot, root, name, options.kind ?? "personal");
     if (loaded.kind === "skill") skills.push(loaded.skill);
     if (loaded.kind === "error") errors.push(loaded.error);
   }
@@ -147,7 +166,7 @@ export const scanPersonalSkillRoot = (
 };
 
 /**
- * Personal skills win over external ones, and both win over bundled ones with the same id. Between
+ * Explicit personal and Git installs win over automatic imports, then bundled skills. Between
  * personal roots the first root listed wins, and the later copy is reported so the user can see why
  * it is missing. An external skill hidden by a personal copy is not reported: that copy is how the
  * user edits it.
@@ -164,6 +183,7 @@ export const mergeSkillCatalog = (
     for (const skill of scan.skills) {
       const key = skill.id.toLowerCase();
       const first = personal.get(key);
+      if (skill.importedFromAgent && first !== undefined) continue;
       if (first === undefined) {
         personal.set(key, skill);
         continue;
@@ -195,15 +215,31 @@ export interface SkillRoots {
   readonly external: SkillCatalog;
   readonly personalDir: string;
   readonly extraDirs: ReadonlyArray<string>;
+  readonly agentDirs?: ReadonlyArray<string> | undefined;
 }
 
 export const loadSkillCatalog = (roots: SkillRoots): SkillCatalog => {
   const personalReal = realpathOrNull(roots.personalDir) ?? roots.personalDir;
-  const extras = roots.extraDirs.filter((dir) => (realpathOrNull(dir) ?? dir) !== personalReal);
-  const scans = [
-    scanPersonalSkillRoot(roots.personalDir, { missingIsError: false }),
-    ...extras.map((dir) => scanPersonalSkillRoot(dir, { missingIsError: true })),
-  ];
+  const agents = new Set(roots.agentDirs?.map(realpathOrNull).filter((dir) => dir !== null));
+  const seen = new Set([personalReal]);
+  const scans = [scanPersonalSkillRoot(roots.personalDir, { missingIsError: false })];
+  for (const dir of roots.extraDirs) {
+    const real = realpathOrNull(dir) ?? dir;
+    if (seen.has(real) || agents.has(real)) continue;
+    seen.add(real);
+    scans.push(scanPersonalSkillRoot(dir, { missingIsError: true }));
+  }
+  const claimed = new Set(
+    [roots.external, ...scans].flatMap((scan) =>
+      scan.skills.map((skill) => skill.id.toLowerCase()),
+    ),
+  );
+  for (const dir of agents) {
+    if (seen.has(dir)) continue;
+    const scan = scanPersonalSkillRoot(dir, { kind: "agent", claimed });
+    scans.push(scan);
+    for (const skill of scan.skills) claimed.add(skill.id.toLowerCase());
+  }
 
   return mergeSkillCatalog(roots.bundled, roots.external, scans);
 };

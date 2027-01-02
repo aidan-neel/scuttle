@@ -13,13 +13,20 @@ export interface TurnLaunchConfig {
   readonly authToken: string;
   readonly skillsRoot?: string | undefined;
   readonly personalSkillsDir?: string | undefined;
+  readonly agentSkillDirs?: ReadonlyArray<string> | undefined;
 }
 
 export const turnLaunchConfig = ({
   authToken,
   skillsRoot,
   personalSkillsDir,
-}: TurnLaunchConfig): TurnLaunchConfig => ({ authToken, skillsRoot, personalSkillsDir });
+  agentSkillDirs,
+}: TurnLaunchConfig): TurnLaunchConfig => ({
+  authToken,
+  skillsRoot,
+  personalSkillsDir,
+  agentSkillDirs,
+});
 
 export const buildTurnExtraEnv = (input: {
   readonly db: Database;

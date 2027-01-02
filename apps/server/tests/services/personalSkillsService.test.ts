@@ -10,8 +10,10 @@ import type { HarnessTurnInput } from "../../src/providers/types.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as SkillService from "../../src/services/SkillService.ts";
+import { harnessSkillDirs } from "../../src/services/skills/harnessSpecs.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
-import { runApp, SONNET_4_5 } from "../support/appRun.ts";
+import { runApp, SONNET_4_5, startThread } from "../support/appRun.ts";
+import { linkDir } from "../support/platform.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 
 const VENDORED_ROOT = NodePath.resolve(import.meta.dir, "../../../../vendor/astack");
@@ -59,6 +61,40 @@ const waitCompleted = (events: ReadonlyArray<ServerPushEvent>, prompt: string) =
 describe("SkillService personal sources", () => {
   const temp = useTempDirs();
   afterEach(() => mock.restore());
+
+  it("resolves a newly linked agent skill on the next turn without a manual rescan", async () => {
+    const turns: HarnessTurnInput[] = [];
+    spyOn(claudeAdapter, "runTurn").mockImplementation(async (input) => {
+      turns.push(input);
+      return { finalText: "Done." };
+    });
+    const home = temp.make("scuttle-agent-home-");
+    const project = temp.make("scuttle-project-");
+    const source = NodePath.join(home, "astack", "skills");
+    const installed = NodePath.join(home, ".agents", "skills");
+    writeSkill(source, "hill", "Local hill.");
+    NodeFS.mkdirSync(installed, { recursive: true });
+    await runApp(
+      (events) =>
+        Effect.gen(function* () {
+          const skills = yield* SkillService.SkillService;
+          yield* skills.updateSettings({ enabled: true });
+          expect((yield* skills.resolveInvocation("/hill"))?.skill.source).toBe("vendored");
+          linkDir(NodePath.join(source, "hill"), NodePath.join(installed, "hill"));
+          yield* startThread(project, "agent-skills", "/hill run");
+          yield* waitCompleted(events, "/hill run");
+        }),
+      makeAppLayer({
+        dbPath: ":memory:",
+        skillsRoot: VENDORED_ROOT,
+        agentSkillDirs: harnessSkillDirs(home, {}),
+      }),
+    );
+    expect(turns[0]?.prompt).toContain('source="personal"');
+    expect(turns[0]?.prompt).toContain(
+      NodeFS.realpathSync(NodePath.join(source, "hill", "SKILL.md")),
+    );
+  });
 
   it("adds extra folders, rescans, and reports bad skills over HTTP", async () => {
     const personalDir = NodePath.join(temp.make("scuttle-home-"), "skills");
