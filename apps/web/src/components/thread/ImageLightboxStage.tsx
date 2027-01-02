@@ -10,11 +10,13 @@ import { cn } from "@/lib/utils";
 import type { ImageZoom } from "./useImageZoom.ts";
 
 export function ImageLightboxStage({
+  fitContent = false,
   zoom,
   imageId,
   src,
   alt,
 }: {
+  readonly fitContent?: boolean;
   readonly zoom: ImageZoom;
   readonly imageId: string;
   readonly src: string | undefined;
@@ -26,7 +28,8 @@ export function ImageLightboxStage({
       {...zoom.stageProps}
       data-image-stage=""
       className={cn(
-        "relative flex min-h-0 flex-1 touch-none items-center justify-center overflow-hidden bg-black/20 select-none",
+        "relative flex touch-none items-center justify-center overflow-hidden bg-black/20 select-none",
+        fitContent ? "min-h-[min(10rem,40dvh)] flex-none" : "min-h-0 flex-1",
         src !== undefined && (scale > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"),
       )}
     >
@@ -40,7 +43,8 @@ export function ImageLightboxStage({
           referrerPolicy="no-referrer"
           style={{ transform: `translate(${x}px, ${y}px) scale(${scale})` }}
           className={cn(
-            "max-h-full max-w-full object-contain",
+            "max-w-full object-contain",
+            fitContent ? "max-h-[min(42rem,calc(80dvh-5.5rem))]" : "max-h-full",
             zoom.glide && "transition-transform duration-200 ease-out-quint",
           )}
         />
