@@ -44,9 +44,13 @@ export interface MessageBotInput {
   readonly waitMs?: number | undefined;
 }
 
-type ThreadEvent = Extract<ServerPushEvent, { kind: "turn.upserted" | "thread.upserted" }>;
+type ThreadEvent = Extract<
+  ServerPushEvent,
+  { kind: "turn.upserted" | "thread.upserted" | "queue.updated" }
+>;
 
 type WaitOutcome =
+  | { readonly kind: "cancelled" }
   | { readonly kind: "settled"; readonly turn: ThreadTurn }
   | { readonly kind: "waiting"; readonly turnId: TurnId }
   | { readonly kind: "timeout"; readonly turnId: TurnId | null };
@@ -93,6 +97,7 @@ export const makeBotMessaging = Effect.gen(function* () {
         const route = turn.origin === "agent" ? readRouting(db, "turns", turn.id) : undefined;
         if (route?.kind !== "agentMessage")
           return messageId ? [] : [describeTurn(turn, readTurnFinalReport(db, turn.id))];
+        if (turn.status === "interrupted") return [];
         if (route.replyTo !== replyTo || (messageId && route.messageId !== messageId)) return [];
         return [
           {
@@ -116,6 +121,7 @@ export const makeBotMessaging = Effect.gen(function* () {
     let listener: ((event: ThreadEvent) => void) | null = null;
     const unsubscribe = eventBus.subscribe((event) => {
       const relevant =
+        (event.kind === "queue.updated" && event.threadId === threadId) ||
         (event.kind === "turn.upserted" && event.turn.threadId === threadId) ||
         (event.kind === "thread.upserted" && event.thread.id === threadId);
       if (!relevant) return;
@@ -154,6 +160,18 @@ export const makeBotMessaging = Effect.gen(function* () {
       const timer = setTimeout(() => finish({ kind: "timeout", turnId }), waitMs);
 
       watcher.listen((event) => {
+        if (event.kind === "queue.updated") {
+          if (!messageId) return;
+          const queued = db
+            .query<{ status: string }, [string, string]>(
+              `SELECT status FROM queued_turns WHERE thread_id=? AND json_valid(routing_json)
+             AND json_extract(routing_json,'$.messageId')=? ORDER BY rowid DESC LIMIT 1`,
+            )
+            .get(event.threadId, messageId);
+          if (queued?.status === "queued") turnId = null;
+          if (queued?.status === "canceled") finish({ kind: "cancelled" });
+          return;
+        }
         if (event.kind === "thread.upserted") {
           const { status } = event.thread;
           if (turnId !== null && status.kind === "needs-input" && !status.turnEnded)
@@ -164,7 +182,7 @@ export const makeBotMessaging = Effect.gen(function* () {
         if (
           turnId === null &&
           (messageId
-            ? matchesMessage(turn, messageId)
+            ? turn.status === "running" && matchesMessage(turn, messageId)
             : turn.userMessage === prompt && turn.startedAt >= sentAt)
         )
           turnId = turn.id;
@@ -179,6 +197,8 @@ export const makeBotMessaging = Effect.gen(function* () {
 
   const describeOutcome = (outcome: WaitOutcome, messageId?: string) => {
     switch (outcome.kind) {
+      case "cancelled":
+        return { status: "cancelled" as const };
       case "settled": {
         const reply = turnReply(
           outcome.turn,

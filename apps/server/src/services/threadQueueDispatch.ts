@@ -1,3 +1,4 @@
+import { requeuePrivateAnswer } from "./agentMessageRecovery.ts";
 import { nextRoutedTurn, prepareContinuation } from "./agentMessageSteer.ts";
 import { readRouting } from "./turnRouting.ts";
 import { omitUndefined } from "@scuttle/shared/object";
@@ -56,6 +57,27 @@ export type StartSteeringTurn = (
   supersede: SupersedeRun,
   claim?: ClaimQueuedTurn,
 ) => ThreadTurn;
+
+export const preservePrivateAnswer =
+  (
+    db: Database,
+    eventBus: EventBus.EventBus["Service"],
+    activeRuns: ReadonlyMap<string, ActiveRun>,
+    threadId: ThreadId,
+    start: StartSteeringTurn,
+  ): StartSteeringTurn =>
+  (input, supersede, claim) => {
+    const active = activeRuns.get(threadId);
+    if (active?.origin !== "agent" || (input.origin ?? "user") !== "user" || input.routing)
+      return start(input, supersede, claim);
+    let requeued = false;
+    const turn = start(input, supersede, () => {
+      claim?.();
+      requeued = !!requeuePrivateAnswer(db, active.turnId);
+    });
+    if (requeued) publishQueue(db, eventBus, threadId);
+    return turn;
+  };
 
 const sameProviderModel = (a: ModelSelection, b: ModelSelection): boolean =>
   a.providerId === b.providerId && a.model === b.model;

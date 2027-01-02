@@ -17,6 +17,7 @@ import { prepareThreadForTurn } from "./threadLocationUpdate.ts";
 import { hasOpenQuestion } from "./openQuestions.ts";
 import {
   closeQuestionsForMessage,
+  preservePrivateAnswer,
   dispatchMidRunTurn,
   deferDuringRollover as deferQueued,
   queueTurn,
@@ -48,14 +49,30 @@ export const makeThreadTurnSend = (
     readonly requireEnabledProvider: (
       providerId: Thread["modelSelection"]["providerId"],
     ) => Effect.Effect<ProviderConfig, ThreadServiceError>;
-    readonly steeringTurnStarter: (
-      existing: Thread,
-      providerConfig: ProviderConfig,
-    ) => StartSteeringTurn;
   } & TurnLaunchConfig,
 ) => {
   const { db, eventBus, activeRuns, pendingApprovals, requireThread } = deps;
   const runState = { db, activeRuns, pendingApprovals };
+
+  const steeringTurnStarter = (
+    existing: Thread,
+    providerConfig: ProviderConfig,
+  ): StartSteeringTurn =>
+    preservePrivateAnswer(db, eventBus, activeRuns, existing.id, (turnInput, supersede, claim) =>
+      startPreparedTurn({
+        db,
+        eventBus,
+        runnerDeps: deps.runnerDeps,
+        existing: readThreadById(db, existing.id) ?? existing,
+        turnInput,
+        origin: turnInput.origin ?? "user",
+        providerConfig,
+        apiBaseUrl: deps.apiBaseUrl(),
+        ...turnLaunchConfig(deps),
+        supersede,
+        claim,
+      }),
+    );
 
   // A message that asks for the queue waits for the answer. Any other one replaces it.
   const closeQuestionsFor = (threadId: ThreadId, turnInput: SendTurnInput, origin: TurnOrigin) => {
@@ -170,7 +187,7 @@ export const makeThreadTurnSend = (
           existing: prepared,
           turnInput: input,
           origin,
-          startSteeringTurn: deps.steeringTurnStarter(prepared, providerConfig),
+          startSteeringTurn: steeringTurnStarter(prepared, providerConfig),
         }),
       );
       if (outcome.error !== undefined || !outcome.result) {
@@ -204,5 +221,5 @@ export const makeThreadTurnSend = (
     return outcome.turn;
   });
 
-  return { dispatchTurn, sendTurn, turnState };
+  return { dispatchTurn, sendTurn, turnState, steeringTurnStarter };
 };

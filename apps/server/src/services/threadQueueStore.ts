@@ -166,7 +166,7 @@ export const editQueuedTurnRow = (
   input: EditQueuedTurnInput,
 ): QueuedTurn | null => {
   const existing = readQueuedTurnById(db, threadId, queuedId);
-  if (!existing) return null;
+  if (!existing || existing.origin === "agent" || existing.id.startsWith("resume:")) return null;
   const nextAtt = input.attachments !== undefined ? input.attachments : existing.attachments;
   const attachmentsJson = nextAtt && nextAtt.length > 0 ? JSON.stringify(nextAtt) : null;
   const chipsJson =

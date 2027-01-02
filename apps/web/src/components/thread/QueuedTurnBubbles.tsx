@@ -103,18 +103,20 @@ function QueuedTurnBubble({
           >
             <Icon icon={NavigationIcon} />
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Edit queued message ${index + 1}`}
-            title="Edit in composer"
-            disabled={busy}
-            onClick={onEdit}
-            className="active:scale-[0.94]"
-          >
-            <Icon icon={EditOneIcon} />
-          </Button>
+          {item.origin !== "agent" && !item.id.startsWith("resume:") && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Edit queued message ${index + 1}`}
+              title="Edit in composer"
+              disabled={busy}
+              onClick={onEdit}
+              className="active:scale-[0.94]"
+            >
+              <Icon icon={EditOneIcon} />
+            </Button>
+          )}{" "}
           <Button
             type="button"
             variant="ghost"

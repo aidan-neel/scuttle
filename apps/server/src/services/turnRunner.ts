@@ -301,7 +301,8 @@ export const launchTurnExecution = (
             costUsd,
             finalMessage,
             thinkingText,
-            finalReport,
+            finalReport:
+              privateReply && (interrupted || activeRun.superseded) ? undefined : finalReport,
             completedAt,
             durationMs,
             nextStatus: ownsThread ? settledStatus : undefined,
