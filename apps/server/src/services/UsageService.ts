@@ -36,6 +36,7 @@ interface UsageQueryInput {
   readonly range: UsageRange;
   readonly provider: UsageProviderFilter;
   readonly refresh?: boolean;
+  readonly progressive?: boolean;
 }
 
 interface UsageServiceShape {
@@ -124,6 +125,12 @@ export const layer = (options?: {
       let lastSyncFinishedMs = 0;
       let activeSync: Promise<void> | null = null;
       let activeSyncTargetDays = 0;
+      let failedAt: number | undefined;
+      yield* Effect.addFinalizer(() =>
+        Effect.promise(async () => {
+          await activeSync;
+        }),
+      );
 
       const syncWindow = async (days: number, pruneStale: boolean): Promise<void> => {
         const nowMs = nowFn();
@@ -201,8 +208,16 @@ export const layer = (options?: {
       const startSingleFlightSync = (targetDays: number): Promise<void> => {
         if (activeSync !== null) return activeSync;
         activeSyncTargetDays = targetDays;
-        activeSync = syncWindow(targetDays, targetDays >= MAX_HISTORY_DAYS)
-          .catch(() => undefined)
+        activeSync = new Promise<void>((resolve) => setImmediate(resolve))
+          .then(() => syncWindow(targetDays, targetDays >= MAX_HISTORY_DAYS))
+          .then(
+            () => {
+              failedAt = undefined;
+            },
+            () => {
+              failedAt = nowFn();
+            },
+          )
           .finally(() => {
             activeSync = null;
             activeSyncTargetDays = 0;
@@ -227,7 +242,12 @@ export const layer = (options?: {
         return yield* Effect.promise(async () => {
           const startedMs = performance.now();
           const requestedDays = RANGE_DAYS[input.range];
-          if (needsSync(input, requestedDays)) {
+          const retry = failedAt === undefined || nowFn() - failedAt >= FRESHNESS_TTL_MS;
+          const pending =
+            input.progressive && !input.refresh && retry && needsSync(input, requestedDays);
+          if (pending) {
+            void startSingleFlightSync(requestedDays);
+          } else if ((input.refresh || retry) && needsSync(input, requestedDays)) {
             if (activeSync !== null) await activeSync;
             if (needsSync(input, requestedDays)) {
               const targetDays =
@@ -238,7 +258,7 @@ export const layer = (options?: {
             }
           }
 
-          const indexing = ensureBackfill(requestedDays);
+          const indexing = pending || (failedAt === undefined && ensureBackfill(requestedDays));
           const scanMs = performance.now() - startedMs;
           return queryUsageReport(sqlite.db, {
             range: input.range,

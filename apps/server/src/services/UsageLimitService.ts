@@ -10,6 +10,9 @@ import {
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { cursorAlias, resolveExecutable } from "../providers/catalog.ts";
 import { buildProviderRuntime } from "../providers/adapterSupport.ts";
 import { ServerConfig } from "../config.ts";
 import * as EventBus from "./EventBus.ts";
@@ -46,7 +49,9 @@ interface CachedLimits {
 
 const defaultHomeDir = (config: ProviderConfig, dataDir: string): string | undefined => {
   try {
-    return buildProviderRuntime(config.kind, config, dataDir).effectiveHomePath;
+    const runtime = buildProviderRuntime(config.kind, config, dataDir);
+    if (config.kind === "cursor") return runtime.env.GROK_HOME || join(homedir(), ".grok");
+    return runtime.effectiveHomePath;
   } catch {
     return undefined;
   }
@@ -159,7 +164,11 @@ export const layer = (options?: UsageLimitServiceOptions) =>
       }) {
         const refresh = listOptions?.refresh === true;
         const configs = (yield* providers.listSnapshots()).filter(
-          (config) => config.enabled && probes[config.kind] !== undefined,
+          (config) =>
+            config.enabled &&
+            probes[config.kind] !== undefined &&
+            (config.kind !== "cursor" ||
+              !cursorAlias(resolveExecutable(config.binaryPath, "grok"))),
         );
         const snapshots = yield* Effect.promise(() =>
           Promise.all(configs.map((config) => readOrProbe(config, refresh))),

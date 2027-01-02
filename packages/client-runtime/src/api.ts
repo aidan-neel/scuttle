@@ -130,6 +130,7 @@ export interface ScuttleApiClient {
   readonly getUsage: (params?: {
     readonly range?: UsageRange;
     readonly provider?: UsageProviderFilter;
+    readonly progressive?: boolean;
     readonly refresh?: boolean;
   }) => Promise<UsageReport>;
   readonly listSkills: () => Promise<ReadonlyArray<ScuttleSkill>>;
@@ -305,6 +306,7 @@ export const createScuttleApiClient = (
       const qs = new URLSearchParams();
       if (params?.range) qs.set("range", params.range);
       if (params?.provider) qs.set("provider", params.provider);
+      if (params?.progressive) qs.set("progressive", "1");
       if (params?.refresh) qs.set("refresh", "1");
       const query = qs.size > 0 ? `?${qs.toString()}` : "";
       return json(`/api/usage${query}`, undefined, decodeUsageReport);
