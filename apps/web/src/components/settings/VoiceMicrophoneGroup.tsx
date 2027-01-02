@@ -9,7 +9,6 @@ import type { PickerOption } from "@/components/ui/Picker.tsx";
 import { type MicMonitor, startMicMonitor, VoiceCaptureError } from "@/speech/browserPcmCapture.ts";
 import { languageName } from "@/speech/modelFormat.ts";
 import {
-  captureIdOf,
   choiceFor,
   DEFAULT_MICROPHONE_ID,
   listedIdOf,
@@ -40,7 +39,13 @@ type MicTest =
   | { readonly kind: "active"; readonly levels: ReadonlyArray<number> }
   | { readonly kind: "error"; readonly problem: VoiceProblem };
 
-function MicrophoneTest({ microphoneId }: { readonly microphoneId: string }) {
+export function MicrophoneTest({
+  microphoneId,
+  name,
+}: {
+  readonly microphoneId: string;
+  readonly name: string;
+}) {
   const [test, setTest] = useState<MicTest>({ kind: "idle" });
   const monitor = useRef<MicMonitor | null>(null);
   const attempt = useRef(0);
@@ -101,19 +106,29 @@ function MicrophoneTest({ microphoneId }: { readonly microphoneId: string }) {
   return (
     <div>
       <SettingsRow
-        title="Test microphone"
+        title={name}
         control={
           <div className="flex items-center gap-2.5">
             {test.kind === "active" && (
               <VoiceLevelBars levels={test.levels} className="text-fg-secondary" />
             )}
             {test.kind === "active" ? (
-              <Button variant="secondary" size="sm" onClick={stop}>
+              <Button
+                variant="secondary"
+                className="h-8 rounded-control bg-fg/7 px-3 text-label shadow-none"
+                size="sm"
+                onClick={stop}
+              >
                 <Icon icon={StopIcon} />
                 Stop
               </Button>
             ) : (
-              <Button variant="secondary" size="sm" onClick={() => void start()}>
+              <Button
+                variant="secondary"
+                className="h-8 rounded-control bg-fg/7 px-3 text-label shadow-none"
+                size="sm"
+                onClick={() => void start()}
+              >
                 <Icon icon={MicrophoneIcon} />
                 Listen
               </Button>
@@ -168,7 +183,7 @@ export function VoiceMicrophoneGroup({
         }}
         className="max-w-full"
       />
-      <MicrophoneTest microphoneId={captureIdOf(selected)} />
+
       {languageOptions.length > 0 && (
         <PickerRow
           title="Language"

@@ -115,6 +115,17 @@ function RowLayout({
     <CaptainListRow
       density="sidebar"
       name={captain?.name ?? agent.name}
+      activity={
+        needsYou
+          ? "Waiting for input"
+          : working
+            ? (captain?.activity ?? "Working")
+            : mood === "offline"
+              ? "Offline"
+              : status.kind === "error"
+                ? "Error"
+                : "Idle"
+      }
       glyph={
         captain && captain.avatar.kind !== "preset" ? (
           <CaptainFace avatar={captain.avatar} size="sidebar" />
@@ -123,7 +134,7 @@ function RowLayout({
             avatar={captain?.avatar.kind === "preset" ? captain.avatar : avatar}
             size="row"
             mood={mood}
-            className="size-[1.125rem]"
+            className="size-7"
           />
         )
       }

@@ -24,7 +24,6 @@ import {
 } from "@/components/reviews/ReviewStates.tsx";
 import { HairlineTabs, type TabOption } from "@/components/ui/HairlineTabs.tsx";
 import { useReviews, useReviewSettings } from "@/components/reviews/useReviews.ts";
-import { ReviewSurfaceTabs } from "@/components/shell/ReviewSurfaceTabs.tsx";
 import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
 import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
@@ -135,7 +134,7 @@ function ReviewsPage() {
         contentClassName="pr-1"
         buttonClassName="-mr-0.5 ml-[max(-0.375rem,calc(var(--desktop-mac-canvas-inset)-1rem))]"
       />
-      <ReviewSurfaceTabs current="reviews" />
+      <h1 className="mr-4 shrink-0 text-title font-semibold text-fg">Reviews</h1>
       <div className="desktop-no-drag hidden @min-[36rem]/reviews:block">
         <HairlineTabs label="Review filters" tabs={TABS} value={tab} onChange={setTab} />
       </div>

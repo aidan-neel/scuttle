@@ -45,7 +45,7 @@ test("settings sections open from the cog and close back home", async ({ page })
   await expect(page.locator(COMPOSER)).toBeVisible();
 });
 
-test("the model stack keeps its roles behind Advanced", async ({ page }) => {
+test("the model stack opens directly to roles and seats", async ({ page }) => {
   await page.goto("/settings/stack");
   await expect(page.getByRole("heading", { level: 1, name: "Model stack" })).toBeVisible();
 
@@ -54,14 +54,14 @@ test("the model stack keeps its roles behind Advanced", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Advanced" })).toHaveCount(0);
 
   await toggle.click();
-  await expect(page.getByRole("heading", { level: 2, name: "Tiers" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Advanced" }).click();
+  await expect(page.getByRole("button", { name: "Advanced" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Presets" })).toHaveCount(0);
   for (const group of ["Tiers", "Custom roles", "Review seats"]) {
     await expect(page.getByRole("heading", { level: 2, name: group })).toBeVisible();
   }
 
   await toggle.click();
-  await expect(page.getByRole("button", { name: "Advanced" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: "Tiers" })).toHaveCount(0);
 });
 
 test("the expanded sidebar keeps text off masked and transform layers", async ({ page }) => {

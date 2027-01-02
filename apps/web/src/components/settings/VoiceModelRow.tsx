@@ -56,24 +56,21 @@ export function VoiceModelRow({
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
       <div className="min-w-0 flex-1 basis-56">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className="min-w-0 truncate text-body text-fg">{model.name}</span>
+          <span className="min-w-0 truncate text-body text-fg" title={model.description}>
+            {model.name}
+          </span>
+          {role !== undefined && (
+            <span
+              className="truncate text-meta text-fg-muted"
+              title={summarizeLanguages(model.languages)}
+            >
+              {formatModelSize(model.size)}
+            </span>
+          )}
           {role !== undefined && (
             <Badge tone={role === "recommended" ? "primary" : "muted"}>{ROLE_LABEL[role]}</Badge>
           )}
           {model.active && <Badge tone="success">In use</Badge>}
-        </div>
-        <div
-          className="mt-0.5 truncate text-label text-fg-muted"
-          title={model.linkedFrom ?? model.description}
-        >
-          {[
-            formatModelSize(model.size),
-            summarizeLanguages(model.languages),
-            model.supportsStreaming ? "Live preview" : null,
-            model.linkedFrom ? `Linked from ${model.linkedFrom}` : model.description,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
         </div>
         {busy && (
           <div className="mt-2 flex items-center gap-2">
@@ -83,7 +80,12 @@ export function VoiceModelRow({
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {model.state === "downloadable" && (
-          <Button variant="secondary" size="sm" onClick={() => actions.download(model.id)}>
+          <Button
+            variant="secondary"
+            className="h-8 rounded-control bg-fg/7 px-3 text-label shadow-none"
+            size="sm"
+            onClick={() => actions.download(model.id)}
+          >
             <Icon icon={DownloadIcon} />
             Download
           </Button>
@@ -104,7 +106,12 @@ export function VoiceModelRow({
               <Icon icon={TrashIcon} />
             </Button>
             {!model.active && (
-              <Button variant="secondary" size="sm" onClick={() => actions.select(model.id)}>
+              <Button
+                variant="secondary"
+                className="h-8 rounded-control bg-fg/7 px-3 text-label shadow-none"
+                size="sm"
+                onClick={() => actions.select(model.id)}
+              >
                 Use model
               </Button>
             )}

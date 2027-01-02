@@ -276,6 +276,9 @@ describe("UsageService", () => {
     const first = await Effect.runPromise(
       Effect.gen(function* () {
         const usage = yield* UsageService.UsageService;
+        const first = yield* usage.getReport({ range: "7d", provider: "all", progressive: true });
+        expect(first.indexing).toBe(true);
+        expect(first.totals.processedTokens).toBe(0);
         return yield* usage.getReport({ range: "7d", provider: "all" });
       }).pipe(Effect.provide(testLayer)),
     );

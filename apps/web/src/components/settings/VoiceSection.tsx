@@ -1,3 +1,5 @@
+import { ChevronRight } from "@mynaui/icons-react";
+import { Icon } from "@/components/ui/Icon.tsx";
 import { describeApiError } from "@scuttle/client-runtime";
 import type {
   SpeechAcceleration,
@@ -39,7 +41,7 @@ function AdvancedGroup({
     ...gpus.map((gpu) => ({ value: `gpu:${gpu.id}` as const, label: gpu.name })),
   ];
   return (
-    <SettingsGroup title="Advanced">
+    <SettingsGroup>
       <PickerRow
         title="Hardware acceleration"
         value={settings.acceleration}
@@ -92,10 +94,18 @@ export function VoiceSection() {
         </p>
       )}
       <VoiceModelsCard controller={controller} snapshot={snapshot} />
-      <VoiceShortcutGroup snapshot={snapshot} patch={patch} />
-      <VoiceMicrophoneGroup snapshot={snapshot} patch={patch} />
       <VoiceDictionaryCard controller={controller} snapshot={snapshot} />
-      <AdvancedGroup snapshot={snapshot} patch={patch} />
+      <details className="group border-t border-edge">
+        <summary className="flex cursor-pointer list-none items-center justify-between py-5 text-body font-medium text-fg">
+          Advanced
+          <Icon icon={ChevronRight} className="size-4 text-fg-muted group-open:rotate-90" />
+        </summary>
+        <div className="space-y-6">
+          <VoiceMicrophoneGroup snapshot={snapshot} patch={patch} />
+          <VoiceShortcutGroup snapshot={snapshot} patch={patch} />
+          <AdvancedGroup snapshot={snapshot} patch={patch} />
+        </div>
+      </details>
     </>
   );
 }

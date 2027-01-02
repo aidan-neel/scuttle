@@ -1,6 +1,7 @@
 import { expect, it } from "bun:test";
 import type { ServerPushEvent } from "@scuttle/contracts";
-import { ThreadId } from "@scuttle/shared/ids";
+import { activityModel, activeWork } from "../../../src/services/captain/captainActivity.ts";
+import { ProviderId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Config from "../../../src/config.ts";
@@ -92,5 +93,52 @@ it("detaches promoted crew and persists sleep inhibition", () =>
           keep_awake: Number(enabled),
         });
       }
+    }).pipe(Effect.provide(layer)),
+  ));
+
+it("summarizes only ongoing Captain work with a permitted fast model", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const { db, svc } = yield* setup;
+      const captain = yield* svc.promoteThread(root, { name: "Rook" });
+      yield* svc.assignCrewThread(root, crew);
+      expect(activeWork(db)).toEqual([]);
+      db.run(
+        `UPDATE threads SET status_json='{"kind":"running","phase":"working","startedAt":"now"}' WHERE id='crew'`,
+      );
+      db.run(`INSERT INTO turns(id,thread_id,seq,user_message,assistant_message,status,started_at,model_selection_json)
+    VALUES ('active','crew',1,'private request','private reply','running','2026-01-01','{}')`);
+      db.run(`INSERT INTO activities(id,turn_id,thread_id,seq,kind,label,active_label,detail,status,started_at)
+    VALUES('a','active','crew',1,'tool','Read','Reading files','private details','running','2026-01-01'),
+    ('b','active','crew',2,'thinking','private','private',null,'running','2026-01-02')`);
+      expect(activeWork(db)).toEqual([
+        { owner: root, id: "active", title: "Design", step: "Reading files" },
+      ]);
+      const provider = {
+        id: ProviderId.make("claude"),
+        kind: "claude",
+        name: "Claude",
+        enabled: true,
+        status: "ready",
+        models: [{ name: "Opus", slug: "opus", efforts: [] }],
+        binaryPath: "",
+        launchArgs: "",
+        checkedAt: "2026-01-01",
+      } as const;
+      expect(activityModel(provider, captain)).toBeUndefined();
+      const fast = {
+        ...provider,
+        models: [...provider.models, { name: "Haiku", slug: "haiku", efforts: [] }],
+      };
+      expect(activityModel(fast, captain)?.model).toBe("haiku");
+      expect(
+        activityModel(fast, {
+          ...captain,
+          limits: {
+            ...captain.limits,
+            allowedModels: [{ providerKind: "claude", providerId: provider.id, model: "opus" }],
+          },
+        }),
+      ).toBeUndefined();
     }).pipe(Effect.provide(layer)),
   ));

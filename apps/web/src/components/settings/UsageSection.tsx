@@ -26,15 +26,14 @@ import { useUsageReport } from "./usage/useUsageReport.ts";
 
 const SPIN_MS = 550;
 
-type SectionRange = Exclude<UsageRange, "24h">;
-
-const RANGES: ReadonlyArray<SegmentOption<SectionRange>> = [
+const RANGES: ReadonlyArray<SegmentOption<UsageRange>> = [
+  { value: "24h", label: "24h", hint: "Last 24 hours" },
   { value: "7d", label: "7d", hint: "Last 7 days" },
   { value: "30d", label: "30d", hint: "Last 30 days" },
   { value: "90d", label: "90d", hint: "Last 90 days" },
 ];
 
-const RANGE_DAYS: Record<SectionRange, number> = { "7d": 7, "30d": 30, "90d": 90 };
+const RANGE_DAYS: Record<UsageRange, number> = { "24h": 1, "7d": 7, "30d": 30, "90d": 90 };
 
 const METRICS: ReadonlyArray<SegmentOption<UsageMetric>> = [
   { value: "cost", label: "Cost" },
@@ -51,11 +50,12 @@ const PROVIDERS: ReadonlyArray<PickerOption<UsageProviderFilter>> = [
 ];
 
 export function UsageSection() {
-  const [range, setRange] = useState<SectionRange>("7d");
+  const [range, setRange] = useState<UsageRange>("7d");
   const [metric, setMetric] = useState<UsageMetric>("cost");
   const [provider, setProvider] = useState<UsageProviderFilter>("all");
   const { report, error, switching, refreshing, refresh } = useUsageReport(range, provider);
-  const loading = report === null && error === null;
+  const loading =
+    error === null && (report === null || (report.indexing && report.totals.processedTokens === 0));
 
   return (
     <div className={SETTINGS_STACK}>
@@ -99,7 +99,7 @@ export function UsageSection() {
       )}
 
       <Skeleton
-        data={report}
+        data={loading ? null : report}
         sample={SAMPLE_USAGE_REPORT}
         loading={loading}
         id="settings-usage"
@@ -109,7 +109,7 @@ export function UsageSection() {
         {(shown) =>
           shown.totals.processedTokens === 0 ? (
             <NoUsage
-              days={RANGE_DAYS[range]}
+              days={RANGE_DAYS[shown.range]}
               provider={provider}
               onShowAll={() => setProvider("all")}
               onWiden={() => setRange("90d")}
@@ -257,7 +257,7 @@ function NoUsage({
     <SettingsGroup>
       <div className="flex flex-col items-center gap-4 px-4 py-14">
         <p className="text-body text-fg-secondary">
-          No {who}usage in the last {days} days
+          No {who}usage in the last {days === 1 ? "24 hours" : `${days} days`}
         </p>
         <div className="flex gap-2">
           {provider !== "all" && (

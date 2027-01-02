@@ -217,8 +217,8 @@ test("selects and saves the selected cadence and verification", async () => {
   const dialog = document.querySelector('[role="dialog"]')!;
   expect(dialog.textContent).toContain("New automation");
   expect(dialog.querySelector("select")).toBeNull();
-  expect(dialog.querySelectorAll('[role="checkbox"]')).toHaveLength(5);
-  expect(dialog.querySelectorAll('[role="radio"]')).toHaveLength(3);
+  expect(dialog.querySelectorAll('[role="checkbox"]')).toHaveLength(3);
+  expect(dialog.textContent).toContain("Fix and open a PR");
   for (const label of [
     "Start hour: 08:00",
     "End hour: 21:00",
@@ -237,8 +237,21 @@ test("selects and saves the selected cadence and verification", async () => {
   );
   expect(option).toBeDefined();
   await act(async () => option!.click());
-  await click("3h");
-  expect(dialog.querySelector('button[aria-pressed="true"]')?.textContent).toBe("3h");
+  await click("6 hours");
+  const choose = async (label: string) => {
+    const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')).find(
+      (el) => el.textContent?.trim() === label,
+    );
+    expect(item).toBeDefined();
+    await act(async () => item!.click());
+  };
+  await choose("3 hours");
+  expect(dialog.textContent).toContain("3 hours");
+  await click("Fix and open a PR");
+  await choose("Triage only");
+  expect(dialog.textContent).not.toContain("Required");
+  await click("Triage only");
+  await choose("Fix and open a PR");
   await click("Create automation");
   expect(save).toHaveBeenCalledWith(
     expect.objectContaining({

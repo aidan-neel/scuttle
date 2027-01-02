@@ -237,8 +237,14 @@ const controlPlane: Scenario = {
     await reviewDetail(ctx, seed);
 
     await open(ctx, "/settings/stack", '[aria-label="Enable model stack"]');
-    await page.waitForSelector('section[aria-label$=" models"]', 10_000);
-    check("A preset previews its models", await page.exists("[data-changed]"));
+    if (await page.exists('[aria-label="Enable model stack"][aria-checked="false"]')) {
+      await page.click('[aria-label="Enable model stack"]');
+    }
+    await page.waitForSelector('[aria-label="Scope"]', 10_000);
+    check(
+      "The model stack opens directly to roles and seats",
+      await succeeds(bodyIncludes(page, "Review seats")),
+    );
     await ctx.shot("model-stack");
     await planCheckpoint(ctx, seed);
     await page.resize(1440, 900);

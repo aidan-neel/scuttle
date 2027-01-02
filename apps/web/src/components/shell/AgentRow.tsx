@@ -38,7 +38,6 @@ import { useHiddenAgentIds } from "@/lib/hiddenAgents.ts";
 import { memoByRefs } from "@/lib/refMemo.ts";
 import type { UnifiedAgentRow } from "@/lib/useFleetThreads.ts";
 import { cn } from "@/lib/utils";
-import { rowDensityClass } from "@/components/captains/sidebar/ThreadRow.tsx";
 import type { SidebarPrefs } from "@/components/captains/sidebar/sidebarPrefs.ts";
 import { LOCAL } from "@/lib/workspaceScope.ts";
 import { useWorkspaceSelector, WorkspaceBoundary, type WorkspaceState } from "@/lib/workspace.tsx";
@@ -298,7 +297,7 @@ function AgentRowView({
                   hasView={views.length > 0}
                   captain={captain}
                   selected={isCurrent}
-                  className={cn(rowDensityClass(density), task && "pr-8")}
+                  className={cn(density === "compact" ? "h-11" : "h-[3.25rem]", task && "pr-8")}
                   {...rowProps}
                 />
               }

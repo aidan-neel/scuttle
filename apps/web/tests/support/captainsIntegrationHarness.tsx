@@ -217,11 +217,9 @@ export function installCaptainsIntegration() {
       "GET /api/goals/goal-1": () => ({ goal: GOAL, points: [] }),
       "GET /api/threads/rook/swarms": () => [],
       "GET /api/threads/rook/subagents": () => [RUN],
-      "GET /api/drive/captain/rook/entries": () => [
-        entry("AGENTS.md"),
-        entry("pages/launch-plan.md"),
-        entry("reports/week.html"),
-      ],
+      "GET /api/drive/captain/rook/entries?recursive=1": () => ({
+        tree: [entry("AGENTS.md"), entry("pages/launch-plan.md"), entry("reports/week.html")],
+      }),
       "GET /api/drive/captain/rook/file?path=pages%2Flaunch-plan.md": () =>
         file("captain", "rook", "pages/launch-plan.md", "# Ship on Tuesday"),
       "GET /api/drive/captain/rook/file?path=reports%2Fweek.html": () =>

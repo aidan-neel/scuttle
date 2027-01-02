@@ -3,7 +3,7 @@ import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { cn } from "@/lib/utils";
 
 const SIZES = {
-  sidebar: { box: "size-[1.125rem]", emoji: "text-[0.6875rem]" },
+  sidebar: { box: "size-7", emoji: "text-body" },
   header: { box: "size-6", emoji: "text-sm" },
 } as const;
 

@@ -53,9 +53,9 @@ export const IssueCard = memo(function IssueCard({
       aria-current={selected ? "true" : undefined}
       onClick={() => onSelect(issue)}
       className={cn(
-        "group/card flex w-full cursor-pointer select-none flex-col items-stretch gap-2.5 overflow-hidden rounded-[0.75rem] bg-panel p-3.5 text-left outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-raised focus-visible:shadow-focus",
+        "group/card flex w-full cursor-pointer select-none flex-col items-stretch gap-2.5 overflow-hidden rounded-[0.75rem] border border-fg/10 bg-panel p-3.5 text-left outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-raised focus-visible:shadow-focus",
         hasFooter ? "h-[7.625rem]" : "h-[5.625rem]",
-        selected && "bg-selected",
+        selected && "border-fg/25 bg-selected",
       )}
     >
       <div className="flex items-start gap-2.5">

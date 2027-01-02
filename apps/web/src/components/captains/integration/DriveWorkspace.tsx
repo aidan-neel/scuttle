@@ -6,6 +6,7 @@ import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.
 import { Picker } from "@/components/ui/Picker.tsx";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useCaptainsList } from "../api.ts";
+import { CaptainFace } from "../stream/CaptainFace.tsx";
 import { DrivePane } from "../settings/index.ts";
 import { useDiscardGuard } from "../settings/useDiscardGuard.tsx";
 import type { DriveRef } from "../workApi.ts";
@@ -17,7 +18,6 @@ export const GLOBAL_DRIVE: DriveRef = { scope: "global", id: "" };
 interface DriveChoice extends DriveRef {
   readonly value: string;
   readonly name: string;
-  readonly label: string;
   readonly path: string;
   readonly avatar: Parameters<typeof DrivePane>[0]["captain"]["avatar"];
 }
@@ -33,7 +33,6 @@ function useDriveChoices(): ReadonlyArray<DriveChoice> {
       ...GLOBAL_DRIVE,
       value: "global",
       name: "Global",
-      label: "Global",
       path: "global",
       avatar: PRESET_AVATAR,
     },
@@ -42,7 +41,6 @@ function useDriveChoices(): ReadonlyArray<DriveChoice> {
       id: threadId,
       value: valueOf("captain", threadId),
       name: captain.name,
-      label: `${captain.name} (Captain)`,
       path: captain.drivePath,
       avatar: captain.avatar,
     })),
@@ -51,7 +49,6 @@ function useDriveChoices(): ReadonlyArray<DriveChoice> {
       id,
       value: valueOf("project", id),
       name,
-      label: name,
       path: `projects/${id}`,
       avatar: PRESET_AVATAR,
     })),
@@ -77,7 +74,7 @@ export function DriveWorkspace({
   const header = (tools?: ReactNode) => (
     <header
       onDoubleClick={handleDesktopDragDoubleClick}
-      className="desktop-drag flex h-12 shrink-0 items-center gap-2.5 pr-2.5 pl-4.5 md:pr-[calc(0.625rem+var(--desktop-controls-inset))]"
+      className="desktop-drag flex h-12 border-b border-edge shrink-0 items-center gap-2.5 pr-2.5 pl-4.5 md:pr-[calc(0.625rem+var(--desktop-controls-inset))]"
     >
       <ExpandSidebarButton
         className="-mr-1"
@@ -90,7 +87,11 @@ export function DriveWorkspace({
         variant="field"
         value={value}
         placeholder="Choose a Drive"
-        options={choices.map(({ value: option, label }) => ({ value: option, label }))}
+        options={choices.map(({ value: option, scope, name, avatar }) => ({
+          value: option,
+          label: name,
+          ...(scope === "captain" ? { icon: <CaptainFace avatar={avatar} size="header" /> } : {}),
+        }))}
         onValueChange={(next) => {
           const picked = choices.find((candidate) => candidate.value === next);
           if (picked === undefined || next === value) return;

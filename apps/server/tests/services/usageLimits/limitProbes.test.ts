@@ -5,6 +5,7 @@ import type { ProviderConfig } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import { probeAntigravityLimits } from "../../../src/services/usage/limits/antigravityLimits.ts";
 import { probeClaudeLimits } from "../../../src/services/usage/limits/claudeLimits.ts";
+import { probeGrokLimits } from "../../../src/services/usage/limits/grokLimits.ts";
 import { probeCodexLimits } from "../../../src/services/usage/limits/codexLimits.ts";
 import type { LimitProbeContext } from "../../../src/services/usage/limits/limitWindows.ts";
 import { useTempDirs } from "../../support/tempDirs.ts";
@@ -263,5 +264,34 @@ describe("probeAntigravityLimits", () => {
     );
 
     expect(result).toMatchObject({ kind: "windows", source: "probe" });
+  });
+});
+
+describe("probeGrokLimits", () => {
+  it("reads only the latest valid billing window in this instance", async () => {
+    const homeDir = temp.make("grok-");
+    const ctx = context({ homeDir });
+    const record = (percent: number, end: string) =>
+      JSON.stringify({
+        msg: "billing: fetched credits config",
+        ctx: {
+          config: {
+            creditUsagePercent: percent,
+            currentPeriod: { type: "USAGE_PERIOD_TYPE_WEEKLY", end },
+          },
+        },
+      });
+    const path = "logs/unified.jsonl";
+    expect((await probeGrokLimits(ctx)).kind).toBe("unavailable");
+    const end = "2026-12-10T00:00:00.000Z";
+    writeFile(homeDir, path, [record(4, end), record(31, end), "unrelated", "{"].join("\n"));
+    expect(await probeGrokLimits(ctx)).toMatchObject({
+      source: "local",
+      windows: [{ kind: "weekly", usedPercent: 31, remainingPercent: 69, resetsAt: end }],
+    });
+    for (const line of [record(101, end), record(40, "2026-12-05")]) {
+      writeFile(homeDir, path, line);
+      expect((await probeGrokLimits(ctx)).kind).toBe("unavailable");
+    }
   });
 });

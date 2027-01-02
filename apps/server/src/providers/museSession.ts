@@ -46,6 +46,15 @@ export const decodeMuseCatalog = Schema.decodeUnknownSync(
 const isEffort = Schema.is(EffortLevel);
 const isVariants = Schema.is(Schema.Array(Schema.String));
 
+const museName = ({ displayLabel, modelId }: typeof Model.Type) => {
+  const label = displayLabel.trim();
+  if (label && label !== modelId) return label;
+  const match = /^muse-([a-z]+)-(\d+(?:\.\d+)*)$/.exec(modelId);
+  if (!match) return modelId;
+  const family = match[1]!;
+  return `Muse ${family.charAt(0).toUpperCase()}${family.slice(1)} ${match[2]}`;
+};
+
 export const museModel = (model: typeof Model.Type): ProviderModel => {
   const described = model.reasoningEffortVariants?.map(({ tier }) => tier);
   const variants = isVariants(model.variants) ? model.variants : described;
@@ -55,7 +64,7 @@ export const museModel = (model: typeof Model.Type): ProviderModel => {
 
   return {
     slug: model.modelId,
-    name: model.displayLabel || model.modelId,
+    name: museName(model),
     isDefault: model.isDefault,
     efforts,
     ...omitUndefined({ defaultEffort }),

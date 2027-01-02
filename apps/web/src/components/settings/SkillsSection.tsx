@@ -21,10 +21,9 @@ export function SkillsToggleGroup({
   readonly onEnabledChange: (enabled: boolean) => void;
 }) {
   return (
-    <SettingsGroup title="Availability">
+    <SettingsGroup>
       <SwitchRow
         title="Use skills"
-        description="Let agents load the built-in and personal /scuttle:* skills. Off by default."
         checked={settings?.enabled ?? false}
         disabled={settings === null}
         onCheckedChange={onEnabledChange}

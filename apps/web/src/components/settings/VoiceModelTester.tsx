@@ -36,7 +36,13 @@ type ModelTest =
   | { readonly kind: "done"; readonly text: string }
   | { readonly kind: "failed"; readonly problem: VoiceProblem };
 
-export function VoiceModelTester({ snapshot }: { readonly snapshot: VoiceSnapshot }) {
+export function VoiceModelTester({
+  snapshot,
+  name,
+}: {
+  readonly snapshot: VoiceSnapshot;
+  readonly name: string | undefined;
+}) {
   const [test, setTest] = useState<ModelTest>({ kind: "idle" });
   const recorder = useRef<PcmClipRecorder | null>(null);
   const skills = useWorkspaceSelector((state) => state.skills);
@@ -104,8 +110,7 @@ export function VoiceModelTester({ snapshot }: { readonly snapshot: VoiceSnapsho
   return (
     <div>
       <SettingsRow
-        title="Test model"
-        description={status.model}
+        title={name ?? status.model}
         control={
           <div className="flex items-center gap-2.5">
             {test.kind === "recording" && (
@@ -113,13 +118,19 @@ export function VoiceModelTester({ snapshot }: { readonly snapshot: VoiceSnapsho
             )}
             {test.kind === "transcribing" && <DotSpinner variant="loading" label="Transcribing" />}
             {test.kind === "recording" ? (
-              <Button variant="secondary" size="sm" onClick={() => void finish()}>
+              <Button
+                variant="secondary"
+                className="h-8 rounded-control bg-fg/7 px-3 text-label shadow-none"
+                size="sm"
+                onClick={() => void finish()}
+              >
                 <Icon icon={StopIcon} />
                 Stop
               </Button>
             ) : (
               <Button
                 variant="secondary"
+                className="h-8 rounded-control bg-fg/7 px-3 text-label shadow-none"
                 size="sm"
                 disabled={test.kind === "transcribing"}
                 onClick={() => void start()}

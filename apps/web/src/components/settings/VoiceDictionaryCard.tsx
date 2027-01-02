@@ -1,4 +1,12 @@
-import { Pencil as PencilIcon, Plus as PlusIcon, Trash as TrashIcon } from "@mynaui/icons-react";
+import { Menu } from "@base-ui/react/menu";
+import { MENU_ITEM_CLASS, MENU_ITEM_DANGER_CLASS, MenuPopup } from "@/components/ui/Menu.tsx";
+import {
+  ArrowRight,
+  Dots,
+  Pencil as PencilIcon,
+  Plus as PlusIcon,
+  Trash as TrashIcon,
+} from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { SpeechCustomWords } from "@scuttle/contracts";
 import { useRef, useState } from "react";
@@ -21,7 +29,7 @@ import {
   upsertEntry,
   validateDictionary,
 } from "@/speech/voiceDictionary.ts";
-import { SettingsGroup, TextField } from "./primitives.tsx";
+import { SettingsGroup } from "./primitives.tsx";
 
 type Scope = "personal" | "project";
 type Draft = { readonly index: number | null; readonly term: string; readonly aliases: string };
@@ -186,76 +194,85 @@ export function VoiceDictionaryCard({
     <>
       <SettingsGroup
         title="Dictionary"
+        className="divide-y divide-edge border border-edge py-0"
         action={
-          scopeOptions.length > 1 ? (
-            <Picker
-              label="Dictionary"
-              variant="ghost"
-              value={activeScope}
-              options={scopeOptions}
-              onValueChange={(next) => {
-                setScope(next);
-                setError(null);
-              }}
-            />
-          ) : undefined
+          <div className="flex items-center gap-2">
+            {scopeOptions.length > 1 && (
+              <Picker
+                label="Dictionary"
+                variant="ghost"
+                className="max-w-36"
+                value={activeScope}
+                options={scopeOptions}
+                onValueChange={(next) => {
+                  setScope(next);
+                  setError(null);
+                }}
+              />
+            )}
+            <Button variant="secondary" size="lg" onClick={() => openDialog(EMPTY_DRAFT)}>
+              <Icon icon={PlusIcon} />
+              Add term
+            </Button>
+          </div>
         }
       >
         {entries.map((entry, index) => (
-          <div key={entry.term} className="flex items-center gap-3 px-4 py-2.5">
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-body text-fg">{entry.term}</div>
-              {entry.aliases.length > 0 && (
-                <div className="truncate text-label text-fg-muted">
-                  Heard as {formatAliases(entry.aliases)}
-                </div>
-              )}
-            </div>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Edit ${entry.term}`}
-              onClick={() =>
-                openDialog({ index, term: entry.term, aliases: formatAliases(entry.aliases) })
-              }
-            >
-              <Icon icon={PencilIcon} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Remove ${entry.term}`}
-              onClick={() => void remove(index)}
-            >
-              <Icon icon={TrashIcon} />
-            </Button>
+          <div
+            key={entry.term}
+            className="grid min-h-12 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-4 px-4"
+          >
+            <span className="truncate text-body text-fg-muted" title={formatAliases(entry.aliases)}>
+              {formatAliases(entry.aliases) || entry.term}
+            </span>
+            <Icon icon={ArrowRight} className="size-4 text-fg-muted" />
+            <span className="truncate text-body font-medium text-fg" title={entry.term}>
+              {entry.term}
+            </span>
+            <Menu.Root>
+              <Menu.Trigger
+                render={
+                  <Button variant="ghost" size="icon" aria-label={`Actions for ${entry.term}`} />
+                }
+              >
+                <Icon icon={Dots} />
+              </Menu.Trigger>
+              <MenuPopup label="Term actions" align="end">
+                <Menu.Item
+                  className={MENU_ITEM_CLASS}
+                  onClick={() =>
+                    openDialog({ index, term: entry.term, aliases: formatAliases(entry.aliases) })
+                  }
+                >
+                  <Icon icon={PencilIcon} />
+                  Edit
+                </Menu.Item>
+                <Menu.Item className={MENU_ITEM_DANGER_CLASS} onClick={() => void remove(index)}>
+                  <Icon icon={TrashIcon} />
+                  Remove
+                </Menu.Item>
+              </MenuPopup>
+            </Menu.Root>
           </div>
         ))}
-        <div className="px-3 py-2">
-          <Button variant="ghost" size="sm" onClick={() => openDialog(EMPTY_DRAFT)}>
-            <Icon icon={PlusIcon} />
-            Add term
-          </Button>
-          {error !== null && (
-            <p role="alert" className="px-1 pt-1 text-label text-danger">
-              {error}
-            </p>
-          )}
-        </div>
-        <div className="space-y-1.5 px-4 py-3">
-          <TextField
-            label="Test a phrase"
-            placeholder="Test a phrase…"
-            mono={false}
-            className="sm:w-full"
+        {error && (
+          <p role="alert" className="px-4 py-2 text-label text-danger">
+            {error}
+          </p>
+        )}
+        <div className="flex items-center gap-3 px-4 py-2 text-body">
+          <input
+            aria-label="Test a phrase"
+            placeholder="Test a phrase"
             value={sample}
-            onChange={setSample}
+            onChange={(e) => setSample(e.target.value)}
+            className="h-8 min-w-0 flex-1 rounded-control bg-transparent text-fg outline-none placeholder:text-fg-muted focus-visible:shadow-focus"
           />
-          {sample.trim().length > 0 && (
-            <p className="text-label text-fg-secondary">
-              <span className="text-fg-muted">Becomes </span>
-              {preview}
-            </p>
+          {sample.trim() && (
+            <>
+              <Icon icon={ArrowRight} className="size-4 text-fg-muted" />
+              <output className="min-w-0 flex-1 break-words text-right">{preview}</output>
+            </>
           )}
         </div>
       </SettingsGroup>

@@ -13,7 +13,7 @@ import { ToolbarSearch } from "@/components/ui/ToolbarSearch.tsx";
 import { DriveEditor, type DriveEditorView } from "./DriveEditor.tsx";
 import { DriveHistory } from "./DriveHistory.tsx";
 import type { DriveHistoryEntry } from "./driveModel.ts";
-import { DriveTree } from "./DriveTree.tsx";
+import { DriveTree, NewFileRow } from "./DriveTree.tsx";
 import { useDiscardGuard } from "./useDiscardGuard.tsx";
 
 const COPIED_MS = 1600;
@@ -146,6 +146,65 @@ export function DrivePane({
     if (await settle(() => onRestore(id, path), "Couldn't restore")) setPreview(null);
   };
 
+  if (path === null)
+    return (
+      <>
+        {renderHeader(<span className="flex-1" />)}
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 pb-12">
+          <svg
+            aria-hidden="true"
+            width="88"
+            height="76"
+            viewBox="0 0 88 76"
+            className="text-[#48bcca] dark:text-[#63d9e4]"
+            fill="currentColor"
+            stroke="currentColor"
+            strokeLinejoin="round"
+          >
+            <path fillOpacity=".12" d="M9 60V21Q9 16 14 16H34L42 24H74Q79 24 79 29V60Z" />
+            <g transform="rotate(9 50 26)">
+              <rect x="30" y="6" width="39" height="43" rx="4" fill="var(--color-panel)" />
+              <path d="M37 15H58M37 21H53" />
+            </g>
+            <path
+              d="M5 37Q4 31 10 31H78Q84 31 83 37L78 61Q77 67 70 67H18Q11 67 10 61Z"
+              fill="var(--color-panel)"
+            />
+            <path
+              d="M5 37Q4 31 10 31H78Q84 31 83 37L78 61Q77 67 70 67H18Q11 67 10 61Z"
+              fillOpacity=".36"
+            />
+            <path
+              d="M38 44V51M50 44V51"
+              stroke="var(--color-fg)"
+              strokeWidth="3.5"
+              strokeLinecap="round"
+            />
+          </svg>
+          <h2 className="text-xl font-medium text-fg">No files yet</h2>
+          {adding ? (
+            <div className="w-60">
+              <NewFileRow
+                entries={entries}
+                onAdd={(next) => void add(next)}
+                onCancel={() => setAdding(false)}
+              />
+            </div>
+          ) : (
+            <Button variant="primary" disabled={busy} onClick={() => setAdding(true)}>
+              <Icon icon={PlusIcon} />
+              New file
+            </Button>
+          )}
+          {error && (
+            <p role="alert" className="text-label text-danger">
+              {error}
+            </p>
+          )}
+        </div>
+      </>
+    );
+
   const view: DriveEditorView =
     draft !== null
       ? { kind: "edit", draft, canSave: draft !== current }
@@ -208,25 +267,19 @@ export function DrivePane({
           onAdd={(next) => void add(next)}
           onCancelAdd={() => setAdding(false)}
         />
-        {path === null ? (
-          <div className="mr-2 mb-3 grid min-w-0 flex-1 place-items-center rounded-card bg-panel text-label text-fg-muted">
-            No file open
-          </div>
-        ) : (
-          <DriveEditor
-            key={path}
-            path={path}
-            view={view}
-            readers={readers}
-            saving={busy}
-            error={error}
-            onEdit={() => putDraft(shown)}
-            onDraft={putDraft}
-            onCancel={() => putDraft(null)}
-            onEscape={() => guard(() => putDraft(null))}
-            onSave={() => void save()}
-          />
-        )}
+        <DriveEditor
+          key={path}
+          path={path}
+          view={view}
+          readers={readers}
+          saving={busy}
+          error={error}
+          onEdit={() => putDraft(shown)}
+          onDraft={putDraft}
+          onCancel={() => putDraft(null)}
+          onEscape={() => guard(() => putDraft(null))}
+          onSave={() => void save()}
+        />
         <DriveHistory
           id={historyId}
           captain={captain}

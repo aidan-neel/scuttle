@@ -75,6 +75,7 @@ export const CaptainCrewSummary = Schema.Struct({
   ownNeedsYouCount: Count,
   openPrCount: Count,
   digestPreview: NullableText,
+  activity: Schema.optionalKey(Schema.String),
 });
 export type CaptainCrewSummary = typeof CaptainCrewSummary.Type;
 

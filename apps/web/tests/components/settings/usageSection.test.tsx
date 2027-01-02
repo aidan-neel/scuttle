@@ -97,7 +97,7 @@ describe("UsageSection", () => {
   test("loads the last 7 days of cost first", async () => {
     const host = await renderSection();
 
-    expect(requests).toEqual(["/api/usage?range=7d&provider=all"]);
+    expect(requests).toEqual(["/api/usage?range=7d&provider=all&progressive=1"]);
     expect(host.textContent).toContain("$1,240.50");
     expect(host.textContent).toContain("Estimated cost of 148 sessions");
     expect(host.textContent).toContain("Claude Opus 5.5");
@@ -106,9 +106,11 @@ describe("UsageSection", () => {
 
   test("asks for the range that was picked", async () => {
     const host = await renderSection();
+    await pick(host, "Time range", "24h");
+    expect(requests.at(-1)).toBe("/api/usage?range=24h&provider=all&progressive=1");
     await pick(host, "Time range", "30d");
 
-    expect(requests.at(-1)).toBe("/api/usage?range=30d&provider=all");
+    expect(requests.at(-1)).toBe("/api/usage?range=30d&provider=all&progressive=1");
   });
 
   test("switches between cost and tokens without asking the server again", async () => {
@@ -129,7 +131,7 @@ describe("UsageSection", () => {
     await act(async () => row?.click());
     await settle();
 
-    expect(requests.at(-1)).toBe("/api/usage?range=7d&provider=claude");
+    expect(requests.at(-1)).toBe("/api/usage?range=7d&provider=claude&progressive=1");
     expect(providerNames(host)).toEqual([]);
   });
 

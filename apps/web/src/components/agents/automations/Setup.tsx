@@ -8,32 +8,30 @@ import {
   type ProjectGithubSync,
 } from "@scuttle/contracts";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Checkbox } from "@/components/ui/Checkbox.tsx";
 import { DialogShell, DialogTitle, DialogCloseButton } from "@/components/ui/DialogShell.tsx";
 import { Picker, PillChevron, pillTriggerClass } from "@/components/ui/Picker.tsx";
-import { RadioGroup } from "@/components/ui/RadioGroup.tsx";
+import { ClockCircle, GitPullRequest, List } from "@mynaui/icons-react";
+import { Icon } from "@/components/ui/Icon.tsx";
 import { MENU_ITEM_CLASS, MenuPopup } from "@/components/ui/Menu.tsx";
 import { targetBaseUrl, useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { usePlatformEvents } from "@/lib/platformEvents.ts";
-import { hourText, preview } from "./scheduleView.ts";
+import { hourText, preview, localTime, dayText } from "./scheduleView.ts";
 
 const field =
-  "flex h-8 min-w-0 items-center gap-2 rounded-control border border-edge bg-panel px-3 text-label text-fg outline-none focus-visible:shadow-focus disabled:opacity-40";
-const trigger = field + " justify-between";
-const row =
-  "grid min-h-8 items-center gap-1 @xl:grid-cols-[12rem_minmax(0,1fr)] @xl:gap-3 text-label text-fg-muted";
-const block = "flex flex-col gap-2 border-t border-dialog-line py-3";
-const title = "mb-1 text-body font-medium";
+  "h-8 min-w-0 rounded-control bg-fg/7 px-2.5 text-body text-fg outline-none placeholder:text-fg-muted focus-visible:shadow-focus";
+const rule =
+  "flex flex-wrap items-center gap-2.5 text-body text-fg-secondary [&>svg]:mr-0.5 [&>svg]:size-4 [&>svg]:text-fg-muted [&>button]:max-w-full";
 const checks = ["tests", "typecheck", "screenshot"] as const;
 const actions = [
   { value: "triage", label: "Triage only" },
   { value: "comment", label: "Label and comment" },
-  { value: "fix", label: "Fix with a worker and open a PR" },
+  { value: "fix", label: "Fix and open a PR" },
 ] as const;
 const hours = Array.from({ length: 25 }, (_, i) => ({
   value: String(i),
@@ -41,7 +39,7 @@ const hours = Array.from({ length: 25 }, (_, i) => ({
 }));
 const workers = Array.from({ length: 16 }, (_, i) => ({
   value: String(i + 1),
-  label: String(i + 1),
+  label: i === 0 ? "1 worker" : `${i + 1} workers`,
 }));
 const zones = ["UTC", ...Intl.supportedValuesOf("timeZone")];
 const intervals = [3, 6, 12, 24] as const;
@@ -53,15 +51,6 @@ const labelList = (s: string) =>
     .map((l) => l.trim())
     .filter(Boolean);
 const display = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replaceAll("_", " ");
-function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
-  return (
-    <div className={row}>
-      <span>{label}</span>
-      {children}
-    </div>
-  );
-}
-
 function useSync(projectId: string) {
   const target = useWorkspaceTarget();
   const [sync, set] = useState<ProjectGithubSync>();
@@ -103,8 +92,7 @@ export function Setup({
   save: (fields: { name: string; automation: Automation; timezone: string }) => void;
 }) {
   const providers = useWorkspaceSelector((s) => s.providers);
-  const sync = useSync(initial.projectId);
-  const remote = sync?.enabled && sync.status.kind === "synced" ? sync.status.repo : null;
+
   const [name, setName] = useState(task?.name ?? "Issue triage");
   const [timezone, zone] = useState(
     task?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -125,6 +113,11 @@ export function Setup({
       },
   );
   const agent = agents.find((a) => a.id === config.agentId) ?? initial;
+  const sync = useSync(agent.projectId);
+  const remote =
+    sync?.projectId === agent.projectId && sync.enabled && sync.status.kind === "synced"
+      ? sync.status.repo
+      : null;
   const patch = (next: Partial<Automation>) => set({ ...config, ...next });
   const { cadence, scuttle, github, verification } = config;
   const [localLabels, local] = useState(scuttle?.labels.join(", ") ?? "");
@@ -162,218 +155,208 @@ export function Setup({
         <DialogTitle>{task ? "Edit" : "New"} automation</DialogTitle>
         <DialogCloseButton />
       </header>
-      <div className="@container min-h-0 overflow-y-auto overscroll-contain px-5">
-        <div className="flex flex-col gap-2 py-4">
-          <label className={row}>
-            Name
-            <input
-              className={field}
-              value={name}
-              maxLength={160}
-              onChange={(e) => setName(e.target.value)}
+      <div className="min-h-0 overflow-y-auto overscroll-contain px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-6 pb-8">
+          <input
+            aria-label="Name"
+            className="min-w-0 flex-1 basis-56 rounded-control bg-transparent text-2xl font-medium tracking-tight text-fg outline-none placeholder:text-fg-muted focus-visible:shadow-focus"
+            value={name}
+            placeholder="Automation name"
+            maxLength={160}
+            onChange={(e) => setName(e.target.value)}
+          />
+          {task ? (
+            <span className="flex items-center gap-2 text-body">
+              <BotIdenticon avatar={botAvatarFor(agent)} size="row" />
+              {agent.name}
+            </span>
+          ) : (
+            <Picker
+              label="Captain"
+              variant="field"
+              className="max-w-56"
+              value={agent.id}
+              options={agents.map((a) => ({
+                value: a.id,
+                label: a.name,
+                icon: <BotIdenticon avatar={botAvatarFor(a)} size="row" />,
+              }))}
+              onValueChange={(agentId) => {
+                const next = agents.find((a) => a.id === agentId);
+                if (!next) return;
+                if (next.projectId !== agent.projectId) {
+                  git("");
+                  patch({ agentId, github: null });
+                } else patch({ agentId });
+              }}
             />
-          </label>
-          <Row label="Agent">
-            {task ? (
-              <span className={field}>
-                <BotIdenticon avatar={botAvatarFor(agent)} size="sm" />
-                <span className="truncate">{agent.name}</span>
-              </span>
-            ) : (
-              <Picker
-                label="Agent"
-                variant="field"
-                className={trigger}
-                value={agent.id}
-                options={agents.map((a) => ({
-                  value: a.id,
-                  label: a.name,
-                  icon: <BotIdenticon avatar={botAvatarFor(a)} size="sm" />,
-                }))}
-                onValueChange={(agentId) => patch({ agentId })}
-              />
-            )}
-          </Row>
+          )}
         </div>
-        <div className={block}>
-          <h3 className={title}>Schedule</h3>
-          <Row label="Repeat every">
-            <div className="flex min-h-8 flex-wrap items-center rounded-control border border-edge p-0.5">
-              {intervals.map((hours) => (
-                <Button
-                  key={hours}
-                  size="sm"
-                  variant="quiet"
-                  aria-pressed={cadence.kind === "interval" && cadence.hours === hours}
-                  className="flex-1 aria-pressed:bg-fg/10"
-                  onClick={() => patch({ cadence: { kind: "interval", hours } })}
-                >
-                  {hours}h
-                </Button>
-              ))}
-              <Button
-                size="sm"
-                variant="quiet"
-                aria-pressed={cadence.kind === "cron"}
-                className="flex-1 aria-pressed:bg-fg/10"
-                onClick={() => patch({ cadence: { kind: "cron", expression: plan.cron } })}
-              >
-                Custom cron
-              </Button>
-            </div>
-          </Row>
-          {cadence.kind === "cron" && (
-            <label className={row}>
-              Cron expression
+        <div className="flex flex-col gap-4 pb-7">
+          <div className={rule}>
+            <Icon icon={ClockCircle} /> Every
+            <Picker
+              variant="field"
+              label="Repeat every"
+              value={cadence.kind === "cron" ? "cron" : String(cadence.hours)}
+              options={[
+                ...intervals.map((h) => ({ value: String(h), label: `${h} hours` })),
+                { value: "cron", label: "Custom cron" },
+              ]}
+              onValueChange={(value) => {
+                const interval = intervals.find((h) => String(h) === value);
+                patch({
+                  cadence: interval
+                    ? { kind: "interval", hours: interval }
+                    : { kind: "cron", expression: plan.cron },
+                });
+              }}
+            />
+            {cadence.kind === "cron" && (
               <input
-                className={field + " tabular-nums"}
+                aria-label="Cron expression"
+                className={field + " w-36 font-mono"}
                 value={cadence.expression}
                 onChange={(e) => patch({ cadence: { kind: "cron", expression: e.target.value } })}
               />
-            </label>
-          )}
-          <Row label="Active hours">
-            <div className="flex flex-wrap items-center gap-2">
-              <Picker
-                label="Start hour"
-                variant="field"
-                className={trigger + " w-22 tabular-nums"}
-                popupClassName="tabular-nums"
-                value={String(config.start)}
-                options={hours.slice(0, 24)}
-                onValueChange={(value) => patch({ start: Number(value) })}
-              />
-              to
-              <Picker
-                label="End hour"
-                variant="field"
-                className={trigger + " w-22 tabular-nums"}
-                popupClassName="tabular-nums"
-                value={String(config.end)}
-                options={hours.slice(1)}
-                onValueChange={(value) => patch({ end: Number(value) })}
-              />
-              <Picker
-                label="Time zone"
-                variant="field"
-                className={trigger + " flex-1 basis-44"}
-                value={timezone}
-                options={(zones.includes(timezone) ? zones : [timezone, ...zones]).map((value) => ({
-                  value,
-                  label: value.replaceAll("_", " "),
-                }))}
-                onValueChange={zone}
-              />
-            </div>
-          </Row>
+            )}
+            from
+            <Picker
+              label="Start hour"
+              variant="field"
+              className="tabular-nums"
+              value={String(config.start)}
+              options={hours.slice(0, 24)}
+              onValueChange={(v) => patch({ start: Number(v) })}
+            />
+            to
+            <Picker
+              label="End hour"
+              variant="field"
+              className="tabular-nums"
+              value={String(config.end)}
+              options={hours.slice(1)}
+              onValueChange={(v) => patch({ end: Number(v) })}
+            />
+            <Picker
+              label="Time zone"
+              variant="field"
+              className="max-w-44!"
+              value={timezone}
+              options={(zones.includes(timezone) ? zones : [timezone, ...zones]).map((value) => ({
+                value,
+                label: value.replaceAll("_", " "),
+              }))}
+              onValueChange={zone}
+            />
+          </div>
           {plan.error && (
             <p role="alert" className="text-label text-danger">
               {plan.error}
             </p>
           )}
-        </div>
-        <div className={block}>
-          <h3 className={title}>Issue sources</h3>
-          <Row
-            label={
-              <Checkbox
-                checked={!!scuttle}
-                onCheckedChange={() =>
-                  patch({
-                    scuttle: scuttle ? null : { states: ["backlog", "todo"], labels: [] },
-                  })
-                }
-              >
-                Scuttle
-              </Checkbox>
-            }
-          >
-            <div className="flex gap-2">
-              <Menu.Root>
-                <Menu.Trigger
-                  className={pillTriggerClass(trigger + " flex-1", "field")}
-                  disabled={!scuttle}
+          <div className={rule}>
+            <Icon icon={List} /> For
+            <Menu.Root>
+              <Menu.Trigger className={pillTriggerClass(undefined, "field")}>
+                {scuttle
+                  ? github
+                    ? "Scuttle and GitHub"
+                    : "Scuttle"
+                  : github
+                    ? "GitHub"
+                    : "Select source"}
+                <PillChevron />
+              </Menu.Trigger>
+              <MenuPopup label="Issue sources">
+                <Menu.CheckboxItem
+                  className={MENU_ITEM_CLASS}
+                  closeOnClick={false}
+                  checked={!!scuttle}
+                  onCheckedChange={() =>
+                    patch({ scuttle: scuttle ? null : { states: ["backlog", "todo"], labels: [] } })
+                  }
                 >
-                  <span className="truncate">
-                    {scuttle?.states.map(display).join(", ") || "Select states"}
-                  </span>
-                  <PillChevron />
-                </Menu.Trigger>
-                <MenuPopup label="Issue states">
-                  {AgentIssueState.literals.map((state) => (
-                    <Menu.CheckboxItem
-                      className={MENU_ITEM_CLASS}
-                      closeOnClick={false}
-                      checked={scuttle?.states.includes(state) ?? false}
-                      onCheckedChange={() =>
-                        scuttle &&
-                        patch({ scuttle: { ...scuttle, states: toggle(scuttle.states, state) } })
-                      }
-                      key={state}
-                    >
-                      {display(state)}
-                      <Menu.CheckboxItemIndicator>✓</Menu.CheckboxItemIndicator>
-                    </Menu.CheckboxItem>
-                  ))}
-                </MenuPopup>
-              </Menu.Root>
+                  Scuttle<Menu.CheckboxItemIndicator>✓</Menu.CheckboxItemIndicator>
+                </Menu.CheckboxItem>
+                <Menu.CheckboxItem
+                  className={MENU_ITEM_CLASS}
+                  closeOnClick={false}
+                  disabled={!remote && !github}
+                  checked={!!github}
+                  onCheckedChange={() =>
+                    patch({ github: github || !remote ? null : { ...remote, labels: [] } })
+                  }
+                >
+                  GitHub<Menu.CheckboxItemIndicator>✓</Menu.CheckboxItemIndicator>
+                </Menu.CheckboxItem>
+              </MenuPopup>
+            </Menu.Root>
+            {scuttle && (
+              <>
+                issues in
+                <Menu.Root>
+                  <Menu.Trigger className={pillTriggerClass("max-w-52!", "field")}>
+                    <span className="truncate">
+                      {scuttle.states.map(display).join(", ") || "Select states"}
+                    </span>
+                    <PillChevron />
+                  </Menu.Trigger>
+                  <MenuPopup label="Issue states">
+                    {AgentIssueState.literals.map((state) => (
+                      <Menu.CheckboxItem
+                        className={MENU_ITEM_CLASS}
+                        closeOnClick={false}
+                        checked={scuttle.states.includes(state)}
+                        onCheckedChange={() =>
+                          patch({ scuttle: { ...scuttle, states: toggle(scuttle.states, state) } })
+                        }
+                        key={state}
+                      >
+                        {display(state)}
+                        <Menu.CheckboxItemIndicator>✓</Menu.CheckboxItemIndicator>
+                      </Menu.CheckboxItem>
+                    ))}
+                  </MenuPopup>
+                </Menu.Root>
+                <input
+                  className={field + " w-28"}
+                  aria-label="Scuttle labels, comma separated"
+                  placeholder="Any label"
+                  value={localLabels}
+                  onChange={(e) => local(e.target.value)}
+                />
+              </>
+            )}
+          </div>
+          {github && (
+            <div className={rule + " pl-7"}>
+              <span className="truncate">
+                {github.owner}/{github.repo}
+              </span>
               <input
-                className={field + " w-1/3"}
-                aria-label="Scuttle labels, comma separated"
-                disabled={!scuttle}
-                placeholder="Any label"
-                value={localLabels}
-                onChange={(e) => local(e.target.value)}
-              />
-            </div>
-          </Row>
-          <Row
-            label={
-              <Checkbox
-                disabled={!remote && !github}
-                checked={!!github}
-                onCheckedChange={() =>
-                  patch({ github: github || !remote ? null : { ...remote, labels: [] } })
-                }
-              >
-                GitHub
-              </Checkbox>
-            }
-          >
-            <div className="flex items-center gap-2">
-              {remote ? (
-                <span className={field + " flex-1 truncate"}>
-                  {remote.owner}/{remote.repo}
-                </span>
-              ) : (
-                <span className="flex-1 text-meta">
-                  Connect GitHub and sync this project to include issues.
-                </span>
-              )}
-              <input
-                className={field + " w-1/3"}
+                className={field + " w-28"}
                 aria-label="GitHub labels, comma separated"
-                disabled={!github}
                 placeholder="Any label"
                 value={remoteLabels}
                 onChange={(e) => git(e.target.value)}
               />
+              {!remote && <span role="alert">Sync this repository to continue.</span>}
             </div>
-          </Row>
-        </div>
-        <div className={block}>
-          <Row label="Allowed actions">
-            <RadioGroup
+          )}
+          <div className={rule}>
+            <Icon icon={GitPullRequest} />
+            <Picker
               label="Allowed actions"
+              variant="field"
               value={config.action}
               options={actions}
               onValueChange={(action) => patch({ action })}
             />
-          </Row>
-          {config.action === "fix" && (
-            <>
-              <Row label="Model">
-                <div className="min-w-0 [&>button]:h-8 [&>button]:w-full [&>button]:border [&>button]:border-edge [&>button]:bg-panel [&>button]:px-3 [&>button]:text-label [&>button>.truncate]:mr-auto">
+            {config.action === "fix" && (
+              <>
+                with
+                <div className="min-w-0 max-w-52 [&>button]:h-8 [&>button]:max-w-full [&>button]:bg-fg/7">
                   <ModelPicker
                     providers={providers}
                     variant="field"
@@ -381,38 +364,29 @@ export function Setup({
                     onChange={(workerModel) => patch({ workerModel })}
                   />
                 </div>
-              </Row>
-              <Row label="Parallel workers">
-                <div className="flex items-center gap-2">
-                  <Picker
-                    label="Parallel workers"
-                    variant="field"
-                    className={trigger + " w-24"}
-                    value={String(config.maxWorkers)}
-                    options={workers}
-                    onValueChange={(value) => patch({ maxWorkers: Number(value) })}
-                  />
-                  maximum per run
-                </div>
-              </Row>
-            </>
-          )}
+                <Picker
+                  label="Parallel workers"
+                  variant="field"
+                  value={String(config.maxWorkers)}
+                  options={workers}
+                  onValueChange={(value) => patch({ maxWorkers: Number(value) })}
+                />
+              </>
+            )}
+          </div>
         </div>
         {config.action === "fix" && (
-          <div className={block}>
-            <Row label="Required before marking an issue resolved">
-              <div className="flex flex-wrap gap-x-5 gap-y-1">
-                {checks.map((c) => (
-                  <Checkbox
-                    key={c}
-                    checked={verification.includes(c)}
-                    onCheckedChange={() => patch({ verification: toggle(verification, c) })}
-                  >
-                    {display(c)}
-                  </Checkbox>
-                ))}
-              </div>
-            </Row>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-dialog-line py-5 text-label">
+            <span className="mr-auto text-fg-muted max-sm:w-full">Required</span>
+            {checks.map((c) => (
+              <Checkbox
+                key={c}
+                checked={verification.includes(c)}
+                onCheckedChange={() => patch({ verification: toggle(verification, c) })}
+              >
+                {display(c)}
+              </Checkbox>
+            ))}
           </div>
         )}
       </div>
@@ -422,6 +396,16 @@ export function Setup({
         </p>
       )}
       <footer className="flex flex-wrap justify-end items-center shrink-0 gap-2 border-t border-dialog-line px-5 py-3">
+        {plan.runs[0] && (
+          <span className="mr-auto flex items-center gap-2 text-label text-fg-muted max-sm:mb-2 max-sm:w-full">
+            <Icon icon={ClockCircle} className="size-4" />
+            Next run{" "}
+            {dayText(plan.runs[0], timezone, now) === "Today"
+              ? ""
+              : dayText(plan.runs[0], timezone, now)}{" "}
+            at {localTime(plan.runs[0], timezone, true)}
+          </span>
+        )}
         <Button variant="quiet" disabled={busy} onClick={cancel}>
           Cancel
         </Button>

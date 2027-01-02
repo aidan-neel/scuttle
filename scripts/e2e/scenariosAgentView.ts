@@ -38,7 +38,7 @@ const LAYOUT = `(() => {
   const row = document.querySelector("${VIEW}").closest("li");
   const mark = row.querySelector("[aria-label=Working]")?.getBoundingClientRect();
   const words = document.createRange();
-  words.selectNodeContents(row.querySelector("[data-agent-row] > .truncate"));
+  words.selectNodeContents(row.querySelector("[data-agent-row] > span > .truncate"));
   return {
     width: view.width, height: view.height, rowHeight: row.getBoundingClientRect().height,
     markGap: mark === undefined ? null : mark.left - view.right,

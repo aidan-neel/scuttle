@@ -38,6 +38,7 @@ export interface DriveRef {
   readonly id: string;
 }
 
+const DRIVE_FRESH_MS = 30_000;
 const MAX_DRIVE_DEPTH = 6;
 
 const driveKey = ({ scope, id }: DriveRef) => `${scope}/${scope === "global" ? "" : id}`;
@@ -54,14 +55,18 @@ const parseDriveKey = (key: string): DriveRef => {
   throw new Error("Unknown Drive.");
 };
 
-/** The server lists one folder at a time. */
+/** Older servers ignore the recursive flag and return one folder at a time. */
 const listTree = async (
-  api: Pick<ScuttleDriveApi, "listEntries">,
+  api: Pick<ScuttleDriveApi, "listEntries" | "listTree">,
   drive: DriveRef,
   folder?: string,
   depth = 0,
 ): Promise<ReadonlyArray<DriveEntry>> => {
-  const entries = await api.listEntries(drive.scope, drive.id, folder);
+  const entries =
+    folder === undefined
+      ? await api.listTree(drive.scope, drive.id)
+      : await api.listEntries(drive.scope, drive.id, folder);
+  if ("tree" in entries) return entries.tree;
   if (depth >= MAX_DRIVE_DEPTH) return entries;
   const nested = await Promise.all(
     entries
@@ -171,8 +176,16 @@ const workFor = perWorkspace((target: WorkspaceTarget) => {
 const useWork = () => workFor(useWorkspaceTarget());
 
 /** A cache entry as a pane shows it: the last value wins over an error from a later refresh. */
-function useLoad<V>(cache: ResourceCache<V>, key: string | null, enabled = true): PaneLoad<V> {
-  const resource = useResource(cache, key, { enabled });
+function useLoad<V>(
+  cache: ResourceCache<V>,
+  key: string | null,
+  enabled = true,
+  staleMs?: number,
+): PaneLoad<V> {
+  const resource = useResource(cache, key, {
+    enabled,
+    ...(staleMs === undefined ? {} : { staleMs }),
+  });
   const value = resourceValue(resource);
   if (value !== undefined) return { kind: "ready", value };
   if (resource.kind !== "failed" || key === null) return { kind: "loading" };
@@ -214,13 +227,18 @@ export function useRefreshMessageVersions() {
 }
 
 export const useDriveEntries = (drive: DriveRef | null) =>
-  useLoad(useWork().driveEntries, drive && driveKey(drive));
+  useLoad(useWork().driveEntries, drive && driveKey(drive), true, DRIVE_FRESH_MS);
 
 export const useDriveRevisions = (drive: DriveRef | null) =>
-  useLoad(useWork().driveRevisions, drive && driveKey(drive));
+  useLoad(useWork().driveRevisions, drive && driveKey(drive), true, DRIVE_FRESH_MS);
 
 export const useDriveFile = (drive: DriveRef | null, path: string | null) =>
-  useLoad(useWork().driveFiles, drive === null || path === null ? null : fileKey(drive, path));
+  useLoad(
+    useWork().driveFiles,
+    drive === null || path === null ? null : fileKey(drive, path),
+    true,
+    DRIVE_FRESH_MS,
+  );
 
 /** Runs one Drive API call, then refetches that Drive. */
 export function useDriveMutation(drive: DriveRef | null) {

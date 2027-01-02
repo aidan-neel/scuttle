@@ -403,7 +403,9 @@ export const makeAppLayer = (
   );
 
   const base = Layer.mergeAll(
-    makeCaptainLayer().pipe(Layer.provide([configLayer, sqliteLayer, eventBusLayer])),
+    makeCaptainLayer().pipe(
+      Layer.provide([configLayer, sqliteLayer, eventBusLayer, providerLayer]),
+    ),
     configLayer,
     sqliteLayer,
     responseCacheLayer,

@@ -1,17 +1,22 @@
 import {
+  ArrowUpRight,
+  Dots,
   Folder as FolderIcon,
   Plus as PlusIcon,
   Refresh as RefreshIcon,
   Trash as TrashIcon,
 } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
+import { Menu } from "@base-ui/react/menu";
+import { MENU_ITEM_CLASS, MENU_ITEM_DANGER_CLASS, MenuPopup } from "@/components/ui/Menu.tsx";
+import { DialogShell, DialogTitle, DialogCloseButton } from "@/components/ui/DialogShell.tsx";
 import { useState } from "react";
 import { FeedbackLine } from "@/components/git/fields.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { useSkillSources } from "@/lib/skillSources.ts";
-import { SettingsGroup, SettingsRow, TextField } from "./primitives.tsx";
+import { SettingsGroup, TextField } from "./primitives.tsx";
 
 function PathText({ path }: { readonly path: string }) {
   return <code className="font-mono text-label break-all text-fg-muted select-text">{path}</code>;
@@ -19,14 +24,18 @@ function PathText({ path }: { readonly path: string }) {
 
 export function SkillSourcesGroup() {
   const { view, busy, actionError, addDir, removeDir, rescan } = useSkillSources();
+  const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const [openError, setOpenError] = useState<string | null>(null);
   const openFolder = getDesktopBridge()?.openFolder;
 
   const add = () => {
-    if (draft.trim().length === 0) return;
+    if (busy || draft.trim().length === 0) return;
     void addDir(draft).then((added) => {
-      if (added) setDraft("");
+      if (added) {
+        setDraft("");
+        setAdding(false);
+      }
     });
   };
 
@@ -52,76 +61,100 @@ export function SkillSourcesGroup() {
 
   return (
     <div className="space-y-4">
-      <SettingsGroup
-        title="Skill folders"
-        action={
-          <Button variant="ghost" size="sm" disabled={busy || sources === null} onClick={rescan}>
-            <Icon icon={RefreshIcon} />
-            Rescan
-          </Button>
-        }
-      >
-        <SettingsRow
-          title="Personal skills"
-          description={
-            <span className="block space-y-0.5">
-              <span className="block">
-                Each folder with a SKILL.md loads as /scuttle:&lt;folder&gt; and replaces a built-in
-                skill with the same name.
-              </span>
-              {sources !== null && <PathText path={sources.personalDir} />}
-            </span>
-          }
-          control={
-            openFolder !== undefined && sources !== null ? (
-              <Button variant="secondary" size="md" onClick={() => open(sources.personalDir)}>
-                <Icon icon={FolderIcon} />
-                Open folder
-              </Button>
-            ) : undefined
-          }
-        />
-        {sources?.extraDirs.map((dir) => (
-          <div key={dir} className="flex items-center gap-3 px-4 py-2.5">
-            <div className="min-w-0 flex-1">
-              <PathText path={dir} />
-            </div>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Remove ${dir}`}
-              disabled={busy}
-              onClick={() => void removeDir(dir)}
-            >
-              <Icon icon={TrashIcon} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="mr-auto text-body font-medium text-fg">Skill folders</h2>
+        <Button variant="ghost" size="md" disabled={busy || !sources} onClick={rescan}>
+          <Icon icon={RefreshIcon} />
+          Rescan
+        </Button>
+        <Button
+          variant="primary"
+          size="lg"
+          disabled={busy || !sources}
+          onClick={() => setAdding(true)}
+        >
+          <Icon icon={PlusIcon} />
+          Add folder
+        </Button>
+      </div>
+      <SettingsGroup className="divide-y divide-edge border border-edge py-0">
+        <div className="flex min-h-14 items-center gap-3 px-4">
+          <Icon icon={FolderIcon} className="size-5 text-[#429ba9]" />
+          <span className="flex-1 text-body font-medium" title={sources?.personalDir}>
+            Personal skills
+          </span>
+          {openFolder && sources && (
+            <Button variant="ghost" onClick={() => open(sources.personalDir)}>
+              <Icon icon={ArrowUpRight} />
+              Open
             </Button>
-          </div>
-        ))}
-        <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
-          <TextField
-            value={draft}
-            onChange={setDraft}
-            onEnter={add}
-            label="Add a skills folder"
-            placeholder="~/.claude/skills"
-            className="flex-1 sm:w-auto"
-          />
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy || sources === null || draft.trim().length === 0}
-            onClick={add}
-          >
-            <Icon icon={PlusIcon} />
+          )}
+        </div>
+        {sources?.extraDirs.map((dir) => {
+          const name = dir.split(/[\\/]/).filter(Boolean).at(-1) ?? dir;
+          return (
+            <div key={dir} className="flex min-h-14 items-center gap-3 px-4">
+              <Icon icon={FolderIcon} className="size-5 text-fg-muted" />
+              <span className="min-w-0 flex-1 truncate text-body" title={dir}>
+                {name}
+              </span>
+              <Menu.Root>
+                <Menu.Trigger
+                  render={<Button variant="ghost" size="icon" aria-label={`Actions for ${name}`} />}
+                >
+                  <Icon icon={Dots} />
+                </Menu.Trigger>
+                <MenuPopup label="Folder actions" align="end">
+                  {openFolder && (
+                    <Menu.Item className={MENU_ITEM_CLASS} onClick={() => open(dir)}>
+                      <Icon icon={ArrowUpRight} />
+                      Open
+                    </Menu.Item>
+                  )}
+                  <Menu.Item
+                    className={MENU_ITEM_DANGER_CLASS}
+                    disabled={busy}
+                    onClick={() => void removeDir(dir)}
+                  >
+                    <Icon icon={TrashIcon} />
+                    Remove folder
+                  </Menu.Item>
+                </MenuPopup>
+              </Menu.Root>
+            </div>
+          );
+        })}
+      </SettingsGroup>
+      {!adding && feedback !== null && (
+        <FeedbackLine feedback={{ tone: "error", text: feedback }} />
+      )}
+      <DialogShell
+        open={adding}
+        onOpenChange={setAdding}
+        className="top-[25vh] w-[min(28rem,calc(100vw-2rem))] gap-4 p-5"
+      >
+        <header className="flex items-center">
+          <DialogTitle>Add folder</DialogTitle>
+          <DialogCloseButton />
+        </header>
+        <TextField
+          value={draft}
+          onChange={setDraft}
+          onEnter={add}
+          label="Add a skills folder"
+          placeholder="Folder path"
+          className="sm:w-full"
+        />
+        {actionError && <FeedbackLine feedback={{ tone: "error", text: actionError }} />}
+        <div className="flex justify-end gap-2">
+          <Button variant="quiet" onClick={() => setAdding(false)}>
+            Cancel
+          </Button>
+          <Button variant="primary" disabled={busy || !draft.trim()} onClick={add}>
             Add folder
           </Button>
         </div>
-        {feedback !== null && (
-          <div className="px-3 py-2">
-            <FeedbackLine feedback={{ tone: "error", text: feedback }} />
-          </div>
-        )}
-      </SettingsGroup>
+      </DialogShell>
       {sources !== null && sources.errors.length > 0 && (
         <SettingsGroup title={`${sources.errors.length} skipped`}>
           <ul aria-label="Skills that did not load">

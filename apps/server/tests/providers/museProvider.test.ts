@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import * as NodePath from "node:path";
 import * as Effect from "effect/Effect";
 import { ALL_EFFORT_LEVELS } from "../../src/providers/catalog.ts";
+import { museModel } from "../../src/providers/museSession.ts";
 import { museAdapter } from "../../src/providers/museAdapter.ts";
 import {
   getAuthRuntimeSpec,
@@ -34,6 +35,16 @@ const setup = (scenario?: string) => {
 };
 
 describe("Muse Server Protocol", () => {
+  it("keeps the wire model id and shows a readable name for slug-only labels", () => {
+    const modelId = "muse-wonder-1.0";
+    const input = { modelId, displayLabel: modelId, isDefault: true };
+    expect(museModel(input)).toMatchObject({ slug: modelId, name: "Muse Wonder 1.0" });
+    expect(museModel({ ...input, displayLabel: "Wonder Preview" }).name).toBe("Wonder Preview");
+    expect(museModel({ ...input, displayLabel: "", modelId: "muse-ember-1.1" }).name).toBe(
+      "Muse Ember 1.1",
+    );
+  });
+
   it("initializes before listing models and keeps the advertised effort tiers", async () => {
     expect(getHarnessAdapter("muse")).toBe(museAdapter);
     const { probe, calls } = setup();

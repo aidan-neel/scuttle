@@ -136,6 +136,7 @@ const handleUsage = (request: Request, url: URL) =>
       range: rangeOpt._tag === "Some" ? rangeOpt.value : "7d",
       provider: providerOpt._tag === "Some" ? providerOpt.value : "all",
       refresh,
+      progressive: url.searchParams.get("progressive") === "1",
     });
     return Response.json(report);
   });

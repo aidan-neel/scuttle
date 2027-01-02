@@ -116,10 +116,12 @@ const lightNarrowDeepLink: Scenario = {
         Array.isArray(widths) && widths[0] === widths[1],
         widths,
       );
-      const agentRow = await page.eval(
-        `document.querySelector("[data-agent-row]").getBoundingClientRect().height`,
+      const row = `[data-agent-row="${agentId}"]`;
+      const agentHeight = await page.eval(
+        `document.querySelector('${row}').getBoundingClientRect().height`,
       );
-      check("A sidebar agent row stays one line tall", agentRow === 28, agentRow);
+      check("A Captain has room for a name and a status", agentHeight === 52, agentHeight);
+      check("An idle Captain shows its status", (await page.text(row))?.includes("Idle") === true);
       const gone = 'aside a[href="/threads/00000000-missing"]';
       const threadCard = await hoverText(ctx, gone);
       check(

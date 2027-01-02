@@ -40,7 +40,7 @@ export function useUsageReport(range: UsageRange, provider: UsageProviderFilter)
     if (force) setRefreshing(true);
 
     void apiClient
-      .getUsage({ range, provider, ...(force ? { refresh: true } : {}) })
+      .getUsage({ range, provider, ...(force ? { refresh: true } : { progressive: true }) })
       .then((next) => {
         if (!active) return;
         reportCache.set(key, next);
@@ -61,10 +61,13 @@ export function useUsageReport(range: UsageRange, provider: UsageProviderFilter)
   }, [range, provider, requestCount]);
 
   useEffect(() => {
-    if (!report?.indexing) return;
-    const timer = window.setTimeout(() => setRequestCount((count) => count + 1), INDEXING_POLL_MS);
+    if (!report?.indexing || fetching || error !== null) return;
+    const timer = window.setTimeout(
+      () => setRequestCount((count) => count + 1),
+      report.totals.processedTokens === 0 ? 350 : INDEXING_POLL_MS,
+    );
     return () => window.clearTimeout(timer);
-  }, [report]);
+  }, [report, fetching, error]);
 
   const refresh = () => {
     if (refreshing) return;

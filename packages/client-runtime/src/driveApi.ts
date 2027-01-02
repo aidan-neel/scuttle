@@ -20,6 +20,9 @@ import {
 } from "./httpHelpers.ts";
 
 const entries = lazyDecode(Schema.Array(DriveEntry));
+const tree = lazyDecode(
+  Schema.Union([Schema.Struct({ tree: Schema.Array(DriveEntry) }), Schema.Array(DriveEntry)]),
+);
 const file = lazyDecode(DriveFileContent);
 const revisions = lazyDecode(Schema.Array(DriveRevision));
 const revision = lazyDecode(DriveRevision);
@@ -37,6 +40,8 @@ export const createDriveApi = (baseUrl?: string, options?: ClientRequestOptions)
   const json = <A>(path: string, decode: (input: unknown) => A, init?: RequestInit) =>
     Effect.runPromise(requestJsonSync(baseUrl, path, init, decode, options));
   return {
+    listTree: (scope: DriveScope, id: string) =>
+      json(`${drivePath(scope, id)}/entries?recursive=1`, tree),
     listEntries: (scope: DriveScope, id: string, subPath?: string) =>
       json(`${drivePath(scope, id)}/entries${subPath ? `?subPath=${enc(subPath)}` : ""}`, entries),
     readFile: (scope: DriveScope, id: string, path: string) =>

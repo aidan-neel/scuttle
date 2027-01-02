@@ -321,8 +321,8 @@ describe("agent voice", () => {
     expect(prompt).toContain("Only say hello on this turn.");
     expect(prompt).toContain("Don't inspect the repo");
     expect(prompt).toContain("save memories");
-    expect(prompt).toContain("one or two short, warm, conversational sentences");
-    expect(prompt).toContain("I'm Demo, ready for any work");
+    expect(prompt).toContain("one short line with your name");
+    expect(prompt).toContain("Hi, I'm Demo.");
     expect(prompt).not.toMatch(/git status|git log|scuttle_memory_save|\/api\/providers/);
     expect(prompt).not.toContain("Additional user guidance");
     expect(buildSetupStartPrompt(agent, "  Focus on tests  ")).toEndWith(
