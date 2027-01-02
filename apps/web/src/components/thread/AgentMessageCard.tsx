@@ -8,7 +8,6 @@ import { type ReactNode, use, useId, useState } from "react";
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { WorkerFace } from "@/components/agents/WorkerFace.tsx";
 import { CaptainFace } from "@/components/captains/stream/CaptainFace.tsx";
-import type { WorkerLook } from "@/components/agents/workerLook.ts";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Shimmer } from "@/components/ui/Shimmer.tsx";
