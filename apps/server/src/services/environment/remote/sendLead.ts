@@ -1,3 +1,4 @@
+import { beforeMove } from "../../agentMessageSteer.ts";
 import type {
   EnvironmentBinding,
   MoveEnvironmentInput,
@@ -122,6 +123,7 @@ export const sendLead = Effect.fn("SendLead.send")(function* (
       !context.activeRuns.has(threadId) &&
       !isBusy(current) &&
       !hasStartingRun(db, threadId) &&
+      !beforeMove(db, threadId) &&
       current.environment?.id === plan.from?.id &&
       current.remoteThreadId === undefined &&
       current.sessionEpoch === thread.sessionEpoch &&

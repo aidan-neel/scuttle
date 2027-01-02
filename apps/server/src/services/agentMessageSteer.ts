@@ -1,3 +1,4 @@
+import { readPendingMoveRequestId } from "./environment/pendingEnvironmentMoveStore.ts";
 import type { Database } from "bun:sqlite";
 import type { Thread, QueuedTurn } from "@scuttle/contracts";
 import type { ThreadId, TurnId } from "@scuttle/shared/ids";
@@ -24,6 +25,7 @@ export const prepareContinuation = (
     active.superseded ||
     active.controller.signal.aborted ||
     !thread.providerSessionId ||
+    (thread.pendingEnvironmentMove && !thread.pendingEnvironmentMove.failure) ||
     thread.status.kind !== "running" ||
     hasPendingThreadLocation(db, thread.id)
   )
@@ -74,16 +76,32 @@ export const cancelContinuation = (
   return !!item && cancelQueuedTurnRow(db, threadId, item.id);
 };
 
-export const nextRoutedTurn = (db: Database, queue: ReadonlyArray<QueuedTurn>) => {
-  const first = queue[0];
-  if (!first || !first.id.startsWith("resume:")) return first;
+// A move waits for the messages it found. Later arrivals travel with the ordinary queue.
+export const afterMovePrefix = (requestId: string) => "after-move:" + requestId + ":";
+export const beforeMove = (
+  db: Database,
+  threadId: ThreadId,
+  queue = listQueuedTurnsByThread(db, threadId),
+  requestId = readPendingMoveRequestId(db, threadId),
+) => {
+  const earlier = queue.filter(
+    (item) => !requestId || !item.id.startsWith(afterMovePrefix(requestId)),
+  );
   return (
-    queue.find(
+    earlier.find(
       (item) =>
         item.origin === "agent" &&
         readRouting(db, "queued_turns", item.id)?.kind === "agentMessage",
-    ) ?? first
+    ) ?? earlier.find((item) => item.id.startsWith("resume:"))
   );
+};
+
+export const nextRoutedTurn = (db: Database, queue: ReadonlyArray<QueuedTurn>) => {
+  const first = queue[0];
+  if (!first) return;
+  const requestId = readPendingMoveRequestId(db, first.threadId);
+  if (!requestId && !first.id.startsWith("resume:")) return first;
+  return beforeMove(db, first.threadId, queue, requestId) ?? first;
 };
 
 export const continuationState = (db: Database, threadId: string, turnId: string | undefined) => {

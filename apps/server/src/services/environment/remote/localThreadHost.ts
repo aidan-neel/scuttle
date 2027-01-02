@@ -1,3 +1,4 @@
+import { beforeMove } from "../../agentMessageSteer.ts";
 import type { Database } from "bun:sqlite";
 import {
   type EnvironmentBinding,
@@ -150,7 +151,7 @@ export const makeLocalThreadHost = (deps: LocalThreadHostDeps) => {
     if (!thread) return yield* missing(threadId);
     if (thread.environment)
       return yield* conflict(`This agent already moved to ${thread.environment.name}.`);
-    if (isRunning(threadId))
+    if (isRunning(threadId) || beforeMove(db, threadId))
       return yield* conflict("It's working on a turn. Move it once the turn ends.");
     const agent = readAgentByPrimaryThreadId(db, threadId);
     if (agent?.kind === "orchestrator")
@@ -192,6 +193,15 @@ export const makeLocalThreadHost = (deps: LocalThreadHostDeps) => {
   const stopTurn = Effect.fn("LocalThreadHost.stopTurn")(function* (threadId: ThreadId) {
     const deadline = Date.now() + STOP_TIMEOUT_MS;
     while (isRunning(threadId)) {
+      if (
+        beforeMove(db, threadId) ||
+        db
+          .query(
+            "SELECT 1 FROM turns WHERE thread_id=? AND status='running' AND routing_json IS NOT NULL",
+          )
+          .get(threadId)
+      )
+        return yield* conflict("It's working on a turn. Move it once the turn ends.");
       yield* deps.interrupt(threadId);
       if (Date.now() > deadline)
         return yield* new EnvironmentMoveError({
@@ -229,7 +239,7 @@ export const makeLocalThreadHost = (deps: LocalThreadHostDeps) => {
 
     const released = db.transaction(() => {
       const thread = readThreadById(db, threadId);
-      if (!thread || isRunning(threadId)) return null;
+      if (!thread || isRunning(threadId) || beforeMove(db, threadId)) return null;
       const version = bindingVersion(db, "threads", threadId);
       // Connect may have pointed this copy at its new machine before that machine asked for it.
       const alreadyPointed =

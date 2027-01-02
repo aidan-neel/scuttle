@@ -1,5 +1,6 @@
+import { readPendingMoveRequestId } from "./environment/pendingEnvironmentMoveStore.ts";
 import { requeuePrivateAnswer } from "./agentMessageRecovery.ts";
-import { nextRoutedTurn, prepareContinuation } from "./agentMessageSteer.ts";
+import { afterMovePrefix, nextRoutedTurn, prepareContinuation } from "./agentMessageSteer.ts";
 import { readRouting } from "./turnRouting.ts";
 import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
@@ -38,7 +39,7 @@ import { dismissPendingApprovalsForThread } from "./threadApprovals.ts";
 import { hasPendingThreadLocation } from "./threadLocationUpdate.ts";
 import { interruptThreadRun } from "./threadRewind.ts";
 import { ThreadServiceError } from "./threadServiceTypes.ts";
-import { readThreadById } from "./threadStore.ts";
+import { hasPendingEnvironmentMove, readThreadById } from "./threadStore.ts";
 import { isAutomatedOrigin } from "./turnQueries.ts";
 import type { TurnMessageInput } from "./turnRunInput.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
@@ -165,7 +166,12 @@ export const queueTurn = (input: {
   readonly origin: TurnOrigin;
 }): SendTurnResult => {
   const { db, turnInput, origin } = input;
+  const move =
+    turnInput.routing?.kind === "agentMessage" && hasPendingEnvironmentMove(db, input.threadId)
+      ? readPendingMoveRequestId(db, input.threadId)
+      : null;
   const queuedTurn = enqueueTurn(db, {
+    ...(move ? { id: afterMovePrefix(move) + crypto.randomUUID() } : {}),
     threadId: input.threadId,
     prompt: turnInput.prompt,
     ...omitUndefined({

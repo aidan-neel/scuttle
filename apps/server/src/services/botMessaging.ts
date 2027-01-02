@@ -263,6 +263,12 @@ export const makeBotMessaging = Effect.gen(function* () {
             ...(routing ? { messageId: routing.messageId } : {}),
             bot: { id: agent.id, name: agent.name, primaryThreadId: threadId },
           };
+          if (sent.kind === "queued" && sent.queuedTurn.id.startsWith("after-move:"))
+            return {
+              ...delivered,
+              status: "queued" as const,
+              hint: "A move is pending. This message will follow the queue. Replies cannot return across machines.",
+            };
           if (waitMs === undefined) return delivered;
 
           const outcome = yield* awaitTurn(
