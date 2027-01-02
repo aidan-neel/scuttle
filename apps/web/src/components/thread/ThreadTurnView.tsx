@@ -50,7 +50,6 @@ interface ThreadTurnViewProps {
   /** Lay the turn out in full even off screen, so its real height can be measured at once. */
   readonly eager?: boolean;
   readonly visualizations?: ReadonlyArray<ThreadVisualization>;
-  readonly onRewind?: ((turnId: string) => void) | undefined;
   readonly hidePrompt?: boolean;
   readonly agentPromptAuthor?: string | undefined;
   readonly returnFocusId: string;
@@ -163,11 +162,12 @@ interface TurnFrameProps {
   readonly turnId: string;
   readonly live: boolean;
   readonly className: string;
+  readonly onFocus: () => void;
   readonly children: ReactNode;
 }
 
 /** A landing turn rises and fades; every other turn is a plain box that never animates. */
-function LandingFrame({ turnId, live, className, children }: TurnFrameProps) {
+function LandingFrame({ turnId, live, className, onFocus, children }: TurnFrameProps) {
   const reduced = useReducedMotion() === true;
 
   return (
@@ -178,6 +178,7 @@ function LandingFrame({ turnId, live, className, children }: TurnFrameProps) {
       animate={{ opacity: 1, y: 0 }}
       transition={spring.smooth}
       className={className}
+      onFocus={onFocus}
     >
       {children}
     </motion.article>
@@ -192,6 +193,7 @@ function TurnFrame({ landing, ...frame }: TurnFrameProps & { readonly landing: b
       data-turn-id={frame.turnId}
       data-turn-live={frame.live ? "" : undefined}
       className={frame.className}
+      onFocus={frame.onFocus}
     >
       {frame.children}
     </article>
@@ -221,7 +223,6 @@ function TurnContent({
   opening = false,
   eager = false,
   visualizations = [],
-  onRewind,
   hidePrompt = false,
   agentPromptAuthor,
   returnFocusId,
@@ -238,6 +239,7 @@ function TurnContent({
   // A turn mounts either as a landing one or as a settled one, and keeps that frame for its life.
   const [landing] = useState(entering);
   const [liveAtMount] = useState(streaming);
+  const [focused, setFocused] = useState(false);
   // A turn that has laid out in full keeps doing so: deferring it later sizes it at the
   // placeholder for a frame, before the browser sees it is in view, and the view jumps.
   const [laidOutInFull, setLaidOutInFull] = useState(false);
@@ -329,6 +331,7 @@ function TurnContent({
       landing={landing}
       turnId={turn.id}
       live={streaming}
+      onFocus={() => setFocused(true)}
       className={
         inFull
           ? "scroll-mt-6 outline-none focus-visible:shadow-focus"
@@ -346,10 +349,9 @@ function TurnContent({
           startedAt={turn.startedAt}
           threadId={turn.threadId}
           entering={landing}
-          onRewind={onRewind ? () => onRewind(turn.id) : undefined}
         />
       ) : (
-        <UserPrompt turn={turn} onRewind={onRewind} />
+        <UserPrompt turn={turn} focused={focused} />
       )}
 
       <div className={cn("flex flex-col", !lead && "gap-2")}>

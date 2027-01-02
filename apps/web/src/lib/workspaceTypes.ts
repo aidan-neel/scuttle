@@ -25,8 +25,6 @@ type ApiPassthroughKeys =
   | "listDirectory"
   | "createThread"
   | "sendTurn"
-  | "rewindThread"
-  | "getRewindPreflight"
   | "editQueuedTurn"
   | "cancelQueuedTurn"
   | "promoteQueuedTurn"

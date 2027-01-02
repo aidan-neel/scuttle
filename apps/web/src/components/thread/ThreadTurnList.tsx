@@ -7,17 +7,9 @@ import type {
 } from "@scuttle/contracts";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
-import {
-  memo,
-  use,
-  type ReactNode,
-  type RefObject,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { memo, use, type ReactNode, type RefObject, useRef, useState } from "react";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
-import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.ts";
+import { isOptimisticTurnId } from "@/lib/threadDetailReducer.ts";
 import { FollowTravelContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
 import { ViewportRootContext } from "@/lib/useNearViewport.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
@@ -38,7 +30,6 @@ import { useTurnWindow } from "./useTurnWindow.ts";
 const NO_VISUALIZATIONS: ReadonlyArray<ThreadVisualization> = [];
 const NO_CHECKPOINTS: ReadonlyArray<ThreadCheckpoint> = [];
 const EMPTY_VIZ_MAP: ReadonlyMap<string, ReadonlyArray<ThreadVisualization>> = new Map();
-const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 
 const groupVisualizationsByTurn = (
   visualizations: ReadonlyArray<ThreadVisualization>,
@@ -61,20 +52,6 @@ export const unlinkedVisualizations = (
   if (visualizations.length === 0) return NO_VISUALIZATIONS;
   const turnIds = new Set<string>(turns.map((turn) => turn.id));
   return visualizations.filter((viz) => viz.turnId === undefined || !turnIds.has(viz.turnId));
-};
-
-export const rewindableTurnIds = (
-  turns: ReadonlyArray<ThreadTurn>,
-  checkpoints: ReadonlyArray<ThreadCheckpoint>,
-): ReadonlySet<string> => {
-  if (checkpoints.length === 0 || turns.length === 0) return EMPTY_STRING_SET;
-  const ids = new Set<string>();
-  turns.forEach((turn, index) => {
-    if (turn.origin !== "system" && rewindTargetFor(turns, checkpoints, index) !== undefined) {
-      ids.add(turn.id);
-    }
-  });
-  return ids;
 };
 
 export const turnTimestamp = (
@@ -166,7 +143,7 @@ const sameTurns = (track: TurnKeys, threadId: string, turns: ReadonlyArray<Keyed
 interface ThreadTurnListProps {
   readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly turns: ReadonlyArray<ThreadTurn>;
-  /** Every turn of the thread. Rewind targets and visualization links also involve hidden turns. */
+  /** Every turn of the thread. Answers, permissions and visualization links also involve hidden turns. */
   readonly allTurns: ReadonlyArray<ThreadTurn>;
   readonly threadId: string;
   readonly scrollRef: RefObject<HTMLDivElement | null>;
@@ -175,9 +152,6 @@ interface ThreadTurnListProps {
   readonly revealTurnId?: string | null;
   readonly checkpoints?: ReadonlyArray<ThreadCheckpoint> | undefined;
   readonly visualizations?: ReadonlyArray<ThreadVisualization> | undefined;
-  readonly onRewind?: ((turnId: string) => void) | undefined;
-  /** False while a turn runs. Turns that can rewind keep one stable handler across renders. */
-  readonly canRewind?: boolean;
   readonly renderAfterTurn?: ((turnId: string) => ReactNode) | undefined;
   readonly hidePromptTurnId?: string | null;
   readonly agentPromptAuthor?: string | undefined;
@@ -200,8 +174,6 @@ export function ThreadTurnList({
   revealTurnId = null,
   checkpoints = NO_CHECKPOINTS,
   visualizations = NO_VISUALIZATIONS,
-  onRewind,
-  canRewind = true,
   renderAfterTurn,
   hidePromptTurnId = null,
   agentPromptAuthor,
@@ -247,12 +219,6 @@ export function ThreadTurnList({
     onReach: showEarlier,
   });
 
-  const rewindRef = useRef(onRewind);
-  useLayoutEffect(() => {
-    rewindRef.current = onRewind;
-  });
-  const rewindTurn = (turnId: string) => rewindRef.current?.(turnId);
-
   const texting = use(LeadIdentityContext) !== null;
   const latestReply = texting ? latestReplyTurn(turns) : undefined;
   const reducedMotion = useReducedMotion() === true;
@@ -263,10 +229,6 @@ export function ThreadTurnList({
   const vizByTurn = groupVisualizationsByTurn(visualizations);
   const unlinked = unlinkedVisualizations(allTurns, visualizations);
   const permissionRequests = hiddenPermissionRequests(allTurns);
-  const rewindable =
-    onRewind === undefined || checkpoints.length === 0
-      ? EMPTY_STRING_SET
-      : rewindableTurnIds(allTurns, checkpoints);
   const empty = turns.length === 0 && unlinked.length === 0 && permissionRequests.length === 0;
   if (empty) return null;
 
@@ -323,7 +285,6 @@ export function ThreadTurnList({
                     entering={keyed.entering.has(turn.id)}
                     eager={rendersEagerly(turnWindow, index)}
                     visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
-                    onRewind={canRewind && rewindable.has(turn.id) ? rewindTurn : undefined}
                     hidePrompt={turn.id === hidePromptTurnId || answerTurns.has(turn.id)}
                     agentPromptAuthor={agentPromptAuthor}
                     returnFocusId={returnFocusId}
