@@ -41,7 +41,7 @@ function DeviceCodePanel({
     <div
       role="group"
       aria-label="GitHub device code"
-      className="w-full rounded-control bg-(--wash) px-3.5 py-3 text-left"
+      className="w-full rounded-control bg-(--wash) shadow-raised px-3.5 py-3 text-left"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1 font-mono text-[1.1875rem] leading-7 font-medium tracking-[0.18em] text-fg select-all">

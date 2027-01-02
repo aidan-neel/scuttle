@@ -58,7 +58,11 @@ function MovedRow({ handoff }: { readonly handoff: EnvironmentHandoff }) {
           />
         </button>
       </MoveLine>
-      <div id={notesId} hidden={!open} className="mt-2 overflow-hidden rounded-card bg-fg/4">
+      <div
+        id={notesId}
+        hidden={!open}
+        className="mt-2 overflow-hidden rounded-card bg-fg/4 shadow-raised"
+      >
         {open && (
           <div className="scroll-fade-y max-h-80 overflow-y-auto overscroll-contain px-4 py-1 text-label">
             <MarkdownView content={handoff.summary} />
@@ -97,7 +101,7 @@ export function PendingMoveRow({ thread }: { readonly thread: Thread }) {
       <div
         role="alert"
         data-pending-move="failed"
-        className="my-5 flex flex-col gap-2.5 rounded-card bg-fg/4 py-3 pr-3 pl-4 sm:flex-row sm:items-center sm:gap-4"
+        className="my-5 flex flex-col gap-2.5 rounded-card bg-fg/4 shadow-raised py-3 pr-3 pl-4 sm:flex-row sm:items-center sm:gap-4"
       >
         <div className="flex min-w-0 flex-1 gap-2.5">
           <span className="grid h-5 shrink-0 place-items-center text-danger">

@@ -297,7 +297,7 @@ export function DeveloperSection() {
               <summary className="cursor-pointer text-label text-fg-secondary outline-none select-none focus-visible:shadow-focus">
                 Build output
               </summary>
-              <pre className="scrollbar-none mt-2 max-h-64 overflow-auto rounded-control bg-chrome p-3 font-mono text-meta wrap-anywhere whitespace-pre-wrap text-fg-secondary">
+              <pre className="scrollbar-none mt-2 max-h-64 overflow-auto rounded-control bg-chrome shadow-raised p-3 font-mono text-meta wrap-anywhere whitespace-pre-wrap text-fg-secondary">
                 {status.lastBuildOutput}
               </pre>
             </details>

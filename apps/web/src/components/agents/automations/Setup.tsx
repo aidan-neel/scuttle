@@ -24,7 +24,7 @@ import { usePlatformEvents } from "@/lib/platformEvents.ts";
 import { hourText, preview, localTime, dayText } from "./scheduleView.ts";
 
 const field =
-  "h-8 min-w-0 rounded-control bg-fg/7 px-2.5 text-body text-fg outline-none placeholder:text-fg-muted focus-visible:shadow-focus";
+  "h-8 min-w-0 rounded-control bg-fg/7 shadow-raised px-2.5 text-body text-fg outline-none placeholder:text-fg-muted focus-visible:shadow-focus";
 const rule =
   "flex flex-wrap items-center gap-2.5 text-body text-fg-secondary [&>svg]:mr-0.5 [&>svg]:size-4 [&>svg]:text-fg-muted [&>button]:max-w-full";
 const checks = ["tests", "typecheck", "screenshot"] as const;
@@ -149,7 +149,7 @@ export function Setup({
       onOpenChange={(open) => {
         if (!open && !busy) cancel();
       }}
-      className="inset-y-4 my-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(42rem,calc(100vw-2rem))] border border-edge"
+      className="inset-y-4 my-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(42rem,calc(100vw-2rem))]"
     >
       <header className="flex h-12 shrink-0 items-center border-b border-dialog-line px-5">
         <DialogTitle>{task ? "Edit" : "New"} automation</DialogTitle>

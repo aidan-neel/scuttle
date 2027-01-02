@@ -38,7 +38,7 @@ import {
 } from "./schedulesModel.ts";
 
 const TEXT_FIELD =
-  "w-full rounded-control bg-fg/5 px-3 text-body text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/7 focus-visible:bg-fg/7";
+  "w-full rounded-control bg-fg/5 shadow-raised px-3 text-body text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/7 focus-visible:bg-fg/7";
 
 const RUNTIME_OPTIONS: ReadonlyArray<PickerOption<ThreadRuntime>> = [
   { value: "local", label: "Local" },
@@ -197,7 +197,7 @@ function ScheduleForm({
                 value={draft.runAtLocal}
                 onChange={(event) => patch({ runAtLocal: event.target.value })}
                 aria-label="Run at"
-                className="h-8 rounded-control bg-fg/7 pr-2.5 pl-3 text-body text-fg tabular-nums outline-none transition-colors duration-(--dur-hover) hover:bg-fg/10 focus-visible:shadow-focus"
+                className="h-8 rounded-control bg-fg/7 shadow-raised pr-2.5 pl-3 text-body text-fg tabular-nums outline-none transition-colors duration-(--dur-hover) hover:bg-fg/10 focus-visible:shadow-focus"
               />
             </DialogSettingRow>
           )}

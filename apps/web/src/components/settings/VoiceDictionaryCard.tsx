@@ -194,7 +194,7 @@ export function VoiceDictionaryCard({
     <>
       <SettingsGroup
         title="Dictionary"
-        className="divide-y divide-edge border border-edge py-0"
+        className="divide-y divide-edge py-0"
         action={
           <div className="flex items-center gap-2">
             {scopeOptions.length > 1 && (

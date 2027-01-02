@@ -56,7 +56,7 @@ export function ReviewProofView({
   const failure = error ?? (state.kind === "error" ? state.message : null);
 
   return (
-    <section aria-label="Proof" className="rounded-card bg-panel py-2">
+    <section aria-label="Proof" className="rounded-card bg-panel shadow-raised py-2">
       <div className="flex min-h-8 items-center justify-between gap-3 px-4">
         <h3 className="text-body font-medium text-fg">Proof</h3>
         {state.kind === "error" ? (
@@ -187,7 +187,7 @@ function CheckRow({ check }: { readonly check: ProofCheck }) {
           <pre
             tabIndex={0}
             aria-label={`${CHECK_LABEL[check.kind]} output`}
-            className="mx-3 mt-1 mb-2 max-h-72 overflow-auto rounded-control bg-canvas px-3 py-2.5 font-mono text-meta leading-[1.125rem] whitespace-pre-wrap wrap-anywhere text-fg-secondary outline-none focus-visible:shadow-focus"
+            className="mx-3 mt-1 mb-2 max-h-72 overflow-auto rounded-control bg-canvas shadow-raised px-3 py-2.5 font-mono text-meta leading-[1.125rem] whitespace-pre-wrap wrap-anywhere text-fg-secondary outline-none focus-visible:shadow-focus"
           >
             {check.excerpt}
           </pre>

@@ -71,7 +71,7 @@ export function SyncPane({
             </div>
           )}
           <HarnessTable harnesses={harnesses} onAskAgent={onAskAgent} />
-          <div className="mt-2 rounded-card bg-panel py-1">
+          <div className="mt-2 rounded-card bg-panel shadow-raised py-1">
             <StandardsSyncRow
               enabled={status.standardsSync}
               busy={busy}

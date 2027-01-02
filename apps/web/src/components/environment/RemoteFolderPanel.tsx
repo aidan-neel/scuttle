@@ -21,7 +21,7 @@ export function RemoteFolderPanel({
 
   return (
     <div className="flex h-81 shrink-0 flex-col gap-3 border-t border-dialog-line px-3.5 py-4">
-      <div className="flex items-center gap-3 rounded-card bg-fg/4 px-3 py-2.5">
+      <div className="flex items-center gap-3 rounded-card bg-fg/4 shadow-raised px-3 py-2.5">
         <EnvironmentStatusDot status={linked?.status ?? "offline"} className="size-2" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-body font-medium text-fg">{environment.name}</span>

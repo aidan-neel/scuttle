@@ -46,7 +46,7 @@ export function ToolbarSearch({ label, value, onChange }: ToolbarSearchProps) {
       role="search"
       className={cn(
         "desktop-no-drag relative h-7 shrink-0 rounded-control transition-[width,background-color] duration-200 ease-out-quint motion-reduce:transition-none",
-        open ? "w-52 bg-fg/6 focus-within:bg-fg/9" : "w-7",
+        open ? "w-52 bg-fg/6 shadow-raised focus-within:bg-fg/9" : "w-7",
       )}
     >
       {open ? (

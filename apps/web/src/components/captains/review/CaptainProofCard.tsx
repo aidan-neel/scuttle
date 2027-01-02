@@ -211,7 +211,7 @@ export function CaptainProofCard({
     );
 
   return (
-    <div className="mx-3.5 flex shrink-0 flex-col gap-4 rounded-composer bg-panel py-3 pr-3 pl-3.5 @2xl:flex-row @2xl:gap-[1.875rem]">
+    <div className="mx-3.5 flex shrink-0 flex-col gap-4 rounded-composer bg-panel shadow-raised py-3 pr-3 pl-3.5 @2xl:flex-row @2xl:gap-[1.875rem]">
       <section aria-label="Proof" className="flex min-w-0 flex-1 flex-col justify-between gap-1">
         <div className="flex h-[1.375rem] items-center gap-2 type-mono-label text-fg-secondary">
           <h3 className="flex-1 font-sans text-label font-semibold text-fg">Proof</h3>

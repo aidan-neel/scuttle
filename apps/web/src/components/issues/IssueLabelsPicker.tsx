@@ -46,7 +46,7 @@ export function IssueLabelsPicker({
           className="z-60 outline-none"
         >
           <Popover.Popup aria-label="Labels" className={cn(POPOVER_CLASS, "w-64 space-y-2")}>
-            <div className="flex h-8 items-center rounded-control bg-fg/6 pr-1 transition-colors duration-(--dur-hover) ease-hover focus-within:bg-fg/9">
+            <div className="flex h-8 items-center rounded-control bg-fg/6 shadow-raised pr-1 transition-colors duration-(--dur-hover) ease-hover focus-within:bg-fg/9">
               <input
                 type="text"
                 autoFocus

@@ -79,7 +79,7 @@ export function FormField({ label, onValueChange, className, ...input }: FormFie
         spellCheck={false}
         onChange={(event) => onValueChange(event.target.value)}
         className={cn(
-          "h-7 min-w-0 flex-1 rounded-control bg-fg/7 px-2 text-label text-fg outline-none placeholder:text-fg-faint focus:shadow-focus",
+          "h-7 min-w-0 flex-1 rounded-control bg-fg/7 shadow-raised px-2 text-label text-fg outline-none placeholder:text-fg-faint focus:shadow-focus",
           className,
         )}
       />

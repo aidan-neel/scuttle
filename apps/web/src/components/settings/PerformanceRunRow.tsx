@@ -41,7 +41,7 @@ function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="relative flex rounded-control bg-fg/5 p-0.5"
+      className="relative flex rounded-control bg-fg/5 shadow-raised p-0.5"
     >
       {options.map((option) => {
         const active = option === value;
@@ -55,9 +55,7 @@ function Segmented<T extends string>({
             onClick={() => onChange(option)}
             className={cn(
               "relative h-6 flex-1 cursor-pointer rounded-[5px] text-meta capitalize outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
-              active
-                ? "bg-selected font-medium text-fg not-focus-visible:shadow-raised"
-                : "text-fg-muted hover:text-fg",
+              active ? "bg-selected font-medium text-fg" : "text-fg-muted hover:text-fg",
             )}
           >
             <span className="relative z-10">{option}</span>
@@ -134,7 +132,7 @@ function RateForm({
         onChange={(event) => setCategory(event.target.value)}
         placeholder="Category, e.g. frontend"
         aria-label="Category"
-        className="h-7 rounded-control bg-fg/5 px-2 text-label text-fg outline-none placeholder:text-fg-faint focus-visible:shadow-focus"
+        className="h-7 rounded-control bg-fg/5 shadow-raised px-2 text-label text-fg outline-none placeholder:text-fg-faint focus-visible:shadow-focus"
       />
       <textarea
         value={notes}
@@ -142,7 +140,7 @@ function RateForm({
         placeholder="Notes (optional)"
         aria-label="Notes"
         rows={2}
-        className="resize-none rounded-control bg-fg/5 px-2 py-1.5 text-label text-fg outline-none placeholder:text-fg-faint focus-visible:shadow-focus"
+        className="resize-none rounded-control bg-fg/5 shadow-raised px-2 py-1.5 text-label text-fg outline-none placeholder:text-fg-faint focus-visible:shadow-focus"
       />
       {error !== null && <DialogAlert message={error} />}
       <Button

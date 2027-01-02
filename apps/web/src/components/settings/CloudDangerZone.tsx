@@ -33,7 +33,7 @@ export function CloudDangerZone() {
     <SettingsGroup
       title="Danger zone"
       anchor={settingsGroupAnchor("cloud", "danger")}
-      className="shadow-[var(--shadow-raised),inset_0_0_0_1px_color-mix(in_oklab,var(--color-danger)_22%,transparent)]"
+      className="shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-danger)_22%,transparent)]"
     >
       <SettingsRow
         title="Delete Scuttle Connect account"

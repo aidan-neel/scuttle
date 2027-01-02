@@ -82,7 +82,7 @@ export function VoiceModelRow({
         {model.state === "downloadable" && (
           <Button
             variant="secondary"
-            className="h-8 rounded-control bg-fg/7 px-3 text-label shadow-none"
+            className="h-8 rounded-control bg-fg/7 px-3 text-label"
             size="sm"
             onClick={() => actions.download(model.id)}
           >
@@ -108,7 +108,7 @@ export function VoiceModelRow({
             {!model.active && (
               <Button
                 variant="secondary"
-                className="h-8 rounded-control bg-fg/7 px-3 text-label shadow-none"
+                className="h-8 rounded-control bg-fg/7 px-3 text-label"
                 size="sm"
                 onClick={() => actions.select(model.id)}
               >

@@ -26,7 +26,7 @@ export function ReviewPipeline({ review }: { readonly review: ReviewSummary }) {
   const { unitsCompleted, unitsTotal } = review.metrics;
 
   return (
-    <section aria-label="Progress" className="rounded-card bg-panel px-4 py-3.5">
+    <section aria-label="Progress" className="rounded-card bg-panel shadow-raised px-4 py-3.5">
       <div className="flex items-baseline justify-between gap-4">
         <p aria-live="polite" className="min-w-0 truncate text-body font-medium text-fg">
           <Shimmer active className="max-w-full">

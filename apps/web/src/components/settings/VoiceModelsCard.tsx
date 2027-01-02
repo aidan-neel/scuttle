@@ -91,7 +91,7 @@ export function VoiceModelsCard({
     <>
       <SettingsGroup
         title="Recognition"
-        className="divide-y divide-edge border border-edge py-0"
+        className="divide-y divide-edge py-0"
         action={
           <Button
             variant="ghost"

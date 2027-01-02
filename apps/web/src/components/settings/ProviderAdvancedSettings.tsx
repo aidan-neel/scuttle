@@ -105,7 +105,7 @@ export function ProviderAdvancedSettings({ provider }: { readonly provider: Prov
                   onChange={(event) => edit({ envText: event.target.value })}
                   placeholder="KEY=VALUE, one per line"
                   spellCheck={false}
-                  className="block w-full resize-none rounded-control bg-fg/7 p-2.5 font-mono text-label text-fg outline-none placeholder:text-fg-faint focus:shadow-focus"
+                  className="block w-full resize-none rounded-control bg-fg/7 shadow-raised p-2.5 font-mono text-label text-fg outline-none placeholder:text-fg-faint focus:shadow-focus"
                 />
               </StackedField>
               {dirty && (

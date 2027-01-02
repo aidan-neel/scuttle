@@ -127,7 +127,7 @@ export function DecisionFacts({ item }: { readonly item: InboxItem }) {
           {command.length > 0 && (
             <pre
               data-decision-command=""
-              className="max-h-56 overflow-auto rounded-card bg-fg/4 px-3.5 py-3 font-mono text-[0.8125rem] leading-5 whitespace-pre-wrap text-fg [overflow-wrap:anywhere]"
+              className="max-h-56 overflow-auto rounded-card bg-fg/4 shadow-raised px-3.5 py-3 font-mono text-[0.8125rem] leading-5 whitespace-pre-wrap text-fg [overflow-wrap:anywhere]"
             >
               {command}
             </pre>

@@ -316,7 +316,7 @@ export function AppearanceSection() {
               onValueChange={(value) => writePreference("ditherPattern", value)}
             />
             {ditherBackground && !software && (
-              <div className="relative mx-4 mt-2 mb-3 h-32 overflow-hidden rounded-control bg-canvas">
+              <div className="relative mx-4 mt-2 mb-3 h-32 overflow-hidden rounded-control bg-canvas shadow-raised">
                 <DitherBackdrop preview />
               </div>
             )}

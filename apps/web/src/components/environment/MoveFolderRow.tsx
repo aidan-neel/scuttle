@@ -110,7 +110,7 @@ function FolderInput({
       placeholder="/home/you/repo"
       autoComplete="off"
       spellCheck={false}
-      className="h-8 w-full min-w-0 rounded-control bg-fg/7 px-2.5 text-body text-fg outline-none placeholder:text-fg-faint focus-visible:shadow-focus"
+      className="h-8 w-full min-w-0 rounded-control bg-fg/7 shadow-raised px-2.5 text-body text-fg outline-none placeholder:text-fg-faint focus-visible:shadow-focus"
     />
   );
 }

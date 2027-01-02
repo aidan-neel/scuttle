@@ -28,7 +28,7 @@ export function ToastCard({
       initial={{ opacity: 0, y: 16, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1, transition: spring.gentle }}
       exit={{ opacity: 0, y: 8, transition: { duration: 0.15 } }}
-      className="pointer-events-auto flex max-w-sm items-start gap-2.5 rounded-card border border-line bg-menu py-2.5 pr-1.5 pl-3 shadow-menu"
+      className="pointer-events-auto flex max-w-sm items-start gap-2.5 rounded-card bg-menu py-2.5 pr-1.5 pl-3 shadow-menu"
     >
       <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center">{mark}</span>
       <div className="min-w-0 flex-1">

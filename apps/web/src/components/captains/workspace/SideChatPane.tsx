@@ -136,7 +136,7 @@ function SideChatComposer({
   };
 
   return (
-    <div className="m-3 mt-0 flex shrink-0 flex-col gap-2.5 rounded-composer bg-composer px-2 pt-3 pb-2">
+    <div className="m-3 mt-0 flex shrink-0 flex-col gap-2.5 rounded-composer bg-composer shadow-raised px-2 pt-3 pb-2">
       <ComposerPrompt
         value={draft}
         label="Ask on the side"

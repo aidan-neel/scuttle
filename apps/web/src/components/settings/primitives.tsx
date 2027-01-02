@@ -74,7 +74,9 @@ export function SettingsGroup({
       {(title !== undefined || action !== undefined) && (
         <SettingsGroupHeading title={title} description={description} action={action} />
       )}
-      <div className={cn("overflow-hidden rounded-card bg-panel py-1", className)}>{children}</div>
+      <div className={cn("overflow-hidden rounded-card bg-panel shadow-raised py-1", className)}>
+        {children}
+      </div>
     </>
   );
 
@@ -247,7 +249,7 @@ export function TextField({
       spellCheck={false}
       autoComplete="off"
       className={cn(
-        "h-8 w-full rounded-control bg-fg/7 px-2.5 text-label text-fg outline-none placeholder:text-fg-faint focus:shadow-focus sm:w-60",
+        "h-8 w-full rounded-control bg-fg/7 shadow-raised px-2.5 text-label text-fg outline-none placeholder:text-fg-faint focus:shadow-focus sm:w-60",
         mono && "font-mono",
         className,
       )}
@@ -273,7 +275,7 @@ export function SearchField({
   return (
     <label
       className={cn(
-        "flex h-8.5 items-center gap-2 rounded-row bg-fg/6 px-2.5 transition-colors duration-(--dur-hover) focus-within:bg-fg/9",
+        "flex h-8.5 items-center gap-2 rounded-row bg-fg/6 shadow-raised px-2.5 transition-colors duration-(--dur-hover) focus-within:bg-fg/9",
         className,
       )}
     >

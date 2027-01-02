@@ -99,7 +99,10 @@ export function HubCard({
   return (
     <section
       aria-label={title}
-      className={cn("relative flex min-w-0 flex-col rounded-card bg-panel px-3 pt-2.5", className)}
+      className={cn(
+        "relative flex min-w-0 flex-col rounded-card bg-panel shadow-raised px-3 pt-2.5",
+        className,
+      )}
     >
       <div className="flex min-w-0 items-center justify-between gap-3">
         <h3 className="flex shrink-0">
