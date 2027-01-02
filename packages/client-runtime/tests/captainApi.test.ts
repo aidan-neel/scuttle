@@ -70,6 +70,7 @@ test("captains and crew use separate encoded thread IDs", async () => {
     checkInIntervalMinutes: null,
     pinned: false,
     legacyAgentId: null,
+    status: null,
   };
   await check(
     () => api.promoteCaptain(id, { name: "North" }),

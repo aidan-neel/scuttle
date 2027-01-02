@@ -183,6 +183,13 @@ describe("leadConversationTurns", () => {
     expect(shown(answer)).toBe(false);
   });
 
+  test("shows the last wake-up as work in progress and drops it if it ends without a word", () => {
+    const userMessage = "Scuttle woke you: every worker has settled.";
+    expect(shown(partial({ userMessage, status: "running" }))).toBe(true);
+    expect(shown(partial({ userMessage }))).toBe(false);
+    expect(shown(partial({ userMessage, assistantMessage: "The tabs are fixed." }))).toBe(true);
+  });
+
   test("keeps every wake-up that holds something for the user", () => {
     expect(shown(partial({ assistantMessage: "The cache fix landed." }))).toBe(true);
     expect(shown(partial({ status: "running", approvals: [approval("permission")] }))).toBe(true);

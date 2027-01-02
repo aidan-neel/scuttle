@@ -1,5 +1,5 @@
 import type { PendingApproval, ThreadDetail, ThreadTurn } from "@scuttle/contracts";
-import { isPartialWakeup } from "@scuttle/shared/partialWakeup";
+import { isPartialWakeup, isWakeup } from "@scuttle/shared/partialWakeup";
 import { extractSentAgentMessages } from "./agentMessageModel.ts";
 import { isQuestionApproval } from "./questionModel.ts";
 
@@ -29,15 +29,16 @@ export const visibleConversationTurns = <T extends VisibleFields>(
   });
 
 /**
- * A wake-up while other workers run may end without a word. Until it holds something for the user
- * it stays out of the chat, where the live crew row already says that work goes on.
+ * A wake-up may end without a word, and then stays out of the chat. While it runs it shows as work
+ * in progress, unless other workers run too: the live crew row already says that work goes on.
  */
 const isQuietWakeup = (
   turn: ThreadTurn,
   { checkpoints, visualizations }: Pick<ThreadDetail, "checkpoints" | "visualizations">,
 ): boolean =>
-  isPartialWakeup(turn.origin, turn.userMessage) &&
-  (turn.status === "running" || turn.status === "completed") &&
+  (turn.status === "completed"
+    ? isWakeup(turn.origin, turn.userMessage)
+    : turn.status === "running" && isPartialWakeup(turn.origin, turn.userMessage)) &&
   turn.assistantMessage.trim().length === 0 &&
   (turn.assistantAttachments?.length ?? 0) === 0 &&
   turn.approvals.length === 0 &&

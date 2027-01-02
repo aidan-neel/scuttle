@@ -111,11 +111,9 @@ describe("agentContext & check-in scheduler", () => {
           expect(recordedPrompts[0]!.prompt).toContain("First turn");
           expect(recordedPrompts[0]!.prompt).toContain("/memories?q=");
           expect(recordedPrompts[0]!.prompt).not.toContain("Purpose:");
-          expect(recordedPrompts[0]!.prompt).toContain("End each turn with one message");
+          expect(recordedPrompts[0]!.prompt).toContain("Share outcomes, not activity.");
           expect(recordedPrompts[0]!.prompt).not.toContain("status line during a long tool call");
-          expect(recordedPrompts[0]!.prompt).toContain(
-            "Work inline by default: do a single focused task yourself",
-          );
+          expect(recordedPrompts[0]!.prompt).toContain("You coordinate; workers do the work.");
           expect(recordedPrompts[0]!.prompt).not.toContain("scuttle_task_wait");
           expect(recordedPrompts[0]!.prompt).toContain(
             "returned directly to the waiting worker so it can proceed.",

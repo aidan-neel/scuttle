@@ -29,6 +29,7 @@ import { WorktreeService } from "./WorktreeService.ts";
 import * as ThreadService from "./ThreadService.ts";
 import { makeAgentQueries } from "./agent/agentQueries.ts";
 import { syncAgentCaptain } from "./agent/agentCaptainSync.ts";
+import { hasCaptain } from "./captain/captainStore.ts";
 import { makeAgentCreator } from "./agent/agentCreate.ts";
 import { makeAgentCreateOp } from "./agent/agentCreateOp.ts";
 import { makeRemoteAgentCreator } from "./agent/agentRemoteCreate.ts";
@@ -317,11 +318,14 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           })
           .pipe(Effect.mapError(toRejectedError));
       }
-      db.transaction(() => {
+      const captain = db.transaction(() => {
         updateAgentRow(db, updated);
+        if (!hasCaptain(db, updated.primaryThreadId)) return false;
         syncAgentCaptain(db, updated);
+        return true;
       })();
-      eventBus.publishSync({ kind: "thread.captain.changed", threadId: updated.primaryThreadId });
+      if (captain)
+        eventBus.publishSync({ kind: "thread.captain.changed", threadId: updated.primaryThreadId });
       eventBus.publishSync({ kind: "agent.upserted", agent: updated });
       return updated;
     });

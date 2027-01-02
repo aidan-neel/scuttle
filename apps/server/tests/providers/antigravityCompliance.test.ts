@@ -15,7 +15,7 @@ import { createAcpAdapter } from "../../src/providers/acpAdapter.ts";
 import { antigravityProbeEnv } from "../../src/providers/antigravityPolicy.ts";
 import { materializeProviderRuntime } from "../../src/providers/shadowHomes.ts";
 import { wrapPromptForThread } from "../../src/services/agent/agentContext.ts";
-import { insertAgent } from "../../src/services/agent/agentStore.ts";
+import { insertAgentWithCaptain } from "../../src/services/agent/agentCaptainSync.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as ProviderService from "../../src/services/ProviderService.ts";
 import { insertThreadRow } from "../../src/services/threadStore.ts";
@@ -330,7 +330,7 @@ rl.on("line", (line) => {
       createdAt: now,
       updatedAt: now,
     };
-    insertAgent(db, agent);
+    insertAgentWithCaptain(db, agent);
 
     const agyWrapped = wrapPromptForThread({
       db,

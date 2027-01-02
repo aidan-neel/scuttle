@@ -8,7 +8,7 @@ import type {
   ThreadTurn,
   TurnStatus,
 } from "@scuttle/contracts";
-import { isPartialWakeup } from "@scuttle/shared/partialWakeup";
+import { isPartialWakeup, isWakeup } from "@scuttle/shared/partialWakeup";
 import { isAgentStarted } from "./sidebarThreads.ts";
 import { readPreferences } from "@/components/settings/preferences.ts";
 
@@ -98,10 +98,9 @@ interface TurnNotificationDecision {
   readonly tag: string;
 }
 
-/** A lead checked one worker's result while others run and had nothing to tell the user. */
-const isWordlessWakeup = (turn: ThreadTurn): boolean =>
+const isWordlessWakeup = (turn: ThreadTurn, thread: Thread | undefined): boolean =>
   turn.status === "completed" &&
-  isPartialWakeup(turn.origin, turn.userMessage) &&
+  (thread?.captain ? isWakeup : isPartialWakeup)(turn.origin, turn.userMessage) &&
   turn.assistantMessage.trim().length === 0 &&
   (turn.assistantAttachments?.length ?? 0) === 0;
 
@@ -152,7 +151,7 @@ export const createTurnNotificationTracker = (target: WorkspaceTarget = LOCAL) =
           continue;
         notifiedTurnIds.set(turn.id, true);
 
-        if (!shouldNotify(turn.threadId) || isWordlessWakeup(turn)) continue;
+        if (!shouldNotify(turn.threadId) || isWordlessWakeup(turn, thread)) continue;
         const failed = turn.status === "failed";
         decisions.push({
           threadId: turn.threadId,

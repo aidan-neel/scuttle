@@ -303,7 +303,7 @@ describe("QuietRunsDivider", () => {
 });
 
 describe("CaptainsSidebar", () => {
-  const facet = (name: string, pinned = false): CaptainFacet => ({
+  const facet = (name: string, pinned = false, status: string | null = null): CaptainFacet => ({
     name,
     avatar: { kind: "preset", shape: "pebble", color: "orange" },
     description: null,
@@ -315,6 +315,7 @@ describe("CaptainsSidebar", () => {
     checkInIntervalMinutes: 30,
     pinned,
     legacyAgentId: null,
+    status,
   });
   const billing: Folder = {
     id: FolderId.make("billing"),
@@ -345,7 +346,7 @@ describe("CaptainsSidebar", () => {
     needsYouByCaptainId: { rook: 12 },
   };
 
-  const showSidebar = async (saves = true) => {
+  const showSidebar = async (saves = true, shown: SidebarInput = input) => {
     const calls: unknown[][] = [];
     const record =
       (name: string) =>
@@ -369,7 +370,7 @@ describe("CaptainsSidebar", () => {
     };
     await show(
       <sidebar.SidebarView
-        input={input}
+        input={shown}
         loading={false}
         activeThreadId="rook"
         actions={actions}
@@ -408,6 +409,16 @@ describe("CaptainsSidebar", () => {
     expect(rowsIn("Settled")).toEqual([]);
     await click(button("Settled"));
     expect(rowsIn("Settled")).toEqual(["thread:old"]);
+  });
+
+  test("shows the captain's status when idle and prioritizes requests for input", async () => {
+    const captainRow = () => all('[data-sidebar-target="captain:rook"]').at(-1)?.textContent;
+    const rook = makeThread("rook", { captain: facet("Rook", false, "Fixing the tabs") });
+    const shown = { ...input, threads: [rook] };
+    await showSidebar(true, shown);
+    expect(captainRow()).toContain("RookWaiting for input");
+    await showSidebar(true, { ...shown, needsYouByCaptainId: {} });
+    expect(captainRow()).toContain("RookFixing the tabs");
   });
 
   test("selects a range and settles it", async () => {

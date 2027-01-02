@@ -12,7 +12,7 @@ import type {
   TurnOrigin,
 } from "@scuttle/contracts";
 import { type ThreadId, TurnId } from "@scuttle/shared/ids";
-import { isPartialWakeup } from "@scuttle/shared/partialWakeup";
+import { isWakeup } from "@scuttle/shared/partialWakeup";
 import * as Effect from "effect/Effect";
 import { ingestAssistantImages } from "./assistantImageIngest.ts";
 import type { AttachmentService } from "./AttachmentService.ts";
@@ -138,6 +138,7 @@ const stageThreadTurn = (
     providerKind: providerConfig.kind,
     hasScuttleTools: runnerMcpRegistry(runnerDeps) !== undefined,
     userMessage: origin === "user" ? prompt : undefined,
+    origin,
     repoContextScan: peekRepoContext(thread),
   });
   const fullPrompt = formatPromptWithAttachments(wrapped.prompt, attachments.textOnly);
@@ -198,7 +199,7 @@ const stageThreadTurn = (
       // Another agent or a waiting worker reads the turn's normal reply, so it stays public there.
       speech:
         wrapped.speaksThroughTools && origin !== "agent" && origin !== "bounce"
-          ? { mayStaySilent: isPartialWakeup(origin, prompt) }
+          ? { mayStaySilent: isWakeup(origin, prompt) }
           : undefined,
     });
   };

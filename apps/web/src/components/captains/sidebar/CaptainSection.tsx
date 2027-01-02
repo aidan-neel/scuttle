@@ -74,9 +74,7 @@ export function CaptainRow({
           activity={
             captain.needsYou
               ? "Waiting for input"
-              : captain.working
-                ? (captain.activity ?? "Working")
-                : "Idle"
+              : (captain.status ?? (captain.working ? (captain.activity ?? "Working") : "Idle"))
           }
           data-sidebar-target={`captain:${threadId}`}
           render={

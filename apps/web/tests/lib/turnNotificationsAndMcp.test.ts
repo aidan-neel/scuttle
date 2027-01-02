@@ -1,6 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import type { ServerPushEvent, Thread, ThreadTurn } from "@scuttle/contracts";
-import { ApprovalId, ProjectId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import {
+  ActivityId,
+  ApprovalId,
+  ProjectId,
+  ProviderId,
+  ThreadId,
+  TurnId,
+} from "@scuttle/shared/ids";
+import { ROOK } from "../support/captainsIntegrationHarness.tsx";
 import {
   buildMcpCreateInput,
   parseKeyValueLines,
@@ -45,22 +53,40 @@ const makeTurn = (status: ThreadTurn["status"], overrides?: Partial<ThreadTurn>)
 });
 
 describe("turnNotificationTracker", () => {
-  it("stays quiet when a lead's wake-up ends without a word and notifies when it says something", () => {
-    const ctx = { activeThreadId: "other", threads: [THREAD], isWindowFocused: () => true };
-    const finish = (assistantMessage: string) => {
+  it("suppresses silent final and PR wakeups only for captains", () => {
+    const finish = (thread: Thread, userMessage: string, assistantMessage = "") => {
+      const ctx = { activeThreadId: "other", threads: [thread], isWindowFocused: () => true };
       const tracker = createTurnNotificationTracker();
-      const wake = { origin: "system", userMessage: PARTIAL_WAKEUP_PROMPT } as const;
+      const wake = { origin: "system", threadId: thread.id, userMessage } as const;
       tracker.evaluateEvents(
         [{ kind: "turn.upserted", turn: makeTurn("running", { ...wake, assistantMessage: "" }) }],
         ctx,
       );
-      return tracker.evaluateEvents(
-        [{ kind: "turn.upserted", turn: makeTurn("completed", { ...wake, assistantMessage }) }],
-        ctx,
-      );
+      const turn = makeTurn("completed", {
+        ...wake,
+        assistantMessage,
+        activities: [
+          {
+            id: ActivityId.make("activity"),
+            threadId: thread.id,
+            turnId: TurnId.make("turn-1"),
+            kind: "tool",
+            label: "Checked status",
+            activeLabel: "Checking status",
+            status: "completed",
+            startedAt: THREAD.createdAt,
+          },
+        ],
+      });
+      return tracker.evaluateEvents([{ kind: "turn.upserted", turn }], ctx);
     };
-    expect(finish("")).toHaveLength(0);
-    expect(finish("The cache fix landed.")).toHaveLength(1);
+    for (const thread of [THREAD, ROOK])
+      expect(finish(thread, PARTIAL_WAKEUP_PROMPT)).toHaveLength(0);
+    for (const prompt of ["Scuttle woke you: every worker has settled.", "[PR Watch Update] #3"]) {
+      expect(finish(THREAD, prompt)).toHaveLength(1);
+      expect(finish(ROOK, prompt)).toHaveLength(0);
+      expect(finish(ROOK, prompt, "The cache fix landed.")).toHaveLength(1);
+    }
   });
 
   it("notifies once when a running turn finishes in the background and ignores duplicates or interrupts", () => {

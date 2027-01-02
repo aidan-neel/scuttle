@@ -4,7 +4,7 @@ import type { Agent, AgentDelegationStatus, ModelSelection } from "@scuttle/cont
 import { AgentDelegationId, AgentId, ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import { wrapPromptForThread } from "../../src/services/agent/agentContext.ts";
-import { insertAgent } from "../../src/services/agent/agentStore.ts";
+import { insertAgentWithCaptain } from "../../src/services/agent/agentCaptainSync.ts";
 import { insertDelegation } from "../../src/services/agent/agentWorkStore.ts";
 import { rolloverThreadSession } from "../../src/services/threadCompaction.ts";
 import { insertThreadRow, readThreadById } from "../../src/services/threadStore.ts";
@@ -66,7 +66,7 @@ describe("active workers in a lead's context", () => {
       createdAt: NOW,
       updatedAt: NOW,
     };
-    insertAgent(db, agent);
+    insertAgentWithCaptain(db, agent);
   };
 
   const addWorker = (

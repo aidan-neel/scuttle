@@ -19,7 +19,7 @@ import {
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import { wrapPromptForThread } from "../../src/services/agent/agentContext.ts";
 import { insertMemory } from "../../src/services/agent/agentMemoryStore.ts";
-import { insertAgent } from "../../src/services/agent/agentStore.ts";
+import { insertAgentWithCaptain } from "../../src/services/agent/agentCaptainSync.ts";
 import { insertDelegation } from "../../src/services/agent/agentWorkStore.ts";
 import { insertThreadRow, updateThreadContextHash } from "../../src/services/threadStore.ts";
 
@@ -78,7 +78,7 @@ const setup = (kind: ProviderKind) => {
     createdAt: NOW,
     updatedAt: NOW,
   };
-  insertAgent(db, agent);
+  insertAgentWithCaptain(db, agent);
   return { db, lead, worker };
 };
 

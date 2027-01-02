@@ -20,6 +20,7 @@ import type { HarnessEvent, HarnessTurnInput } from "../../src/providers/types.t
 import { makeAppLayer } from "../../src/server.ts";
 import type { ServerLimits } from "../../src/serverLimits.ts";
 import {
+  CAPTAIN_WAKEUP_PROMPT,
   DELEGATION_WAKEUP_PROMPT,
   PARTIAL_WAKEUP_PROMPT,
 } from "../../src/services/agent/agentDelegationWakeup.ts";
@@ -227,6 +228,7 @@ export const makeCrewHarness = async (
     wakeups: async (threadId?: ThreadId) =>
       (await turns(threadId)).filter(
         (turn) =>
+          turn.userMessage === CAPTAIN_WAKEUP_PROMPT ||
           turn.userMessage === DELEGATION_WAKEUP_PROMPT ||
           turn.userMessage === PARTIAL_WAKEUP_PROMPT,
       ),

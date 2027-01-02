@@ -50,6 +50,7 @@ export interface CaptainItem {
   readonly threadId: ThreadId;
   readonly name: string;
   readonly avatar: CaptainAvatar;
+  readonly status: string | null;
   readonly thread: Thread | undefined;
   readonly needsYou: number;
   readonly working: boolean;
@@ -215,6 +216,7 @@ const captainItems = (input: SidebarInput, filters: SidebarFilters): CaptainItem
           threadId,
           name: captain.name,
           avatar: captain.avatar,
+          status: captain.status,
           thread,
           needsYou,
           working,

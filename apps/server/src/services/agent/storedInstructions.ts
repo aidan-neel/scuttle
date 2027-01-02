@@ -33,6 +33,8 @@ const RETIRED_SECTIONS: ReadonlySet<string> = new Set([
   "773f41f16e056bbb",
   "905299fd12d482a3",
   "97e75a2539e51213",
+  "9bea25250ae33423",
+  "9cbd21a677907ce4",
   "9e45d2408f17895d",
   "af6d720bdfaef890",
   "b2266333607b92b1",

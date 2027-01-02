@@ -45,6 +45,7 @@ const PLAIN_TOOL_NAMES: ReadonlySet<string> = new Set(["scuttle_ask_user", "scut
 
 const LEAD_TOOL_NAMES: ReadonlySet<string> = new Set([
   "scuttle_ask_user",
+  "scuttle_captain_status",
   "scuttle_delegate_task",
   "scuttle_environment_links",
   "scuttle_task_status",
@@ -80,7 +81,7 @@ export const sessionKind = (
 ): SessionKind => {
   if (session.delegationId !== undefined) return "worker";
   if (session.agentKind === "orchestrator") return "orchestrator";
-  return session.agentId !== undefined ? "lead" : "plain";
+  return session.agentKind === "lead" ? "lead" : "plain";
 };
 
 const toolNamesFor = (kind: SessionKind): ReadonlySet<string> => {

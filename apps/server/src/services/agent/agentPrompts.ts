@@ -55,7 +55,7 @@ export const defaultInstructionsMd = (
   projectPath: string,
 ): string => `# ${agentName}
 
-You are **${agentName}**, the lead agent for **${projectName}** (\`${projectPath}\`). Do focused tasks yourself, bring in workers for parallel work, and report back.
+You are **${agentName}**, the lead agent for **${projectName}** (\`${projectPath}\`). Work out what the user needs, hand the work to workers, and report how it turned out.
 
 ${LEAD_INSTRUCTIONS}`;
 
@@ -70,7 +70,7 @@ ${LEAD_INSTRUCTIONS}`;
 
 /** Holds no messaging or delegation rules: those are sent live, so they never go stale in a profile. */
 const LEAD_INSTRUCTIONS = `## Live Browser
-Use the built-in browser to read docs and debug UI. Start dev servers with \`scuttle_dev_server_start\`, not a shell.
+Workers read docs and debug UI in the built-in browser. Use it yourself only to show the user a page. Start dev servers with \`scuttle_dev_server_start\`, not a shell.
 - \`scuttle_preview_open\` a dev-server port (\`5173\`) or any URL (\`https://github.com/...\`). Then \`scuttle_preview_snapshot\` returns page text, \`aria-ref\` locators, console errors, and failed requests.
 - Act with \`scuttle_preview_click\`, \`scuttle_preview_fill\`, \`scuttle_preview_scroll\`, \`scuttle_preview_press_key\`, \`scuttle_preview_history\`, and \`scuttle_preview_evaluate\`. Then snapshot again.
 - For a screenshot, snapshot with an absolute \`savePath\` and show it with \`scuttle_send_image\`. Call \`scuttle_preview_close\` when you're done.
@@ -203,7 +203,7 @@ export const formatCheckInSummary = (input: {
 
 export const buildCheckInPrompt = (checkIn: AgentCheckIn, focus?: string): string => {
   const lines = [
-    "Review this automated check-in digest and send the user one message of a few short bubbles, a sentence or two each: the current state, then anything blocked or waiting on them. Ask only if a user decision blocks progress or an irreversible action needs confirmation.",
+    "Review this automated check-in digest and send the user one short message: where things stand, then anything blocked or waiting on them. Ask only if a user decision blocks progress or an irreversible action needs confirmation.",
     "",
     checkIn.summary,
   ];

@@ -11,7 +11,11 @@ import type { HarnessTurnInput } from "../../src/providers/types.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
-import { DELEGATION_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegationWakeup.ts";
+import { CaptainService } from "../../src/services/captain/CaptainService.ts";
+import {
+  CAPTAIN_WAKEUP_PROMPT,
+  DELEGATION_WAKEUP_PROMPT,
+} from "../../src/services/agent/agentDelegationWakeup.ts";
 import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
@@ -23,6 +27,7 @@ const waitUntil = makeWaitUntil(4_000, 5);
 
 const DEBOUNCE_MS = 15;
 const QUIET_MS = 120;
+const SETTLED_PROMPTS: ReadonlyArray<string> = [CAPTAIN_WAKEUP_PROMPT, DELEGATION_WAKEUP_PROMPT];
 
 const makeGate = () => Promise.withResolvers<string>();
 type Gate = ReturnType<typeof makeGate>;
@@ -115,7 +120,7 @@ const makeCrew = async (input: {
     threadId: ThreadId = agent.primaryThreadId,
   ): Promise<ReadonlyArray<ThreadTurn>> => (await run(threads.getDetail(threadId))).turns;
   const wakeups = async (threadId?: ThreadId) =>
-    (await turns(threadId)).filter((t) => t.userMessage === DELEGATION_WAKEUP_PROMPT);
+    (await turns(threadId)).filter((t) => SETTLED_PROMPTS.includes(t.userMessage));
   const read = (id: AgentDelegationId) => readDelegationByDelegationId(db, id)!;
   const settledWakeups = (count: number, threadId?: ThreadId) =>
     pollUntil(async () => {
@@ -125,6 +130,7 @@ const makeCrew = async (input: {
   return {
     agents,
     threads,
+    captains: await run(CaptainService),
     agent,
     projectId,
     gate,
@@ -173,7 +179,7 @@ describe("delegation wakeup", () => {
       await crew.settledWakeups(1);
       const [wake] = await crew.wakeups();
       expect(wake).toMatchObject({ origin: "system", status: "completed" });
-      const prompt = crew.prompts.find((p) => p.includes(DELEGATION_WAKEUP_PROMPT))!;
+      const prompt = crew.prompts.find((p) => p.includes(CAPTAIN_WAKEUP_PROMPT))!;
       expect(prompt).toContain("Newly settled delegations:");
       expect(prompt).toContain(report.slice(0, 797) + "...");
       expect(crew.read(d.id).parentNotifiedAt).toBeDefined();
@@ -188,7 +194,7 @@ describe("delegation wakeup", () => {
       expect(crew.read(d.id).status).toBe("failed");
     }));
 
-  it("wakes a plain thread that delegated", () =>
+  it.each([false, true])("wakes a thread without an agent (captain: %p)", (captain) =>
     withCrew(async (crew) => {
       crew.gate("WORK-A");
       const parent = await crew.run(
@@ -200,6 +206,7 @@ describe("delegation wakeup", () => {
           modelSelection: crew.agent.modelSelection,
         }),
       );
+      if (captain) await crew.run(crew.captains.promoteThread(parent.id, { name: "Captain" }));
       const d = await crew.run(
         crew.agents.delegateFromThread(parent.id, {
           title: "WORK-A",
@@ -209,10 +216,12 @@ describe("delegation wakeup", () => {
       );
       await crew.finish(d, "WORK-A");
       await crew.settledWakeups(1, parent.id);
-      const prompt = crew.prompts.find((p) => p.includes(DELEGATION_WAKEUP_PROMPT))!;
+      const expected = captain ? CAPTAIN_WAKEUP_PROMPT : DELEGATION_WAKEUP_PROMPT;
+      const prompt = crew.prompts.find((p) => p.includes(expected))!;
       expect(prompt).toContain("<scuttle_thread_delta");
       expect(await crew.wakeups()).toHaveLength(0);
-    }));
+    }),
+  );
 
   it("coalesces workers that settle within the debounce window into one wakeup", () =>
     withCrew(
@@ -325,7 +334,7 @@ describe("delegation wakeup", () => {
     withCrew(async (crew) => {
       crew.gate("WORK-A");
       crew.gate("FIX-IT");
-      const wakeGate = crew.gate(DELEGATION_WAKEUP_PROMPT);
+      const wakeGate = crew.gate(CAPTAIN_WAKEUP_PROMPT);
       const d = await crew.delegate("WORK-A");
       await crew.finish(d, "WORK-A");
       await pollUntil(async () => (await crew.wakeups()).length === 1);
@@ -345,7 +354,7 @@ describe("delegation wakeup", () => {
     withCrew(async (crew) => {
       crew.gate("WORK-A");
       crew.gate("FIX-IT");
-      const wakeGate = crew.gate(DELEGATION_WAKEUP_PROMPT);
+      const wakeGate = crew.gate(CAPTAIN_WAKEUP_PROMPT);
       const d = await crew.delegate("WORK-A");
       await crew.finish(d, "WORK-A");
       await pollUntil(async () => (await crew.wakeups()).length === 1);
@@ -376,7 +385,7 @@ describe("delegation wakeup", () => {
   it("does not retry a wakeup turn that failed", () =>
     withCrew(async (crew) => {
       crew.gate("WORK-A");
-      const wakeGate = crew.gate(DELEGATION_WAKEUP_PROMPT);
+      const wakeGate = crew.gate(CAPTAIN_WAKEUP_PROMPT);
       wakeGate.promise.catch(() => undefined);
       const d = await crew.delegate("WORK-A");
       wakeGate.reject(new Error("provider down"));
@@ -419,7 +428,7 @@ describe("delegation wakeup", () => {
 
       await crew.finish(a, "WORK-A");
       await crew.settledWakeups(1);
-      const wake = crew.prompts.find((p) => p.includes(DELEGATION_WAKEUP_PROMPT))!;
+      const wake = crew.prompts.find((p) => p.includes(CAPTAIN_WAKEUP_PROMPT))!;
       expect(wake).toContain("WORK-A report");
       expect(wake).toContain("WORK-B report");
     }));

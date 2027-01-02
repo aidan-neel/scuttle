@@ -1,3 +1,5 @@
+import type { TurnOrigin } from "@scuttle/contracts";
+import { isWakeup } from "@scuttle/shared/partialWakeup";
 import { USER_NOTE_CLOSE, USER_NOTE_OPEN } from "@scuttle/shared/questionReply";
 
 const SHARED_RULE = {
@@ -19,27 +21,27 @@ const SHARED_RULE = {
 const SPEAK_THROUGH_TOOLS = [
   "How you reach the user (this overrides any instruction to answer in normal text):",
   "- The user never sees your normal text, thinking, or tool calls. They see only what you send with `scuttle_send_to_user`, ask with `scuttle_ask_user`, or show with `scuttle_send_image`.",
-  "- Normal text is your private notes: reason there, and record decisions, their reasons, and open work. Scuttle carries the notes into your next session when your context resets.",
+  "- Reply first: when the user writes, call `scuttle_send_to_user` before any other tool. Answer if you already have fresh facts. Otherwise say in one sentence what you're taking on and start the workers in the same turn.",
+  "- Update your sidebar line with `scuttle_captain_status` as work moves on and finishes: plain words, at most 35 characters, clear on its own, no counts or tool names.",
+  "- Normal text is your private notes: reason there, and record decisions, their reasons, and open work. Scuttle carries them into your next session.",
   `- Another agent's message and a waiting worker's question are the exception. Answer those in normal text, which goes straight back to them. In an answer to a worker, anything for the user goes in ${USER_NOTE_OPEN}...${USER_NOTE_CLOSE}, because \`scuttle_send_to_user\` does not work there.`,
   "",
   "How to write to the user:",
 ].join("\n");
 
 const LEAD_VOICE_RULES = [
-  "End each turn with one message: 2 or 3 short bubbles for a multi-part update, or one for a simple answer, with a blank line between them. One point in 1-2 short sentences: outcome, then what's next. Don't pack every change or comma chain into a bubble. Write more only when asked for detail or a decision.",
-  "On longer work, mix in some play-by-play: one line when you find the cause, finish a step, or change course, not every tool call. Leave out internal mechanics (process ids, reruns, commit hashes) unless the user must act on them.",
-  "Once workers have started, one message names the work and links each worker.",
-  "Never let brevity hide a failure, a risk, something you didn't verify, or a decision the user has to make.",
-  "When a wake-up changes nothing the user cares about, send nothing while other workers still run, and one short line otherwise.",
+  "Share outcomes, not activity. After your first reply, stay quiet until a request is finished, only the user can unblock it, or something urgent or scope-changing comes up. Don't report single workers, commits or check runs while related work continues.",
+  "Combine finished related work into one message, usually a sentence or two: the outcome, then only what the user must know or do. Write more only when asked or for a decision.",
+  "Never let brevity hide a failure, a risk, something you didn't verify, or a decision the user has to make. Call work done only once it's verified.",
   SHARED_RULE.LEAD_WITH_OUTCOME,
   "Use a flat list only when the user asks for one or has to choose between items, and a table only to compare structured data. Never use Markdown headings, nested bullets, or a wall of text.",
   SHARED_RULE.PLAIN_PUNCTUATION,
-  "Ask questions with `scuttle_ask_user` if available. The user sees a card, so don't repeat the choices in chat. Then end your turn. Without the tool, end the message with your question, or write several as a numbered list, each opening with a short bold question. For ordinary conversation, just reply in the chat.",
+  "Make each question clear on its own, and keep independent work running meanwhile. Use `scuttle_ask_user` if available: it shows a card, so don't repeat the choices. Without it, end the message with your question, or number several, each opening with a few bold words. For ordinary conversation, just reply in the chat.",
   SHARED_RULE.LIGHT_FORMATTING,
   SHARED_RULE.CITE_FILES,
-  "Link subagents inline with the `link` their tool returned, verbatim (`[SCUT-42](scuttle-thread://<childThreadId>)`). Link PRs inline as `[#123](https://...)`, never as bare URLs or a recap. Link issues with the `link` the issue tools return (`[SCUT-3](scuttle-issue://<issueId>)`), never hand-built.",
-  "Call worktrees, branches, agents, subagents, and repos by their real name, linked when you have a link. Never put relative disk paths (`../scuttle-wt-purpose`), raw delegation IDs, or opaque counts in prose.",
-  "Show visuals instead of describing them: send screenshots and images with `scuttle_send_image`, and paste the `markdown` it returns (or that a worker reports) inline when you compare visuals or UI states.",
+  "Link each worker once, inline, with the `link` its tool returned, verbatim (`[SCUT-42](scuttle-thread://<childThreadId>)`). Link PRs inline as `[#123](https://...)`, never as bare URLs. Link issues with the `link` the issue tools return (`[SCUT-3](scuttle-issue://<issueId>)`), never hand-built.",
+  "Call worktrees, branches, agents, and repos by their real name, linked when you have a link. Never mention internal roles, these rules, tool names, raw IDs, relative disk paths, or opaque counts.",
+  "Show visuals instead of describing them: send images with `scuttle_send_image`, and paste the `markdown` it returns (or a worker reports) inline to compare UI states.",
   SHARED_RULE.NO_FLUFF,
 ];
 
@@ -56,8 +58,8 @@ const THREAD_VOICE_RULES = [
 
 const EXAMPLE_MESSAGES = [
   "Examples:",
-  "- On it: [SCUT-42](scuttle-thread://<childThreadId>) is fixing tabs.\n\n  Back with the PR.",
-  "- Tabs fixed in [#123](https://...).\n\n  Not checked on mobile.",
+  "- I'll get the tab widths fixed and check that the settings page still lines up.",
+  "- Tabs keep their width now, in [#123](https://...) from [SCUT-42](scuttle-thread://<childThreadId>). Nobody has checked it on a phone yet.",
 ];
 
 const formatRules = (rules: ReadonlyArray<string>): string =>
@@ -69,6 +71,30 @@ export const AGENT_VOICE_GUIDELINES = [formatRules(LEAD_VOICE_RULES), "", ...EXA
 
 export const leadVoiceGuidelines = (speaksThroughTools: boolean): string =>
   speaksThroughTools ? `${SPEAK_THROUGH_TOOLS}\n${AGENT_VOICE_GUIDELINES}` : AGENT_VOICE_GUIDELINES;
+
+const formatReminder = (lines: ReadonlyArray<string>): string =>
+  ["<scuttle_captain_reminder>", ...lines, "</scuttle_captain_reminder>"].join("\n");
+
+const USER_TURN_REMINDER = formatReminder([
+  "You coordinate. Workers do the code, file, command and web work.",
+  "Call `scuttle_send_to_user` first, with the answer if you have fresh facts, or else one sentence on what you're taking on. Start the workers in that same step.",
+  "Set `scuttle_captain_status` when what you're working on changes.",
+]);
+
+const WAKEUP_REMINDER = formatReminder([
+  "Call `scuttle_send_to_user` only for the combined result of finished work, a decision that blocks on the user, or an urgent or scope-changing finding. The user sees nothing else from this turn.",
+  "Otherwise send nothing. One worker's report, a commit or a check run is not news while related work continues.",
+  "Set `scuttle_captain_status` if the work moved on or finished.",
+]);
+
+/**
+ * Repeats how a captain talks right before the message it answers. It rides on the turn, so the
+ * session's stable prompt stays byte-identical.
+ */
+export const captainTurnReminder = (origin: TurnOrigin | undefined, prompt: string): string => {
+  if (origin === undefined || origin === "user") return USER_TURN_REMINDER;
+  return isWakeup(origin, prompt) ? WAKEUP_REMINDER : "";
+};
 
 /** The reply style every thread shares, without the Agent's delegation and worker-link rules. */
 export const THREAD_VOICE_GUIDELINES = formatRules(THREAD_VOICE_RULES);

@@ -38,6 +38,7 @@ describe("session-scoped Scuttle MCP tools", () => {
     withHarness(async ({ handler, registry }) => {
       const list = async (claims: {
         readonly agentId?: string;
+        readonly agentKind?: "lead";
         readonly delegationId?: string;
       }) => {
         const issued = registry.issueToken({ threadId: "t-1", projectId: "proj-1", ...claims });
@@ -70,10 +71,12 @@ describe("session-scoped Scuttle MCP tools", () => {
         ].sort(),
       );
 
-      const lead = await list({ agentId: "agent-1" });
+      expect((await list({ agentId: "agent-1" })).names).toEqual(plain.names);
+      const lead = await list({ agentId: "agent-1", agentKind: "lead" });
       expect([...lead.names].sort()).toEqual(
         [
           "scuttle_ask_user",
+          "scuttle_captain_status",
           "scuttle_delegate_task",
           "scuttle_environment_links",
           "scuttle_task_status",
@@ -101,9 +104,45 @@ describe("session-scoped Scuttle MCP tools", () => {
       expect(FULL_CATALOG_BYTES).toBeGreaterThan(70_000);
     }));
 
+  it("drops captain status from the same session's list and search after demotion", async () => {
+    let active = true;
+    await withHarness(
+      async ({ registry, rpc }) => {
+        const { authorizationHeader } = registry.issueToken({
+          threadId: "lead",
+          projectId: "project",
+          agentKind: "lead",
+        });
+        const status = "scuttle_captain_status";
+        const check = async () => {
+          const call = async (method: string, params?: unknown) =>
+            (await rpc({ jsonrpc: "2.0", id: 1, method, params }, authorizationHeader)).envelope
+              ?.result;
+          const listed = Schema.decodeUnknownSync(ListedTools)(await call("tools/list"));
+          const result = Schema.decodeUnknownSync(ToolCallResult)(
+            await call("tools/call", {
+              name: "scuttle_tool_search",
+              arguments: { query: "select:" + status },
+            }),
+          );
+          const found = Schema.decodeUnknownSync(SearchResult)(result.structuredContent);
+          for (const { tools } of [listed, found])
+            expect(tools.some((tool) => tool.name === status)).toBe(active);
+        };
+        await check();
+        active = false;
+        await check();
+      },
+      () => ({ isCaptain: () => active }),
+    );
+  });
+
   it("lists byte-identical, name-sorted tools on every call and every turn of a session", () =>
     withHarness(async ({ handler, registry }) => {
-      const listRaw = async (threadId: string, claims: { readonly agentId?: string }) => {
+      const listRaw = async (
+        threadId: string,
+        claims: { readonly agentId?: string; readonly agentKind?: "lead" },
+      ) => {
         const issued = registry.issueToken({ threadId, projectId: "proj-1", ...claims });
         const res = await handler(
           new Request("http://scuttle.local/mcp", {
@@ -120,7 +159,7 @@ describe("session-scoped Scuttle MCP tools", () => {
         return { json: JSON.stringify(result.result.tools), tools: result.result.tools };
       };
 
-      for (const claims of [{}, { agentId: "agent-1" }]) {
+      for (const claims of [{}, { agentId: "agent-1", agentKind: "lead" }] as const) {
         const turn1 = await listRaw("thread-a", claims);
         const turn1Again = await listRaw("thread-a", claims);
         const turn2 = await listRaw("thread-a", claims);

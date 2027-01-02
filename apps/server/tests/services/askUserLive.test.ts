@@ -4,6 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { Project, ThreadDetail } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
+import { SCUTTLE_MCP_TOOLS } from "../../src/mcp/mcpToolDefs.ts";
 import { type ScuttleServerHandle, startScuttleServer } from "../../src/server.ts";
 import { writeFakeScript } from "../support/fakeProvider.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
@@ -11,7 +12,6 @@ import { makeWaitUntil } from "../support/wait.ts";
 import { signedInFetch } from "../support/signedIn.ts";
 
 const waitUntil = makeWaitUntil(6_000, 20);
-const temp = useTempDirs();
 
 const QUESTIONS = {
   title: "Deploy Config",
@@ -92,6 +92,8 @@ afterEach(async () => {
   await stopServer();
   stopServer = async () => undefined;
 });
+// Windows holds the SQLite files open until the server stops.
+const temp = useTempDirs();
 
 const setupLiveServer = async (dir: string, fakeClaudeBody: string) => {
   const previousProbes = process.env.SCUTTLE_DISABLE_STARTUP_PROBES;
@@ -169,7 +171,17 @@ describe("scuttle_ask_user over live HTTP", () => {
     expect(asked.turns).toHaveLength(1);
     expect(asked.turns[0]?.status).toBe("completed");
     expect(asked.turns[0]?.approvals[0]?.status).toBe("pending");
-    expect(JSON.parse(asked.turns[0]?.assistantMessage ?? "")).toMatchObject({ status: "asked" });
+    const result = Schema.decodeUnknownSync(
+      Schema.fromJsonString(
+        Schema.Struct({ status: Schema.Literal("asked"), next: Schema.String }),
+      ),
+    )(asked.turns[0]?.assistantMessage ?? "");
+    const tool = SCUTTLE_MCP_TOOLS.find((entry) => entry.name === "scuttle_ask_user");
+    for (const text of [tool?.description, result.next]) {
+      expect(text).toContain("Continue independent work.");
+      expect(text).toContain("End your turn when nothing else can proceed.");
+      expect(text).toContain("next message");
+    }
 
     const path = `/api/threads/${threadId}/approvals/${approvalId}`;
     expect((await env.api(path, "POST", {})).status).toBe(400);

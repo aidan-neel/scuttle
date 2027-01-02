@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn } from "bun
 import { getHarnessAdapter } from "../../src/providers/registry.ts";
 import { hydrateShellPath } from "../../src/providers/shellPath.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
-import { DELEGATION_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegationWakeup.ts";
+import { CAPTAIN_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegationWakeup.ts";
 import * as checkpointStore from "../../src/services/threadCheckpointStore.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 import { sampleTurnClock, TurnTimeoutError } from "../../src/services/turnTimeout.ts";
@@ -178,7 +178,7 @@ describe("a turn that works past the time limit", () => {
       status: "failed",
       resultSummary: expect.stringMatching(/^Scuttle stopped this turn after/),
     });
-    expect((await crew.wakeups())[0]?.userMessage).toBe(DELEGATION_WAKEUP_PROMPT);
+    expect((await crew.wakeups())[0]?.userMessage).toBe(CAPTAIN_WAKEUP_PROMPT);
   });
 
   it("waits for a person to answer for as long as it takes", async () => {

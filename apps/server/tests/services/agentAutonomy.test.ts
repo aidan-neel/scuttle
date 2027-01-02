@@ -8,6 +8,7 @@ import {
   THREAD_AUTONOMY_CONTEXT,
 } from "../../src/services/agent/agentAutonomy.ts";
 import {
+  CAPTAIN_WAKEUP_PROMPT,
   DELEGATION_WAKEUP_PROMPT,
   makeDelegationWakeup,
   PARTIAL_WAKEUP_PROMPT,
@@ -192,10 +193,7 @@ describe("delegation wakeups", () => {
     for (const userMessage of [
       DELEGATION_WAKEUP_PROMPT,
       PARTIAL_WAKEUP_PROMPT,
-      DELEGATION_WAKEUP_PROMPT.replace(
-        "Do what is small yourself. Start a fresh worker only for a larger independent task.",
-        "Start a fresh worker only for outstanding tasks or specific gaps.",
-      ),
+      CAPTAIN_WAKEUP_PROMPT,
       PREVIOUS_DELEGATION_WAKEUP_PROMPT,
       INLINE_DEFAULT_WAKEUP_PROMPT,
       LEGACY_DELEGATION_WAKEUP_PROMPT,

@@ -1,7 +1,7 @@
 export const MAX_INSTRUCTIONS_CHARS = 6000;
 
 export const DELEGATION_RULE =
-  "Work inline by default: do a single focused task yourself, in this thread on your own model, checks included. Start workers with `scuttle_delegate_task` only for two or more independent tasks, when the user asks for workers, models or a workflow, for `review`, `panel` or `council`, another project or machine, or noisy read-only exploration.";
+  "You coordinate; workers do the work. Give every code change, file read, command and web lookup to a worker with `scuttle_delegate_task`, however small, unless the user asks you to do it yourself. Use Scuttle's own tools yourself.";
 
 export const REVIEW_RULE = [
   "If one worker reports passing tests, typecheck and lint, skip separate review and verification unless the user requested review, panel or council, the change is high-risk, cross-cutting or ambiguous, or the worker flagged doubts, needs_review or incomplete checks.",
@@ -19,7 +19,7 @@ const ROLE_GUIDE = [
   "Pass `role` to `scuttle_delegate_task` and omit providerId, model and effort unless the user picks models.",
   ACROSS_MODELS_RULE,
   "Size each worker to its task. Use `medium` for simple, bounded or routine tasks (small edits, lookups, tests, config, copy changes); `high` for complex coding, debugging, design (Bard first, then Paper, then code) and architecture; `ultra` for maximum-intelligence problems, used rarely and only when strictly required. Use a configured custom role key when its description fits.",
-  "Dispatch promptly with a self-contained brief, after only minimal reads to split work.",
+  "Dispatch promptly with a self-contained brief. Don't explore first: tell the worker what to find out.",
   REVIEW_RULE,
   "Use `review` for one reviewer, `panel` for the Review group and `council` for Council. When reviewing, choose someone who never wrote the code.",
 ].join("\n");
@@ -35,7 +35,7 @@ const ORCHESTRATION_RULES = [
   "Scuttle wakes you as workers settle. Act on new results and end your turn when progress depends on running workers. Never poll or redo their work.",
   "Share a decision that several workers need with `scuttle_findings`, not one by one. Workers share discoveries the same way; new ones open your turns.",
   "To add a small piece of scope to a running worker, send it `scuttle_task_message`: it arrives as the worker's next turn. Use `scuttle_task_steer` when the worker must change course now. Never cancel and restart a worker for either.",
-  "Do small follow-ups to settled work yourself on the worker's branch. For larger ones and reviews, start a fresh worker. Use `scuttle_task_message` on a settled worker only when it holds expensive uncommitted worktree state or a live process.",
+  "For fixes, follow-ups and reviews of settled work, start a fresh worker on the same branch. Use `scuttle_task_message` on a settled worker only when it holds expensive uncommitted worktree state or a live process.",
   "Each delegation gets an issue; pass `issueId` to reuse or share one. It moves to in_review once its workers settle.",
 ];
 

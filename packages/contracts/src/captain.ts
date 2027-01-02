@@ -1,5 +1,6 @@
 import { BOT_COLORS, BOT_SHAPES } from "@scuttle/shared/botAvatar";
 import { AgentId, ThreadId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { AgentModelStack } from "./agent.ts";
 import { ModelSelection } from "./provider.ts";
@@ -53,6 +54,9 @@ const Stack = Schema.Struct({
   review: Seat,
   fast: Seat,
 } satisfies Record<keyof AgentModelStack, typeof Seat>);
+export const CAPTAIN_STATUS_MAX_LENGTH = 80;
+const CaptainStatus = Schema.NonEmptyString.check(Schema.isMaxLength(CAPTAIN_STATUS_MAX_LENGTH));
+
 export const CaptainFacet = Schema.Struct({
   name: Name,
   avatar: CaptainAvatar,
@@ -65,6 +69,8 @@ export const CaptainFacet = Schema.Struct({
   checkInIntervalMinutes: Interval,
   pinned: Schema.Boolean,
   legacyAgentId: Schema.NullOr(AgentId),
+  /** What the captain is doing now, in its own words. Older servers leave it out. */
+  status: Schema.NullOr(CaptainStatus).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 });
 export type CaptainFacet = typeof CaptainFacet.Type;
 

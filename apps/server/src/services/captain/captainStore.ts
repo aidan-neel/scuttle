@@ -3,9 +3,12 @@ import { CaptainFacet, CaptainCrewSummary } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { needsRows, totalNeeds } from "./ThreadAskService.ts";
+export const hasCaptain = (db: Database, threadId: string) =>
+  db.query("SELECT 1 FROM thread_captains WHERE thread_id=?").get(threadId) !== null;
+
 export const select = `SELECT thread_id AS threadId,name,avatar_json AS avatar,description,alias,visibility,
  drive_path AS drivePath,limits_json AS limits,default_model_stack_json AS defaultModelStack,
- check_in_interval_minutes AS checkInIntervalMinutes,pinned,legacy_agent_id AS legacyAgentId FROM thread_captains`;
+ check_in_interval_minutes AS checkInIntervalMinutes,pinned,legacy_agent_id AS legacyAgentId,status FROM thread_captains`;
 export type Row = {
   threadId: string;
   avatar: string;

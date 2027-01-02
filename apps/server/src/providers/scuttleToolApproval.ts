@@ -1,3 +1,4 @@
+import { CAPTAIN_STATUS_TOOL } from "../mcp/captainMcpTools.ts";
 import { SCUTTLE_MCP_TOOLS } from "../mcp/mcpToolDefs.ts";
 import { QUESTION_TOOL_NAMES, TOOL_CALL_NAME, TOOL_SEARCH_NAME } from "../mcp/sessionTools.ts";
 import { SEND_TO_USER_TOOL } from "../mcp/speechMcpTools.ts";
@@ -34,6 +35,7 @@ const ASK_MODE_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   "scuttle_perf_query",
   "scuttle_send_image",
   SEND_TO_USER_TOOL,
+  CAPTAIN_STATUS_TOOL,
   "scuttle_worktree_list",
   "scuttle_worktree_status",
   "scuttle_pr_read",
@@ -93,7 +95,10 @@ export const isAskModeAllowedScuttleTool = (
 export const isScuttleSpeechTool = (toolName: string, input: Record<string, unknown>): boolean => {
   const call = effectiveScuttleCall(toolName, input);
   return (
-    call !== undefined && (call.name === SEND_TO_USER_TOOL || QUESTION_TOOL_NAMES.has(call.name))
+    call !== undefined &&
+    (call.name === SEND_TO_USER_TOOL ||
+      call.name === CAPTAIN_STATUS_TOOL ||
+      QUESTION_TOOL_NAMES.has(call.name))
   );
 };
 

@@ -10,6 +10,10 @@ import * as Schema from "effect/Schema";
 import { makeAppLayer } from "../src/appLayer.ts";
 import { handleApiRequest } from "../src/httpRoutes.ts";
 import { executeMcpTool } from "../src/mcp/ScuttleMcpServer.ts";
+import { sessionToolNames } from "../src/mcp/sessionTools.ts";
+import { wrapPromptForThread } from "../src/services/agent/agentContext.ts";
+import { CAPTAIN_WAKEUP_PROMPT } from "../src/services/agent/agentDelegationWakeup.ts";
+import { readThreadById, updateThreadContextHash } from "../src/services/threadStore.ts";
 import { buildScuttleMcpDeps } from "../src/mcp/wireMcpDeps.ts";
 import { claudeAdapter } from "../src/providers/claudeAdapter.ts";
 import { ProjectService } from "../src/services/ProjectService.ts";
@@ -103,6 +107,7 @@ const setup = async () => {
     },
   };
 };
+const TurnCount = Schema.Struct({ turns: Schema.Array(Schema.Unknown) });
 let app: Awaited<ReturnType<typeof setup>>;
 beforeEach(async () => {
   app = await setup();
@@ -152,6 +157,103 @@ it("promotes and demotes a captain, hydrates crew, and restores versioned Drive 
   await api(base + "/captain", "DELETE");
   expect(await api("captains")).toEqual([]);
   expect(await api(base)).toMatchObject({ thread: { id } });
+});
+
+const wrapTurn = (userPrompt: string, origin: C.TurnOrigin = "user") =>
+  wrapPromptForThread({
+    db: app.db,
+    thread: { ...readThreadById(app.db, app.id)!, providerSessionId: "session" },
+    apiBaseUrl: "http://scuttle.local",
+    hasScuttleTools: true,
+    userPrompt,
+    origin,
+  });
+
+it("upgrades an existing sidebar thread to a captain session without an agent", async () => {
+  const { db, id, promote } = app;
+  db.query(`INSERT INTO turns(id,thread_id,seq,user_message,assistant_message,status,started_at,model_selection_json)
+    VALUES ('earlier',?,1,'Hi','Hello','completed','2026-12-01','{}')`).run(id);
+  await promote();
+  expect(db.query("SELECT id FROM agents WHERE primary_thread_id=?").get(id)).toBeNull();
+  await expect(app.api(app.base + "/promote-to-agent", "POST", {})).rejects.toThrow("409");
+  const user = wrapTurn("Fix the tabs");
+  expect(user.agentId).toBeUndefined();
+  expect(user.speaksThroughTools).toBe(true);
+  for (const tool of ["scuttle_send_to_user", "scuttle_captain_status", "scuttle_delegate_task"])
+    expect(sessionToolNames(user).has(tool)).toBe(true);
+  for (const prompt of [user.prompt, user.freshSessionPrompt]) {
+    expect(prompt).toContain("You coordinate; workers do the work.");
+    expect(prompt).toContain("The user never sees your normal text");
+    expect(prompt).toContain("Call `scuttle_send_to_user` first");
+  }
+  updateThreadContextHash(db, id, user.pendingEffects.contextHash!);
+  const wake = wrapTurn(CAPTAIN_WAKEUP_PROMPT, "system");
+  expect(wake.prompt).not.toContain("You coordinate; workers do the work.");
+  expect(wake.prompt).toContain("Otherwise send nothing.");
+  expect(wake.freshSessionPrompt).toContain("Otherwise send nothing.");
+  expect(wrapTurn("And the sidebar?").prompt).toContain("Call `scuttle_send_to_user` first");
+});
+
+it.each(["demoted", "crew"])(
+  "promotes a %s thread to an active lead and respects later demotion",
+  async (prior) => {
+    const { api, base, db, id, tool } = app;
+    if (prior === "demoted") {
+      await app.promote();
+      await api(base + "/captain", "DELETE");
+    } else {
+      const owner = Schema.decodeUnknownSync(C.Thread)(await api(base + "/side-chat", "POST", {}));
+      const path = "threads/" + owner.id;
+      await api(path + "/promote-captain", "POST", { name: "Navigator" });
+      await api(path + "/crew/" + id, "POST");
+      expect(readThreadById(db, id)?.captainThreadId).toBe(owner.id);
+    }
+    const { agent } = Schema.decodeUnknownSync(C.PromoteThreadToAgentResult)(
+      await api(base + "/promote-to-agent", "POST", { seedFromHistory: false }),
+    );
+    const status = () => tool("scuttle_captain_status", { status: "Checking tabs" });
+    expect(readThreadById(db, id)?.captain?.legacyAgentId).toBe(agent.id);
+    expect(readThreadById(db, id)?.captainThreadId).toBeUndefined();
+    const active = wrapTurn("Check tabs");
+    expect(sessionToolNames(active).has("scuttle_captain_status")).toBe(true);
+    expect(active.speaksThroughTools).toBe(true);
+    expect(active.prompt).toContain("<scuttle_captain_reminder>");
+    expect(await status()).toEqual({ status: "Checking tabs" });
+    await api(base + "/captain", "DELETE");
+    await api("agents/" + agent.id, "PATCH", { name: "Edited" });
+    expect(readThreadById(db, id)?.captain).toBeUndefined();
+    const demoted = wrapTurn("Hello");
+    expect(sessionToolNames(demoted).has("scuttle_captain_status")).toBe(false);
+    expect(demoted.speaksThroughTools).not.toBe(true);
+    expect(demoted.prompt).not.toContain("<scuttle_captain_reminder>");
+    await expect(status()).rejects.toThrow("Captain not found");
+    await app.promote();
+    expect(await status()).toEqual({ status: "Checking tabs" });
+  },
+);
+
+it("sets the sidebar status with the captain tool and posts nothing in chat", async () => {
+  const { api, id, base, promote, tool } = app;
+  await expect(tool("scuttle_captain_status", { status: "Too early" })).rejects.toThrow();
+  await promote();
+  const turnsBefore = await api(base);
+
+  expect(await tool("scuttle_captain_status", { status: "Fixing the tabs" })).toEqual({
+    status: "Fixing the tabs",
+  });
+  expect(await api("captains")).toMatchObject([
+    { threadId: id, captain: { status: "Fixing the tabs" } },
+  ]);
+  const turnsAfter = await api(base);
+  expect(turnsAfter).toMatchObject({ thread: { captain: { status: "Fixing the tabs" } } });
+  expect(Schema.decodeUnknownSync(TurnCount)(turnsAfter)).toEqual(
+    Schema.decodeUnknownSync(TurnCount)(turnsBefore),
+  );
+
+  await expect(tool("scuttle_captain_status", { status: "x".repeat(81) })).rejects.toThrow("80");
+  await expect(tool("scuttle_captain_status", { status: 5 })).rejects.toThrow();
+  expect(await tool("scuttle_captain_status", { status: "" })).toEqual({ status: null });
+  expect(await api(base)).toMatchObject({ thread: { captain: { status: null } } });
 });
 
 it("hydrates bulk changes and archives settled threads", async () => {
