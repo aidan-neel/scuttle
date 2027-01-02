@@ -163,9 +163,9 @@ export const makeBotMessaging = Effect.gen(function* () {
         const { turn } = event;
         if (
           turnId === null &&
-          turn.userMessage === prompt &&
-          turn.startedAt >= sentAt &&
-          (!messageId || matchesMessage(turn, messageId))
+          (messageId
+            ? matchesMessage(turn, messageId)
+            : turn.userMessage === prompt && turn.startedAt >= sentAt)
         )
           turnId = turn.id;
         if (turn.id === turnId && turn.status !== "running") finish({ kind: "settled", turn });

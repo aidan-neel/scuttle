@@ -172,6 +172,7 @@ export const queueRetryFirst = (input: {
     threadId,
     prompt: turn.userMessage,
     ...omitUndefined({
+      routing: readRouting(db, "turns", turn.id),
       attachments: turn.attachments,
       promptChips: turn.promptChips,
       origin: turn.origin,

@@ -43,6 +43,7 @@ export const prepareContinuation = (
   const prior = readRouting(db, "turns", turnId);
   const originalTurnId = prior?.kind === "continuation" ? prior.originalTurnId : turnId;
   return () => {
+    if (pendingContinuation(db, thread.id)) throw new Error("A continuation is already pending.");
     const item = enqueueTurn(db, {
       id: "resume:" + turnId,
       threadId: thread.id,
