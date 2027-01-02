@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [0.15.0] - 2027-01-02
+
+### Workspace
+
+- Captains show a short activity summary in the sidebar. Open a Captain to see its workers, or edit its settings in one place and save once. (#567, #568)
+- The home composer sits lower. Pull requests and Reviews now open separately. (#568)
+- Choose whether an automation should triage issues, label and comment, or fix them and open a pull request. (#568)
+
+### Settings and performance
+
+- Usage shows the last 24 hours and displays indexed totals while the rest loads. Limits now includes Grok Build. (#568)
+- Drive loads its file tree in one request and keeps recently opened folders ready. (#568)
+- Model stack opens directly to roles and seats. Voice controls, dictionary corrections, and skill folders are easier to find. (#568)
+
+### Fixes
+
+- Restored automatic desktop sign-in and sized image previews to fit the image and window. (#566)
+- Muse Code shows the model names reported by the CLI. (#568)
+
+## Earlier changes through 0.14.0
+
 ### Security
 
 - The Scuttle server now needs a sign-in, so other users and programs on your machine can't use it. The desktop app, `scuttle` commands, SSH hosts and linked machines sign in by themselves. In a browser, use `scuttle serve --open` or the new `scuttle open`, which gives you a link that works once. The browser stays signed in for 90 days.
