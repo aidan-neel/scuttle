@@ -24,7 +24,6 @@ import { crossfade } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
 import { CompactingNoticeContext, CompactingRow } from "./CompactingRow.tsx";
 import { TurnFailureMessage } from "./TurnFailure.tsx";
-import { WorkContract } from "./WorkContract.tsx";
 import { useWorkReveal, type WorkReveal } from "./workReveal.ts";
 
 const STATUS_LEAD: Record<ThreadTurn["status"], string> = {
@@ -76,18 +75,6 @@ const MIN_RECEIPT_MS = 1000;
 
 const isFailedStep = (step: ActivityItem) => step.status === "failed" || step.kind === "error";
 
-const failedNote = (turn: ThreadTurn): string => {
-  if (turn.status !== "completed") return "";
-  const failed = turn.activities.filter(isFailedStep).length;
-  return failed > 0 ? `, ${failed} failed` : "";
-};
-
-const hasCompletedCompaction = (turn: ThreadTurn): boolean =>
-  turn.status === "completed" &&
-  turn.activities.some(
-    (activity) => activity.kind === "compaction" && activity.status === "completed",
-  );
-
 const isRunningCompaction = (activity: ActivityItem): boolean =>
   activity.kind === "compaction" && activity.status === "running";
 
@@ -103,7 +90,6 @@ function StatusClock({ turn, spinner }: { readonly turn: ThreadTurn; readonly sp
   const live = turn.status === "running";
   const now = useLiveNow(live);
   const ms = live ? elapsedSince(turn.startedAt, now) : Math.max(settledMs(turn), MIN_RECEIPT_MS);
-  const compactedNote = hasCompletedCompaction(turn) ? " · compacted" : "";
 
   return (
     <>
@@ -114,8 +100,6 @@ function StatusClock({ turn, spinner }: { readonly turn: ThreadTurn; readonly sp
         <span data-work-live={live ? "" : undefined}>
           {`${STATUS_LEAD[turn.status]} `}
           <RollingText text={formatLiveElapsed(ms)} live={live} />
-          {compactedNote}
-          {failedNote(turn)}
         </span>
       </Shimmer>
     </>
@@ -175,6 +159,7 @@ function TraceStep({ step, live }: { readonly step: ActivityItem; readonly live:
           />
         </span>
         {live && <StepClock since={step.startedAt} />}
+        {failed && !live && <span className="shrink-0 text-danger/80">Failed</span>}
         {took !== null && took >= MIN_RECEIPT_MS && (
           <span data-step-took="" className="shrink-0 text-fg-faint tabular-nums">
             {formatLiveElapsed(took)}
@@ -184,7 +169,7 @@ function TraceStep({ step, live }: { readonly step: ActivityItem; readonly live:
       <AnimatePresence initial={false}>
         {open && canExpand && (
           <HeightReveal className="overflow-hidden">
-            <pre className="mt-1 mb-1.5 ml-6 max-h-48 overflow-auto rounded-control bg-chrome/80 px-3 py-2 font-mono text-[0.75rem] leading-[1.5] whitespace-pre-wrap break-words text-fg-muted">
+            <pre className="mt-1 mb-1.5 ml-6 max-h-48 overflow-auto rounded-control border border-edge bg-(--code-block-bg) px-3 py-2 font-mono text-[0.75rem] leading-[1.5] whitespace-pre-wrap break-words text-fg-muted">
               {detail}
             </pre>
           </HeightReveal>
@@ -236,7 +221,6 @@ export function WorkProgress({
   const [toggled, setToggled] = useState<boolean | null>(null);
   const panelId = useId();
   const working = turn.status === "running";
-  const [mountedRunning] = useState(working);
   const allSteps = turn.activities.filter(
     (activity) => activity.kind !== "thinking" && !isRunningCompaction(activity),
   );
@@ -255,12 +239,9 @@ export function WorkProgress({
   const error = failureError(turn);
   const failure = error.length > 0;
 
-  if (inLeadChat && turn.status === "completed" && toggled === null) {
-    // Keep the live row's space so the reply and closing approval stay anchored.
-    return mountedRunning ? <div aria-hidden="true" className="h-6" /> : null;
-  }
+  const leaves = inLeadChat && turn.status === "completed" && toggled === null;
 
-  return (
+  const row = (
     <div
       data-work-row={working ? "working" : "receipt"}
       data-work-reveal={reveal}
@@ -317,9 +298,6 @@ export function WorkProgress({
                 <StatusClock turn={turn} spinner={!inLeadChat} />
               )}
             </span>
-            {compacting === null && turn.status !== "completed" && (
-              <WorkContract turn={turn} showStep={!shown && !waiting} />
-            )}
             {hasTrace && (
               <Icon
                 icon={ChevronRightIcon}
@@ -378,5 +356,17 @@ export function WorkProgress({
         )}
       </AnimatePresence>
     </div>
+  );
+
+  if (!inLeadChat) return row;
+
+  return (
+    <AnimatePresence initial={false}>
+      {!leaves && (
+        <HeightReveal key="row" className="overflow-x-visible">
+          <div className="pb-2">{row}</div>
+        </HeightReveal>
+      )}
+    </AnimatePresence>
   );
 }
