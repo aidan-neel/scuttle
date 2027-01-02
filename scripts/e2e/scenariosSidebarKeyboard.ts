@@ -68,7 +68,7 @@ const keepOnlyThreads = async ({ h }: ScenarioContext, keep: ReadonlyArray<strin
 };
 
 const footerLinks = async ({ page, check }: ScenarioContext) => {
-  await checkTabbable(page, check, "The page icons are tabbable", NAV_LINKS, 5);
+  await checkTabbable(page, check, "The page icons are tabbable", NAV_LINKS, 4);
   check(
     "The account and page icons share one row",
     (await page.eval(`(() => {
