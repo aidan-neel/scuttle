@@ -4,11 +4,7 @@ import { InboxSourcesProvider } from "@/components/inbox/InboxSourcesProvider.ts
 import { issueSearchParam } from "@/components/issues/issueSheetModel.ts";
 import { PageHeader } from "@/components/shell/PageHeader.tsx";
 import { Button } from "@/components/ui/Button.tsx";
-import {
-  PIXEL_OPEN_SYMBOL,
-  PixelArtBoard,
-  PixelArtEmptyState,
-} from "@/components/ui/PixelArtEmpty.tsx";
+import { EmptyState, EmptyStateAction } from "@/components/ui/EmptyState.tsx";
 import { ToolbarSearch } from "@/components/ui/ToolbarSearch.tsx";
 import { WorkBoard } from "@/components/work/WorkBoard.tsx";
 import { useWorkDecisions } from "@/components/work/useWorkDecisions.tsx";
@@ -74,16 +70,11 @@ function WorkPage() {
         </Button>
       </PageHeader>
       {empty && !searching && !loading ? (
-        <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-6 pb-20">
-          <PixelArtEmptyState
-            art={<PixelArtBoard symbol={PIXEL_OPEN_SYMBOL} tone="blue" />}
-            title="No work yet"
-          >
-            <Button variant="keycap" size="lg" onClick={() => void navigate(homeLocation())}>
-              New thread
-            </Button>
-          </PixelArtEmptyState>
-        </div>
+        <EmptyState mascot="work" title="No work yet">
+          <EmptyStateAction onClick={() => void navigate(homeLocation())}>
+            New thread
+          </EmptyStateAction>
+        </EmptyState>
       ) : empty && searching ? (
         <p className="grid min-h-0 flex-1 place-items-center px-6 pb-20 text-label text-fg-muted">
           Nothing matches “{query.trim()}”.

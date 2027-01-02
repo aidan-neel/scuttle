@@ -12,6 +12,7 @@ import { RemoveExternalSkillDialog } from "./external/RemoveExternalSkillDialog.
 import { SkillActionsMenu } from "./SkillActionsMenu.tsx";
 import { SkillEditFooter } from "./SkillEditFooter.tsx";
 import { SkillFacts } from "./SkillFacts.tsx";
+import { EmptyState, EmptyStateAction } from "@/components/ui/EmptyState.tsx";
 import { type SkillDetailState, SkillFileView } from "./SkillFileView.tsx";
 import { SkillsCatalogList } from "./SkillsCatalogList.tsx";
 
@@ -19,13 +20,6 @@ interface OpenSkillFile {
   readonly skillId: string;
   readonly file: string;
 }
-
-const emptyListMessage = (skillCount: number, builtInSkillsOff: boolean): string => {
-  if (skillCount > 0) return "No matching skills.";
-  return builtInSkillsOff
-    ? "No personal skills yet. Scuttle's own skills are off in Settings."
-    : "No skills yet.";
-};
 
 const sourceLabel = (skill: ScuttleSkill, external: ExternalSkill | null): string | null => {
   switch (skill.source) {
@@ -48,7 +42,6 @@ const removeCopyLabel = (skill: ScuttleSkill, external: ExternalSkill | null): s
 
 interface SkillsCatalogPaneProps {
   readonly skills: ReadonlyArray<ScuttleSkill>;
-  readonly builtInSkillsOff: boolean;
   readonly harnesses: ReadonlyArray<HarnessSyncState>;
   readonly localEdits: ReadonlyArray<string>;
   readonly external: ExternalSkillActions;
@@ -65,11 +58,11 @@ interface SkillsCatalogPaneProps {
   ) => Promise<{ readonly content: string; readonly file: string }>;
   readonly onSaveSkillFile: (id: string, content: string, file?: string) => Promise<unknown>;
   readonly onDeleteSkill: (id: string) => Promise<boolean>;
+  readonly onWriteSkill: () => void;
 }
 
 export function SkillsCatalogPane({
   skills,
-  builtInSkillsOff,
   harnesses,
   localEdits,
   external,
@@ -83,8 +76,10 @@ export function SkillsCatalogPane({
   onLoadRawFile,
   onSaveSkillFile,
   onDeleteSkill,
+  onWriteSkill,
 }: SkillsCatalogPaneProps) {
   const { getSkillDetail } = useWorkspaceActions();
+  const loading = useWorkspaceSelector((s) => s.loading);
   const leadAgent = useWorkspaceSelector((s) => s.agents[0] ?? null);
   const [query, setQuery] = useState("");
   const [openFile, setOpenFile] = useState<OpenSkillFile | null>(null);
@@ -243,6 +238,14 @@ export function SkillsCatalogPane({
     />
   );
 
+  if (!loading && skills.length === 0 && unloadable.length === 0 && external.loadError === null) {
+    return (
+      <EmptyState mascot="skills" title="No skills yet">
+        <EmptyStateAction onClick={onWriteSkill}>New skill</EmptyStateAction>
+      </EmptyState>
+    );
+  }
+
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden max-md:flex-col">
       <SkillsCatalogList
@@ -251,7 +254,7 @@ export function SkillsCatalogPane({
         visible={visible}
         unloadable={unloadable}
         loadError={external.loadError}
-        emptyMessage={emptyListMessage(skills.length, builtInSkillsOff)}
+        emptyMessage={skills.length > 0 ? "No matching skills." : "No skills yet."}
         activeSkillId={activeUnloadable?.id ?? activeSkill?.id ?? null}
         editedSet={editedSet}
         updateSet={updateSet}

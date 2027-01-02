@@ -8,13 +8,10 @@ import { useOpenCreateAgent } from "@/components/shell/openCreateAgent.ts";
 import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
 import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
 import { Button } from "@/components/ui/Button.tsx";
+import { EmptyState, EmptyStateAction } from "@/components/ui/EmptyState.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import {
-  PIXEL_AUTOMATION_SYMBOL,
-  PixelArtBoard,
-  PixelArtEmptyState,
-} from "@/components/ui/PixelArtEmpty.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
+import { cn } from "@/lib/utils.ts";
 import { useWorkspaceTarget } from "@/lib/workspaceScope.ts";
 import { useAutomations, useRuns } from "./useAutomations.ts";
 import { cadenceText, dayText, localTime, sourceText } from "./scheduleView.ts";
@@ -49,27 +46,12 @@ function AutomationList({
   tasks,
   now,
   select,
-  create,
 }: {
   agents: readonly Agent[];
   tasks: readonly ScheduledTask[];
   now: Date;
   select: (id: string, agentId: string) => void;
-  create: () => void;
 }) {
-  if (!tasks.length)
-    return (
-      <div className="grid min-h-full place-items-center pb-20">
-        <PixelArtEmptyState
-          art={<PixelArtBoard symbol={PIXEL_AUTOMATION_SYMBOL} tone="blue" />}
-          title="No automations yet"
-        >
-          <Button type="button" variant="keycap" size="lg" onClick={create}>
-            New automation
-          </Button>
-        </PixelArtEmptyState>
-      </div>
-    );
   return (
     <div className="@container mx-auto max-w-[72rem] pt-6">
       <div className={"hidden h-10 px-3 text-label text-fg-muted @min-[65rem]:grid " + columns}>
@@ -198,28 +180,21 @@ export function Automations({
     return (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <AutomationsHeader />
-        <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-6 pb-20">
-          <PixelArtEmptyState
-            art={<PixelArtBoard symbol={PIXEL_AUTOMATION_SYMBOL} tone="stone" />}
-            title="No agents yet"
-            description="Create an agent to set up automations."
-          >
-            <Button type="button" variant="keycap" size="lg" onClick={openCreateAgent}>
-              Create agent
-            </Button>
-          </PixelArtEmptyState>
-        </div>
+        <EmptyState mascot="agents" title="No agents yet">
+          <EmptyStateAction onClick={openCreateAgent}>New agent</EmptyStateAction>
+        </EmptyState>
       </div>
     );
   const runs = history?.runs ?? [];
   const index = runs.findIndex((r) => r.id === runId);
   const run = runs[index];
+  const empty = tasks.length === 0;
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {!task && (
         <AutomationsHeader
           action={
-            tasks.length > 0 ? (
+            !empty ? (
               <Button
                 type="button"
                 variant="primary"
@@ -233,20 +208,18 @@ export function Automations({
           }
         />
       )}
-      <div className="min-h-0 flex-1 overflow-auto px-6 pb-12">
+      <div className={cn("min-h-0 flex-1 overflow-auto", empty ? "flex flex-col" : "px-6 pb-12")}>
         {setup === undefined && (error || history?.error) && (
           <p role="alert" className="my-3 text-center text-danger">
             {error || history?.error}
           </p>
         )}
-        {!task ? (
-          <AutomationList
-            agents={agents}
-            tasks={tasks}
-            now={now}
-            select={select}
-            create={() => show(null)}
-          />
+        {empty ? (
+          <EmptyState mascot="automations" title="No automations yet">
+            <EmptyStateAction onClick={() => show(null)}>New automation</EmptyStateAction>
+          </EmptyState>
+        ) : !task ? (
+          <AutomationList agents={agents} tasks={tasks} now={now} select={select} />
         ) : run ? (
           <RunDetail
             run={run}

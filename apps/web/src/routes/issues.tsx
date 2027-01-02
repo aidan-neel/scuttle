@@ -22,13 +22,9 @@ import {
   type IssuePresetFilter,
 } from "@/components/issues/issueMeta.ts";
 import { Button } from "@/components/ui/Button.tsx";
+import { EmptyState, EmptyStateAction } from "@/components/ui/EmptyState.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { LazyMount } from "@/components/ui/LazyMount.tsx";
-import {
-  PIXEL_OPEN_SYMBOL,
-  PixelArtBoard,
-  PixelArtEmptyState,
-} from "@/components/ui/PixelArtEmpty.tsx";
 import { preloadableLazy } from "@/components/ui/preloadableLazy.ts";
 import { ToolbarSearch } from "@/components/ui/ToolbarSearch.tsx";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
@@ -212,21 +208,13 @@ function IssuesPage() {
 
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
           {issues.length === 0 && !workspaceLoading ? (
-            <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-6 pb-20">
-              <PixelArtEmptyState
-                art={<PixelArtBoard symbol={PIXEL_OPEN_SYMBOL} tone="blue" />}
-                title="No issues yet"
+            <EmptyState mascot="issues" title="No issues yet">
+              <EmptyStateAction
+                onClick={(event) => openCreateInColumn("todo", event.currentTarget)}
               >
-                <Button
-                  type="button"
-                  variant="keycap"
-                  size="lg"
-                  onClick={(event) => openCreateInColumn("todo", event.currentTarget)}
-                >
-                  New issue
-                </Button>
-              </PixelArtEmptyState>
-            </div>
+                New issue
+              </EmptyStateAction>
+            </EmptyState>
           ) : (
             <IssueCardMenuProvider
               onDeleted={(deleted) => deleted.id === selectedIssue?.id && selectIssue(null)}

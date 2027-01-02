@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils.ts";
 import { BOT_DITHER_PALETTES, ditherLevel, litFromAbove } from "./ditherPixels.ts";
 
-export type PixelSymbol = ReadonlyArray<string>;
+type PixelSymbol = ReadonlyArray<string>;
 
 export const PIXEL_MERGE_SYMBOL: PixelSymbol = [
   ".###.....###.",
@@ -18,38 +18,6 @@ export const PIXEL_MERGE_SYMBOL: PixelSymbol = [
   "....#...#....",
   "....##.##....",
   ".....###.....",
-];
-
-export const PIXEL_OPEN_SYMBOL: PixelSymbol = [
-  "....#####....",
-  "..###...###..",
-  ".##.......##.",
-  ".#.........#.",
-  "##....#....##",
-  "#....###....#",
-  "#...#####...#",
-  "#....###....#",
-  "##....#....##",
-  ".#.........#.",
-  ".##.......##.",
-  "..###...###..",
-  "....#####....",
-];
-
-export const PIXEL_AUTOMATION_SYMBOL: PixelSymbol = [
-  "....#####....",
-  "..###...###..",
-  ".##.......##.",
-  ".#....#....#.",
-  "##....#....##",
-  "#.....#.....#",
-  "#.....##....#",
-  "#......##...#",
-  "##......#..##",
-  ".#.........#.",
-  ".##.......##.",
-  "..###...###..",
-  "....#####....",
 ];
 
 const DOT = 2;
@@ -133,13 +101,9 @@ export function PixelArtBoard({
 export function PixelArtEmptyState({
   art,
   title,
-  description,
-  children,
 }: {
   readonly art: ReactNode;
   readonly title: string;
-  readonly description?: string;
-  readonly children?: ReactNode;
 }) {
   return (
     <div className="flex flex-col items-center px-6 py-16 text-center">
@@ -147,12 +111,6 @@ export function PixelArtEmptyState({
       <h2 className="mt-5 text-[1.25rem] leading-7 font-medium tracking-[-0.014em] text-balance text-fg">
         {title}
       </h2>
-      {description !== undefined && description !== "" && (
-        <p className="mt-1 max-w-[25rem] text-label text-balance text-fg-secondary">
-          {description}
-        </p>
-      )}
-      {children !== undefined && <div className="mt-6 flex items-center gap-2">{children}</div>}
     </div>
   );
 }

@@ -39,7 +39,6 @@ const KIND_OPTIONS: ReadonlyArray<SegmentOption<TargetKind>> = [
 
 interface NewReviewDialogProps {
   readonly open: boolean;
-  readonly initialKind: TargetKind;
   readonly settings: ReviewSettings | null;
   readonly onOpenChange: (open: boolean) => void;
   readonly onCreated: (review: ReviewSummary) => void;
@@ -47,7 +46,6 @@ interface NewReviewDialogProps {
 }
 
 function NewReviewForm({
-  initialKind,
   settings,
   onOpenChange,
   onCreated,
@@ -70,7 +68,7 @@ function NewReviewForm({
   const [draft, setDraft] = useState<NewReviewDraft>(() => ({
     projectId:
       (projects.find((project) => project.id === selectedProjectId) ?? projects[0])?.id ?? null,
-    kind: initialKind,
+    kind: "pull_request",
     pullQuery: "",
     baseRef: null,
     headRef: null,

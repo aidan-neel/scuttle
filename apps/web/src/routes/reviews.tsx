@@ -7,7 +7,6 @@ import { PullDetailPage, PullDetailPane } from "@/components/pulls/PullDetailPan
 import { useElementWidth } from "@/components/pulls/pullDetailWidth.ts";
 import { useDetailPaneFocus } from "@/components/pulls/useDetailPaneFocus.ts";
 import { AutoReviewBar } from "@/components/reviews/AutoReviewBar.tsx";
-import type { TargetKind } from "@/components/reviews/newReviewDraft.ts";
 import { ReviewDetail } from "@/components/reviews/ReviewDetail.tsx";
 import {
   reviewDetailBounds,
@@ -19,9 +18,9 @@ import { filterReviews, type ReviewFilter } from "@/components/reviews/reviewMod
 import {
   LoadFailure,
   ReviewListSkeleton,
-  ReviewsEmpty,
   ReviewsFilteredEmpty,
 } from "@/components/reviews/ReviewStates.tsx";
+import { EmptyState, EmptyStateAction } from "@/components/ui/EmptyState.tsx";
 import { HairlineTabs, type TabOption } from "@/components/ui/HairlineTabs.tsx";
 import { useReviews, useReviewSettings } from "@/components/reviews/useReviews.ts";
 import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
@@ -78,7 +77,6 @@ function ReviewsPage() {
   const [tab, setTab] = useState<ReviewFilter>("all");
   const [projectFilter, setProjectFilter] = useState(ALL_PROJECTS);
   const [query, setQuery] = useState("");
-  const [newKind, setNewKind] = useState<TargetKind>("pull_request");
   const { rememberOpener, returnFocus } = useOpenerReturnFocus();
   const detailWidth = useReviewDetailWidth();
   const panesRef = useRef<HTMLDivElement>(null);
@@ -98,6 +96,8 @@ function ReviewsPage() {
   const split = wide && reviewFitsSplit(panesWidth);
   const filtered = tab !== "all" || projectFilter !== ALL_PROJECTS || query.trim().length > 0;
 
+  const empty = state.kind === "ready" && visible.length === 0 && !filtered;
+
   useDetailPaneFocus(selectedId ?? null, split);
 
   const closeDetail = () => {
@@ -115,9 +115,8 @@ function ReviewsPage() {
     });
   };
 
-  const openDialog = (kind: TargetKind, opener: HTMLElement) => {
+  const openDialog = (opener: HTMLElement) => {
     rememberOpener(opener);
-    setNewKind(kind);
     setDialogOpen(true);
   };
 
@@ -166,15 +165,17 @@ function ReviewsPage() {
           </Menu.RadioGroup>
         </MenuPopup>
       </Menu.Root>
-      <Button
-        variant="primary"
-        aria-label="New review"
-        onClick={(event) => openDialog("pull_request", event.currentTarget)}
-        className="desktop-no-drag"
-      >
-        <Icon icon={PlusIcon} />
-        <span className="hidden @min-[42rem]/reviews:inline">New review</span>
-      </Button>
+      {!empty && (
+        <Button
+          variant="primary"
+          aria-label="New review"
+          onClick={(event) => openDialog(event.currentTarget)}
+          className="desktop-no-drag"
+        >
+          <Icon icon={PlusIcon} />
+          <span className="hidden @min-[42rem]/reviews:inline">New review</span>
+        </Button>
+      )}
     </header>
   );
 
@@ -188,12 +189,11 @@ function ReviewsPage() {
     ) : filtered ? (
       <ReviewsFilteredEmpty tab={query.trim().length > 0 ? "all" : tab} />
     ) : (
-      <ReviewsEmpty
-        autoReviewOn={reviewSettings?.autoReviewEnabled ?? null}
-        onReviewUncommitted={(opener) => openDialog("uncommitted", opener)}
-        onReviewPull={(opener) => openDialog("pull_request", opener)}
-        onTurnOn={() => settings.update({ autoReviewEnabled: true })}
-      />
+      <EmptyState mascot="reviews" title="No reviews yet">
+        <EmptyStateAction onClick={(event) => openDialog(event.currentTarget)}>
+          New review
+        </EmptyStateAction>
+      </EmptyState>
     );
 
   const body = selectedId !== undefined && (
@@ -213,7 +213,7 @@ function ReviewsPage() {
             <div className="shrink-0 px-5 pb-1.5 @min-[36rem]/reviews:hidden">
               <HairlineTabs label="Review filters" tabs={TABS} value={tab} onChange={setTab} />
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className={cn("min-h-0 flex-1 overflow-y-auto", empty && "flex flex-col")}>
               {reviewSettings !== null && (
                 <AutoReviewBar
                   settings={reviewSettings}
@@ -256,7 +256,6 @@ function ReviewsPage() {
       <LazyMount when={isNew === 1} onDismiss={() => setDialogOpen(false)}>
         <LazyNewReviewDialog
           open={isNew === 1}
-          initialKind={newKind}
           settings={reviewSettings}
           onOpenChange={setDialogOpen}
           onCreated={(review) => {

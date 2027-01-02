@@ -59,7 +59,7 @@ test("with no agents, the sidebar and Automations each offer to create one", asy
 
   await openFromSearch(page, "Automations");
   await expect(main.getByText("No agents yet")).toBeVisible();
-  await main.getByRole("button", { name: "Create agent" }).click();
+  await main.getByRole("button", { name: "New agent" }).click();
   await expect(createDialog(page)).toBeVisible();
 });
 
