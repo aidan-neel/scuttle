@@ -158,6 +158,7 @@ export const ScuttleSkill = Schema.Struct({
   source: Schema.Literals(["vendored", "repo", "personal", "external"]),
   hidden: Schema.Boolean,
   overridesBuiltIn: Schema.optionalKey(Schema.Literals([true])),
+  importedFromAgent: Schema.optionalKey(Schema.Literals([true])),
 });
 export type ScuttleSkill = typeof ScuttleSkill.Type;
 

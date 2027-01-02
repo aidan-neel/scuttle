@@ -196,6 +196,7 @@ export function SkillsCatalogPane({
   };
 
   const removalFor = (skill: ScuttleSkill) => {
+    if (skill.importedFromAgent) return null;
     if (skill.source === "personal") {
       return {
         label: removeCopyLabel(skill, activeExternal),

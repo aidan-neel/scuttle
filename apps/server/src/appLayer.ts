@@ -185,6 +185,7 @@ export const makeAppLayer = (
     ...platformOptions?.modelStackSyncOptions,
   }).pipe(Layer.provide(transportLayer), Layer.provide(modelTierLayer));
   const projectLayer = ProjectService.layer.pipe(
+    Layer.provide(transportLayer),
     Layer.provide(environmentDirectoryLayer),
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),

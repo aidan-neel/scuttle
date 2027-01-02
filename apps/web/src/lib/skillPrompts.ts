@@ -13,6 +13,14 @@ export const skillEditPrompt = (
   personalDir: string,
 ): string => {
   const change = instruction.trim();
+  if (skill.importedFromAgent) {
+    const folder = skill.path.replace(/[/\\][^/\\]+$/, "");
+    return [
+      `Leave the original skill at ${folder} unchanged.`,
+      `Before editing, copy its folder without .git to ${personalDir || "the current directory"} under the name ${skill.id}. Use any existing personal copy.`,
+      change || `Read ${skill.path} and tell me what ${skill.command} does.`,
+    ].join(" ");
+  }
   const request =
     change.length > 0
       ? `Edit ${skill.command} (${skill.path}). ${change}`

@@ -270,3 +270,18 @@ it("maps failures to HTTP statuses and only trusts Scuttle's own origin", async 
   const foreign = new Request(url.href, { headers: { origin: "https://untrusted.test" } });
   expect((await run(handleApiRequest(foreign, url)))?.status).toBe(403);
 });
+
+it("wakes an idle SSH host to browse its folders", async () => {
+  const { api, connect, fleet, host } = await setup({ idleTimeoutMs: 100 });
+  const id = await connect({ connectOnDemand: true });
+  await waitUntil(async () => (await fleet()).environments[0]?.connection.kind === "idle");
+  const logins = host.logins.length;
+  const path = dirs.make("scuttle-ssh-browse-");
+  const response = await api(
+    "GET",
+    `/api/fs/list?environmentId=${id}&${new URLSearchParams({ path })}`,
+  );
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ path, entries: [] });
+  expect(host.logins.length).toBeGreaterThan(logins);
+}, 15000);

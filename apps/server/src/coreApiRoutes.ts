@@ -1,5 +1,6 @@
 import {
   CreateProjectInput,
+  DirectoryListingOptions,
   EnsureScratchProjectInput,
   GlobalModelStackSyncSnapshot,
   UpdateModelStackEnabledInput,
@@ -14,6 +15,7 @@ import {
 import { ProjectId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { isTrustedOrigin } from "./trustedOrigin.ts";
 import { readUploadPayload } from "./attachmentUpload.ts";
 import { handleGovernance } from "./governanceRoutes.ts";
 import {
@@ -152,20 +154,20 @@ const handleWorkspace = (request: Request, url: URL) =>
     const skillService = yield* SkillService.SkillService;
     const modelTierService = yield* ModelTierService.ModelTierService;
     const { db } = yield* Sqlite.SqliteDatabase;
+    const skills = yield* skillService.list({ refresh: true });
     return yield* cachedJsonResponse(
       cache,
       url.pathname,
       Effect.gen(function* () {
         // Listing agents can create their primary threads.
         const agents = yield* agentService.list();
-        const [projects, threads, live, providers, issues, skills, skillSettings, modelTiers] =
+        const [projects, threads, live, providers, issues, skillSettings, modelTiers] =
           yield* Effect.all([
             projectService.list(),
             threadService.list(),
             threadService.listLive(),
             providerService.listSnapshots(),
             agentService.listAllIssues(),
-            skillService.list(),
             skillService.getSettings(),
             modelTierService.getAll(),
           ]);
@@ -201,7 +203,7 @@ const handleSkills = (request: Request, url: URL) =>
     if (method !== "GET" || (pathname !== "/api/skills" && skillById === null)) return null;
 
     const skillService = yield* SkillService.SkillService;
-    if (skillById === null) return Response.json(yield* skillService.list());
+    if (skillById === null) return Response.json(yield* skillService.list({ refresh: true }));
     const fileParam = url.searchParams.get("file") ?? undefined;
     const detail = yield* skillService.getDetail(skillById[0]!, fileParam);
     if (detail === null) return jsonError("Skill not found.", 404);
@@ -303,10 +305,14 @@ const handleFileSystem = (request: Request, url: URL) =>
     if (request.method.toUpperCase() !== "GET" || url.pathname !== "/api/fs/list") return null;
     const projectService = yield* ProjectService.ProjectService;
     const dir = url.searchParams.get("path") ?? undefined;
-    const includeFiles = url.searchParams.get("includeFiles") === "1";
-    return yield* badRequest.respond(
-      projectService.listDirectory(dir, includeFiles ? { includeFiles: true } : undefined),
-    );
+    const options = Schema.decodeUnknownOption(DirectoryListingOptions)({
+      environmentId: url.searchParams.get("environmentId"),
+      includeFiles: url.searchParams.get("includeFiles") === "1",
+    });
+    if (options._tag === "None") return jsonError("Invalid machine.", 400);
+    if (options.value.environmentId != null && !isTrustedOrigin(request.headers.get("origin"), url))
+      return jsonError("Only Scuttle can browse linked machines.", 403);
+    return yield* badRequest.respond(projectService.listDirectory(dir, options.value));
   });
 
 const handleProjects = (request: Request, url: URL) =>

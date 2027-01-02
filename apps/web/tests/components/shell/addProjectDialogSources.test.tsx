@@ -1,10 +1,12 @@
-import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
-import type { Project } from "@scuttle/contracts";
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import type { DirectoryListing, DirectoryListingOptions, Project } from "@scuttle/contracts";
 import { ProjectId } from "@scuttle/shared/ids";
 import { act } from "react";
 import type { WorkspaceState } from "../../../src/lib/workspace.tsx";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
 import {
+  BUILD_BOX,
+  SSH_HOST,
   buttonByText,
   nextTask,
   radioByText,
@@ -37,6 +39,16 @@ const state: WorkspaceState = {
   ],
 };
 
+const home: DirectoryListing = { path: "/home/ada", parentPath: "/home", entries: [] };
+const listDirectory = mock(
+  async (_path?: string, _options?: DirectoryListingOptions): Promise<DirectoryListing> => home,
+);
+const addProject = mock(async (_path: string, _id: string | null) => LOCAL_PROJECT);
+beforeEach(() => {
+  listDirectory.mockReset().mockResolvedValue(home);
+  addProject.mockClear();
+});
+
 let dialog: DialogModule;
 let originalWorkspace: object;
 
@@ -48,8 +60,8 @@ beforeAll(async () => {
     ...originalWorkspace,
     useWorkspaceSelector: <T,>(selector: (s: WorkspaceState) => T) => selector(state),
     useWorkspaceActions: () => ({
-      addProject: () => Promise.reject(new Error("unused")),
-      listDirectory: async () => ({ path: "/home/ada", parentPath: "/home", entries: [] }),
+      addProject,
+      listDirectory,
     }),
   }));
   dialog = await import("../../../src/components/shell/AddProjectDialog.tsx");
@@ -170,5 +182,111 @@ describe("AddProjectDialog sources", () => {
     await pickSource("Scuttle Connect");
     await waitForText(document.body, "Sign in under Settings → Connect & Account");
     expect(buttonByText(document.body, "Install")?.hasAttribute("disabled")).toBe(true);
+  });
+});
+
+const selectMachine = async (name: string) => {
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('[aria-label^="Environment:"]')?.click(),
+  );
+  await waitForText(document.body, name);
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((el) =>
+    el.textContent?.includes(name),
+  );
+  await act(async () => item?.click());
+  await nextTask();
+};
+
+const folders = () => document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+const key = (key: string) =>
+  act(async () => {
+    folders().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  });
+
+describe("linked folders", () => {
+  beforeEach(async () => {
+    setRoutes({
+      "/api/cloud/status": { status: 200, body: SIGNED_IN },
+      "/api/cloud/environments": { status: 200, body: { environments: [BUILD_BOX] } },
+      "/api/ssh-environments": { status: 200, body: { environments: [SSH_HOST] } },
+    });
+    await renderDialog();
+  });
+
+  test("navigates Windows folders with arrows and Backspace, then adds a Git repo on the chosen machine", async () => {
+    const root = "D:\\Users\\Ada";
+    const path = root + "\\Code";
+    const repo = path + "\\Orbit";
+    listDirectory.mockImplementation(async (dir) =>
+      dir === path
+        ? { path, parentPath: root, entries: [{ path: repo, name: "Orbit", isGitRepo: true }] }
+        : {
+            path: root,
+            parentPath: "D:\\Users",
+            entries: [{ path, name: "Code", isGitRepo: false }],
+          },
+    );
+    await selectMachine("devbox");
+    expect(listDirectory).toHaveBeenCalledWith(undefined, { environmentId: "ssh_1" });
+    await key("ArrowDown");
+    await key("ArrowRight");
+    await waitForText(document.body, "Orbit");
+    expect(document.querySelector('[aria-current="location"]')?.textContent).toBe("Code");
+    await key("Backspace");
+    expect(listDirectory).toHaveBeenLastCalledWith(root, { environmentId: "ssh_1" });
+    await typeInto(folders(), "cod");
+    await key("Enter");
+    await waitForText(document.body, "Orbit");
+    await key("ArrowDown");
+    await key("Enter");
+    expect(addProject).toHaveBeenCalledWith(repo, "ssh_1");
+  });
+
+  test("keeps direct entry available when browsing fails", async () => {
+    listDirectory.mockRejectedValue(new Error("Machine offline."));
+    await selectMachine("build-box");
+    await waitForText(document.body, "Machine offline.");
+    await typeInto(folders(), "~/work");
+    await key("Enter");
+    expect(addProject).toHaveBeenCalledWith("~/work", "env_1");
+  });
+
+  test("ignores a late SSH home after switching machines and preserves a pasted path", async () => {
+    const ssh = Promise.withResolvers<DirectoryListing>();
+    const connect = Promise.withResolvers<DirectoryListing>();
+    listDirectory.mockReturnValueOnce(ssh.promise).mockReturnValueOnce(connect.promise);
+    await selectMachine("devbox");
+    await waitForText(document.body, "Connecting over SSH");
+    await selectMachine("build-box");
+    await typeInto(folders(), "C:\\Work");
+    await act(async () => {
+      connect.resolve(home);
+      ssh.resolve({
+        ...home,
+        path: "/stale",
+        entries: [{ name: "Stale", path: "/stale/Stale", isGitRepo: false }],
+      });
+    });
+    expect(folders().value).toBe("C:\\Work");
+    await typeInto(folders(), "");
+    await waitForText(document.body, "ada has no folders");
+    await typeInto(folders(), "C:\\Work");
+    await act(async () => exactButton("Add project")?.click());
+    expect(addProject).toHaveBeenCalledWith("C:\\Work", "env_1");
+  });
+
+  test("ignores an older folder request after navigating again", async () => {
+    await selectMachine("build-box");
+    const pending = Promise.withResolvers<DirectoryListing>();
+    listDirectory
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue({ ...home, path: "/empty" });
+    await typeInto(folders(), "/slow");
+    await key("Enter");
+    await typeInto(folders(), "/empty");
+    await key("Enter");
+    await act(async () => pending.resolve({ ...home, path: "/slow" }));
+    await waitForText(document.body, "empty has no folders");
+    expect(document.body.textContent).not.toContain("slow");
   });
 });

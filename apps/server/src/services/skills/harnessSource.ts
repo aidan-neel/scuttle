@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
-import type { ModelInstructionsProvider } from "@scuttle/contracts";
+import * as NodePath from "node:path";
+import type { ModelInstructionsProvider, ScuttleSkill } from "@scuttle/contracts";
 import { readGlobalAgentContext } from "../agent/globalAgentContextStore.ts";
 import { readModelInstructions } from "../agent/modelInstructionsStore.ts";
-import { listExternalSkillRecords } from "./externalSkillStore.ts";
 import { collectHarnessSkills } from "./harnessSkills.ts";
 import type { HarnessSyncSource } from "./harnessSync.ts";
 import { readStandardsSync } from "./skillsHubStore.ts";
@@ -24,11 +24,14 @@ const standardsContent = (db: Database, provider: ModelInstructionsProvider | nu
 export const readHarnessSyncSource = (
   db: Database,
   dirs: { readonly personalDir: string; readonly homeDir: string },
+  catalog: ReadonlyArray<ScuttleSkill>,
 ): HarnessSyncSource => ({
   ...dirs,
   skills: collectHarnessSkills(
     dirs.personalDir,
-    listExternalSkillRecords(db).map(({ id, checkoutPath }) => ({ id, source: checkoutPath })),
+    catalog
+      .filter((skill) => skill.source === "external" || skill.importedFromAgent)
+      .map(({ id, path }) => ({ id, source: NodePath.dirname(path) })),
   ),
   standards: readStandardsSync(db)
     ? { kind: "on", contentFor: (provider) => standardsContent(db, provider) }

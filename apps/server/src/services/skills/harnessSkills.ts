@@ -28,7 +28,7 @@ const listPersonalSkills = (personalDir: string): ReadonlyArray<HarnessSkill> =>
     .map((id) => ({ id, source: NodePath.join(root, id) }));
 };
 
-/** Personal skills plus the external ones no personal copy replaces. */
+/** Personal skills plus the Git and agent installs no personal copy replaces. */
 export const collectHarnessSkills = (
   personalDir: string,
   external: ReadonlyArray<HarnessSkill>,
@@ -36,7 +36,7 @@ export const collectHarnessSkills = (
   const personal = listPersonalSkills(personalDir);
   const personalIds = new Set(personal.map((skill) => skill.id.toLowerCase()));
   const installed = external
-    .filter((skill) => !personalIds.has(skill.id))
+    .filter((skill) => !personalIds.has(skill.id.toLowerCase()))
     .filter((skill) => NodeFS.existsSync(NodePath.join(skill.source, "SKILL.md")))
     .map((skill) => ({ ...skill, source: realpathOrSelf(skill.source) }));
 
@@ -79,7 +79,7 @@ export const linkHarnessSkills = (
   NodeFS.mkdirSync(skillsPath, { recursive: true });
   for (const { id, source } of skills) {
     const dest = NodePath.join(skillsPath, id);
-    if (NodeFS.existsSync(dest)) continue;
+    if (NodePath.relative(source, dest) === "" || NodeFS.existsSync(dest)) continue;
     try {
       // "junction" matters only on Windows, where a plain folder symlink needs admin rights.
       NodeFS.symlinkSync(source, dest, "junction");
