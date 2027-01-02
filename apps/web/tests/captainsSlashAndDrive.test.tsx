@@ -98,6 +98,13 @@ describe("composer commands", () => {
 });
 
 describe("/drive", () => {
+  test("skips revisions and shows a single new-file action for an empty Drive", async () => {
+    world.routes["GET /api/drive/captain/plain/entries?recursive=1"] = () => ({ tree: [] });
+    await showDrive(PLAIN.id, "");
+    expect(text()).toContain("No files yet");
+    expect(all("button").filter((b) => b.textContent === "New file")).toHaveLength(1);
+    expect(world.calls.some(({ path }) => path.endsWith("/revisions"))).toBe(false);
+  });
   test("opens a Captain's Drive", async () => {
     world.routes["GET /api/drive/captain/rook/revisions"] = () => [];
     await showDrive(ROOK.id, "pages/launch-plan.md");

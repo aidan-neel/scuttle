@@ -52,6 +52,9 @@ test("nested file edits, no-op, deletion and forward restore", () =>
       const p = "pages/[a].md";
       expect(yield* d.listRevisions("project", "p")).toEqual([]);
       const first = yield* d.writeFile("project", "p", p, "one", "First");
+      expect(
+        (yield* d.listEntries("project", "p", undefined, true)).map((entry) => entry.path),
+      ).toEqual(["pages", p]);
       expect((yield* d.listEntries("project", "p", "pages"))[0]).toMatchObject({
         path: p,
         kind: "file",

@@ -120,8 +120,9 @@ function make(root: string) {
       scope: DriveScope,
       scopeId: string,
       subPath?: string,
+      recursive = false,
     ) {
-      return yield* io(() => {
+      const collect = (subPath: string | undefined, depth: number): DriveEntry[] => {
         const dir =
           subPath === undefined
             ? scopeRoot(root, scope, scopeId)
@@ -140,8 +141,14 @@ function make(root: string) {
             updatedAt: stat.mtime.toISOString(),
           });
         }
-        return entries.sort((a, b) => a.path.localeCompare(b.path));
-      });
+        entries.sort((a, b) => a.path.localeCompare(b.path));
+        if (!recursive || depth >= 6) return entries;
+        const nested = entries.flatMap((entry) =>
+          entry.kind === "dir" ? collect(entry.path, depth + 1) : [],
+        );
+        return [...entries, ...nested];
+      };
+      return yield* io(() => collect(subPath, 0));
     }, serial),
     readFile: (scope: DriveScope, scopeId: string, p: string) => serial(read(scope, scopeId, p)),
     readFileAtRevision: Effect.fn("DriveService.readFileAtRevision")(function* (

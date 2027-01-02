@@ -113,7 +113,7 @@ function TreeRow({
   );
 }
 
-function NewFileRow({
+export function NewFileRow({
   entries,
   onAdd,
   onCancel,

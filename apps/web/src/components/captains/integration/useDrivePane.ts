@@ -28,7 +28,6 @@ export function useDrivePane(
   initialPath: string | null = null,
 ): PaneLoad<DrivePaneData> {
   const entries = useDriveEntries(drive);
-  const revisions = useDriveRevisions(drive);
   const target = useWorkspaceTarget();
   const mutate = useDriveMutation(drive);
   const providers = useWorkspaceSelector((state) => state.providers);
@@ -41,6 +40,7 @@ export function useDrivePane(
     files[0]
   )?.path;
   const open = useDriveFile(drive, path ?? null);
+  const revisions = useDriveRevisions(path === undefined ? null : drive);
 
   if (drive === null) return { kind: "loading" };
   if (entries.kind !== "ready") return entries;

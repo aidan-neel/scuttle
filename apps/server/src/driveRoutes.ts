@@ -30,6 +30,10 @@ export const handleDriveApiRequest = (request: Request, url: URL) =>
       );
     switch (method + " " + action) {
       case "GET entries":
+        if (url.searchParams.get("recursive") === "1")
+          return yield* badRequest.respond(
+            drive.listEntries(scope, id, undefined, true).pipe(Effect.map((tree) => ({ tree }))),
+          );
         return yield* badRequest.respond(
           drive.listEntries(scope, id, url.searchParams.get("subPath") || undefined),
         );
