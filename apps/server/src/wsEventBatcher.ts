@@ -52,7 +52,7 @@ export interface WsEventBatcher {
 
 const subscriptions = new WeakMap<SubscribeFilter, ReadonlySet<string>>();
 
-export const subscriptionThreads = (filter: Extract<SubscribeFilter, { kind: "workers" }>) => {
+export const subscriptionThreads = (filter: Exclude<SubscribeFilter, { kind: "all" }>) => {
   let ids = subscriptions.get(filter);
   if (!ids) {
     ids = new Set(filter.threadIds);
@@ -61,12 +61,21 @@ export const subscriptionThreads = (filter: Extract<SubscribeFilter, { kind: "wo
   return ids;
 };
 
+const streamingThreadId = (event: ServerPushEvent): string | null => {
+  if (isTurnDelta(event)) return event.threadId;
+  return isTurnActivity(event) ? event.activity.threadId : null;
+};
+
 export const matchesSubscribeFilter = (
   filter: SubscribeFilter,
   event: ServerPushEvent,
 ): boolean => {
   if (filter.kind === "all") return true;
   const threadIds = subscriptionThreads(filter);
+  if (filter.kind === "watching") {
+    const streaming = streamingThreadId(event);
+    return streaming === null || threadIds.has(streaming);
+  }
 
   switch (event.kind) {
     case "thread.upserted":

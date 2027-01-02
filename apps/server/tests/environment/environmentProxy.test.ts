@@ -316,6 +316,10 @@ describe("environment HTTP proxy", () => {
     expect(toggled.ok).toBeTrue();
     await waitUntil(() => frames.some((frame) => frame.includes('"modelTiers.updated"')));
 
+    relay.disconnect();
+    await waitUntil(() => frames.some((frame) => frame.includes('"kind":"resync"')));
+    expect(relay.ticketCount()).toBe(2);
+
     socket.close();
     await waitUntil(() => relay.sockets() === 0);
   }, 15_000);

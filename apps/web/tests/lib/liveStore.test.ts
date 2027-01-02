@@ -2,7 +2,7 @@ import { createWorkspaceController } from "../../src/lib/workspaceController.ts"
 import { EnvironmentId } from "@scuttle/contracts";
 import { describe, expect, test } from "bun:test";
 import type { LiveActivity, ServerPushEvent, ThreadLive } from "@scuttle/contracts";
-import { ThreadId, TurnId } from "@scuttle/shared/ids";
+import { ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { createLiveStore, LIVE_TAPE_LIMIT } from "../../src/lib/liveStore.ts";
 
 const NOW = Date.parse("2026-12-04T10:05:00.000Z");
@@ -69,6 +69,38 @@ describe("createLiveStore", () => {
     ]);
     expect(store.lastEventAt(LEAD)).toBe(clock);
     expect(renders).toBe(0);
+  });
+
+  test("a step that leaves the questions alone keeps the blocked threads' identity", () => {
+    const worker = ThreadId.make("worker");
+    const asking = live({
+      kind: "blocked",
+      since: "2026-12-04T10:02:00.000Z",
+      approvalId: ApprovalId.make("ask-1"),
+      approvalKind: "question",
+      phrase: "Which port?",
+    });
+    const store = createLiveStore(() => NOW);
+    store.applyEvents([push(asking)]);
+    const { blocked, tape } = store.getState();
+
+    store.applyEvents([push(live(thinking.activity, worker))]);
+    expect(store.getState().blocked).toBe(blocked);
+    expect(store.getState().tape).not.toBe(tape);
+
+    store.applyEvents([push(writing)]);
+    expect(blocked.get(LEAD)).toBe(asking);
+    expect(store.getState().blocked.size).toBe(0);
+  });
+
+  test("a repeated step keeps the tape's identity", () => {
+    const store = createLiveStore(() => NOW);
+    store.applyEvents([push(thinking)]);
+    const { tape } = store.getState();
+
+    store.applyEvents([push({ ...thinking, roundStartedAt: "2026-12-04T10:03:00.000Z" })]);
+
+    expect(store.getState().tape).toBe(tape);
   });
 
   test("a deleted thread drops its live state", () => {

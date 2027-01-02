@@ -3,12 +3,15 @@ import { afterAll, describe, expect, it, spyOn } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { ThreadId } from "@scuttle/shared/ids";
+import type { ServerPushEvent } from "@scuttle/contracts";
+import { ActivityId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { applyScuttleMigrations } from "../src/persistence/migrations.ts";
 import {
+  bumpLiveThreadVersion,
   bumpResponseCacheMemoryVersion,
   cachedJsonResponse,
+  type LiveScope,
   makeResponseCache,
 } from "../src/responseCache.ts";
 import * as EventBus from "../src/services/EventBus.ts";
@@ -120,6 +123,125 @@ describe("response cache", () => {
       expect(cache.lookup("/api/workspace")).not.toBeNull();
 
       bus.publishSync({ kind: "thread.deleted", threadId: ThreadId.make("thread-1") });
+
+      expect(cache.lookup("/api/workspace")).toBeNull();
+    } finally {
+      db.close();
+    }
+  });
+
+  describe("while a thread streams", () => {
+    const streaming = ThreadId.make("thread-1");
+    const scopes: Readonly<Record<string, LiveScope>> = {
+      providers: { kind: "none" },
+      workspace: { kind: "snapshot" },
+      streamingThread: { kind: "thread", threadId: streaming },
+      otherThread: { kind: "thread", threadId: "thread-2" },
+      unscoped: { kind: "any" },
+    };
+    const keptAfter = async (event: ServerPushEvent): Promise<ReadonlyArray<string>> => {
+      const db = memoryDb();
+      try {
+        const cache = makeResponseCache(db);
+        const bus = await Effect.runPromise(
+          Effect.provide(
+            Effect.flatMap(EventBus.EventBus, (service) => Effect.succeed(service)),
+            EventBus.layer,
+          ),
+        );
+        for (const [key, live] of Object.entries(scopes)) {
+          await Effect.runPromise(
+            cachedJsonResponse(cache, key, countingProducer().produce(), { live }),
+          );
+        }
+
+        bus.publishSync(event);
+
+        return Object.keys(scopes).filter((key) => cache.lookup(key) !== null);
+      } finally {
+        db.close();
+      }
+    };
+
+    it("drops only that thread's body on streamed text", async () => {
+      const kept = await keptAfter({
+        kind: "turn.delta",
+        threadId: streaming,
+        turnId: TurnId.make("turn-1"),
+        channel: "assistant",
+        delta: "hello",
+      });
+
+      expect(kept).toEqual(["providers", "workspace", "otherThread"]);
+    });
+
+    it("drops only that thread's body on an activity", async () => {
+      const kept = await keptAfter({
+        kind: "turn.activity",
+        activity: {
+          id: ActivityId.make("activity-1"),
+          threadId: streaming,
+          turnId: TurnId.make("turn-1"),
+          kind: "command",
+          label: "ls",
+          activeLabel: "ls",
+          status: "running",
+          startedAt: "2026-11-26T00:00:00.000Z",
+        },
+      });
+
+      expect(kept).toEqual(["providers", "workspace", "otherThread"]);
+    });
+
+    it("drops only the workspace snapshot on a new live step", async () => {
+      const kept = await keptAfter({
+        kind: "thread.live",
+        live: {
+          threadId: streaming,
+          turnStartedAt: "2026-11-26T00:00:00.000Z",
+          roundStartedAt: "2026-11-26T00:00:00.000Z",
+          activity: { kind: "thinking", since: "2026-11-26T00:00:00.000Z" },
+        },
+      });
+
+      expect(kept).toEqual(["providers", "streamingThread", "otherThread"]);
+    });
+
+    it("drops every body on a durable event", async () => {
+      expect(await keptAfter({ kind: "thread.deleted", threadId: streaming })).toEqual([]);
+    });
+  });
+
+  it("bounds streamed worker ids without reviving a cached pre-stream body", async () => {
+    const db = memoryDb();
+    try {
+      bumpResponseCacheMemoryVersion();
+      const cache = makeResponseCache(db);
+      const live = { kind: "thread", threadId: "first-worker" } as const;
+      await Effect.runPromise(
+        cachedJsonResponse(cache, "detail", countingProducer().produce(), { live }),
+      );
+      bumpLiveThreadVersion(live.threadId);
+      expect(cache.stamp(live)?.version.liveVersion).toBeGreaterThan(0);
+      for (let i = 0; i < 1_024; i++) bumpLiveThreadVersion(`worker-${i}`);
+      expect(cache.stamp(live)?.version.liveVersion).toBe(0);
+      expect(cache.lookup("detail")).toBeNull();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("does not keep a body whose state changed while it was being built", async () => {
+    const db = memoryDb();
+    try {
+      const cache = makeResponseCache(db);
+      const racing = Effect.sync(() => {
+        const response = Response.json({ threads: [] });
+        bumpResponseCacheMemoryVersion();
+        return response;
+      });
+
+      await Effect.runPromise(cachedJsonResponse(cache, "/api/workspace", racing));
 
       expect(cache.lookup("/api/workspace")).toBeNull();
     } finally {

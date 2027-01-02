@@ -39,6 +39,7 @@ import {
 } from "./worktree/gitWorktree.ts";
 import { findRestoreBlocker } from "./worktree/restoreBlocker.ts";
 import { isolateWorktree } from "./worktree/isolateWorktree.ts";
+import { worktreeSetupGate } from "./worktree/setupGate.ts";
 import { listSlots, readSlot, reconcileSlots, releaseSlot } from "./worktree/slotStore.ts";
 import { resolveRequestedStart, type StartPoint } from "./worktree/startPoint.ts";
 import { conflict, invalid, notFound } from "./worktree/worktreeError.ts";
@@ -169,12 +170,14 @@ const make = Effect.gen(function* () {
         install: runsSetup ? "setup-script" : input.runSetupScript ? "run" : "disabled",
       });
       const setup = runsSetup
-        ? yield* runSetupScript({
-            projectRoot: input.project.path,
-            worktreePath,
-            script,
-            env: readScriptEnv(db, worktreePath, input.project.defaultBranch),
-          })
+        ? yield* worktreeSetupGate.run(
+            runSetupScript({
+              projectRoot: input.project.path,
+              worktreePath,
+              script,
+              env: readScriptEnv(db, worktreePath, input.project.defaultBranch),
+            }),
+          )
         : undefined;
       if (setup !== undefined) setupResults.set(canonicalPath(worktreePath), setup);
       return {

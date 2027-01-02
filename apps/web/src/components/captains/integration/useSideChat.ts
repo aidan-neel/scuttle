@@ -2,7 +2,7 @@ import { describeApiError } from "@scuttle/client-runtime";
 import type { Thread, ThreadTurn } from "@scuttle/contracts";
 import { isThreadBusy } from "@scuttle/shared/threadBusy";
 import { useEffect, useState } from "react";
-import { useThreadDetail, useWorkspaceActions } from "@/lib/workspace.tsx";
+import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useCaptainMutation } from "../api.ts";
 import type {
   CaptainPaneId,
@@ -57,6 +57,7 @@ export function useSideChat({
   const mutate = useCaptainMutation();
   const { loadThreadDetail, refreshWorkspace, sendTurn } = useWorkspaceActions();
   const detail = useThreadDetail(chat);
+  const syncEpoch = useWorkspaceSelector((state) => state.syncEpoch);
   const [{ drafts, error }, setState] = useState<ChatState>({ drafts: new Map(), error: null });
   const [failedId, setFailedId] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -72,7 +73,7 @@ export function useSideChat({
     return () => {
       active = false;
     };
-  }, [chatId, attempt, loadThreadDetail]);
+  }, [chatId, syncEpoch, attempt, loadThreadDetail]);
 
   if (open === null) return null;
 

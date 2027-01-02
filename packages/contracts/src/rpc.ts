@@ -85,6 +85,8 @@ export const SubscribeFilter = Schema.Union([
     kind: Schema.Literal("workers"),
     threadIds: Schema.Array(ThreadId),
   }),
+  /** Every event, with streamed text and activities only for the threads a client shows. */
+  Schema.Struct({ kind: Schema.Literal("watching"), threadIds: Schema.Array(ThreadId) }),
 ]);
 export type SubscribeFilter = typeof SubscribeFilter.Type;
 
@@ -488,6 +490,7 @@ export const ServerPushEvent = Schema.Union([
 export type ServerPushEvent = typeof ServerPushEvent.Type;
 
 export const ServerWsMessage = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("resync") }),
   PongResponse,
   HealthResponse,
   RpcErrorResponse,

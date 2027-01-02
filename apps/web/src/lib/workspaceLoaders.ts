@@ -1,4 +1,7 @@
+import type { ScuttleApiClient } from "@scuttle/client-runtime";
+import type { ProjectId } from "@scuttle/shared/ids";
 import { omitUndefined } from "@scuttle/shared/object";
+import { PENDING_PROJECT_ID } from "@/components/thread/pendingThread.ts";
 import {
   AgentDelegation,
   type AgentDetail,
@@ -93,6 +96,40 @@ export const createCachedLoader = <T, K extends string = string>(
     inFlight.set(inflightKey, promise);
     return promise;
   };
+};
+
+const BRANCH_CACHE_TTL_MS = 30_000;
+
+export const createBranchLoader = (store: WorkspaceStore, getApi: () => ScuttleApiClient) => {
+  const branchCacheMeta = new Map<
+    string,
+    { readonly syncEpoch: number; readonly fetchedAt: number }
+  >();
+  const load = createCachedLoader(
+    store,
+    (s, projectId: ProjectId) => {
+      if (projectId === PENDING_PROJECT_ID) return [];
+      const meta = branchCacheMeta.get(projectId);
+      if (
+        meta === undefined ||
+        meta.syncEpoch !== s.syncEpoch ||
+        Date.now() - meta.fetchedAt >= BRANCH_CACHE_TTL_MS
+      ) {
+        return undefined;
+      }
+      return s.branchesByProject[projectId];
+    },
+    async (projectId, startEpoch) => {
+      const branches = await getApi().listBranches(projectId);
+      const current = store.getState();
+      if (current.syncEpoch === startEpoch && current.projects.some((p) => p.id === projectId)) {
+        branchCacheMeta.set(projectId, { syncEpoch: startEpoch, fetchedAt: Date.now() });
+        store.dispatch({ kind: "branchesLoaded", projectId, branches });
+      }
+      return branches;
+    },
+  );
+  return { load, invalidate: (projectId: string) => branchCacheMeta.delete(projectId) };
 };
 
 export const replaceThreadQueue = (

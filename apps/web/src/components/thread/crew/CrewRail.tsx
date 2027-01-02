@@ -1,7 +1,7 @@
 import type { Thread } from "@scuttle/contracts";
 import { botAvatarFor, deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { AnimatePresence } from "motion/react";
-import { useLiveState, useThreadLive } from "@/lib/liveStore.ts";
+import { useBlockedThreads, useLiveTape, useThreadLive } from "@/lib/liveStore.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CrewRailRow } from "./CrewRailRow.tsx";
 import { CrewRailSummary } from "./CrewRailSummary.tsx";
@@ -10,9 +10,10 @@ import { RailCard } from "./RailCard.tsx";
 import { type CrewMember, useCrew } from "./useCrew.ts";
 
 function LiveCrewTape({ actors }: { readonly actors: ReadonlyMap<string, TapeActor> }) {
-  const { tape, byThread } = useLiveState();
+  const tape = useLiveTape();
+  const blocked = useBlockedThreads();
 
-  return <CrewTape tape={tape} byThread={byThread} actors={actors} />;
+  return <CrewTape tape={tape} byThread={blocked} actors={actors} />;
 }
 
 function EmptyCrew({ leadName }: { readonly leadName: string }) {

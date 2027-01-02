@@ -60,6 +60,21 @@ const agentsByPrimaryThread = memoByRefs(
     new Map(agents.map((agent) => [agent.primaryThreadId, agent])),
 );
 
+const NO_LINKS: ReadonlyArray<DelegationLink> = [];
+
+const linksByParent = memoByRefs((links: ReadonlyArray<DelegationLink>) => {
+  const byParent = new Map<string, DelegationLink[]>();
+  for (const link of links) {
+    const siblings = byParent.get(link.parentThreadId);
+    if (siblings === undefined) byParent.set(link.parentThreadId, [link]);
+    else siblings.push(link);
+  }
+  return byParent;
+});
+
+const ownLinks = (state: WorkspaceState, agent: Agent): ReadonlyArray<DelegationLink> =>
+  linksByParent(state.delegationLinks).get(agent.primaryThreadId) ?? NO_LINKS;
+
 const WORKER_SEPARATOR = "\n";
 type AgentWorkEntry = { readonly delegations: ReadonlyArray<AgentDelegation> };
 const NO_WORK: AgentWorkEntry = { delegations: [] };
@@ -79,29 +94,39 @@ const waitingWorkersKey = memoByRefs(
   },
 );
 
-const selectWorkingCount = (state: WorkspaceState, agent: Agent) =>
-  countWorkingWorkers(
-    agent,
-    state.agentWork[agent.id]?.delegations ?? state.delegationLinks,
-    threadIndex(state.threads),
-  );
+const workingCount = memoByRefs(
+  (
+    agent: Agent,
+    workers: ReadonlyArray<AgentDelegation | DelegationLink>,
+    threads: ReadonlyArray<Thread>,
+  ): number => countWorkingWorkers(agent, workers, threadIndex(threads)),
+);
+
+const watchedKeyOf = memoByRefs(
+  (
+    agent: Agent,
+    links: ReadonlyArray<DelegationLink>,
+    threads: ReadonlyArray<Thread>,
+    agents: ReadonlyArray<Agent>,
+  ): string => watchedThreadsKey(agent, links, threadIndex(threads), agentsByPrimaryThread(agents)),
+);
+
+const selectWorkingCount = (state: WorkspaceState, agent: Agent) => {
+  const workers = state.agentWork[agent.id]?.delegations ?? ownLinks(state, agent);
+  return workingCount(agent, workers, state.threads);
+};
 
 const selectWaitingWorkers = (state: WorkspaceState, agent: Agent): string =>
   waitingWorkersKey(
     agent,
-    state.delegationLinks,
+    ownLinks(state, agent),
     state.agentWork[agent.id] ?? NO_WORK,
     state.threads,
     state.agents,
   );
 
 const selectWatchedKey = (state: WorkspaceState, agent: Agent): string =>
-  watchedThreadsKey(
-    agent,
-    state.delegationLinks,
-    threadIndex(state.threads),
-    agentsByPrimaryThread(state.agents),
-  );
+  watchedKeyOf(agent, ownLinks(state, agent), state.threads, state.agents);
 
 /** What an agent and its workers are doing, read from one machine's state. */
 export const agentStatusIn = (state: WorkspaceState, agent: Agent): AgentActivityStatus =>

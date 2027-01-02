@@ -138,6 +138,9 @@ describe("Workspace server services", () => {
     const fetch = signedInFetch(server);
     try {
       const first = await (await fetch(`${server.url}/api/workspace`)).text();
+      const { agents, threads } = JSON.parse(first);
+      expect(threads).toMatchObject([{ id: agents[0].primaryThreadId }]);
+
       const second = await (await fetch(`${server.url}/api/workspace`)).text();
       expect(second).toBe(first);
       expect(second).not.toContain("Workspace cache update");

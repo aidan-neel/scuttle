@@ -7,7 +7,7 @@ import {
   type ThreadTurn,
 } from "@scuttle/contracts";
 import { cleanOutputLine } from "@scuttle/shared/livePhrase";
-import { bumpResponseCacheMemoryVersion } from "../../responseCache.ts";
+import { bumpLiveSnapshotVersion } from "../../responseCache.ts";
 import { Transcript } from "../liveTurnBuffer.ts";
 import { liveThreadIdOf, nextLive } from "./liveReducer.ts";
 
@@ -216,7 +216,7 @@ export const makeLiveTracker = (input: {
     }
     absorb(buffer, text, mode);
     buffer.lastOutputAt = new Date(now()).toISOString();
-    bumpResponseCacheMemoryVersion();
+    bumpLiveSnapshotVersion();
     if (pendingPush.has(threadId)) return;
     const wait = (lastOutputPush.get(threadId) ?? -Infinity) + outputPushMs - now();
     if (wait <= 0) {

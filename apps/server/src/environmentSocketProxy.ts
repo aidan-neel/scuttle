@@ -1,10 +1,15 @@
-import { type EnvironmentId, SubscribeFilter } from "@scuttle/contracts";
-import type { ServerWebSocket } from "bun";
+import {
+  type EnvironmentId,
+  type RpcResponse,
+  type ServerWsMessage,
+  SubscribeFilter,
+} from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import { decodeEnvironmentId } from "./environmentProxy.ts";
 import { jsonError } from "./httpHelpers.ts";
 import type { RemoteSocketHandlers } from "./services/environment/remote/remoteSocket.ts";
 import { isTrustedOrigin } from "./trustedOrigin.ts";
+import { matchesSubscribeFilter } from "./wsEventBatcher.ts";
 
 const SOCKET_PATH = /^\/api\/environments\/([^/]+)\/ws$/;
 const decodeSubscribe = Schema.decodeUnknownOption(
@@ -45,18 +50,28 @@ export const routeEnvironmentSocket = (request: Request, url: URL): EnvironmentS
   return { kind: "upgrade", environmentId };
 };
 
+interface RelayClient {
+  readonly send: (text: string) => void;
+  readonly close: (code: number, reason: string) => void;
+}
+
 export interface EnvironmentSocketRelay {
-  readonly open: (socket: ServerWebSocket<unknown>) => void;
+  readonly open: (socket: RelayClient) => void;
   readonly message: (data: string | Uint8Array) => void;
   readonly close: () => void;
 }
 
 const sameFilter = (left: SubscribeFilter, right: SubscribeFilter): boolean => {
   if (left.kind === "all" || right.kind === "all") return left.kind === right.kind;
+  if (left.kind !== right.kind) return false;
   if (left.threadIds.length !== right.threadIds.length) return false;
   const ids = new Set(left.threadIds);
   return right.threadIds.every((id) => ids.has(id));
 };
+
+/** What the shared remote socket is asked for; a watched-thread list is applied on this side. */
+const remoteFilter = (filter: SubscribeFilter): SubscribeFilter =>
+  filter.kind === "watching" ? { kind: "all" } : filter;
 
 const sendableCloseCode = (code: number) =>
   code === 1000 ||
@@ -68,13 +83,16 @@ const sendableCloseCode = (code: number) =>
 export const createEnvironmentSocketRelay = (
   subscribe: (handlers: RemoteSocketHandlers) => Promise<() => void>,
 ): EnvironmentSocketRelay => {
-  let client: ServerWebSocket<unknown> | null = null;
+  let client: RelayClient | null = null;
+  let ready = false;
+  let needsResync = false;
+  const pending: Array<{ readonly id: string; readonly filter: SubscribeFilter }> = [];
   let filter: SubscribeFilter = { kind: "all" };
   let unsubscribe: (() => void) | null = null;
   let subscriptionVersion = 0;
   let closed = false;
 
-  const sendMessage = (message: object) => {
+  const sendMessage = (message: RpcResponse | ServerWsMessage) => {
     const current = client;
     if (current === null) return;
     try {
@@ -105,15 +123,33 @@ export const createEnvironmentSocketRelay = (
     }
   };
 
+  const acknowledge = (id: string, applied: SubscribeFilter) =>
+    sendMessage({ kind: "response", id, ok: true, result: { filter: applied } });
+
   const subscribeWith = (nextFilter: SubscribeFilter) => {
     const version = ++subscriptionVersion;
+    ready = false;
+    pending.length = 0;
     stopSubscription();
 
     subscribe({
       filter: nextFilter,
+      onStateChange: (state) => {
+        if (closed || version !== subscriptionVersion || state.kind === "connected") return;
+        needsResync ||= ready;
+        ready = false;
+      },
+      onSubscribed: () => {
+        if (closed || version !== subscriptionVersion || ready) return;
+        ready = true;
+        for (const { id, filter } of pending) acknowledge(id, filter);
+        pending.length = 0;
+        if (needsResync) sendMessage({ kind: "resync" });
+        needsResync = false;
+      },
       onEvent: (event) => {
         if (closed || version !== subscriptionVersion) return;
-        sendMessage(event);
+        if (matchesSubscribeFilter(filter, event)) sendMessage(event);
       },
     })
       .then((stop) => {
@@ -155,16 +191,12 @@ export const createEnvironmentSocketRelay = (
     const subscribeMessage = decodeSubscribe(parsed);
     if (subscribeMessage._tag === "Some") {
       const next = subscribeMessage.value.filter;
-      if (!sameFilter(filter, next)) {
-        filter = next;
-        subscribeWith(filter);
-      }
-      sendMessage({
-        kind: "response",
-        id: subscribeMessage.value.id,
-        ok: true,
-        result: { filter: next },
-      });
+      const resubscribes = !sameFilter(remoteFilter(filter), remoteFilter(next));
+      filter = next;
+      if (resubscribes) subscribeWith(remoteFilter(next));
+      if (ready) acknowledge(subscribeMessage.value.id, next);
+      else if (pending.length < 128) pending.push(subscribeMessage.value);
+      else closeClient(1013, "Too many pending subscriptions.");
       return;
     }
 
@@ -179,7 +211,7 @@ export const createEnvironmentSocketRelay = (
     open: (socket) => {
       client = socket;
       closed = false;
-      subscribeWith(filter);
+      subscribeWith(remoteFilter(filter));
     },
     message: (data) => {
       if (closed) return;
@@ -193,6 +225,7 @@ export const createEnvironmentSocketRelay = (
       closed = true;
       client = null;
       subscriptionVersion += 1;
+      pending.length = 0;
       stopSubscription();
     },
   };

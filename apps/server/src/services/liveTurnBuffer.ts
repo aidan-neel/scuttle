@@ -31,6 +31,10 @@ interface LiveTurnEntry {
   timer: ReturnType<typeof setTimeout> | null;
 }
 
+// Each flush rewrites the whole turn row, so its cost grows with the reply and adds up across
+// workers. Reads overlay the buffer, and only a crash can lose text newer than this.
+const FLUSH_DELAY_MS = 1_000;
+
 const UPDATE_TURN_TEXT_SQL =
   "UPDATE turns SET assistant_message = ?, thinking_text = ? WHERE id = ?";
 
@@ -40,12 +44,12 @@ export class LiveTurnBuffer {
 
   constructor(
     private readonly db: Database,
-    private readonly flushDelayMs = 150,
+    private readonly flushDelayMs = FLUSH_DELAY_MS,
   ) {}
 
+  /** The `turn.delta` published with each update is what invalidates cached responses. */
   update(turnId: string, assistantText: Text, thinkingText: Text): void {
     if (this.disposed) return;
-    bumpResponseCacheMemoryVersion();
     let entry = this.entries.get(turnId);
     if (!entry) {
       entry = {

@@ -13,6 +13,7 @@ import * as ThreadService from "../../src/services/ThreadService.ts";
 import * as ThreadWorktreeService from "../../src/services/ThreadWorktreeService.ts";
 import * as WorktreeService from "../../src/services/WorktreeService.ts";
 import { removeWorktree } from "../../src/services/worktree/gitWorktree.ts";
+import { setupConcurrency, worktreeSetupGate } from "../../src/services/worktree/setupGate.ts";
 import { findBranchConflict, pickFreeName } from "../../src/services/worktree/worktreeNames.ts";
 import { gitSync, makeTempGitRepo } from "../support/gitRepo.ts";
 import { removeDir } from "../support/removeDir.ts";
@@ -79,6 +80,12 @@ describe("branch name conflicts", () => {
       worktreePath: NodePath.join("/nowhere/worktrees/app/fix-abc123-2"),
     });
   });
+});
+
+it("sets up one worktree at a time on Windows and two elsewhere", () => {
+  expect(setupConcurrency("win32")).toBe(1);
+  expect(setupConcurrency("darwin")).toBe(2);
+  expect(setupConcurrency("linux")).toBe(2);
 });
 
 describe("worktree provisioning", () => {
@@ -183,6 +190,24 @@ describe("worktree provisioning", () => {
       `${repo}|${created.worktreePath}`,
     );
   });
+
+  it("never runs more setup scripts at once than the gate allows", async () => {
+    const running = NodePath.join(root, "running");
+    NodeFS.mkdirSync(running);
+    const peaks = NodePath.join(root, "peaks");
+    const script = `touch "${running}/$$"; ls "${running}" | wc -l >> "${peaks}"; sleep 0.3; rm "${running}/$$"`;
+    const repos = ["busy-a", "busy-b", "busy-c"].map((name) => makeTempGitRepo(root, name));
+
+    await run(
+      Effect.forEach(repos, (repo) => provision(repo, { script: script.replaceAll("\\", "/") }), {
+        concurrency: "unbounded",
+      }),
+    );
+
+    const counts = NodeFS.readFileSync(peaks, "utf8").trim().split(/\s+/).map(Number);
+    expect(counts).toHaveLength(repos.length);
+    expect(Math.max(...counts)).toBeLessThanOrEqual(worktreeSetupGate.limit);
+  }, 20_000);
 
   it("removes the worktree and its new branch when setup is cancelled", async () => {
     const repo = makeTempGitRepo(root, "cancelled");

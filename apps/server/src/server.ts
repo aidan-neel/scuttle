@@ -201,10 +201,10 @@ export const startScuttleServer = async (
 
   const clients = new Map<ServerWebSocket<WsClientData>, SubscribeFilter>();
   const wsEvents = createWsEventBatcher((event) => {
-    if (clients.size === 0) return;
-    const encoded = JSON.stringify(event);
+    let encoded: string | undefined;
     for (const [client, filter] of clients) {
       if (!matchesSubscribeFilter(filter, event)) continue;
+      encoded ??= JSON.stringify(event);
       try {
         client.send(encoded);
       } catch {

@@ -118,7 +118,7 @@ export const handleThreadApiRequest = (
           cache,
           pathname,
           notFound.respond(threadService.getDetail(id)),
-          wantsGzipJsonResponse(request, url),
+          { gzip: wantsGzipJsonResponse(request, url), live: { kind: "thread", threadId: id } },
         );
       }
       if (method === "PATCH") {

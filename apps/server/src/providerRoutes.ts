@@ -30,7 +30,7 @@ export const handleProviderRoute = (
       cache,
       pathname,
       providers.listSnapshots().pipe(Effect.map((list) => Response.json(list))),
-      wantsGzipJsonResponse(req, url),
+      { gzip: wantsGzipJsonResponse(req, url), live: { kind: "none" } },
     );
   }
 

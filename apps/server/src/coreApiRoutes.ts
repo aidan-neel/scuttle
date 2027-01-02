@@ -156,27 +156,19 @@ const handleWorkspace = (request: Request, url: URL) =>
       cache,
       url.pathname,
       Effect.gen(function* () {
-        const [
-          projects,
-          threads,
-          live,
-          providers,
-          agents,
-          issues,
-          skills,
-          skillSettings,
-          modelTiers,
-        ] = yield* Effect.all([
-          projectService.list(),
-          threadService.list(),
-          threadService.listLive(),
-          providerService.listSnapshots(),
-          agentService.list(),
-          agentService.listAllIssues(),
-          skillService.list(),
-          skillService.getSettings(),
-          modelTierService.getAll(),
-        ]);
+        // Listing agents can create their primary threads.
+        const agents = yield* agentService.list();
+        const [projects, threads, live, providers, issues, skills, skillSettings, modelTiers] =
+          yield* Effect.all([
+            projectService.list(),
+            threadService.list(),
+            threadService.listLive(),
+            providerService.listSnapshots(),
+            agentService.listAllIssues(),
+            skillService.list(),
+            skillService.getSettings(),
+            modelTierService.getAll(),
+          ]);
         return Response.json({
           projects,
           threads,
@@ -190,7 +182,7 @@ const handleWorkspace = (request: Request, url: URL) =>
           globalAgentContext: readGlobalAgentContext(db),
         });
       }),
-      wantsGzipJsonResponse(request, url),
+      { gzip: wantsGzipJsonResponse(request, url), live: { kind: "snapshot" } },
     );
   });
 

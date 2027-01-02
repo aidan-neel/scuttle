@@ -13,6 +13,7 @@ import {
   linksToAbsolutePath,
 } from "./dependencyPlan.ts";
 import { runGit, trimSetupOutput } from "./gitWorktree.ts";
+import { worktreeSetupGate } from "./setupGate.ts";
 
 const CLONE_TIMEOUT_MS = 120_000;
 const INSTALL_TIMEOUT_MS = 300_000;
@@ -125,11 +126,13 @@ export const prepareDependencies = Effect.fn("dependencies.prepareDependencies")
       runScripts,
     });
     const command = argv.join(" ");
-    const result = yield* tools.run(argv, {
-      cwd,
-      timeoutMs: INSTALL_TIMEOUT_MS,
-      env: { ...input.env, FORCE_COLOR: "0", ...(runScripts ? {} : { YARN_IGNORE_PATH: "1" }) },
-    });
+    const result = yield* worktreeSetupGate.run(
+      tools.run(argv, {
+        cwd,
+        timeoutMs: INSTALL_TIMEOUT_MS,
+        env: { ...input.env, FORCE_COLOR: "0", ...(runScripts ? {} : { YARN_IGNORE_PATH: "1" }) },
+      }),
+    );
     if (result.exitCode === 0) {
       return [{ kind: "installed" as const, directory, command, scriptsSkipped: !runScripts }];
     }
