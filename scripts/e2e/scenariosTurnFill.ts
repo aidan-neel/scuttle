@@ -210,9 +210,11 @@ const trimsAtTheEnd: Scenario = {
       turns: 80,
     }).longThreads;
     db.close();
-    await page.addInitScript(`{ const later = window.setTimeout; window.setTimeout = (run, ms, ...rest) => {
+    // The code highlighter waits a minute too, so every such timer runs, not just the last one set.
+    await page.addInitScript(`{ const later = window.setTimeout; const due = []; window.setTimeout = (run, ms, ...rest) => {
           if (ms !== ${TRIM_MS}) return later(run, ms, ...rest);
-          window.__e2ePassMinute = run;
+          due.push(run);
+          window.__e2ePassMinute = () => due.splice(0).forEach((each) => each());
           return 0;
         }; }`);
     await openThread(ctx, threadId);
