@@ -326,7 +326,7 @@ export function HomePage() {
           transition={
             software ? { duration: 0 } : { duration: reducedMotion ? 0.16 : 0.36, ease: easeOut }
           }
-          className="w-full max-w-home shrink-0 [&_[data-composer]>form]:border [&_[data-composer]>form]:border-fg/10"
+          className="w-full max-w-home shrink-0"
         >
           {submitError && (
             <div className="mb-3 rounded-card bg-danger/12 px-3.5 py-2.5 text-label text-danger">

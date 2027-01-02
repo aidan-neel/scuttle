@@ -174,7 +174,7 @@ function ThemePreview({
     <div
       aria-hidden="true"
       className={cn(
-        "flex h-[4.875rem] w-full overflow-hidden rounded-card p-1 outline-2 outline-offset-2 transition-[outline-color] duration-(--dur-hover) ease-hover",
+        "flex h-[4.875rem] w-full overflow-hidden rounded-card p-1 shadow-raised outline-2 outline-offset-2 transition-[outline-color] duration-(--dur-hover) ease-hover",
         active ? "outline-fg" : "outline-transparent group-hover:outline-edge-strong",
       )}
       style={{ backgroundColor: swatch.chrome }}
