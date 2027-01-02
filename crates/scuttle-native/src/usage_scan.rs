@@ -48,6 +48,7 @@ pub struct BucketTotals {
     pub output_tokens: u64,
     pub cache_read_tokens: u64,
     pub cache_write_tokens: u64,
+    pub hourly_write_tokens: u64,
     pub cost_usd: f64,
 }
 
@@ -150,13 +151,14 @@ pub fn format_scan_output_line(out: &FileScanOutput) -> String {
         }
         let _ = write!(
             line,
-            "{{\"model\":{},\"hour\":{},\"in\":{},\"out\":{},\"cr\":{},\"cw\":{},\"cost\":{:.6}}}",
+            "{{\"model\":{},\"hour\":{},\"in\":{},\"out\":{},\"cr\":{},\"cw\":{},\"cw1h\":{},\"cost\":{:.6}}}",
             escape_json_str(model),
             escape_json_str(hour),
             t.input_tokens,
             t.output_tokens,
             t.cache_read_tokens,
             t.cache_write_tokens,
+            t.hourly_write_tokens,
             t.cost_usd
         );
     }
@@ -198,7 +200,7 @@ mod tests {
             );
             let _ = writeln!(
                 f,
-                r#"{{"type":"assistant","timestamp":"2026-11-27T09:10:02.000Z","sessionId":"sess-1","message":{{"id":"msg-1","model":"claude-opus-5-5","usage":{{"input_tokens":10,"output_tokens":200,"cache_read_input_tokens":100,"cache_creation_input_tokens":50}}}}}}"#
+                r#"{{"type":"assistant","timestamp":"2026-11-27T09:10:02.000Z","sessionId":"sess-1","message":{{"id":"msg-1","model":"claude-opus-5-5","usage":{{"input_tokens":10,"output_tokens":200,"cache_read_input_tokens":100,"cache_creation":{{"ephemeral_1h_input_tokens":40}},"cache_creation_input_tokens":50}}}}}}"#
             );
             let _ = writeln!(
                 f,
@@ -218,6 +220,7 @@ mod tests {
         assert_eq!(totals.output_tokens, 225);
         assert_eq!(totals.cache_read_tokens, 400);
         assert_eq!(totals.cache_write_tokens, 50);
+        assert_eq!(totals.hourly_write_tokens, 40);
     }
 
     #[test]

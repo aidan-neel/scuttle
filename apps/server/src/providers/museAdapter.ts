@@ -97,6 +97,12 @@ const runTurn: ProbeableAdapter["runTurn"] = async (input) => {
   let sessionId: string | undefined;
   let turnId: string | undefined;
   let interrupt: Promise<unknown> | undefined;
+  const recordTurnStart = (raw: unknown) => {
+    const started = decodeTurn(raw);
+    if (turnId) return;
+    turnId = started.turnId;
+    input.onPromptReceived?.();
+  };
 
   const rpc = new StdioJsonRpcProcess({
     command,
@@ -110,7 +116,7 @@ const runTurn: ProbeableAdapter["runTurn"] = async (input) => {
       if (!sessionId || !isObject(params) || params.sessionId !== sessionId) return;
       if (turnId && params.turnId && params.turnId !== turnId) return;
       try {
-        if (method === "turn/started") turnId = decodeTurn(params).turnId;
+        if (method === "turn/started") recordTurnStart(params);
         const terminal = stream.notify(method, params);
         if (terminal) done.resolve(terminal);
       } catch (error) {
@@ -162,7 +168,7 @@ const runTurn: ProbeableAdapter["runTurn"] = async (input) => {
       input: [...images, { type: "text", text: session.prompt }],
       ...omitUndefined({ reasoningEffort: input.effort }),
     });
-    turnId = decodeTurn(started).turnId;
+    recordTurnStart(started);
   };
 
   try {

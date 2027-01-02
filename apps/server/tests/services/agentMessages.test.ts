@@ -222,7 +222,7 @@ describe("persistent agent messages", () => {
     });
     const row = enqueueTurn(db, { threadId: ThreadId.make("thread"), prompt: "old" });
     db.run(
-      "ALTER TABLE turns DROP COLUMN routing_json; ALTER TABLE queued_turns DROP COLUMN routing_json; PRAGMA user_version=30;",
+      "ALTER TABLE turns DROP COLUMN routing_json; ALTER TABLE queued_turns DROP COLUMN routing_json; PRAGMA user_version=31;",
     );
     expect(applyScuttleMigrations(db)).toBe(true);
     expect(applyScuttleMigrations(db)).toBe(false);

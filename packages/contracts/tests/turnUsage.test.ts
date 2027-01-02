@@ -14,6 +14,13 @@ const legacyBreakdown = {
 };
 
 describe("TurnUsage", () => {
+  test("preserves occupancy and explicit zero cache reads independently", () => {
+    const context = { contextTokens: 1234, inputTokens: 0, outputTokens: 0 };
+    expect(decode(context)).toEqual(context);
+    expect(decode({ inputTokens: 12, outputTokens: 3, cacheReadTokens: 0 }).cacheReadTokens).toBe(
+      0,
+    );
+  });
   test("keeps a tool turn's first-request context beside its last request's tokens", () => {
     const usage = {
       inputTokens: 2,

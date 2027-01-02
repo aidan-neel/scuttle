@@ -33,7 +33,7 @@ import { TypingBubble, WritingIndicator } from "./PendingReply.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { hasBubble, replyRows } from "./replyRows.ts";
 import { TurnChanges } from "./TurnChanges.tsx";
-import { UserPrompt } from "./UserPrompt.tsx";
+import { SteeringPrompt, UserPrompt } from "./UserPrompt.tsx";
 import { transcriptText, useDeliveredReply } from "./useDeliveredReply.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
 
@@ -257,8 +257,11 @@ function TurnContent({
   // Before the first words, the work row above already says the thread is busy.
   const showsWriting = lead === null && typing && following;
   const hasMessages =
-    showsTyping || following || questions.some((question) => question.status === "resolved");
-  const rows = replyRows(replyText, turn.assistantMessage, questions);
+    showsTyping ||
+    following ||
+    !!turn.steeringMessages?.length ||
+    questions.some((question) => question.status === "resolved");
+  const rows = replyRows(replyText, turn.assistantMessage, questions, turn.steeringMessages);
   const avatarRow = lead && latestReply ? rows.findLast(hasBubble) : undefined;
   const permissions = turn.approvals.filter(
     (approval) => !isQuestionApproval(approval) && approval.status === "pending",
@@ -291,7 +294,19 @@ function TurnContent({
   const messages = (
     <>
       {rows.map((row) =>
-        row.kind === "question" ? (
+        row.kind === "steer" ? (
+          row.message.origin === "agent" ? (
+            <ReceivedAgentMessage
+              key={row.message.id}
+              message={parseInboundAgentMessage(row.message.prompt, agentPromptAuthor)}
+              startedAt={row.message.createdAt}
+              threadId={turn.threadId}
+              entering={false}
+            />
+          ) : (
+            <SteeringPrompt key={row.message.id} prompt={row.message.prompt} />
+          )
+        ) : row.kind === "question" ? (
           renderApproval(row.approval)
         ) : (
           <div key={row.start} data-transcript-row="" className="response-prose">

@@ -37,5 +37,6 @@ export const ensurePerformanceSchema = (db: Database): void => {
     CREATE INDEX IF NOT EXISTS idx_model_perf_delegation_id ON model_performance_runs(delegation_id);
     CREATE INDEX IF NOT EXISTS idx_model_perf_thread_id ON model_performance_runs(thread_id);
   `);
+  ensureColumn(db, "model_performance_runs", "cache_read_known", "INTEGER");
   ensureColumn(db, "model_performance_runs", "cache_write_tokens", "INTEGER NOT NULL DEFAULT 0");
 };

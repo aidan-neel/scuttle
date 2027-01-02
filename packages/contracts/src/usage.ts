@@ -13,6 +13,8 @@ export type UsageGranularity = typeof UsageGranularity.Type;
 
 const TokenCounts = Schema.Struct({
   processedTokens: Schema.Number,
+  /** Prompt tokens from samples that include a cache read counter. */
+  cacheMeasuredTokens: Schema.optionalKey(Schema.Number),
   inputTokens: Schema.Number,
   outputTokens: Schema.Number,
   cacheReadTokens: Schema.Number,

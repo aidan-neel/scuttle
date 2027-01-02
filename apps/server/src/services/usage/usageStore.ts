@@ -81,7 +81,7 @@ export const writeScannedUsageBatch = (
           b.outputTokens,
           b.cacheReadTokens,
           b.cacheWriteTokens,
-          b.costUsd,
+          b.costUsd || (b.cacheCreation1hTokens ? estimateCostUsd(b.model, b) : 0),
         );
       }
     }
@@ -171,6 +171,7 @@ export const queryUsageReport = (
   let totalInput = 0;
   let totalOutput = 0;
   let totalCacheRead = 0;
+  let unmeasured = 0;
   let totalCacheWrite = 0;
   let totalCostUsd = 0;
   let totalCacheSavingsUsd = 0;
@@ -231,12 +232,16 @@ export const queryUsageReport = (
             outputTokens: row.outputTokens,
             cacheReadTokens: row.cacheReadTokens,
             cacheWriteTokens: row.cacheWriteTokens,
+            cacheCreation1hTokens: row.cacheCreation1hTokens,
           });
     const savingsUsd = estimateCacheSavingsUsd(row.model, row.cacheReadTokens);
     const sessionKey = `${row.providerKind}:${row.sessionId}`;
 
     allSessions.add(sessionKey);
     totalInput += row.inputTokens;
+    if (row.cacheMeasuredTokens !== undefined)
+      unmeasured += processed - row.outputTokens - row.cacheMeasuredTokens;
+    else if (row.cacheMeasured === false) unmeasured += row.inputTokens + row.cacheWriteTokens;
     totalOutput += row.outputTokens;
     totalCacheRead += row.cacheReadTokens;
     totalCacheWrite += row.cacheWriteTokens;
@@ -355,6 +360,7 @@ export const queryUsageReport = (
     sessions: allSessions.size,
     totals: {
       processedTokens: totalProcessed,
+      ...(unmeasured ? { cacheMeasuredTokens: totalProcessed - totalOutput - unmeasured } : {}),
       inputTokens: totalInput,
       outputTokens: totalOutput,
       cacheReadTokens: totalCacheRead,

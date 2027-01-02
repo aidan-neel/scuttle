@@ -26,7 +26,7 @@ import { answerCodexServerRequest } from "./codexApprovals.ts";
 import { hideCodexThread, openCodexThread } from "./codexThread.ts";
 import { asString, isObject } from "./guards.ts";
 import { codexTurnError } from "./quotaError.ts";
-import { StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
+import { JsonRpcResponseError, StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
 import type { ApprovalDecision, HarnessTurnInput, HarnessTurnResult } from "./types.ts";
 import {
   parseCodexTokenTotal,
@@ -139,6 +139,12 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
   const firstToken = startFirstTokenClock();
   let providerThreadId = input.providerSessionId;
   let activeTurnId: string | undefined;
+  let startingTurn = false;
+  const recordTurnStart = (id: string | undefined) => {
+    if (!startingTurn || !id || activeTurnId) return;
+    activeTurnId = id;
+    input.onPromptReceived?.();
+  };
   let streamedAssistant = "";
   let finalAssistantText: string | undefined;
   const commentaryItemIds = new Set<string>();
@@ -236,7 +242,8 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
         return;
       }
       case "turn/started":
-        if (isObject(params.turn) && !activeTurnId) activeTurnId = asString(params.turn.id);
+        if (!params.threadId || params.threadId === providerThreadId)
+          recordTurnStart(turnIdOf(params));
         return;
       case "item/started":
         if (isObject(params.item)) onItemStarted(params.item);
@@ -271,6 +278,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
         reportRateLimits(input.config, parseCodexRateLimits(params.rateLimits));
         return;
       case "turn/completed": {
+        input.onSteerReady?.(undefined);
         const turn = isObject(params.turn) ? params.turn : undefined;
         if (asString(turn?.status) !== "failed") {
           resolveDone();
@@ -321,6 +329,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
     const thread = await openCodexThread(rpc, input, providerThreadId);
     providerThreadId = thread.threadId;
 
+    startingTurn = true;
     const turnStarted = await rpc.request("turn/start", {
       threadId: providerThreadId,
       input: buildCodexTurnInput(thread.prompt, input.resolvedAttachments),
@@ -328,7 +337,27 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
       ...omitUndefined({ effort: input.effort }),
       cwd: input.cwd,
     });
-    activeTurnId = turnIdOf(turnStarted) ?? activeTurnId;
+    recordTurnStart(turnIdOf(turnStarted));
+    if (activeTurnId) {
+      input.onSteerReady?.(async (prompt) => {
+        if (input.signal.aborted) return false;
+        const reply = await rpc
+          .request(
+            "turn/steer",
+            {
+              threadId: thread.threadId,
+              expectedTurnId: activeTurnId,
+              input: buildCodexTurnInput(prompt, undefined),
+            },
+            3000,
+          )
+          .catch((error: unknown) => {
+            if (error instanceof JsonRpcResponseError) return null;
+            throw error;
+          });
+        return isObject(reply) && reply.turnId === activeTurnId;
+      });
+    }
 
     await Promise.race([
       turnDone,
@@ -340,6 +369,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
     ]);
   } finally {
     input.signal.removeEventListener("abort", onAbort);
+    input.onSteerReady?.(undefined);
     if (providerThreadId && activeTurnId) await hideCodexThread(rpc, providerThreadId);
     if (input.signal.aborted) rpc.abort();
     await rpc.finish();

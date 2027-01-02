@@ -30,7 +30,7 @@ export const ModelPerfRun = Schema.Struct({
   firstTokenMs: Schema.optionalKey(Schema.Number),
   inputTokens: Schema.Number,
   outputTokens: Schema.Number,
-  cacheReadTokens: Schema.Number,
+  cacheReadTokens: Schema.optionalKey(Schema.Number),
   cacheWriteTokens: Schema.optionalKey(Schema.Number),
   tokensPerSecond: Schema.Number,
   costUsd: Schema.Number,

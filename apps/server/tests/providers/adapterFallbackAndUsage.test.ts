@@ -155,8 +155,18 @@ rl.on("line", (line) => {
     expect(sent.prompt[0]?.text).toContain("<scuttle_agent_context>");
     expect(sent.prompt[0]?.text).toContain("<scuttle_session_handoff>");
 
+    expect(events).toContainEqual({
+      kind: "session",
+      providerSessionId: "new-acp-sess",
+      fresh: true,
+    });
     const usageEvents = events.filter((e) => e.kind === "usage");
-    const occupancy = { inputTokens: 18_500, outputTokens: 0, contextWindowTokens: 1_000_000 };
+    const occupancy = {
+      contextTokens: 18_500,
+      inputTokens: 0,
+      outputTokens: 0,
+      contextWindowTokens: 1_000_000,
+    };
     expect(usageEvents).toEqual([{ kind: "usage", usage: occupancy }]);
     expect(result.usage).toEqual(occupancy);
     expect(result.turnTotals).toEqual({

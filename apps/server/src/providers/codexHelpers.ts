@@ -1,3 +1,4 @@
+import { orderedServers, orderedEntries } from "./mcpOrder.ts";
 import type {
   EffortLevel,
   ExternalMcpServer,
@@ -143,19 +144,23 @@ export const buildCodexMcpConfig = (
       tools: { [SEND_TO_USER_TOOL]: { approval_mode: "approve" } },
     };
   }
-  for (const srv of externalMcpServers ?? []) {
+  for (const srv of orderedServers(externalMcpServers)) {
     if (!srv.enabled || srv.name.toLowerCase() === "scuttle") continue;
     const key = `mcp_servers.${srv.name}`;
     if (srv.transport === "http" && srv.url) {
       config[key] = {
         url: srv.url,
-        ...(Object.keys(srv.headers).length > 0 ? { http_headers: srv.headers } : {}),
+        ...(Object.keys(srv.headers).length > 0
+          ? { http_headers: Object.fromEntries(orderedEntries(srv.headers)) }
+          : {}),
       };
     } else if (srv.transport === "stdio" && srv.command) {
       config[key] = {
         command: srv.command,
         args: [...srv.args],
-        ...(Object.keys(srv.env).length > 0 ? { env: srv.env } : {}),
+        ...(Object.keys(srv.env).length > 0
+          ? { env: Object.fromEntries(orderedEntries(srv.env)) }
+          : {}),
       };
     }
   }

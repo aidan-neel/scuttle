@@ -25,6 +25,7 @@ import {
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { ensurePerformanceSchema } from "../persistence/performanceSchema.ts";
 import * as EventBus from "./EventBus.ts";
+import { filterLegacyPerformance } from "./turnBilling.ts";
 import { estimateCostUsd } from "./usage/pricing.ts";
 
 export { computeTokensPerSecond, formatModelCategoryLine, formatPerformanceSummaryLines };
@@ -51,7 +52,6 @@ type ReqPerfKeys =
   | "durationMs"
   | "inputTokens"
   | "outputTokens"
-  | "cacheReadTokens"
   | "cacheWriteTokens"
   | "tokensPerSecond"
   | "costUsd"
@@ -63,7 +63,7 @@ type DbPerfRow = Required<Pick<ModelPerfRun, ReqPerfKeys>> & {
 } & { readonly outcome: string | null; readonly rework: string | null };
 
 const SELECT_COLS =
-  "id, provider_id AS providerId, model, effort, thread_id AS threadId, turn_id AS turnId, delegation_id AS delegationId, duration_ms AS durationMs, first_token_ms AS firstTokenMs, input_tokens AS inputTokens, output_tokens AS outputTokens, cache_read_tokens AS cacheReadTokens, cache_write_tokens AS cacheWriteTokens, tokens_per_second AS tokensPerSecond, cost_usd AS costUsd, category, score, outcome, rework, notes, rated_at AS ratedAt, created_at AS createdAt";
+  "id, provider_id AS providerId, model, effort, thread_id AS threadId, turn_id AS turnId, delegation_id AS delegationId, duration_ms AS durationMs, first_token_ms AS firstTokenMs, input_tokens AS inputTokens, output_tokens AS outputTokens, CASE WHEN cache_read_known = 1 OR (cache_read_known IS NULL AND cache_read_tokens > 0) THEN cache_read_tokens END AS cacheReadTokens, cache_write_tokens AS cacheWriteTokens, tokens_per_second AS tokensPerSecond, cost_usd AS costUsd, category, score, outcome, rework, notes, rated_at AS ratedAt, created_at AS createdAt";
 const VALID_OUTCOMES = new Set<PerfOutcome>(["pass", "partial", "fail"]);
 const VALID_REWORKS = new Set<PerfRework>(["none", "minor", "major"]);
 const decodeInput = <A, I>(schema: Schema.Decoder<A, I>, raw: unknown) =>
@@ -105,7 +105,7 @@ const rowToRun = (row: DbPerfRow): ModelPerfRun => {
     durationMs: row.durationMs,
     inputTokens: row.inputTokens,
     outputTokens: row.outputTokens,
-    cacheReadTokens: row.cacheReadTokens,
+    ...omitUndefined({ cacheReadTokens: row.cacheReadTokens ?? undefined }),
     cacheWriteTokens: row.cacheWriteTokens,
     tokensPerSecond: computeTokensPerSecond(row.outputTokens, row.durationMs),
     costUsd: row.costUsd,
@@ -183,11 +183,14 @@ const selectRows = (
   where: string,
   params: ReadonlyArray<string | number>,
 ): DbPerfRow[] =>
-  db
-    .query<DbPerfRow, Array<string | number>>(
-      `SELECT ${SELECT_COLS} FROM model_performance_runs WHERE ${where}`,
-    )
-    .all(...params);
+  filterLegacyPerformance(
+    db,
+    db
+      .query<DbPerfRow, Array<string | number>>(
+        `SELECT ${SELECT_COLS} FROM model_performance_runs WHERE ${where}`,
+      )
+      .all(...params),
+  );
 
 const requireRow = (db: Database, id: string): ModelPerfRun => {
   const row = selectRows(db, "id = ?", [id])[0];
@@ -247,6 +250,7 @@ export const upsertMeasuredRunSync = (
       $it: inTok,
       $ot: outTok,
       $cr: cacheRead,
+      $known: Number(input.cacheReadTokens !== undefined),
       $cw: cacheWrite,
       $tps: tps,
       $cost: costUsd,
@@ -255,7 +259,7 @@ export const upsertMeasuredRunSync = (
       db.query(
         `UPDATE model_performance_runs SET provider_id=$p, model=$m, effort=$e, thread_id=$th,
          delegation_id=$del, duration_ms=$dur, first_token_ms=$ft, input_tokens=$it,
-         output_tokens=$ot, cache_read_tokens=$cr, cache_write_tokens=$cw, tokens_per_second=$tps,
+         output_tokens=$ot, cache_read_tokens=$cr, cache_read_known=$known, cache_write_tokens=$cw, tokens_per_second=$tps,
          cost_usd=$cost WHERE id=$id`,
       ).run({ ...shared, $id: existing.id });
       return requireRow(db, existing.id);
@@ -264,9 +268,9 @@ export const upsertMeasuredRunSync = (
     db.query(
       `INSERT INTO model_performance_runs (
          id, provider_id, model, effort, thread_id, turn_id, delegation_id, duration_ms,
-         first_token_ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+         first_token_ms, input_tokens, output_tokens, cache_read_tokens, cache_read_known, cache_write_tokens,
          tokens_per_second, cost_usd, created_at
-       ) VALUES ($id, $p, $m, $e, $th, $tu, $del, $dur, $ft, $it, $ot, $cr, $cw, $tps, $cost, $at)`,
+       ) VALUES ($id, $p, $m, $e, $th, $tu, $del, $dur, $ft, $it, $ot, $cr, $known, $cw, $tps, $cost, $at)`,
     ).run({ ...shared, $id: id, $tu: input.turnId ?? null, $at: nowIso });
     return requireRow(db, id);
   })();

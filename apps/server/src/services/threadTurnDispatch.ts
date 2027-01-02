@@ -133,6 +133,7 @@ const stageThreadTurn = (
 
   const wrapped = wrapPromptForThread({
     workerContext: runnerDeps.workerContext,
+    dataDir: runnerDeps.dataDir,
     db,
     thread,
     userPrompt: routedPrompt(

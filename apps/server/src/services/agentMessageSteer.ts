@@ -22,6 +22,7 @@ export const prepareContinuation = (
   if (
     !active ||
     active.settling ||
+    active.steering ||
     active.superseded ||
     active.controller.signal.aborted ||
     !thread.providerSessionId ||
@@ -49,7 +50,9 @@ export const prepareContinuation = (
     const item = enqueueTurn(db, {
       id: "resume:" + turnId,
       threadId: thread.id,
-      prompt: turn.userMessage,
+      prompt: [turn.userMessage, ...(turn.steeringMessages ?? []).map((m) => m.prompt)].join(
+        "\n\n",
+      ),
       origin,
       routing: { kind: "continuation", originalTurnId, previousTurnId: turnId, origin },
       ...omitUndefined({ attachments: turn.attachments, promptChips: turn.promptChips }),

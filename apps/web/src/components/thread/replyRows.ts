@@ -1,10 +1,11 @@
-import type { PendingApproval } from "@scuttle/contracts";
+import type { PendingApproval, SteeringMessage } from "@scuttle/contracts";
 import { groupImageBlocks } from "./markdownImages.ts";
 import { lexMarkdown } from "./markdownLex.ts";
 import { groupMessageBlocks } from "./markdownMessages.ts";
 
 type ReplyRow =
   | { readonly kind: "text"; readonly start: number; readonly text: string }
+  | { readonly kind: "steer"; readonly message: SteeringMessage }
   | { readonly kind: "question"; readonly approval: PendingApproval };
 
 function replyBoundaries(text: string) {
@@ -26,6 +27,7 @@ export function replyRows(
   delivered: string,
   original: string,
   questions: ReadonlyArray<PendingApproval>,
+  steering: ReadonlyArray<SteeringMessage> = [],
 ) {
   const text = delivered.replaceAll("\r\n", "\n");
   const rows: ReplyRow[] = [];
@@ -37,21 +39,30 @@ export function replyRows(
     start = end;
   };
 
-  const positioned = questions.map((approval) => {
-    const offset = approval.status === "resolved" ? approval.assistantMessageOffset : undefined;
-    const target =
-      offset === undefined
-        ? text.length
-        : original.slice(0, offset).replaceAll("\r\n", "\n").length;
-
-    return { approval, target };
-  });
-
-  for (const { approval, target } of positioned.sort((a, b) => a.target - b.target)) {
-    addText(ends.find((end) => end >= target) ?? text.length);
-    rows.push({ kind: "question", approval });
+  const offsetInReply = (offset: number) =>
+    Math.min(text.length, original.slice(0, offset).replaceAll("\r\n", "\n").length);
+  const positioned = [
+    ...questions.map((approval) => {
+      const offset = approval.status === "resolved" ? approval.assistantMessageOffset : undefined;
+      const target = offset === undefined ? text.length : offsetInReply(offset);
+      return {
+        target: ends.find((end) => end >= target) ?? text.length,
+        at: approval.createdAt,
+        row: { kind: "question" as const, approval },
+      };
+    }),
+    ...steering.map((message) => ({
+      target: offsetInReply(message.assistantMessageOffset),
+      at: message.createdAt,
+      row: { kind: "steer" as const, message },
+    })),
+  ];
+  for (const { row, target } of positioned.sort(
+    (a, b) => a.target - b.target || a.at.localeCompare(b.at),
+  )) {
+    addText(target);
+    rows.push(row);
   }
-
   addText(text.length);
 
   return rows;

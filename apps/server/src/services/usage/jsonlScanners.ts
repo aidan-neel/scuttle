@@ -145,7 +145,15 @@ const applyClaudeLine = (
   const inputTokens = asNonNegInt(usage.input_tokens);
   const outputTokens = asNonNegInt(usage.output_tokens);
   const cacheReadTokens = asNonNegInt(usage.cache_read_input_tokens);
-  const cacheWriteTokens = asNonNegInt(usage.cache_creation_input_tokens);
+  const writes = isRecord(usage.cache_creation) ? usage.cache_creation : undefined;
+  const hour = asNonNegInt(writes?.ephemeral_1h_input_tokens);
+  const short = asNonNegInt(writes?.ephemeral_5m_input_tokens);
+  const cacheWriteTokens = asNonNegInt(usage.cache_creation_input_tokens ?? hour + short);
+  const hourly =
+    writes?.ephemeral_1h_input_tokens === undefined &&
+    writes?.ephemeral_5m_input_tokens !== undefined
+      ? Math.max(0, cacheWriteTokens - short)
+      : Math.min(cacheWriteTokens, hour);
   if (inputTokens === 0 && outputTokens === 0 && cacheReadTokens === 0 && cacheWriteTokens === 0) {
     return;
   }
@@ -160,6 +168,7 @@ const applyClaudeLine = (
     outputTokens,
     cacheReadTokens,
     cacheWriteTokens,
+    ...(hourly ? { cacheCreation1hTokens: hourly } : {}),
     costUsd: asNonNegFloat(parsed.costUSD),
   });
 };

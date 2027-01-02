@@ -14,11 +14,13 @@ import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "./EventBus.ts";
 import { prepareThreadForTurn } from "./threadLocationUpdate.ts";
+import { liveSteer } from "./liveSteering.ts";
 import { hasOpenQuestion } from "./openQuestions.ts";
 import {
   closeQuestionsForMessage,
   preservePrivateAnswer,
   dispatchMidRunTurn,
+  midRunMode,
   deferDuringRollover as deferQueued,
   queueTurn,
   startingTurn,
@@ -178,6 +180,15 @@ export const makeThreadTurnSend = (
       const active = activeRuns.get(threadId);
       if (active && input.routing?.kind === "agentMessage")
         deps.runnerDeps.liveActivityBuffer?.flushTurn(active.turnId);
+      if (
+        !input.routing &&
+        !isAutomatedOrigin(origin) &&
+        midRunMode(db, activeRuns, threadId, input) !== "queue"
+      ) {
+        const steer = liveSteer(deps, prepared, input, origin);
+        const turn = steer ? yield* steer : undefined;
+        if (turn) return { kind: "steered" as const, turn };
+      }
       const outcome = yield* startingTurn(() =>
         dispatchMidRunTurn({
           db,

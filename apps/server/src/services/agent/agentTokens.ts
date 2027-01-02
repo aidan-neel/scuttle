@@ -1,9 +1,8 @@
 import type { Database } from "bun:sqlite";
 import type { AgentTokenReport, TurnUsage } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
-import * as Option from "effect/Option";
-import { FALLBACK_MODEL, parseModelSelection, parseTurnUsage } from "../rowDecoders.ts";
-import { decodeStoredDetail } from "../turnCost.ts";
+import { FALLBACK_MODEL, parseModelSelection } from "../rowDecoders.ts";
+import { storedBilling } from "../turnBilling.ts";
 
 interface TokenRow {
   id: string;
@@ -32,24 +31,63 @@ const TOKEN_ROWS = `
   )
   LEFT JOIN turns u ON u.thread_id = t.id`;
 
-function turnModels(row: TokenRow): ReadonlyArray<TurnUsage & { readonly model: string }> {
-  if (!row.model_selection_json) return [];
-  const detail = Option.getOrUndefined(decodeStoredDetail(row.cost_detail_json));
-  // Harness deltas already include the main model, plus any billed helpers.
-  if (
-    detail?.costByModel?.some(
-      (m) => m.inputTokens + m.outputTokens + m.cacheReadTokens + m.cacheCreationTokens > 0,
-    )
-  ) {
-    return detail.costByModel;
-  }
-  const usage = detail?.turnTotals ?? parseTurnUsage(row.usage_json);
-  if (!usage) return [];
-  const { model } = parseModelSelection(row.model_selection_json, {
+function turnModels(row: TokenRow): {
+  counts: ReadonlyArray<TurnUsage & { readonly model: string }>;
+  cost: number;
+} {
+  if (!row.model_selection_json) return { counts: [], cost: 0 };
+  const { model, providerKind } = parseModelSelection(row.model_selection_json, {
     ...FALLBACK_MODEL,
     model: row.model,
   });
-  return [{ ...usage, model }];
+  const { usage, models, legacyOccupancy } = storedBilling(row, providerKind);
+  const cost = legacyOccupancy ? 0 : (row.cost_usd ?? 0);
+  if (usage?.cacheReadTokens !== undefined && models?.length) {
+    const remaining = {
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      cacheCreationTokens: usage.cacheCreationTokens ?? 0,
+      cacheReadTokens: usage.cacheReadTokens,
+    };
+    for (const split of models) {
+      remaining.inputTokens -= split.inputTokens;
+      remaining.outputTokens -= split.outputTokens;
+      remaining.cacheCreationTokens -= split.cacheCreationTokens;
+      remaining.cacheReadTokens -= split.cacheReadTokens ?? 0;
+    }
+    const missing = models.filter((m) => m.cacheReadTokens === undefined);
+    const incomplete = Object.values(remaining).some((value) => value > 0);
+    if (incomplete || missing.length) {
+      const reconciled =
+        Object.values(remaining).every((value) => value >= 0) &&
+        usage.cacheMeasuredTokens === undefined;
+      if (reconciled && !missing.length) {
+        return { counts: [...models, { ...remaining, model }], cost };
+      }
+      const sameCalls =
+        !remaining.inputTokens && !remaining.outputTokens && !remaining.cacheCreationTokens;
+      if (reconciled && sameCalls && missing.length === 1) {
+        return {
+          counts: models.map((m) =>
+            m === missing[0] ? { ...m, cacheReadTokens: remaining.cacheReadTokens } : m,
+          ),
+          cost,
+        };
+      }
+      return {
+        counts: [{ ...usage, model: sameCalls && models.length === 1 ? models[0]!.model : model }],
+        cost,
+      };
+    }
+  }
+  const counts = models?.some(
+    (m) => m.inputTokens + m.outputTokens + (m.cacheReadTokens ?? 0) + m.cacheCreationTokens > 0,
+  )
+    ? models
+    : usage
+      ? [{ ...usage, model }]
+      : [];
+  return { counts, cost };
 }
 
 export function readAgentTokens(db: Database, primaryThreadId: ThreadId): AgentTokenReport {
@@ -64,11 +102,21 @@ export function readAgentTokens(db: Database, primaryThreadId: ThreadId): AgentT
   type ThreadEntry = AgentTokenReport["threads"][number];
   const threads = new Map<string, ThreadEntry>();
   let costUsd = 0;
+  let unmeasured = 0;
   for (const row of db.query<TokenRow, [string]>(TOKEN_ROWS).iterate(primaryThreadId)) {
     const prior = threads.get(row.id);
     let processedTokens = prior?.processedTokens ?? null;
-    costUsd += row.cost_usd ?? 0;
-    for (const usage of turnModels(row)) {
+    const { cost, counts } = turnModels(row);
+    costUsd += cost;
+    for (const usage of counts) {
+      if (usage.cacheMeasuredTokens !== undefined)
+        unmeasured +=
+          usage.inputTokens +
+          (usage.cacheCreationTokens ?? 0) +
+          (usage.cacheReadTokens ?? 0) -
+          usage.cacheMeasuredTokens;
+      else if (usage.cacheReadTokens === undefined)
+        unmeasured += usage.inputTokens + (usage.cacheCreationTokens ?? 0);
       const {
         inputTokens,
         outputTokens,
@@ -95,7 +143,12 @@ export function readAgentTokens(db: Database, primaryThreadId: ThreadId): AgentT
     });
   }
   return {
-    totals,
+    totals: {
+      ...totals,
+      ...(unmeasured
+        ? { cacheMeasuredTokens: totals.processedTokens - totals.outputTokens - unmeasured }
+        : {}),
+    },
     costUsd,
     threads: [...threads.values()].sort(
       (a, b) => (b.processedTokens ?? -1) - (a.processedTokens ?? -1),

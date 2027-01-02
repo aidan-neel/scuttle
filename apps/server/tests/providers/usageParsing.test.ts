@@ -238,7 +238,8 @@ describe("provider usage parsing and turnRunner persistence", () => {
       size: 1_048_576,
     });
     expect(liveOccupancy).toEqual({
-      inputTokens: 42_000,
+      contextTokens: 42_000,
+      inputTokens: 0,
       outputTokens: 0,
       contextWindowTokens: 1_048_576,
     });

@@ -103,8 +103,12 @@ describe("Muse Server Protocol", () => {
 
   it("starts a session with MCP, sends images and reports deltas, activities and token counts once", async () => {
     const { input, events, calls } = setup();
+    let receipts = 0;
     const result = await museAdapter.runTurn({
       ...input,
+      onPromptReceived: () => {
+        receipts++;
+      },
       mcpServer: {
         url: "http://localhost/mcp",
         authorizationHeader: "test",
@@ -122,6 +126,7 @@ describe("Muse Server Protocol", () => {
       ],
     });
 
+    expect(receipts).toBe(1);
     expect(calls()[2]).toMatchObject({
       method: "session/start",
       params: {

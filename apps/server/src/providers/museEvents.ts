@@ -133,7 +133,7 @@ export const museEvents = (emit: HarnessTurnInput["emit"]) => {
       inputTokens: Math.max(0, promptTokens - read - written),
       outputTokens: tokens.outputTokens,
       ...omitUndefined({
-        cacheReadTokens: read || undefined,
+        cacheReadTokens: tokens.cacheReadTokens ?? tokens.cachedTokens,
         cacheCreationTokens: written || undefined,
         contextWindowTokens: windowTokens,
       }),
@@ -169,7 +169,8 @@ export const museEvents = (emit: HarnessTurnInput["emit"]) => {
         const context = decodeContext(params);
         windowTokens = context.windowTokens ?? windowTokens;
         usage = {
-          inputTokens: context.usedTokens,
+          contextTokens: context.usedTokens,
+          inputTokens: 0,
           outputTokens: 0,
           ...omitUndefined({ contextWindowTokens: windowTokens }),
         };

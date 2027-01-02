@@ -22,6 +22,7 @@ export interface McpSessionContext extends IssueMcpTokenInput {
 interface IssuedMcpToken {
   readonly token: string;
   readonly authorizationHeader: string;
+  readonly revoke: () => void;
 }
 
 interface McpSessionRegistryOptions {
@@ -91,6 +92,10 @@ export const makeMcpSessionRegistry = (options?: McpSessionRegistryOptions): Mcp
     return {
       token,
       authorizationHeader: `Bearer ${token}`,
+      revoke: () => {
+        sessions.delete(key);
+        verifiedTokens.delete(token);
+      },
     };
   };
 

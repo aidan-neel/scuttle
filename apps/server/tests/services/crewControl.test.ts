@@ -182,6 +182,12 @@ describe("steering a worker", () => {
     expect(steered.result).toMatchObject({ delivery: "new_turn", status: "running" });
     expect(stopped?.costUsd).toBeCloseTo(expected, 6);
 
+    const steer = formatParentSteer("Skip the cache.");
+    await until(() => crew.inputs.some((input) => input.prompt.includes(steer)));
+    const resumed = crew.inputs.find((input) => input.prompt.includes(steer));
+    expect(resumed?.prompt).not.toContain("Task (task): Spender");
+    expect(resumed?.freshSessionPrompt).toContain("Task (task): Spender");
+
     release();
     await until(() => statusOf(worker) === "completed");
   });

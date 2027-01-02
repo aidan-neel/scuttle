@@ -17,15 +17,17 @@ export const scuttleMcpServer = (
   registry: McpSessionRegistry | undefined,
   apiBaseUrl: string,
   claims: IssueMcpTokenInput,
-): HarnessTurnInput["mcpServer"] =>
-  registry
-    ? {
-        url: `${apiBaseUrl.replace(/\/+$/, "")}/mcp`,
-        authorizationHeader: registry.issueToken(claims).authorizationHeader,
-        threadId: claims.threadId,
-        offersQuestionTool: listsQuestionTool(claims),
-      }
-    : undefined;
+): HarnessTurnInput["mcpServer"] => {
+  if (!registry) return undefined;
+  const issued = registry.issueToken(claims);
+  return {
+    url: `${apiBaseUrl.replace(/\/+$/, "")}/mcp`,
+    authorizationHeader: issued.authorizationHeader,
+    revoke: issued.revoke,
+    threadId: claims.threadId,
+    offersQuestionTool: listsQuestionTool(claims),
+  };
+};
 
 /** The Scuttle MCP server a turn outside the runner uses, when the server registered one. */
 export const scuttleMcpServerFor = (

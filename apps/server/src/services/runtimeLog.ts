@@ -10,6 +10,7 @@ const WakeupReason = Schema.Literals([
   "approval_pending",
 ]);
 const RuntimeEvent = Schema.Union([
+  Schema.Struct({ event: Schema.Literal("session.reset"), threadId: Id, turnId: Id }),
   Schema.Struct({ event: Schema.Literal("turn.started"), threadId: Id, turnId: Id }),
   Schema.Struct({
     event: Schema.Literal("turn.finished"),

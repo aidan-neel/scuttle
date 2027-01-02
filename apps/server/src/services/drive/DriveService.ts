@@ -55,7 +55,7 @@ function readInstructions(file: string, chars: number) {
   }
 }
 
-export function resolveEffectiveCrewContext(root: string, input: CrewContextInput) {
+export function crewDocuments(root: string, input: CrewContextInput) {
   const files = [
     resolveDriveFile(root, "global", "", "AGENTS.md"),
     resolveDriveFile(root, "project", input.projectId, "AGENTS.md"),
@@ -71,14 +71,26 @@ export function resolveEffectiveCrewContext(root: string, input: CrewContextInpu
   }
   const paths = files.filter((file) => fs.existsSync(file));
   const max = Math.max(0, input.maxChars ?? 12000);
-  let context = "";
-  for (const file of paths) {
-    if (context.length >= max) break;
-    context +=
-      (context ? "\n\n" : "") +
-      `## ${path.relative(root, file).split(path.sep).join("/")}\n${readInstructions(file, max - context.length)}`;
-  }
-  return { context: context.slice(0, max), paths };
+  let remaining = max;
+  return paths.map((file, index) => {
+    const name = path.relative(root, file).split(path.sep).join("/");
+    if (index) remaining = Math.max(0, remaining - 2);
+    const body = remaining ? readInstructions(file, remaining) : "";
+    const text = body.trim() ? ("## " + name + "\n" + body).slice(0, remaining) : "";
+    remaining -= text.length;
+    return { file, name, text };
+  });
+}
+
+export function resolveEffectiveCrewContext(root: string, input: CrewContextInput) {
+  const documents = crewDocuments(root, input);
+  return {
+    context: documents
+      .map((d) => d.text)
+      .filter(Boolean)
+      .join("\n\n"),
+    paths: documents.map((d) => d.file),
+  };
 }
 
 function make(root: string) {

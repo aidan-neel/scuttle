@@ -98,6 +98,7 @@ const parseNativeOutput = (
           outputTokens: asNonNegInt(b.out),
           cacheReadTokens: asNonNegInt(b.cr),
           cacheWriteTokens: asNonNegInt(b.cw),
+          ...(asNonNegInt(b.cw1h) ? { cacheCreation1hTokens: asNonNegInt(b.cw1h) } : {}),
           costUsd: asNonNegFloat(b.cost),
         });
       }

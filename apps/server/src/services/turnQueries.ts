@@ -1,7 +1,10 @@
 import { decodeRouting, routingJson, visibleRouting } from "./turnRouting.ts";
+import * as Schema from "effect/Schema";
+import * as Option from "effect/Option";
 import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import {
+  SteeringMessage,
   type ActivityItem,
   type ActivityKind,
   type ActivityStatus,
@@ -38,6 +41,7 @@ export interface TurnRow {
   readonly origin: string;
   readonly session_epoch?: number | null;
   readonly user_message: string;
+  readonly steering_json?: string | null;
   readonly assistant_message: string;
   readonly thinking_text: string;
   readonly status: string;
@@ -120,6 +124,12 @@ export const rowToActivity = (row: ActivityRow): ActivityItem => ({
   }),
 });
 
+const decodeSteering = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Array(SteeringMessage)),
+);
+export const steeringFields = (json: string | null | undefined) =>
+  json ? omitUndefined({ steeringMessages: Option.getOrUndefined(decodeSteering(json)) }) : {};
+
 export const rowToTurn = (
   row: TurnRow,
   fallbackModelSelection: ModelSelection,
@@ -144,6 +154,7 @@ export const rowToTurn = (
     ...(typeof row.session_epoch === "number" ? { sessionEpoch: row.session_epoch } : {}),
     userMessage: row.user_message,
     ...visibleRouting(decodeRouting(row.routing_json)),
+    ...steeringFields(row.steering_json),
     ...(promptChips.length > 0 ? { promptChips } : {}),
     assistantMessage: row.assistant_message,
     ...userNoteOf({ origin, status, assistantMessage: row.assistant_message }),

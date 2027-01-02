@@ -140,7 +140,6 @@ describe("recordHarnessResult cost detail", () => {
         costUsd: 0.1,
         inputTokens: 0,
         outputTokens: 0,
-        cacheReadTokens: 0,
         cacheCreationTokens: 0,
       },
       {
@@ -148,7 +147,6 @@ describe("recordHarnessResult cost detail", () => {
         costUsd: 2,
         inputTokens: 900,
         outputTokens: 0,
-        cacheReadTokens: 0,
         cacheCreationTokens: 0,
       },
     ]);
