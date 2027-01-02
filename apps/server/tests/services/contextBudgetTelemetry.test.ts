@@ -166,18 +166,13 @@ describe("measureMcpTokens", () => {
     expect(withServers - base).toBe(2 * EXTERNAL_MCP_SERVER_SCHEMA_TOKENS);
   });
 
-  it("lists fewer tools for a plain thread than for an agent's thread", () => {
-    const plain = measureMcpTokens({
-      catalog: SCUTTLE_MCP_TOOLS,
-      session: {},
-      externalServerCount: 0,
-    });
-    const agent = measureMcpTokens({
-      catalog: SCUTTLE_MCP_TOOLS,
-      session: { agentId: "agent-1" },
-      externalServerCount: 0,
-    });
+  it("counts the extra tools for a captain but not a demoted agent", () => {
+    const input = { catalog: SCUTTLE_MCP_TOOLS, externalServerCount: 0 };
+    const plain = measureMcpTokens({ ...input, session: {} });
+    const demoted = measureMcpTokens({ ...input, session: { agentId: "agent-1" } });
+    const captain = measureMcpTokens({ ...input, session: { agentKind: "lead" } });
 
-    expect(plain).toBeLessThan(agent);
+    expect(demoted).toBe(plain);
+    expect(captain).toBeGreaterThan(plain);
   });
 });

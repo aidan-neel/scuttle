@@ -7,7 +7,10 @@ import { SEND_TO_USER_TOOL } from "../../src/mcp/speechMcpTools.ts";
 import { buildScuttleMcpDeps } from "../../src/mcp/wireMcpDeps.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
-import { PARTIAL_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegationWakeup.ts";
+import {
+  CAPTAIN_WAKEUP_PROMPT,
+  PARTIAL_WAKEUP_PROMPT,
+} from "../../src/services/agent/agentDelegationWakeup.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import { registerMcpSessionRegistry } from "../../src/services/scuttleMcpRegistry.ts";
@@ -134,18 +137,22 @@ describe("a lead speaks to the user only through its message tool", () => {
       (turn) => expect(turn.assistantMessage).toBe("Yes, the build is green."),
     ));
 
-  it("ends silently on a wake-up that changes nothing for the user", () =>
-    runLeadTurn(
-      async (input) => {
-        say(input, "Two workers still run, nothing to report.");
-        return {};
-      },
-      (turn) => {
-        expect(turn.assistantMessage).toBe("");
-        expect(privateNotes(turn)).toBe("Two workers still run, nothing to report.");
-      },
-      { prompt: PARTIAL_WAKEUP_PROMPT, origin: "system" },
-    ));
+  it.each([PARTIAL_WAKEUP_PROMPT, CAPTAIN_WAKEUP_PROMPT, "[PR Watch Update] o/r#1 (Fix)"])(
+    "ends silently on a wake-up that changes nothing for the user: %p",
+    (wakeup) =>
+      runLeadTurn(
+        async (input) => {
+          say(input, "Checked the results, nothing to report.");
+          return { finalText: "Checked the results, nothing to report." };
+        },
+        (turn, events) => {
+          expect(turn.assistantMessage).toBe("");
+          expect(privateNotes(turn)).toBe("Checked the results, nothing to report.");
+          expect(events.some((event) => event.kind === "turn.delta")).toBe(false);
+        },
+        { prompt: wakeup, origin: "system" },
+      ),
+  );
 
   it("never reveals notes from a stopped turn", () =>
     runLeadTurn(

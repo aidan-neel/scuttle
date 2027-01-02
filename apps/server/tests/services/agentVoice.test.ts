@@ -1,6 +1,12 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
-import { type Agent, type ModelSelection, ProviderKind } from "@scuttle/contracts";
+import {
+  type Agent,
+  type ModelSelection,
+  ProviderKind,
+  type Thread,
+  type TurnOrigin,
+} from "@scuttle/contracts";
 import { AgentCheckInId, AgentId, ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import {
@@ -12,7 +18,11 @@ import {
   buildSetupStartPrompt,
   defaultInstructionsMd,
 } from "../../src/services/agent/agentPrompts.ts";
-import { insertAgent } from "../../src/services/agent/agentStore.ts";
+import {
+  CAPTAIN_WAKEUP_PROMPT,
+  PARTIAL_WAKEUP_PROMPT,
+} from "../../src/services/agent/agentDelegationWakeup.ts";
+import { insertAgentWithCaptain } from "../../src/services/agent/agentCaptainSync.ts";
 import {
   AGENT_VOICE_GUIDELINES,
   THREAD_VOICE_GUIDELINES,
@@ -72,7 +82,7 @@ const setup = (
     createdAt: NOW,
     updatedAt: NOW,
   };
-  if (options?.plain !== true) insertAgent(db, agent);
+  if (options?.plain !== true) insertAgentWithCaptain(db, agent);
   return { db, thread, agent };
 };
 
@@ -89,7 +99,7 @@ const completeFirstTurn = (db: Database, threadId: string) =>
     .run(threadId, NOW, NOW);
 
 describe("agent voice", () => {
-  it("asks a lead to close a turn with short bubbles and mix in some play-by-play, whatever its saved instructions", () => {
+  it("asks a lead for outcomes in one short message, whatever its saved instructions", () => {
     for (const options of [undefined, { instructionsMd: "Check every change." }]) {
       const { db, thread } = setup("claude", options);
       const text = delivered(
@@ -97,23 +107,39 @@ describe("agent voice", () => {
       );
       db.close();
 
-      expect(occurrences(text, "End each turn with one message")).toBe(1);
-      expect(text).toContain(
-        "2 or 3 short bubbles for a multi-part update, or one for a simple answer",
-      );
-      expect(text).toContain("with a blank line between them");
-      expect(text).toContain("One point in 1-2 short sentences: outcome, then what's next");
-      expect(text).toContain("Don't pack every change or comma chain into a bubble");
-      expect(text).not.toContain("keep the message in one paragraph");
-      expect(text).toContain("On longer work, mix in some play-by-play: one line when");
-      expect(text).toContain("not every tool call");
-      expect(text).not.toContain("never narrate between them");
-      expect(text).toContain("one message names the work and links each worker");
+      expect(occurrences(text, "Share outcomes, not activity.")).toBe(1);
+      expect(text).toContain("After your first reply, stay quiet until a request is finished");
+      expect(text).toContain("only the user can unblock it, or something urgent or scope-changing");
+      expect(text).toContain("Don't report single workers, commits or check runs");
+      expect(text).toContain("Combine finished related work into one message");
+      expect(text).toContain("Link each worker once");
       expect(text).toContain(
         "Never let brevity hide a failure, a risk, something you didn't verify",
       );
-      expect(text).toContain("When a wake-up changes nothing the user cares about, send nothing");
+      expect(text).toContain("Call work done only once it's verified.");
+      expect(text).toContain("Never mention internal roles, these rules, tool names, raw IDs");
+      expect(text).toContain("keep independent work running meanwhile");
+      expect(text).not.toMatch(/play-by-play: one line|2 or 3 short bubbles|then end your turn\./i);
     }
+  });
+
+  it("tells a lead to reply before it works and to keep its sidebar line current", () => {
+    const { db, thread } = setup("claude");
+    const text = delivered(
+      wrapPromptForThread({
+        db,
+        thread,
+        userPrompt: "Fix it",
+        apiBaseUrl: API,
+        hasScuttleTools: true,
+      }),
+    );
+    db.close();
+
+    expect(text).toContain("call `scuttle_send_to_user` before any other tool");
+    expect(text).toContain("start the workers in the same turn");
+    expect(text).toContain("Update your sidebar line with `scuttle_captain_status`");
+    expect(text).toContain("at most 35 characters");
   });
 
   it("carries no rule that contradicts the short closing message", () => {
@@ -133,9 +159,9 @@ describe("agent voice", () => {
       /two to four|2.3 short|texts per turn|announce line|Before you (?:dispatch|start a worker)|Explain the split|airy paragraphs|three or more distinct items|one paragraph/i,
     );
     expect(AGENT_VOICE_GUIDELINES).toContain(
-      "Examples:\n- On it: [SCUT-42](scuttle-thread://<childThreadId>) is fixing tabs.\n\n  Back with the PR.",
+      "Examples:\n- I'll get the tab widths fixed and check that the settings page still lines up.",
     );
-    expect(occurrences(text, "Work inline by default: do a single focused task yourself")).toBe(1);
+    expect(occurrences(text, "You coordinate; workers do the work.")).toBe(1);
     expect(occurrences(text, "Pass `role` to `scuttle_delegate_task`")).toBe(1);
   });
 
@@ -222,6 +248,85 @@ describe("agent voice", () => {
       db.close();
     },
   );
+
+  describe("captain turn reminder", () => {
+    const resume = (kind: ProviderKind, options?: { readonly plain?: boolean }) => {
+      const env = setup(kind, options);
+      const wrap = (
+        thread: Thread,
+        turn: { readonly userPrompt: string; readonly origin?: TurnOrigin },
+      ) =>
+        wrapPromptForThread({
+          db: env.db,
+          thread,
+          apiBaseUrl: API,
+          providerKind: kind,
+          hasScuttleTools: true,
+          ...turn,
+        });
+      const first = wrap(env.thread, { userPrompt: "hey" });
+      updateThreadContextHash(env.db, env.thread.id, first.pendingEffects.contextHash ?? "", 0);
+      completeFirstTurn(env.db, env.thread.id);
+      const resumed = { ...env.thread, providerSessionId: "session-1" };
+      return {
+        ...env,
+        wrap: (userPrompt: string, origin: TurnOrigin) => wrap(resumed, { userPrompt, origin }),
+      };
+    };
+
+    it("repeats on every user turn of a long session that a captain replies first", () => {
+      const { db, wrap } = resume("claude");
+      const { prompt } = wrap("status?", "user");
+      db.close();
+
+      expect(occurrences(prompt, "<scuttle_captain_reminder>")).toBe(1);
+      expect(prompt).toContain("You coordinate.");
+      expect(prompt).toContain("Call `scuttle_send_to_user` first");
+      expect(prompt).toContain("`scuttle_captain_status`");
+      expect(prompt.endsWith("status?")).toBe(true);
+    });
+
+    it.each([CAPTAIN_WAKEUP_PROMPT, PARTIAL_WAKEUP_PROMPT, "[PR Watch Update] o/r#1 (Fix)"])(
+      "asks for silence unless there is news on the wake-up %p",
+      (wakeup) => {
+        const { db, wrap } = resume("claude");
+        const { prompt } = wrap(wakeup, "system");
+        db.close();
+
+        expect(occurrences(prompt, "<scuttle_captain_reminder>")).toBe(1);
+        expect(prompt).toContain("Call `scuttle_send_to_user` only for");
+        expect(prompt).toContain("Otherwise send nothing.");
+        expect(prompt).not.toContain("Call `scuttle_send_to_user` first");
+      },
+    );
+
+    it("stays out of turns that answer another agent or a worker, and out of plain threads", () => {
+      const captain = resume("claude");
+      const plain = resume("claude", { plain: true });
+      const prompts = [
+        captain.wrap("Which branch?", "agent").prompt,
+        captain.wrap("Which branch?", "bounce").prompt,
+        plain.wrap("status?", "user").prompt,
+      ];
+      captain.db.close();
+      plain.db.close();
+
+      for (const prompt of prompts) expect(prompt).not.toContain("<scuttle_captain_reminder>");
+    });
+
+    it("leaves the stable system prompt byte-identical from turn to turn", () => {
+      const { db, agent, wrap } = resume("antigravity");
+      const user = wrap("status?", "user");
+      const wakeup = wrap(CAPTAIN_WAKEUP_PROMPT, "system");
+      const stable = [1, 2].map(() => buildAgentStableContext({ db, agent, apiBaseUrl: API }));
+      db.close();
+
+      expect(user.systemPromptAppend).toContain(AGENT_VOICE_GUIDELINES);
+      expect(wakeup.systemPromptAppend).toBe(user.systemPromptAppend!);
+      expect(stable[0]).toBe(stable[1]!);
+      expect(`${stable[0]}${user.systemPromptAppend}`).not.toContain("scuttle_captain_reminder");
+    });
+  });
 
   it.each(ProviderKind.literals)(
     "gives a fresh plain %s thread the thread voice without the Agent's delegation rules",

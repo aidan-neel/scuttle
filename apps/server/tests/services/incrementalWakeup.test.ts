@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { ModelSelection } from "@scuttle/contracts";
 import { ProviderId, type ThreadId } from "@scuttle/shared/ids";
 import {
+  CAPTAIN_WAKEUP_PROMPT,
   DELEGATION_WAKEUP_PROMPT,
   PARTIAL_WAKEUP_PROMPT,
 } from "../../src/services/agent/agentDelegationWakeup.ts";
@@ -58,7 +59,7 @@ describe("waking a coordinator as its workers settle", () => {
     expect((await crew.wakeups()).map((turn) => turn.userMessage)).toEqual([
       PARTIAL_WAKEUP_PROMPT,
       PARTIAL_WAKEUP_PROMPT,
-      DELEGATION_WAKEUP_PROMPT,
+      CAPTAIN_WAKEUP_PROMPT,
     ]);
     expect(wakeupPrompts().map(carries)).toEqual([["One"], ["Two"], ["Three"]]);
     expect(wakeupPrompts()[0]).toContain("Running delegations: 2");
@@ -81,7 +82,7 @@ describe("waking a coordinator as its workers settle", () => {
     await until(() => crew.active() === 1);
     crew.finish("Two");
     await settledWakeups(1);
-    expect((await crew.wakeups())[0]?.userMessage).toBe(DELEGATION_WAKEUP_PROMPT);
+    expect((await crew.wakeups())[0]?.userMessage).toBe(CAPTAIN_WAKEUP_PROMPT);
     expect(wakeupPrompts().map(carries)).toEqual([["One", "Two"]]);
   });
 
@@ -191,7 +192,7 @@ describe("waking a coordinator as its workers settle", () => {
     await settledWakeups(2, leadThread);
     await settledWakeups(1);
     expect(crew.workers()[0]?.status).toBe("completed");
-    expect((await crew.wakeups())[0]?.userMessage).toBe(DELEGATION_WAKEUP_PROMPT);
+    expect((await crew.wakeups())[0]?.userMessage).toBe(CAPTAIN_WAKEUP_PROMPT);
   });
 
   it("wakes the captain when the queued message that held its results cannot start", async () => {
@@ -251,7 +252,7 @@ describe("waking a coordinator as its workers settle", () => {
       await cancel("Two");
       await settledWakeups(2);
       await Bun.sleep(QUIET_MS);
-      expect(await wakeupKinds()).toEqual([PARTIAL_WAKEUP_PROMPT, DELEGATION_WAKEUP_PROMPT]);
+      expect(await wakeupKinds()).toEqual([PARTIAL_WAKEUP_PROMPT, CAPTAIN_WAKEUP_PROMPT]);
       expect(wakeupPrompts()[1]).toContain("[canceled]");
     });
 
@@ -265,7 +266,7 @@ describe("waking a coordinator as its workers settle", () => {
       release();
       await settledWakeups(2);
       await Bun.sleep(QUIET_MS);
-      expect(await wakeupKinds()).toEqual([PARTIAL_WAKEUP_PROMPT, DELEGATION_WAKEUP_PROMPT]);
+      expect(await wakeupKinds()).toEqual([PARTIAL_WAKEUP_PROMPT, CAPTAIN_WAKEUP_PROMPT]);
     });
 
     it("sends no final wakeup when a queued message already showed the cancellation", async () => {
@@ -303,7 +304,7 @@ describe("waking a coordinator as its workers settle", () => {
         PARTIAL_WAKEUP_PROMPT,
         DELEGATION_WAKEUP_PROMPT,
       ]);
-      expect(await wakeupKinds()).toEqual([DELEGATION_WAKEUP_PROMPT]);
+      expect(await wakeupKinds()).toEqual([CAPTAIN_WAKEUP_PROMPT]);
     });
   });
 });

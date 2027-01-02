@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { Agent } from "@scuttle/contracts";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { agentCaptainInsert } from "../../persistence/captainSchemas.ts";
+import { insertAgent } from "./agentStore.ts";
 
 export const syncAgentCaptain = (db: Database, agent: Agent) => {
   const avatar = { kind: "preset", ...botAvatarFor(agent) };
@@ -15,4 +16,9 @@ export const syncAgentCaptain = (db: Database, agent: Agent) => {
     JSON.stringify(avatar),
     agent.id,
   );
+};
+
+export const insertAgentWithCaptain = (db: Database, agent: Agent) => {
+  insertAgent(db, agent);
+  syncAgentCaptain(db, agent);
 };

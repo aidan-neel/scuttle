@@ -68,6 +68,7 @@ export const mcpReadToolCacheKey = (input: {
     session.projectId,
     session.threadId,
     session.agentId ?? null,
+    session.agentKind ?? null,
     session.delegationId ?? null,
     session.providerId ?? null,
     input.perfTrackingEnabled,

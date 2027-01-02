@@ -7,6 +7,7 @@ import {
   type ProviderKind,
   resolveEffectiveModelTiers,
   type Thread,
+  type TurnOrigin,
 } from "@scuttle/contracts";
 import {
   joinedChars,
@@ -24,6 +25,7 @@ import type { RepoContextSnapshot } from "../contextScan/snapshot.ts";
 import { readSkillSettings } from "../skillSettings.ts";
 import { hasCompletedTurnInEpoch, readThreadContextHash } from "../threadStore.ts";
 import * as Autonomy from "./agentAutonomy.ts";
+import { hasCaptain } from "../captain/captainStore.ts";
 import { formatModelStack } from "./agentModelStackText.ts";
 import { assembleAgentDelta, assembleThreadDelta, seenResults } from "./agentDelta.ts";
 import { workKeyPrefix } from "./agentIssueStore.ts";
@@ -31,7 +33,7 @@ import { readScratchpad } from "./agentScratchpadStore.ts";
 import { listMemories, readAgentByPrimaryThreadId } from "./agentStore.ts";
 import { AGENT_ORCHESTRATION_GUIDELINES, MAX_INSTRUCTIONS_CHARS } from "./agentOrchestration.ts";
 import { truncate } from "./agentText.ts";
-import { leadVoiceGuidelines, THREAD_VOICE_GUIDELINES } from "./agentVoice.ts";
+import { captainTurnReminder, leadVoiceGuidelines, THREAD_VOICE_GUIDELINES } from "./agentVoice.ts";
 import { readActiveDelegationByChildThread, readAgentIdForThread } from "./agentWorkStore.ts";
 import type { PendingContextEffects } from "./turnContextEffects.ts";
 import { formatMemoryLine, matchMemories } from "./memoryMatching.ts";
@@ -231,6 +233,8 @@ export const wrapPromptForThread = (input: {
   readonly providerKind?: ProviderKind | undefined;
   readonly hasScuttleTools?: boolean | undefined;
   readonly userMessage?: string | undefined;
+  /** What started the turn. Absent means the user did. */
+  readonly origin?: TurnOrigin | undefined;
   readonly repoContextScan?: RepoContextSnapshot | undefined;
 }): WrappedThreadPrompt => {
   const { db, thread, userPrompt, apiBaseUrl, skillsRoot, userMessage = "" } = input;
@@ -277,19 +281,30 @@ export const wrapPromptForThread = (input: {
     ? formatPreviousTurnInterruption(db, thread.id, thread.sessionEpoch ?? 0)
     : "";
 
-  if (agent === null) {
+  const speaksThroughTools =
+    input.hasScuttleTools === true && PROVIDERS_WITH_SCUTTLE_TOOLS.has(effectiveKind);
+  const reminder = speaksThroughTools ? captainTurnReminder(input.origin, userPrompt) : "";
+  const isCaptain = hasCaptain(db, thread.id);
+  if (agent === null || !isCaptain) {
     const activeDelegation = readActiveDelegationByChildThread(db, thread.id);
-    const agentId = activeDelegation?.agentId ?? readAgentIdForThread(db, thread.id);
+    const agentId =
+      activeDelegation?.agentId ?? (agent ? null : readAgentIdForThread(db, thread.id));
+    const captain = isCaptain && !activeDelegation;
+    const threadContext = captain ? [Autonomy.THREAD_AUTONOMY_CONTEXT] : THREAD_CONTEXT;
+    const rules = captain
+      ? [leadVoiceGuidelines(speaksThroughTools), AGENT_ORCHESTRATION_GUIDELINES, ...stackSections]
+      : stackSections;
+    const turnReminder = captain ? reminder : "";
     const threadDelta = assembleThreadDelta(db, thread.id);
     const notes = assembleTurnNotes(db, thread, []);
     const childContext = activeDelegation
       ? formatChildDelegationContext(activeDelegation, readPerformanceTrackingEnabled(db))
       : "";
     const turnChildContext = useSystemAppend ? "" : childContext;
-    const intro = [...THREAD_CONTEXT, ...ifPresent(turnChildContext), ...ifPresent(handoff)];
+    const intro = [...threadContext, ...ifPresent(turnChildContext), ...ifPresent(handoff)];
     const stackNotice = readPendingThreadModelStackNotice(db, thread);
     const stack = planThreadStackDelivery({
-      sections: stackSections,
+      sections: rules,
       repoHash: repo.hash,
       storedHash,
       isFreshProviderSession,
@@ -303,16 +318,18 @@ export const wrapPromptForThread = (input: {
       ...ifPresent(threadDelta.header),
       ...ifPresent(stackNotice?.text ?? ""),
       ...ifPresent(interruption),
+      ...ifPresent(turnReminder),
     ];
     const freshCtxSections = [
       ...ifPresent(planNotice),
       ...intro,
       ...ifPresent(activeDelegation ? formatWorkerBrief(activeDelegation) : ""),
-      ...stackSections,
+      ...rules,
       ...repo.sections,
       ...notes.fresh,
       ...ifPresent(threadDelta.header),
       ...ifPresent(stackNotice?.text ?? ""),
+      ...ifPresent(turnReminder),
     ];
 
     return {
@@ -324,11 +341,12 @@ export const wrapPromptForThread = (input: {
         isResumedSession,
       ),
       ...(agentId ? { agentId } : {}),
+      ...(captain ? { agentKind: "lead", speaksThroughTools } : {}),
       ...(activeDelegation ? { delegationId: activeDelegation.id } : {}),
       sectionTokens: addRepoTokens(
         sectionTokensFromChars({
-          system: joinedChars([...THREAD_CONTEXT, childContext, planNotice]),
-          rules: joinedChars(stackSections),
+          system: joinedChars([...threadContext, childContext, planNotice]),
+          rules: joinedChars(rules),
           skills: skillPreambleChars,
           environment: joinedChars([
             handoff,
@@ -336,6 +354,7 @@ export const wrapPromptForThread = (input: {
             ...notes.fresh,
             threadDelta.header,
             interruption,
+            turnReminder,
           ]),
         }),
         repo,
@@ -352,8 +371,6 @@ export const wrapPromptForThread = (input: {
 
   const pinned = selectPinnedMemories(db, agent.id);
   const pinnedIds = pinned.map((memory) => memory.id);
-  const speaksThroughTools =
-    input.hasScuttleTools === true && PROVIDERS_WITH_SCUTTLE_TOOLS.has(effectiveKind);
   const stable = buildStableContext({
     db,
     agent,
@@ -399,6 +416,7 @@ export const wrapPromptForThread = (input: {
     ...ifPresent(delta.header),
     ...ifPresent(stackNotice?.text ?? ""),
     ...ifPresent(interruption),
+    ...ifPresent(reminder),
   ];
   const freshCtxSections = [
     ...ifPresent(planNotice),
@@ -407,6 +425,7 @@ export const wrapPromptForThread = (input: {
     ...notes.fresh,
     ...ifPresent(delta.header),
     ...ifPresent(stackNotice?.text ?? ""),
+    ...ifPresent(reminder),
   ];
 
   return {
@@ -434,6 +453,7 @@ export const wrapPromptForThread = (input: {
             delta.header,
             stackNotice?.text ?? "",
             interruption,
+            reminder,
           ]),
       }),
       repo,

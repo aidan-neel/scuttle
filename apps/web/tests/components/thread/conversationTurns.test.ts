@@ -14,6 +14,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   hiddenPermissionRequests,
+  latestReplyTurn,
   leadConversationTurns,
   visibleConversationTurns,
 } from "../../../src/components/thread/conversationTurns.ts";
@@ -181,6 +182,20 @@ describe("leadConversationTurns", () => {
     expect(shown(partial())).toBe(false);
     expect(shown(partial({ status: "running" }))).toBe(false);
     expect(shown(answer)).toBe(false);
+  });
+
+  test("shows the last wake-up as work in progress and drops it if it ends without a word", () => {
+    const userMessage = "Scuttle woke you: every worker has settled.";
+    expect(shown(partial({ userMessage, status: "running" }))).toBe(true);
+    expect(shown(partial({ userMessage }))).toBe(false);
+    expect(shown(partial({ userMessage, assistantMessage: "The tabs are fixed." }))).toBe(true);
+  });
+
+  test("leaves the avatar on the last reply until a wake-up speaks", () => {
+    const running = partial({ status: "running", userMessage: "Scuttle woke you: all done." });
+    expect(latestReplyTurn([ask, running])).toBe(ask);
+    const speaking = { ...running, assistantMessage: "The tabs are fixed." };
+    expect(latestReplyTurn([ask, speaking])).toBe(speaking);
   });
 
   test("keeps every wake-up that holds something for the user", () => {

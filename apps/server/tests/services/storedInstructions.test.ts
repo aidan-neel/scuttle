@@ -108,6 +108,6 @@ describe("stored default instructions", () => {
 
     expect(agent.instructionsMd).toBe(defaultInstructionsMd("Demo", "demo", "/tmp/demo"));
     expect(prompt).not.toContain("How You Work");
-    expect(prompt).toContain("End each turn with one message");
+    expect(prompt).toContain("Share outcomes, not activity.");
   });
 });

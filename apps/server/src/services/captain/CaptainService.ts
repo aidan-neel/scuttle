@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import {
+  CAPTAIN_STATUS_MAX_LENGTH,
   CaptainFacet,
   CaptainQuietRun,
   PromoteCaptainRequest,
@@ -17,11 +18,10 @@ import { KeepAwakeService } from "../keepAwake.ts";
 import { rowToThread, type ThreadRow } from "../threadStore.ts";
 import { attempt, captainOf, invalid } from "./captainError.ts";
 import { makeCaptainActivity } from "./captainActivity.ts";
-import { select, type Row, facet, readCaptains } from "./captainStore.ts";
+import { select, type Row, facet, hasCaptain, readCaptains } from "./captainStore.ts";
 
 const requireCaptain = (db: Database, id: ThreadId) => {
-  if (!db.query("SELECT 1 FROM thread_captains WHERE thread_id=?").get(id))
-    invalid("Captain not found.");
+  if (!hasCaptain(db, id)) invalid("Captain not found.");
 };
 export const assignCrew = (db: Database, id: ThreadId, owner: ThreadId | null) => {
   const previous = captainOf(db, id);
@@ -31,6 +31,12 @@ export const assignCrew = (db: Database, id: ThreadId, owner: ThreadId | null) =
   }
   db.query("UPDATE threads SET captain_thread_id=? WHERE id=?").run(owner, id);
   return previous;
+};
+const normalizeStatus = (text: string) => {
+  const status = text.replace(/[\s\p{Cc}]+/gu, " ").trim();
+  if (status.length > CAPTAIN_STATUS_MAX_LENGTH)
+    invalid(`Status exceeds ${CAPTAIN_STATUS_MAX_LENGTH} characters.`);
+  return status || null;
 };
 const quietColumns =
   "id,thread_id AS threadId,source,summary,event_count AS eventCount,created_at AS createdAt";
@@ -73,6 +79,7 @@ const make = Effect.gen(function* () {
                 checkInIntervalMinutes: null,
                 pinned: false,
                 legacyAgentId: null,
+                status: null,
               }),
           ...Schema.decodeUnknownSync(UpdateCaptainRequest)(patch),
         });
@@ -110,6 +117,18 @@ const make = Effect.gen(function* () {
     ),
     updateCaptain: Effect.fn("CaptainService.updateCaptain")(
       (id: ThreadId, patch: UpdateCaptainRequest) => save(id, patch, false),
+    ),
+    /** Leaves `updated_at` alone, so a status never reorders the sidebar. */
+    setStatus: Effect.fn("CaptainService.setStatus")((id: ThreadId, text: string) =>
+      attempt(() => {
+        requireCaptain(db, id);
+        const status = normalizeStatus(text);
+        const { changes } = db
+          .query("UPDATE thread_captains SET status=? WHERE thread_id=? AND status IS NOT ?")
+          .run(status, id, status);
+        if (changes > 0) notify(id);
+        return status;
+      }),
     ),
     demoteThread: Effect.fn("CaptainService.demoteThread")((id: ThreadId) =>
       attempt(() => {

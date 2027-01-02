@@ -1,7 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import { BuiltInAgentModelRole, isMultiSeatRole, MODEL_TIER_SIZES } from "@scuttle/contracts";
 import { SCUTTLE_MCP_TOOLS } from "../../src/mcp/mcpToolDefs.ts";
-import { DELEGATION_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegationWakeup.ts";
+import {
+  CAPTAIN_WAKEUP_PROMPT,
+  DELEGATION_WAKEUP_PROMPT,
+} from "../../src/services/agent/agentDelegationWakeup.ts";
 import { AGENT_ORCHESTRATION_GUIDELINES } from "../../src/services/agent/agentOrchestration.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 
@@ -16,18 +19,17 @@ describe("model stack orchestration", () => {
     );
   });
 
-  it("names every stack role and works inline by default", () => {
+  it("names every stack role and gives all work to workers", () => {
     const text = AGENT_ORCHESTRATION_GUIDELINES;
     for (const role of STACK_ROLES) expect(text).toContain(`\`${role}\``);
-    expect(text).toContain("Work inline by default: do a single focused task yourself");
-    expect(text).toContain("two or more independent tasks");
-    expect(text).toContain("when the user asks for workers, models or a workflow");
-    expect(text).toContain("noisy read-only exploration");
-    expect(text).not.toContain("Delegate every concrete task");
+    expect(text).toContain("You coordinate; workers do the work.");
+    expect(text).toContain("Give every code change, file read, command and web lookup to a worker");
+    expect(text).toContain("unless the user asks you to do it yourself");
+    expect(text).not.toMatch(/work inline|do small follow-ups/i);
     expect(text).toContain("Never delegate recursively unless the brief explicitly allows it.");
     expect(text).toContain("never wrote the code");
     expect(text).toContain("Dispatch promptly with a self-contained brief");
-    expect(text).toContain("only minimal reads to split work");
+    expect(text).toContain("Don't explore first: tell the worker what to find out.");
     expect(text).toContain("expensive uncommitted worktree state or a live process");
     expect(text).not.toContain("—");
   });
@@ -66,7 +68,11 @@ describe("model stack orchestration", () => {
   });
 
   it("bounds review and trusts passing final checks at dispatch and settlement", () => {
-    for (const text of [AGENT_ORCHESTRATION_GUIDELINES, DELEGATION_WAKEUP_PROMPT]) {
+    for (const text of [
+      AGENT_ORCHESTRATION_GUIDELINES,
+      CAPTAIN_WAKEUP_PROMPT,
+      DELEGATION_WAKEUP_PROMPT,
+    ]) {
       expect(text).toContain("skip separate review and verification");
       expect(text).toContain("requested review, panel or council");
       expect(text).toContain("high-risk, cross-cutting or ambiguous");
@@ -78,8 +84,11 @@ describe("model stack orchestration", () => {
   });
 
   it("asks for a fresh worker when the captain wakes to results that need fixes", () => {
-    expect(DELEGATION_WAKEUP_PROMPT).toContain("Start a fresh worker");
-    expect(DELEGATION_WAKEUP_PROMPT).not.toContain("send it scuttle_task_message");
+    for (const prompt of [CAPTAIN_WAKEUP_PROMPT, DELEGATION_WAKEUP_PROMPT]) {
+      expect(prompt).toContain("Start a fresh worker");
+      expect(prompt).not.toContain("send it scuttle_task_message");
+    }
+    expect(CAPTAIN_WAKEUP_PROMPT).not.toContain("Do what is small yourself");
   });
 
   it("offers every contract role on the delegate tool", () => {

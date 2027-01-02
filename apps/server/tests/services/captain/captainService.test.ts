@@ -76,6 +76,37 @@ it("promotes, updates and demotes without deleting crew or history", () =>
       expect(events.at(-1)).toEqual({ kind: "thread.captain.changed", threadId: root });
     }).pipe(Effect.provide(layer)),
   ));
+it("stores a one-line status, announces each change once, and keeps it through edits", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const { svc, events } = yield* setup;
+      const announced = () => events.filter((e) => e.kind === "thread.captain.changed").length;
+      const stored = Effect.map(svc.getCaptain(root), (found) => found?.captain.status);
+      yield* Effect.flip(svc.setStatus(root, "Not a captain yet"));
+      yield* svc.promoteThread(root, { name: "A" });
+      expect(yield* stored).toBeNull();
+
+      const before = announced();
+      expect(yield* svc.setStatus(root, "  Fixing\n the\ttabs ")).toBe("Fixing the tabs");
+      yield* svc.setStatus(root, "Fixing the tabs");
+      expect(announced()).toBe(before + 1);
+
+      yield* svc.updateCaptain(root, { name: "B" });
+      expect((yield* svc.listCaptains())[0]?.captain).toMatchObject({
+        name: "B",
+        status: "Fixing the tabs",
+      });
+
+      yield* svc.setStatus(root, "x".repeat(80));
+      expect(yield* Effect.flip(svc.setStatus(root, "x".repeat(81)))).toMatchObject({
+        _tag: "CaptainError",
+      });
+      expect(yield* stored).toBe("x".repeat(80));
+
+      expect(yield* svc.setStatus(root, " \n ")).toBeNull();
+      expect(yield* stored).toBeNull();
+    }).pipe(Effect.provide(layer)),
+  ));
 it("detaches promoted crew and persists sleep inhibition", () =>
   Effect.runPromise(
     Effect.gen(function* () {

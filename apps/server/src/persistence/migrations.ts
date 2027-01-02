@@ -28,7 +28,7 @@ import { ensureVerificationSchemas } from "./verificationSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
 // 25: approval policy and budget. 26: worktree slots and hooks. 27: proofs, dismissals and quota handoffs. 28: model instructions and external skills.
-// 29: captain facets, crew, folders, asks, goals, swarms and work splits.
+// 29: captain facets, crew, folders, asks, goals, swarms and work splits. 30: captain status.
 
 const removeRegistryProviders = (db: Database) => {
   db.run("DELETE FROM provider_configs WHERE kind = 'acp-registry'");

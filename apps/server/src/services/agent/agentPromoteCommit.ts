@@ -11,6 +11,7 @@ import { formatAgentName } from "@scuttle/shared/agentName";
 import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { type AgentId, AgentMemoryId, type ThreadId } from "@scuttle/shared/ids";
 import { readThreadById, renameThreadRow } from "../threadStore.ts";
+import { insertAgentWithCaptain, syncAgentCaptain } from "./agentCaptainSync.ts";
 import { defaultInstructionsMd } from "./agentPrompts.ts";
 import {
   promotionBlock,
@@ -21,10 +22,10 @@ import {
 } from "./agentPromote.ts";
 import { writeScratchpad } from "./agentScratchpadStore.ts";
 import {
-  insertAgent,
   insertMemory,
   readAgentById,
   readAgentByPrimaryThreadId,
+  updateAgentRow,
 } from "./agentStore.ts";
 import { AgentServiceError, notFound } from "./errors.ts";
 
@@ -34,6 +35,7 @@ export type CommitOutcome =
       readonly agent: Agent;
       readonly memories: ReadonlyArray<AgentMemory>;
       readonly renamed: Thread | null;
+      readonly previousCaptain: ThreadId | undefined;
     }
   | { readonly _tag: "rejected"; readonly error: AgentServiceError };
 
@@ -115,7 +117,8 @@ const commitInTransaction = (db: Database, input: CommitInput): CommitOutcome =>
   if (!thread) return rejected(notFound("Thread", input.threadId));
   const block = promotionBlock(db, thread);
   if (block) return rejected(block);
-  if (promotionRevision(db, thread) !== input.revision) {
+  const existing = readAgentByPrimaryThreadId(db, thread.id);
+  if (promotionRevision(db, thread, existing?.id) !== input.revision) {
     return rejected(
       new AgentServiceError({
         reason: "conflict",
@@ -124,21 +127,41 @@ const commitInTransaction = (db: Database, input: CommitInput): CommitOutcome =>
     );
   }
 
-  const agent = buildAgent(thread, input);
+  const explicitName = input.input.name?.trim();
+  const agent = existing
+    ? {
+        ...existing,
+        name: explicitName || existing.name,
+        purpose: input.input.purpose?.trim() ?? existing.purpose,
+        updatedAt: new Date().toISOString(),
+      }
+    : buildAgent(thread, input);
   const memories = buildMemories(agent, input.seed);
-  insertAgent(db, agent);
+  if (thread.captainThreadId)
+    db.query("UPDATE threads SET captain_thread_id=NULL WHERE id=?").run(thread.id);
+  if (existing) {
+    updateAgentRow(db, agent);
+    syncAgentCaptain(db, agent);
+  } else {
+    insertAgentWithCaptain(db, agent);
+  }
   adoptDelegationTree(db, agent.id, thread.id);
   for (const memory of memories) insertMemory(db, memory);
   const scratchpad = input.seed?.scratchpad ?? "";
   if (scratchpad.length > 0) {
     writeScratchpad(db, agent.id, { content: scratchpad, mode: "replace" }, agent.createdAt);
   }
-  const explicitName = input.input.name?.trim();
   const renamed = explicitName
     ? renameThreadRow(db, thread.id, truncateClean(explicitName, THREAD_TITLE_MAX_LENGTH))
     : null;
 
-  return { _tag: "committed", agent: readAgentById(db, agent.id) ?? agent, memories, renamed };
+  return {
+    _tag: "committed",
+    agent: readAgentById(db, agent.id) ?? agent,
+    memories,
+    renamed,
+    previousCaptain: thread.captainThreadId,
+  };
 };
 
 /** Checks, Bot row, delegation adoption, seeding, and the thread rename land together or not at all. */

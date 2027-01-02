@@ -5,7 +5,7 @@ import { AgentId, ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import { wrapPromptForThread } from "../../src/services/agent/agentContext.ts";
 import { defaultInstructionsMd } from "../../src/services/agent/agentPrompts.ts";
-import { insertAgent } from "../../src/services/agent/agentStore.ts";
+import { insertAgentWithCaptain } from "../../src/services/agent/agentCaptainSync.ts";
 import { insertThreadRow, updateThreadContextHash } from "../../src/services/threadStore.ts";
 
 const NOW = "2026-12-03T00:00:00.000Z";
@@ -74,7 +74,7 @@ const setup = (options: { readonly bot: boolean }) => {
       createdAt: NOW,
       updatedAt: NOW,
     };
-    insertAgent(db, agent);
+    insertAgentWithCaptain(db, agent);
   }
   return { db, thread };
 };

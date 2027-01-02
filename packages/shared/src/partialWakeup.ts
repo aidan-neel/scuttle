@@ -20,3 +20,11 @@ const PARTIAL_WAKEUP_PROMPTS = new Set([PARTIAL_WAKEUP_PROMPT, LEGACY_PARTIAL_WA
 /** Whether a turn only reports one worker while others still run, so it may owe the user nothing. */
 export const isPartialWakeup = (origin: string | undefined, prompt: string): boolean =>
   origin === "system" && PARTIAL_WAKEUP_PROMPTS.has(prompt);
+
+export const PR_WATCH_OPENING = "[PR Watch Update]";
+
+const WAKEUP_OPENINGS = ["Scuttle woke you:", PR_WATCH_OPENING];
+
+/** Whether Scuttle started a turn with news of ongoing work, which the user may not need to hear. */
+export const isWakeup = (origin: string | undefined, prompt: string): boolean =>
+  origin === "system" && WAKEUP_OPENINGS.some((opening) => prompt.startsWith(opening));

@@ -5,9 +5,9 @@ import {
   type Thread,
   type ThreadTurn,
 } from "@scuttle/contracts";
+import type { AgentId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { HANDOFF_SECTIONS, parseHandoffSections, singleLine } from "../compactionSections.ts";
-import { readAgentByPrimaryThreadId } from "./agentStore.ts";
 import { inertTags, truncate } from "./agentText.ts";
 import { readDelegationByChildThreadId } from "./agentWorkStore.ts";
 import { buildEpochTranscript } from "./handoffSummarizer.ts";
@@ -219,8 +219,12 @@ interface RevisionRow {
   readonly last_completed_at: string;
 }
 
-/** Changes whenever a turn starts, finishes, or the thread's handoff summary moves. */
-export const promotionRevision = (db: Database, thread: Thread): string => {
+/** A seed is valid only while the thread history and agent ownership are unchanged. */
+export const promotionRevision = (
+  db: Database,
+  thread: Thread,
+  owner: AgentId | undefined,
+): string => {
   const row = db
     .query<RevisionRow, [string]>(
       "SELECT COUNT(*) AS turn_count, COALESCE(MAX(seq), -1) AS last_seq, COALESCE(MAX(completed_at), '') AS last_completed_at FROM turns WHERE thread_id = ?",
@@ -231,15 +235,15 @@ export const promotionRevision = (db: Database, thread: Thread): string => {
     row?.last_seq ?? -1,
     row?.last_completed_at ?? "",
     thread.activeSummary ?? "",
+    owner,
   ]);
 };
 
 export const promotionBlock = (db: Database, thread: Thread): AgentServiceError | null => {
-  const existing = readAgentByPrimaryThreadId(db, thread.id);
-  if (existing !== null) {
+  if (thread.captain) {
     return new AgentServiceError({
       reason: "conflict",
-      detail: `This thread is already the home of agent "${existing.name}".`,
+      detail: `This thread is already a captain named "${thread.captain.name}".`,
     });
   }
   if (thread.status.kind === "running" || hasRunningTurn(db, thread.id)) {

@@ -18,7 +18,7 @@ export const SPEECH_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: SEND_TO_USER_TOOL,
     title: "Message the User",
     description:
-      "Send the user one chat message, shown right away. In a lead's chat this is the only way your words reach them: they never see your normal text, thinking, or tool calls. End each turn with one message: two or three short bubbles for a multi-part update, or one for a simple answer, with a blank line between them and one point in one or two short sentences each. On longer work, also send a one-line update when you find the cause, finish a step, or change course, but don't narrate every tool call. Ask questions with scuttle_ask_user instead.",
+      "Send the user one chat message, shown right away. In a lead's chat this is the only way your words reach them: they never see your normal text, thinking, or tool calls. When the user writes, call this before any other tool: with the answer, or with one sentence on what you're taking on. After that, send only finished outcomes, combined into one message when they belong together, plus anything urgent, scope-changing or blocked on the user. Keep each message to a sentence or two unless the user wants detail, and don't send progress updates. Ask questions with scuttle_ask_user instead.",
     inputSchema: {
       type: "object",
       properties: {

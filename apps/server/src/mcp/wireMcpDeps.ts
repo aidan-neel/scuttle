@@ -1,4 +1,6 @@
 import { DriveService } from "../services/drive/DriveService.ts";
+import { CaptainService } from "../services/captain/CaptainService.ts";
+import { hasCaptain } from "../services/captain/captainStore.ts";
 import { GoalSwarmService } from "../services/captain/GoalSwarmService.ts";
 import { ThreadAskService } from "../services/captain/ThreadAskService.ts";
 import { captainExtension } from "./captainMcpTools.ts";
@@ -197,6 +199,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
   const messaging = yield* makeBotMessaging;
   const extensions: ReadonlyArray<McpExtension> = [
     captainExtension({
+      captains: yield* CaptainService,
       drive: yield* DriveService,
       asks: yield* ThreadAskService,
       goals: yield* GoalSwarmService,
@@ -416,6 +419,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
       return { vizId: saved.id, title: saved.title, updatedAt: saved.updatedAt };
     },
     isPerfTrackingEnabled: () => perfSvc.isTrackingEnabledSync(),
+    isCaptain: (id) => hasCaptain(db, id),
     recordPerf: (_session, input) => {
       const childThreadId =
         input.delegationId && !input.threadId

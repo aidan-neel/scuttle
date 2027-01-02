@@ -128,6 +128,13 @@ const presentInterAgentMessage = (
         activeLabel: "Messaging the user",
         label: "Messaged the user",
       };
+    case "scuttle_captain_status":
+      return {
+        activityKind: "tool",
+        activeLabel: "Updating status",
+        label: "Updated status",
+        detail: asString(input?.status),
+      };
     case "scuttle_ask_parent":
       return {
         activityKind: "tool",

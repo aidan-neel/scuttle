@@ -27,6 +27,7 @@ const FACET: CaptainFacet = {
   checkInIntervalMinutes: null,
   pinned: false,
   legacyAgentId: null,
+  status: null,
 };
 const SUMMARY = {
   crewCount: 1,

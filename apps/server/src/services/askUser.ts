@@ -19,7 +19,7 @@ const DISMISSED: AskUserResult = { answered: false, dismissed: true, answers: {}
 
 const ASKED: AskUserResult = {
   status: "asked",
-  next: "The user sees the question card now. End your turn. Their answers arrive as their next message. If they dismiss the card, nothing arrives until they write to you.",
+  next: "The user sees the question card now. Continue independent work. End your turn when nothing else can proceed. Their answers arrive as their next message. If they dismiss the card, nothing arrives until they write to you.",
 };
 
 const normalizeQuestions = (raw: AskUserInput["questions"]): ReadonlyArray<UserInputQuestion> => {

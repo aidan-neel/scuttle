@@ -67,8 +67,8 @@ export const DELEGATION_WAKEUP_PROMPT = settledWakeupPrompt(
   "Do what is small yourself. Start a fresh worker only for a larger independent task.",
 );
 
-// Wakeup turns persisted while leads delegated every task still carry this prompt.
-const DELEGATE_ALL_WAKEUP_PROMPT = settledWakeupPrompt(
+/** A captain only coordinates, so it gives whatever is left to a worker. */
+export const CAPTAIN_WAKEUP_PROMPT = settledWakeupPrompt(
   "Start a fresh worker only for outstanding tasks or specific gaps.",
 );
 
@@ -93,7 +93,7 @@ const LEGACY_DELEGATION_WAKEUP_PROMPT = [
 
 const WAKEUP_PROMPTS: ReadonlySet<string> = new Set([
   DELEGATION_WAKEUP_PROMPT,
-  DELEGATE_ALL_WAKEUP_PROMPT,
+  CAPTAIN_WAKEUP_PROMPT,
   PREVIOUS_DELEGATION_WAKEUP_PROMPT,
   INLINE_DEFAULT_WAKEUP_PROMPT,
   LEGACY_DELEGATION_WAKEUP_PROMPT,
@@ -234,7 +234,9 @@ export const makeDelegationWakeup = (deps: {
   };
 
   const fire = (parentThreadId: ThreadId) => {
-    if (disposed || !readThreadById(db, parentThreadId)) return;
+    if (disposed) return;
+    const parent = readThreadById(db, parentThreadId);
+    if (!parent) return;
     if (sending.has(parentThreadId)) {
       deferred.add(parentThreadId);
       return;
@@ -256,11 +258,11 @@ export const makeDelegationWakeup = (deps: {
     const approvalNote = approvalNotes.get(parentThreadId);
     const reason = wakeupReason(parentThreadId, hasActiveDelegations(db, parentThreadId));
     const isPartial = reason === "worker_settled";
-    const input: SendTurnInput = {
-      prompt:
-        stopNote ?? approvalNote ?? (isPartial ? PARTIAL_WAKEUP_PROMPT : DELEGATION_WAKEUP_PROMPT),
-    };
     const agent = readAgentByPrimaryThreadId(db, parentThreadId);
+    const settledPrompt = parent.captain ? CAPTAIN_WAKEUP_PROMPT : DELEGATION_WAKEUP_PROMPT;
+    const input: SendTurnInput = {
+      prompt: stopNote ?? approvalNote ?? (isPartial ? PARTIAL_WAKEUP_PROMPT : settledPrompt),
+    };
     const send = agent
       ? sendAgentTurn(agent.id, input, { origin: "system" })
       : sendThreadTurn(parentThreadId, input, { origin: "system" });

@@ -102,6 +102,7 @@ const EDITOR = 'textarea[aria-label^="Edit "]';
 const unset = { description: null, alias: null, checkInIntervalMinutes: null, legacyAgentId: null };
 const captain: CaptainFacet = {
   ...unset,
+  status: null,
   name: "Rook",
   avatar: { kind: "preset", shape: "orb", color: "orange" },
   visibility: "private",

@@ -18,6 +18,7 @@ const facet = {
   checkInIntervalMinutes: null,
   pinned: true,
   legacyAgentId: null,
+  status: null,
 };
 const summary = {
   crewCount: 1,
@@ -54,6 +55,10 @@ test("captain identity, promotion, updates, digest and quiet runs", () => {
     }),
   ).toBe(true);
   expect<unknown>(Schema.decodeUnknownSync(C.CaptainFacet)(facet)).toEqual(facet);
+  const { status: _status, ...withoutStatus } = facet;
+  expect<unknown>(Schema.decodeUnknownSync(C.CaptainFacet)(withoutStatus)).toEqual(facet);
+  expect(Schema.is(C.CaptainFacet)({ ...facet, status: "Fixing the tabs" })).toBe(true);
+  expect(Schema.is(C.CaptainFacet)({ ...facet, status: "x".repeat(81) })).toBe(false);
   expect(Schema.is(C.CaptainCrewSummary)(summary)).toBe(true);
 });
 test("legacy and extended thread payloads round trip", () => {

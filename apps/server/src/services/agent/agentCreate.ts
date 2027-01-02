@@ -19,9 +19,8 @@ import {
   orchestratorInstructionsMd,
   pickDefaultModelSelection,
 } from "./agentPrompts.ts";
-import { syncAgentCaptain } from "./agentCaptainSync.ts";
+import { insertAgentWithCaptain } from "./agentCaptainSync.ts";
 import { supportedRuntime } from "./agentRuntime.ts";
-import { insertAgent } from "./agentStore.ts";
 import { toRejectedError } from "./errors.ts";
 
 export interface CreateAgentForProjectInput {
@@ -110,8 +109,7 @@ export const makeAgentCreator = (deps: {
       updatedAt: now,
     };
     db.transaction(() => {
-      insertAgent(db, agent);
-      syncAgentCaptain(db, agent);
+      insertAgentWithCaptain(db, agent);
       input.onInsert?.(agent);
     })();
     eventBus.publishSync({ kind: "agent.upserted", agent });

@@ -127,9 +127,7 @@ describe("promote thread to Bot", () => {
               apiBaseUrl: "http://127.0.0.1:1",
             });
             expect(wrapped.agentId).toBe(result.agent.id);
-            expect(
-              sessionToolNames({ agentId: wrapped.agentId }).has("scuttle_delegate_task"),
-            ).toBe(true);
+            expect(sessionToolNames(wrapped).has("scuttle_delegate_task")).toBe(true);
 
             inputs.length = 0;
             yield* agents.sendTurn(result.agent.id, { prompt: "Continue" });

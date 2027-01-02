@@ -25,6 +25,7 @@ import type {
 import { createMcpHttpHandler, jsonRpcError, UnknownToolError } from "./mcpHttpTransport.ts";
 import { type McpReadCache, mcpReadToolCacheKey } from "./mcpReadCache.ts";
 import { listedMcpToolNames, listedMcpTools } from "./mcpToolDefs.ts";
+import { CAPTAIN_STATUS_TOOL } from "./captainMcpTools.ts";
 import {
   decodeToolCallArgs,
   listSessionTools,
@@ -157,6 +158,7 @@ export interface ScuttleMcpDeps {
     input: ModelPerfQueryInput,
   ) => MaybePromise<ModelPerformanceSummary>;
   readonly isPerfTrackingEnabled?: () => boolean;
+  readonly isCaptain?: (threadId: string) => boolean;
   readonly getCapabilities: (
     session: McpSessionContext,
     input: typeof CapabilitiesArgsSchema.Type,
@@ -238,6 +240,12 @@ const decodeVizSpecWithHint = (raw: unknown): ScuttleVizSpec => {
 
 const listedTools = (deps: ScuttleMcpDeps) =>
   listedMcpTools(deps.isPerfTrackingEnabled?.() !== false);
+
+// A session can outlive a demotion.
+const toolSession = (deps: ScuttleMcpDeps, session: McpSessionContext) =>
+  session.agentKind && deps.isCaptain?.(session.threadId) === false
+    ? { ...session, agentKind: undefined }
+    : session;
 
 const listedToolNames = (deps: ScuttleMcpDeps) =>
   listedMcpToolNames(deps.isPerfTrackingEnabled?.() !== false);
@@ -363,8 +371,16 @@ const runMcpTool = async (
         if (ext.handled) return ext.result;
       }
       return await deps.askUser(session, decodeAskUserArgs(args), omitUndefined({ signal }));
-    case TOOL_SEARCH_NAME:
-      return searchTools(listedTools(deps), args);
+    case TOOL_SEARCH_NAME: {
+      const kind = sessionKind(toolSession(deps, session));
+      const catalog = listedTools(deps);
+      return searchTools(
+        kind === "lead" || kind === "orchestrator"
+          ? catalog
+          : catalog.filter((tool) => tool.name !== CAPTAIN_STATUS_TOOL),
+        args,
+      );
+    }
     case TOOL_CALL_NAME: {
       const call = decodeToolCallArgs(args);
       if (!listedToolNames(deps).has(call.name)) {
@@ -400,11 +416,12 @@ export const createScuttleMcpHandler = (
   const listToolsJsonCache = new Map<string, string>();
   const listToolsJson = (session: McpSessionContext): string => {
     const perfTrackingEnabled = deps.isPerfTrackingEnabled?.() !== false;
-    const key = `${sessionKind(session)}\u0000${perfTrackingEnabled ? "perf" : "plain"}`;
+    const current = toolSession(deps, session);
+    const key = `${sessionKind(current)}\u0000${perfTrackingEnabled ? "perf" : "plain"}`;
     let json = listToolsJsonCache.get(key);
     if (json === undefined) {
       json = JSON.stringify({
-        tools: listSessionTools(listedMcpTools(perfTrackingEnabled), session),
+        tools: listSessionTools(listedMcpTools(perfTrackingEnabled), current),
       });
       listToolsJsonCache.set(key, json);
     }
@@ -416,7 +433,7 @@ export const createScuttleMcpHandler = (
     authorize: (req) =>
       registry.verifyAuthorization(req.headers.get("authorization")) ??
       jsonRpcError(null, -32001, "Unauthorized: missing or invalid Bearer token.", 401),
-    listTools: (session) => listSessionTools(listedTools(deps), session),
+    listTools: (session) => listSessionTools(listedTools(deps), toolSession(deps, session)),
     listToolsJson,
     callTool: (name, args, session, signal) => executeMcpTool(name, args, session, deps, signal),
     ...(readCache === undefined

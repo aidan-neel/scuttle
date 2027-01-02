@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { ApprovalId, ThreadId } from "@scuttle/shared/ids";
 import { handleClaudeControlRequest } from "../../src/providers/claudePermissions.ts";
-import { DELEGATION_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegationWakeup.ts";
+import { CAPTAIN_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegationWakeup.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 
 let crew: CrewHarness | undefined;
@@ -70,7 +70,7 @@ describe("worker approval report", () => {
     await answerBash(crew, careful, "rm -rf /tmp/x", "deny");
     crew.finish("Careful");
     crew.finish("Quiet");
-    await until(() => crew!.prompts.some((p) => p.includes(DELEGATION_WAKEUP_PROMPT)));
+    await until(() => crew!.prompts.some((p) => p.includes(CAPTAIN_WAKEUP_PROMPT)));
 
     const status = await crew.mcp.getTaskStatus(crew.captain, {
       delegationId: careful.delegationId,
@@ -86,7 +86,7 @@ describe("worker approval report", () => {
     });
     expect(quietStatus).not.toHaveProperty("resolvedApprovals");
 
-    const wakeup = crew.prompts.find((p) => p.includes(DELEGATION_WAKEUP_PROMPT))!;
+    const wakeup = crew.prompts.find((p) => p.includes(CAPTAIN_WAKEUP_PROMPT))!;
     const deltaLines = wakeup.split("\n");
     const careLine = deltaLines.findIndex((line) => line.includes("Careful report"));
     const quietLine = deltaLines.findIndex((line) => line.includes("Quiet report"));

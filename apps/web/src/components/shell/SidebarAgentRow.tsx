@@ -119,12 +119,12 @@ function RowLayout({
         needsYou
           ? "Waiting for input"
           : working
-            ? (captain?.activity ?? "Working")
+            ? (captain?.status ?? captain?.activity ?? "Working")
             : mood === "offline"
               ? "Offline"
               : status.kind === "error"
                 ? "Error"
-                : "Idle"
+                : (captain?.status ?? "Idle")
       }
       glyph={
         captain && captain.avatar.kind !== "preset" ? (

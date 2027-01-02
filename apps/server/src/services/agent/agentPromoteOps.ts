@@ -33,6 +33,7 @@ import {
   promotionRevision,
   type PromotionSeed,
 } from "./agentPromote.ts";
+import { readAgentByPrimaryThreadId } from "./agentStore.ts";
 import { AgentServiceError, notFound } from "./errors.ts";
 import { resolveSummarizerModel } from "./handoffSummarizer.ts";
 
@@ -167,11 +168,12 @@ export const makeAgentPromoteOps = (deps: {
       });
     }
 
-    const agentId = AgentId.make(crypto.randomUUID());
-    const revision = promotionRevision(db, initial);
-    const { seed, source } = yield* Effect.promise(() =>
-      resolveSeed(initial, agentId, input, caller),
-    );
+    const existing = readAgentByPrimaryThreadId(db, threadId);
+    const agentId = existing?.id ?? AgentId.make(crypto.randomUUID());
+    const revision = promotionRevision(db, initial, existing?.id);
+    const { seed, source }: ResolvedSeed = existing
+      ? { seed: null, source: "none" }
+      : yield* Effect.promise(() => resolveSeed(initial, agentId, input, caller));
 
     const outcome = commitPromotion(db, { threadId, agentId, project, input, seed, revision });
     if (outcome._tag === "rejected") return yield* outcome.error;
@@ -179,6 +181,9 @@ export const makeAgentPromoteOps = (deps: {
     const { agent, memories, renamed } = outcome;
     if (renamed) eventBus.publishSync({ kind: "thread.upserted", thread: renamed });
     eventBus.publishSync({ kind: "agent.upserted", agent });
+    eventBus.publishSync({ kind: "thread.captain.changed", threadId });
+    if (outcome.previousCaptain)
+      eventBus.publishSync({ kind: "thread.captain.changed", threadId: outcome.previousCaptain });
     for (const memory of memories) eventBus.publishSync({ kind: "agent.memory.upserted", memory });
 
     return {

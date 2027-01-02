@@ -4,7 +4,7 @@ import { AgentId, ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import { wrapPromptForThread } from "../../src/services/agent/agentContext.ts";
 import { defaultInstructionsMd } from "../../src/services/agent/agentPrompts.ts";
-import { insertAgent } from "../../src/services/agent/agentStore.ts";
+import { insertAgentWithCaptain } from "../../src/services/agent/agentCaptainSync.ts";
 import type { RepoContextSnapshot } from "../../src/services/contextScan/snapshot.ts";
 import { insertThreadRow } from "../../src/services/threadStore.ts";
 
@@ -56,7 +56,7 @@ export const setup = (kind: ProviderKind, options?: { readonly plain?: boolean }
     createdAt: NOW,
     updatedAt: NOW,
   };
-  if (options?.plain !== true) insertAgent(db, agent);
+  if (options?.plain !== true) insertAgentWithCaptain(db, agent);
   db.prepare(
     "INSERT INTO turns (id, thread_id, seq, user_message, assistant_message, status, started_at, completed_at, model_selection_json) VALUES ('turn-1', ?, 1, 'hey', 'Hi.', 'completed', ?, ?, '{}')",
   ).run(threadId, NOW, NOW);

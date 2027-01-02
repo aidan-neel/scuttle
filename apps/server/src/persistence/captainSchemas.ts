@@ -151,6 +151,7 @@ export const ensureCaptainSchemas = (db: Database) => {
   ensureColumn(db, "threads", "split_kind", "TEXT");
   ensureColumn(db, "threads", "parent_thread_id", "TEXT REFERENCES threads(id) ON DELETE SET NULL");
   ensureColumn(db, "threads", "keep_awake", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, "thread_captains", "status", "TEXT");
   db.run(`
     CREATE INDEX IF NOT EXISTS idx_threads_captain ON threads(captain_thread_id);
     CREATE INDEX IF NOT EXISTS idx_threads_folder ON threads(folder_id);

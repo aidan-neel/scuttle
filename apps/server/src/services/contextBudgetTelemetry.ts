@@ -46,10 +46,7 @@ export const sectionTokensFromChars = (chars: SectionTokens): SectionTokens => (
 
 export const measureMcpTokens = (input: {
   readonly catalog: ReadonlyArray<McpToolDefinition>;
-  readonly session: {
-    readonly agentId?: string | undefined;
-    readonly delegationId?: string | undefined;
-  };
+  readonly session: Parameters<typeof listSessionTools>[1];
   readonly externalServerCount: number;
 }): number =>
   charsToTokens(JSON.stringify(listSessionTools(input.catalog, input.session)).length) +

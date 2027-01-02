@@ -2,6 +2,7 @@ import * as C from "@scuttle/contracts";
 import { GoalId, PreviewTabId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type { CaptainService } from "../services/captain/CaptainService.ts";
 import type { DriveService } from "../services/drive/DriveService.ts";
 import type { GoalSwarmService } from "../services/captain/GoalSwarmService.ts";
 import type { ThreadAskService } from "../services/captain/ThreadAskService.ts";
@@ -17,6 +18,8 @@ const Errors = Schema.Struct({
   tabId: PreviewTabId,
   cursor: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
 });
+const Status = Schema.Struct({ status: Schema.String });
+export const CAPTAIN_STATUS_TOOL = "scuttle_captain_status";
 const tool = (
   name: string,
   title: string,
@@ -30,6 +33,12 @@ const tool = (
 });
 export const askSchema = Schema.toJsonSchemaDocument(C.CreateThreadAskRequest).schema;
 export const CAPTAIN_MCP_TOOLS = [
+  tool(
+    CAPTAIN_STATUS_TOOL,
+    "Set sidebar status",
+    `Set the short line under your name in the sidebar. It posts nothing in chat. Say in plain words what is happening now, in 35 characters or fewer, so it makes sense on its own: no counts, IDs or tool names. Update it when the work moves on or finishes. An empty string clears it, and more than ${C.CAPTAIN_STATUS_MAX_LENGTH} characters is refused.`,
+    Status,
+  ),
   tool(
     "scuttle_drive_read",
     "Read Drive file",
@@ -64,12 +73,14 @@ export const CAPTAIN_MCP_TOOLS = [
 ];
 
 export const captainExtension = ({
+  captains,
   drive,
   asks,
   goals,
   threads,
   preview,
 }: {
+  captains: CaptainService["Service"];
   drive: DriveService["Service"];
   asks: ThreadAskService["Service"];
   goals: GoalSwarmService["Service"];
@@ -87,6 +98,12 @@ export const captainExtension = ({
       const scope = captain ? "captain" : "project";
       const scopeId = captain ?? thread.projectId;
       switch (name) {
+        case CAPTAIN_STATUS_TOOL:
+          return {
+            status: await run(
+              captains.setStatus(id, Schema.decodeUnknownSync(Status)(args).status),
+            ),
+          };
         case "scuttle_ask_user":
           return run(
             asks.createAsk(

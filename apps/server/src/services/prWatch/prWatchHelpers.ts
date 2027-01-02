@@ -1,4 +1,5 @@
 import type { PrSnapshot } from "@scuttle/contracts";
+import { PR_WATCH_OPENING } from "@scuttle/shared/partialWakeup";
 import { staleBaseRisks } from "./mergeRisks.ts";
 
 export const formatWakePrompt = (
@@ -38,7 +39,7 @@ export const formatWakePrompt = (
       );
   }
   return [
-    `[PR Watch Update] ${next.repo}#${next.number} (${next.title})`,
+    `${PR_WATCH_OPENING} ${next.repo}#${next.number} (${next.title})`,
     `URL: ${next.url}`,
     `State: ${next.state} | Mergeable: ${next.mergeable} | Branch: ${next.headBranch} -> ${next.baseBranch} (${next.headSha ? next.headSha.slice(0, 8) : "unknown"})`,
     `Trigger(s): ${reasons.join("; ")}`,
