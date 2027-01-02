@@ -376,8 +376,8 @@ export function Setup({
           </div>
         </div>
         {config.action === "fix" && (
-          <div className="flex flex-wrap items-center gap-4 border-t border-dialog-line py-5 text-label">
-            <span className="mr-auto text-fg-muted">Required</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-dialog-line py-5 text-label">
+            <span className="mr-auto text-fg-muted max-sm:w-full">Required</span>
             {checks.map((c) => (
               <Checkbox
                 key={c}
@@ -397,7 +397,7 @@ export function Setup({
       )}
       <footer className="flex flex-wrap justify-end items-center shrink-0 gap-2 border-t border-dialog-line px-5 py-3">
         {plan.runs[0] && (
-          <span className="mr-auto flex items-center gap-2 text-label text-fg-muted">
+          <span className="mr-auto flex items-center gap-2 text-label text-fg-muted max-sm:mb-2 max-sm:w-full">
             <Icon icon={ClockCircle} className="size-4" />
             Next run{" "}
             {dayText(plan.runs[0], timezone, now) === "Today"

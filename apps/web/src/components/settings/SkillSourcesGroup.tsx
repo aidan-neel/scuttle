@@ -30,7 +30,7 @@ export function SkillSourcesGroup() {
   const openFolder = getDesktopBridge()?.openFolder;
 
   const add = () => {
-    if (draft.trim().length === 0) return;
+    if (busy || draft.trim().length === 0) return;
     void addDir(draft).then((added) => {
       if (added) {
         setDraft("");
@@ -61,7 +61,8 @@ export function SkillSourcesGroup() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="mr-auto text-body font-medium text-fg">Skill folders</h2>
         <Button variant="ghost" size="md" disabled={busy || !sources} onClick={rescan}>
           <Icon icon={RefreshIcon} />
           Rescan

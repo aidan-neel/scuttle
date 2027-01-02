@@ -280,6 +280,8 @@ const SETTINGS = "main";
 
 const openVoiceSettings = async (ctx: ScenarioContext) => {
   await ctx.page.goto(ctx.url("/settings/voice"));
+  await ctx.page.waitForSelector("main details > summary", 10_000);
+  await ctx.page.click("main details > summary");
   await ctx.page.waitForSelector(PICKER, 10_000);
   await Bun.sleep(400);
 };

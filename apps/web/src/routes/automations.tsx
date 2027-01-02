@@ -44,7 +44,9 @@ function ProjectAutomations({ ownerId }: { ownerId?: string }) {
   const selected = useWorkspaceSelector((s) => s.selectedProjectId);
   const filter = useThreadFilter();
   const project = all.find((a) => a.id === ownerId)?.projectId ?? filter.projectId ?? selected;
-  const agents = all.filter((a) => a.kind === "orchestrator" || a.projectId === project);
+  const agents = all
+    .filter((a) => a.kind === "orchestrator" || a.projectId === project)
+    .toSorted((a, b) => Number(b.id === ownerId) - Number(a.id === ownerId));
   return (
     <Automations
       key={project}
