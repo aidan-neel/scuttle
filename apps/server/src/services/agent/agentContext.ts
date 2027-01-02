@@ -230,6 +230,7 @@ export const wrapPromptForThread = (input: {
   readonly apiBaseUrl: string;
   readonly skillsRoot?: string | undefined;
   readonly personalSkillsDir?: string | undefined;
+  readonly agentSkillDirs?: ReadonlyArray<string> | undefined;
   readonly providerKind?: ProviderKind | undefined;
   readonly hasScuttleTools?: boolean | undefined;
   readonly userMessage?: string | undefined;
@@ -252,6 +253,7 @@ export const wrapPromptForThread = (input: {
     db,
     skillsRoot,
     personalSkillsDir: input.personalSkillsDir,
+    agentSkillDirs: input.agentSkillDirs,
     repoContextScan,
     prompt: userPrompt,
     resolvedTiers,

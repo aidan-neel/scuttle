@@ -152,20 +152,20 @@ const handleWorkspace = (request: Request, url: URL) =>
     const skillService = yield* SkillService.SkillService;
     const modelTierService = yield* ModelTierService.ModelTierService;
     const { db } = yield* Sqlite.SqliteDatabase;
+    const skills = yield* skillService.list({ refresh: true });
     return yield* cachedJsonResponse(
       cache,
       url.pathname,
       Effect.gen(function* () {
         // Listing agents can create their primary threads.
         const agents = yield* agentService.list();
-        const [projects, threads, live, providers, issues, skills, skillSettings, modelTiers] =
+        const [projects, threads, live, providers, issues, skillSettings, modelTiers] =
           yield* Effect.all([
             projectService.list(),
             threadService.list(),
             threadService.listLive(),
             providerService.listSnapshots(),
             agentService.listAllIssues(),
-            skillService.list(),
             skillService.getSettings(),
             modelTierService.getAll(),
           ]);
@@ -201,7 +201,7 @@ const handleSkills = (request: Request, url: URL) =>
     if (method !== "GET" || (pathname !== "/api/skills" && skillById === null)) return null;
 
     const skillService = yield* SkillService.SkillService;
-    if (skillById === null) return Response.json(yield* skillService.list());
+    if (skillById === null) return Response.json(yield* skillService.list({ refresh: true }));
     const fileParam = url.searchParams.get("file") ?? undefined;
     const detail = yield* skillService.getDetail(skillById[0]!, fileParam);
     if (detail === null) return jsonError("Skill not found.", 404);
