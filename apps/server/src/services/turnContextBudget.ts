@@ -57,10 +57,7 @@ export const measurePreTurnBudget = (input: {
   readonly prompt: string;
   readonly textAttachments: ReadonlyArray<ThreadAttachment>;
   readonly imageAttachmentCount: number;
-  readonly mcpSession: {
-    readonly agentId?: string | undefined;
-    readonly delegationId?: string | undefined;
-  } | null;
+  readonly mcpSession: Parameters<typeof measureMcpTokens>[0]["session"] | null;
   readonly externalServerCount: number;
 }): PreTurnBudget => {
   const { db, thread } = input;
