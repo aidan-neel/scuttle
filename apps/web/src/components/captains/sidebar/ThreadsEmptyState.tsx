@@ -16,7 +16,7 @@ export function ThreadsEmptyState({
       tabIndex={0}
       data-threads-empty=""
       onClick={filtered ? onClearFilters : onNewThread}
-      className="group/empty mt-1 flex h-[3.25rem] w-full cursor-pointer items-center gap-3 rounded-card px-2 ring-1 ring-edge ring-inset text-left outline-none transition-[background-color] duration-(--dur-hover) ease-hover hover:bg-(--wash) focus-visible:shadow-focus active:bg-(--wash-strong)"
+      className="group/empty mt-1 flex h-[3.25rem] w-full cursor-pointer items-center gap-3 rounded-card px-2 shadow-raised text-left outline-none transition-[background-color] duration-(--dur-hover) ease-hover hover:bg-(--wash) focus-visible:shadow-focus active:bg-(--wash-strong)"
     >
       <span
         aria-hidden
