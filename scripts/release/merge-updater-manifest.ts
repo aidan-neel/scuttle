@@ -17,9 +17,10 @@ const USAGE = `Usage:
       [--artifacts apps/desktop/artifacts] [--repo owner/name] [--out-dir .]
       Write updater-<platform>.json from the platform's updater assets and their .sig files.
   bun scripts/release/merge-updater-manifest.ts merge --tag v1.2.3 --fragments <dir>
-      [--base latest.json] [--require-all] [--out latest.json]
+      [--base latest.json] [--require-all] [--out latest.json] [--repo owner/name] [--artifacts <dir>]
       Merge updater fragments (and an existing latest.json for the same version) into the
-      Tauri v2 updater manifest.
+      Tauri v2 updater manifest. The rolling nightly release uses --tag nightly with
+      --nightly-version 1.2.4-nightly.42.20270102.
 
 Platforms: ${UPDATER_PLATFORMS.join(", ")}`;
 
@@ -53,7 +54,7 @@ const writeFragment = (values: Record<string, string | boolean | undefined>): vo
       const path = NodePath.join(artifactsDir, `${asset}.sig`);
       return NodeFS.existsSync(path) ? NodeFS.readFileSync(path, "utf8") : null;
     },
-    repo: stringValue(values.repo) ?? DEFAULT_REPO,
+    repo: stringValue(values.repo) ?? process.env.GITHUB_REPOSITORY ?? DEFAULT_REPO,
     tag: requireOption(stringValue(values.tag), "--tag"),
   });
   const outDir = NodePath.resolve(stringValue(values["out-dir"]) ?? ".");
@@ -75,11 +76,32 @@ const writeManifest = (values: Record<string, string | boolean | undefined>): vo
       : undefined;
   const manifest = mergeUpdaterManifest({
     tag: requireOption(stringValue(values.tag), "--tag"),
+    repo: stringValue(values.repo) ?? process.env.GITHUB_REPOSITORY ?? DEFAULT_REPO,
+    nightlyVersion: stringValue(values["nightly-version"]),
     pubDate: new Date(),
     fragments,
     base,
     requireAll: values["require-all"] === true,
   });
+  const artifacts = stringValue(values.artifacts);
+  if (artifacts !== undefined) {
+    const files = new Set(
+      NodeFS.readdirSync(artifacts, { withFileTypes: true })
+        .filter((file) => file.isFile())
+        .map((file) => file.name),
+    );
+    for (const { url, signature } of Object.values(manifest.platforms)) {
+      const asset = NodePath.basename(url);
+      if (!files.has(asset)) throw new Error(`Missing updater asset ${asset}.`);
+      const sig = `${asset}.sig`;
+      if (
+        !files.has(sig) ||
+        NodeFS.readFileSync(NodePath.join(artifacts, sig), "utf8").trim() !== signature
+      ) {
+        throw new Error(`Missing or mismatched signature ${sig}.`);
+      }
+    }
+  }
   writeJson(NodePath.resolve(stringValue(values.out) ?? "latest.json"), manifest);
   console.log(`Platforms: ${Object.keys(manifest.platforms).join(", ") || "none"}`);
 };
@@ -91,6 +113,7 @@ const main = (): void => {
     options: {
       platform: { type: "string" },
       tag: { type: "string" },
+      "nightly-version": { type: "string" },
       artifacts: { type: "string" },
       repo: { type: "string" },
       "out-dir": { type: "string" },

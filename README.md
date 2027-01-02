@@ -217,7 +217,23 @@ The **Cut Release** workflow validates versions, drafts the GitHub Release, buil
 | Linux x64           | `Scuttle_<version>_amd64.AppImage` + `.sig`, `Scuttle_<version>_amd64.deb` + `.sig` |
 | CLI                 | `scuttle-*` binaries + `SHA256SUMS`                                                 |
 
-Installed desktop apps and paired CLI services check for updates every 30 minutes and auto-update when idle (`SCUTTLE_AUTO_UPDATE=off` opts out). Provider CLIs can update the same way: turn on **Update provider CLIs automatically** under **Settings → Updates**. **Settings → Updates** switches between **Stable** (`releases/latest`) and **Beta** (includes prereleases). Versions with a prerelease suffix (`0.3.0-rc.1`) must be published as prereleases and never replace `releases/latest`.
+Installed desktop apps and paired CLI services check for updates every 30 minutes and auto-update when idle (`SCUTTLE_AUTO_UPDATE=off` opts out). Provider CLIs can update the same way: turn on **Update provider CLIs automatically** under **Settings → Updates**. **Settings → Updates** switches between **Stable** (`releases/latest`), **Beta** (includes prereleases), and **Nightly** (the `nightly` branch). Versions with a prerelease suffix (`0.3.0-rc.1`) must be published as prereleases and never replace `releases/latest`.
+
+### Nightly
+
+Push to the `nightly` branch or select that branch when running **Release Nightly** manually. The active run finishes, and a newer run can replace a pending one. Each run builds the branch commit for all three desktop platforms. The rolling `nightly` prerelease keeps the previous build's files for apps that are mid-download.
+
+Publishing uses the built-in GitHub token by default. When `nightly` changes `.github/workflows/*`, GitHub can block that token from creating or moving the tag. Set the optional `NIGHTLY_RELEASE_TOKEN` repository secret to a token with `contents: write` and `workflows: write` to allow those updates.
+
+To build the current `origin/main` commit on Nightly, push it to the full branch ref.
+
+```bash
+git push origin origin/main:refs/heads/nightly   # the full ref, since a tag shares the name
+```
+
+CI stamps the version without committing it. With `0.15.0` in the repo, builds are `0.15.1-nightly.<run>.<YYYYMMDD>`, newer than `0.15.0` and older than `0.15.1`. The run number comes first so rerunning an older build after midnight cannot roll back the feed. After each stable release, bring the version bump into `nightly`, or its builds sort below that release.
+
+### Rebuilds and signing
 
 To rebuild a single platform for an already-published tag, run **Release Windows**, **Release macOS**, or **Release Linux** manually; it replaces that platform’s assets and signature in `latest.json`. Updater signing requires `TAURI_SIGNING_PRIVATE_KEY` (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if encrypted); signed/notarized macOS builds additionally use `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, and `APPLE_TEAM_ID`.
 

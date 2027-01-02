@@ -2,6 +2,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import {
   readCargoPackageVersion,
+  setCargoLockVersion,
   setCargoPackageVersion,
   setManifestVersion,
   type WorkspaceManifest,
@@ -11,6 +12,8 @@ export const REPO_ROOT = NodePath.resolve(import.meta.dirname, "../..");
 export const DESKTOP_MANIFEST = "apps/desktop/package.json";
 export const TAURI_CONFIG = "apps/desktop/src-tauri/tauri.conf.json";
 export const TAURI_CARGO_MANIFEST = "apps/desktop/src-tauri/Cargo.toml";
+const CARGO_LOCK = "Cargo.lock";
+const TAURI_CRATE = "scuttle-desktop";
 
 const readJsonObject = (path: string): Record<string, unknown> => {
   const raw: unknown = JSON.parse(NodeFS.readFileSync(NodePath.join(REPO_ROOT, path), "utf8"));
@@ -64,4 +67,10 @@ export const writeReleaseVersion = (path: string, version: string): void => {
   if (readVersion(path) !== version) {
     throw new Error(`${path} still does not read as version ${version} after the update.`);
   }
+};
+
+/** Keeps Cargo.lock in step with the Tauri crate's version, so `--locked` builds still pass. */
+export const writeCargoLockVersion = (version: string): void => {
+  const lock = setCargoLockVersion(readManifestText(CARGO_LOCK), TAURI_CRATE, version);
+  NodeFS.writeFileSync(NodePath.join(REPO_ROOT, CARGO_LOCK), lock);
 };

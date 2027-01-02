@@ -333,10 +333,14 @@ describe("bridge.js", () => {
 
     await bridge.setUpdateTrack("beta");
     await bridge.setUpdateTrack("nightly");
+    await bridge.setUpdateTrack("canary");
     await bridge.endWindowMove();
 
-    expect(invoked).toContainEqual(["set_update_track", { track: "beta" }]);
-    expect(invoked).toContainEqual(["set_update_track", { track: "stable" }]);
+    expect(invoked.filter(([command]) => command === "set_update_track")).toEqual([
+      ["set_update_track", { track: "beta" }],
+      ["set_update_track", { track: "nightly" }],
+      ["set_update_track", { track: "stable" }],
+    ]);
     expect(invoked.some(([command]) => command === "end_window_move")).toBe(false);
   });
 });

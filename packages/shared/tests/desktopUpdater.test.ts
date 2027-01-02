@@ -216,6 +216,83 @@ describe("mergeUpdaterManifest", () => {
   });
 });
 
+describe("nightly updater manifest", () => {
+  const pubDate = new Date("2027-01-02T12:00:00.000Z");
+  const version = "0.6.1-nightly.42.20270102";
+  const nightlyFragments = (built: string) =>
+    (["windows-x86_64", "darwin-aarch64", "linux-x86_64"] as const).map((platform) =>
+      buildUpdaterFragment({
+        platform,
+        assets: [
+          `Scuttle_${built}_x64-setup.exe`,
+          `Scuttle_${built}_aarch64.app.tar.gz`,
+          `Scuttle_${built}_amd64.AppImage`,
+          `Scuttle_${built}_amd64.deb`,
+        ],
+        readSignature: (asset) => `sig of ${asset}`,
+        repo: "aidan-neel/scuttle",
+        tag: "nightly",
+      }),
+    );
+  const merge = (options: {
+    readonly tag?: string;
+    readonly nightlyVersion?: string;
+    readonly fragments?: readonly UpdaterFragment[];
+  }) =>
+    mergeUpdaterManifest({
+      tag: "nightly",
+      fragments: nightlyFragments(version),
+      pubDate,
+      requireAll: true,
+      ...options,
+    });
+
+  test("carries the stamped version and points every platform at the nightly tag", () => {
+    const manifest = merge({ nightlyVersion: version });
+
+    expect(manifest.version).toBe(version);
+    expect(Object.keys(manifest.platforms)).toHaveLength(5);
+    expect(manifest.platforms["darwin-aarch64"]?.url).toBe(
+      `https://github.com/aidan-neel/scuttle/releases/download/nightly/Scuttle_${version}_aarch64.app.tar.gz`,
+    );
+  });
+
+  test("rejects files from another nightly build or another release", () => {
+    const earlier = nightlyFragments("0.6.1-nightly.41.20270102");
+    expect(() => merge({ nightlyVersion: version, fragments: earlier })).toThrow(
+      `point outside ${version}`,
+    );
+    expect(() =>
+      merge({ nightlyVersion: version, fragments: [fragmentFor("windows-x86_64")] }),
+    ).toThrow(`point outside ${version}`);
+  });
+
+  test.each(["windows-x86_64", "darwin-aarch64"] as const)("rejects a .deb for %s", (target) => {
+    const fragments = nightlyFragments(version);
+    const deb = fragments.find(({ platform }) => platform === "linux-x86_64")!.targets[
+      "linux-x86_64-deb"
+    ]!;
+    fragments.push({ platform: target, targets: { [target]: deb } });
+    expect(() => merge({ nightlyVersion: version, fragments })).toThrow(target);
+  });
+
+  test("rejects an unversioned macOS archive, which a later build would overwrite", () => {
+    const fragments = [...nightlyFragments(version), fragmentFor("darwin-aarch64", "nightly")];
+    expect(() => merge({ nightlyVersion: version, fragments })).toThrow("darwin-aarch64");
+  });
+
+  test("refuses to publish without every platform", () => {
+    const fragments = nightlyFragments(version).slice(0, 2);
+    expect(() => merge({ nightlyVersion: version, fragments })).toThrow("missing linux-x86_64");
+  });
+
+  test("needs a nightly version for the nightly tag and refuses one for a release tag", () => {
+    expect(() => merge({})).toThrow("needs a version");
+    expect(() => merge({ nightlyVersion: "0.6.1-rc.1" })).toThrow("is not a nightly version");
+    expect(() => merge({ tag: "v0.6.0", nightlyVersion: version })).toThrow("not v0.6.0");
+  });
+});
+
 describe("Cargo package version", () => {
   const toml = `[package]
 name = "scuttle-desktop"

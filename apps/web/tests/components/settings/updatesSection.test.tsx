@@ -208,6 +208,22 @@ describe("UpdatesSection", () => {
     }
   });
 
+  test("switch to the nightly track and badge the build", async () => {
+    hostState = desktopState({ status: "up-to-date" });
+    const view = await renderSection(true, trackBridge);
+    try {
+      await act(async () => view.radio("Nightly")?.click());
+      await act(async () => Bun.sleep(0));
+
+      expect(calls).toEqual(["track:nightly"]);
+      expect(view.radio("Nightly")?.getAttribute("aria-checked")).toBe("true");
+      expect(view.radio("Stable")?.getAttribute("aria-checked")).toBe("false");
+      expect(view.container.textContent).toContain("v0.4.1nightly");
+    } finally {
+      await view.unmount();
+    }
+  });
+
   test("lock the release track while an update downloads", async () => {
     hostState = desktopState({ status: "downloading", latestVersion: "0.4.2", progress: 42 });
     const view = await renderSection(true, trackBridge);

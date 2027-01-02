@@ -14,7 +14,7 @@ const DesktopUpdateStatus = Schema.Literals([
   "error",
 ]);
 
-export const DesktopUpdateTrack = Schema.Literals(["stable", "beta"]);
+export const DesktopUpdateTrack = Schema.Literals(["stable", "beta", "nightly"]);
 export type DesktopUpdateTrack = typeof DesktopUpdateTrack.Type;
 
 export const DesktopUpdateState = Schema.Struct({

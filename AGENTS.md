@@ -5,7 +5,7 @@ Scuttle is a fast, easily installable local-first app running across **web** and
 ## Stack & Layout
 
 - `apps/web` — React 19 + React Compiler + Vite + TanStack Router + Tailwind CSS v4 + Base UI. Pure client SPA that runs identically in a browser or inside the Tauri webview.
-- `apps/desktop` — Tauri v2 desktop shell (`src-tauri/`, product `Scuttle`, identifier `dev.scuttle.app`). Starts `@scuttle/server` (`server/server.mjs`) with the bundled `scuttle-bun` sidecar, hosts `apps/web`, runs signed in-app updates (Stable and Beta tracks), and exposes a narrow `DesktopBridge`.
+- `apps/desktop` — Tauri v2 desktop shell (`src-tauri/`, product `Scuttle`, identifier `dev.scuttle.app`). Starts `@scuttle/server` (`server/server.mjs`) with the bundled `scuttle-bun` sidecar, hosts `apps/web`, runs signed in-app updates (Stable, Beta, and Nightly tracks), and exposes a narrow `DesktopBridge`.
 - `apps/server` — Bun + Effect 4 backend. Owns SQLite (`bun:sqlite` in WAL mode), domain services, WebSocket/HTTP RPC, and serving `apps/web/dist` in standalone CLI/web mode.
 - `packages/contracts` — Shared `effect/Schema` wire contracts and the `DesktopBridge` contract.
 - `packages/client-runtime` — Shared connection supervisor, RPC client, and client domain state.

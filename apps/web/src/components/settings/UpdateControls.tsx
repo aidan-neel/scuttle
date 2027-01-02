@@ -16,6 +16,7 @@ import { UpdateStatusBadge } from "./ProviderUpdatesGroup.tsx";
 const TRACK_OPTIONS: ReadonlyArray<SegmentOption<DesktopUpdateTrack>> = [
   { value: "stable", label: "Stable" },
   { value: "beta", label: "Beta" },
+  { value: "nightly", label: "Nightly" },
 ];
 
 export function ReleaseTrackRow({
@@ -30,7 +31,7 @@ export function ReleaseTrackRow({
   return (
     <SettingsRow
       title="Release track"
-      description="Switch between stable releases and early beta builds. Updates install in-app."
+      description="Beta gets prereleases. Nightly is newest and can break."
       control={
         <SegmentedControl
           label="Release track"

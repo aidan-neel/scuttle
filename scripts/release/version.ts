@@ -28,6 +28,18 @@ export const parseReleaseTag = (tag: string): string => {
   return version;
 };
 
+/** The branch nightly builds come from, and the tag of the one rolling release they share. */
+export const NIGHTLY_TAG = "nightly";
+
+const NIGHTLY_VERSION = /^\d+\.\d+\.\d+-nightly\.\d+\.\d{8}$/;
+
+export const parseNightlyVersion = (version: string): string => {
+  if (!NIGHTLY_VERSION.test(version) || Semver.valid(version) !== version) {
+    throw new Error(`"${version}" is not a nightly version like 1.2.4-nightly.42.20270102.`);
+  }
+  return version;
+};
+
 export const isPrereleaseVersion = (version: string): boolean =>
   Semver.prerelease(version) !== null;
 
@@ -87,6 +99,12 @@ export const setCargoPackageVersion = (toml: string, version: string): string =>
   }
   const updated = body.replace(CARGO_VERSION_FIELD, `$1${version}$3`);
   return `${toml.slice(0, section.start)}${updated}${toml.slice(section.end)}`;
+};
+
+export const setCargoLockVersion = (lock: string, packageName: string, version: string): string => {
+  const entry = new RegExp(`^(name = "${packageName}"\\r?\\nversion = ")[^"]*(")`, "m");
+  if (!entry.test(lock)) throw new Error(`Cargo.lock has no ${packageName} package to update.`);
+  return lock.replace(entry, `$1${version}$2`);
 };
 
 export const releaseVersionProblems = (
